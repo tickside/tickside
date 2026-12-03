@@ -41,7 +41,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 ## 網路與輪詢
 
-- **只在可能變動時輪詢。** 報價只在台北時間 08:30–13:35 輪詢（`domain/market-session.ts` 的 `isQuoteWindow`）；盤後停止，只顯示最後的資料。
+- **只在可能變動時輪詢。** 依各市場的時段加上延伸時間判斷（`domain/market.ts` 的 `isQuoteWindow`）；不在時段內就停止，只顯示最後的資料。台股、期貨、美股分開判斷，所以晚上只有期貨與美股會輪詢。
 - **合併請求。** 一個畫面所需的所有代號合併成一個請求，用 query key 去重。
 - **共用限流。** 同一主機的請求走同一個限流器；popup 與 side panel 共用同一份額度。
 - **頻率分級**：
@@ -88,6 +88,21 @@ lightweight-charts 用 canvas 繪製，選型理由見 [ADR 0004](../decisions/0
   - 由背景 service worker 依排程（`chrome.alarms`）抓取並解析。
   - 只保留需要的部分，例如自選股或精簡過的對照表，存進 `chrome.storage.local` 或 IndexedDB；UI 只讀這份小資料。
   - `chrome.storage.local` 預設上限 10 MB。真的不夠時，再加 `unlimitedStorage` 權限。
+
+## 開發模式（`pnpm dev`）不要狂發請求
+
+HMR 會反覆重新掛載元件，popup 每次打開也是重新載入。以下機制防止請求暴增：
+
+| 機制 | 效果 |
+|---|---|
+| 報價 query 設定 `staleTime` 等於輪詢間隔（5 秒） | 5 秒內重新掛載會沿用快取，不重發請求 |
+| 限流器的計數存在 `localStorage` | 頁面重新載入後，額度仍然延續：MIS 任意 5 秒最多 4 次，Yahoo 最多 8 次 |
+| 不在輪詢時段內不輪詢 | 盤後開發台股畫面時，只會在掛載時抓一次 |
+| dev build 會把每個請求印在 console（`[tickside] <source> <url>`） | 打開 popup 或 side panel 的 DevTools 就能看到有沒有重複請求 |
+
+- 新增 query 時，`staleTime` 至少要等於它的輪詢間隔；沒有輪詢的資料（例如日 K、法人）要設成合理的快取時間。
+- 新增的來源都要有自己的限流器，dev 下出錯時，打爆上游的上限就是限流額度。
+- `pnpm dev` 使用固定的瀏覽器 profile（`.wxt/chrome-data/`），重開後擴充功能的 storage 仍會保留。要乾淨的環境時，刪除這個資料夾即可。
 
 ## 量測方式
 

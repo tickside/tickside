@@ -4,6 +4,7 @@
   - accepted（owner）：美股、期貨一定會做，最好一起做。
   - provisional：識別碼與市場資料的設計細節。
 - **日期**：2026-12-03
+- **實作**：識別碼、市場資料表、Yahoo 報價來源、依 venue 分流的報價 query 已完成（2026-12-03）。現況以 [architecture/overview.md](../architecture/overview.md)「識別碼」「市場資料表」為準。
 
 ## 背景
 

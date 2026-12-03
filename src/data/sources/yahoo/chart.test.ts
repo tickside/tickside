@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest'
 
-import { TAIEX } from '@/domain/symbol'
+import { TAIEX, yahooLookup } from '@/domain/instrument'
 
 import fixture from '../../../../tests/fixtures/yahoo/chart-d.json'
 import { chartResponseSchema, normalizeCharts } from './chart'
 
 describe('normalizeCharts (recorded daily bars 2026-12-03)', () => {
-  const charts = normalizeCharts(chartResponseSchema.parse(fixture))
+  const charts = normalizeCharts(
+    chartResponseSchema.parse(fixture),
+    yahooLookup(['tse:2330', TAIEX]),
+  )
 
   it('returns one series per requested symbol, keyed by canonical id', () => {
     expect(Object.keys(charts).toSorted()).toEqual(['tse:2330', TAIEX].toSorted())
+  })
+
+  it('drops symbols that were not requested', () => {
+    const only = normalizeCharts(chartResponseSchema.parse(fixture), yahooLookup([TAIEX]))
+    expect(Object.keys(only)).toEqual([TAIEX])
   })
 
   it('keeps full OHLCV in chronological order', () => {
@@ -25,25 +33,28 @@ describe('normalizeCharts (recorded daily bars 2026-12-03)', () => {
 
 describe('normalizeCharts gaps', () => {
   it('drops bars with any missing OHLC value instead of inventing prices', () => {
-    const charts = normalizeCharts([
-      {
-        symbol: '2330.TW',
-        chart: {
-          timestamp: [1, 2, 3],
-          indicators: {
-            quote: [
-              {
-                open: [10, null, 12],
-                high: [11, 11, 13],
-                low: [9, 9, 11],
-                close: [10.5, 10, 12.5],
-                volume: [100, 200, null],
-              },
-            ],
+    const charts = normalizeCharts(
+      [
+        {
+          symbol: '2330.TW',
+          chart: {
+            timestamp: [1, 2, 3],
+            indicators: {
+              quote: [
+                {
+                  open: [10, null, 12],
+                  high: [11, 11, 13],
+                  low: [9, 9, 11],
+                  close: [10.5, 10, 12.5],
+                  volume: [100, 200, null],
+                },
+              ],
+            },
           },
         },
-      },
-    ])
+      ],
+      yahooLookup(['tse:2330']),
+    )
     expect(charts['tse:2330']).toEqual([
       { time: 1, open: 10, high: 11, low: 9, close: 10.5, volume: 100 },
       { time: 3, open: 12, high: 13, low: 11, close: 12.5, volume: 0 },

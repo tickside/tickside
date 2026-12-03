@@ -1,31 +1,53 @@
 <script setup lang="ts">
+import { useIntervalFn, useNow } from '@vueuse/core'
+import { computed } from 'vue'
+
+import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR, type InstrumentId } from '@/domain/instrument'
+import { activeSession, marketOf } from '@/domain/market'
 import { change, changeRatio } from '@/domain/quote'
-import { TAIEX, TPEX_INDEX } from '@/domain/symbol'
-import { useQuotes } from '@/queries/quotes'
+import { quoteSourceOf, useQuotes } from '@/queries/quotes'
 import { formatPercent, formatPrice, formatSigned, trendClass } from '@/ui/format'
 
-const INDICES = [
+const TILES: { id: InstrumentId; label: string }[] = [
   { id: TAIEX, label: '加權' },
   { id: TPEX_INDEX, label: '櫃買' },
-] as const
+  { id: TX_NEAR, label: '台指期近一' },
+  { id: NASDAQ, label: '那斯達克' },
+]
 
-const { data, error } = useQuotes(INDICES.map((index) => index.id))
+const { data, errors } = useQuotes(TILES.map((tile) => tile.id))
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+
+const tiles = computed(() =>
+  TILES.map(({ id, label }) => {
+    const quote = data.value[id]
+    return {
+      id,
+      label,
+      quote,
+      session: activeSession(marketOf(id), now.value)?.name ?? '收盤',
+      failed: !quote && errors.value[quoteSourceOf(id)] != null,
+    }
+  }),
+)
 </script>
 
 <template>
   <section class="grid grid-cols-2 gap-2">
-    <div v-for="index in INDICES" :key="index.id" class="rounded-md border bg-surface px-3 py-2">
-      <div class="text-xs text-muted-foreground">{{ index.label }}</div>
-      <template v-if="data?.[index.id]">
-        <div class="text-lg font-semibold tabular-nums">
-          {{ formatPrice(data[index.id]?.price) }}
-        </div>
-        <div class="text-xs tabular-nums" :class="trendClass(change(data[index.id]!))">
-          {{ formatSigned(change(data[index.id]!)) }}
-          ({{ formatPercent(changeRatio(data[index.id]!)) }})
+    <div v-for="tile in tiles" :key="tile.id" class="rounded-md border bg-surface px-3 py-2">
+      <div class="flex items-center justify-between text-xs text-muted-foreground">
+        <span>{{ tile.label }}</span>
+        <span class="text-2xs text-subtle-foreground">{{ tile.session }}</span>
+      </div>
+      <template v-if="tile.quote">
+        <div class="text-lg font-semibold tabular-nums">{{ formatPrice(tile.quote.price) }}</div>
+        <div class="text-xs tabular-nums" :class="trendClass(change(tile.quote))">
+          {{ formatSigned(change(tile.quote)) }} ({{ formatPercent(changeRatio(tile.quote)) }})
         </div>
       </template>
-      <div v-else class="text-lg text-muted-foreground">{{ error ? '無法取得' : '載入中…' }}</div>
+      <div v-else class="text-lg text-muted-foreground">
+        {{ tile.failed ? '無法取得' : '載入中…' }}
+      </div>
     </div>
   </section>
 </template>

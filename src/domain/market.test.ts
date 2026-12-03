@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+
+import { activeSession, isQuoteWindow, MARKETS, taipeiDate, zonedClock } from './market'
+
+/** Instant from Taipei wall-clock time, independent of the test machine's zone. */
+const taipei = (iso: string) => new Date(`${iso}:00+08:00`)
+/** Instant from New York wall-clock time with an explicit offset (EST −05:00 / EDT −04:00). */
+const newYork = (iso: string, offset: '-05:00' | '-04:00') => new Date(`${iso}:00${offset}`)
+
+const sessionName = (venue: keyof typeof MARKETS, at: Date) =>
+  activeSession(MARKETS[venue], at)?.name ?? null
+
+describe('zonedClock', () => {
+  it('reads wall-clock time in the requested zone', () => {
+    const at = new Date('2026-12-03T16:30:00Z')
+    expect(zonedClock(at, 'Asia/Taipei')).toEqual({ weekday: 5, minutes: 30, date: '2026-12-04' })
+    expect(zonedClock(at, 'America/New_York')).toEqual({
+      weekday: 4,
+      minutes: 690,
+      date: '2026-12-03',
+    })
+  })
+})
+
+describe('Taiwan stocks', () => {
+  it.each([
+    ['2026-12-03T08:59', null],
+    ['2026-12-03T09:00', '盤中'],
+    ['2026-12-03T13:29', '盤中'],
+    ['2026-12-03T13:30', null],
+    ['2026-12-05T10:00', null], // Saturday
+  ])('%s Taipei -> %s', (time, name) => {
+    expect(sessionName('tse', taipei(time))).toBe(name)
+  })
+
+  it('polls from the 08:30 pre-open auction to a few minutes after the close', () => {
+    expect(isQuoteWindow('tse', taipei('2026-12-03T08:29'))).toBe(false)
+    expect(isQuoteWindow('tse', taipei('2026-12-03T08:30'))).toBe(true)
+    expect(isQuoteWindow('otc', taipei('2026-12-03T13:34'))).toBe(true)
+    expect(isQuoteWindow('otc', taipei('2026-12-03T13:35'))).toBe(false)
+  })
+})
+
+describe('TAIEX futures', () => {
+  it.each([
+    ['2026-12-03T08:45', '日盤'],
+    ['2026-12-03T13:44', '日盤'],
+    ['2026-12-03T14:00', null],
+    ['2026-12-03T15:00', '夜盤'],
+    ['2026-12-03T23:59', '夜盤'],
+    ['2026-12-04T04:59', '夜盤'], // Thursday's night session, after midnight
+    ['2026-12-04T05:00', null],
+    ['2026-12-05T02:00', '夜盤'], // Saturday early morning = Friday's night session
+    ['2026-12-05T15:00', null], // no Saturday night session
+    ['2026-12-07T02:00', null], // Monday early morning: Sunday had no session
+  ])('%s Taipei -> %s', (time, name) => {
+    expect(sessionName('fut', taipei(time))).toBe(name)
+  })
+})
+
+describe('US stocks', () => {
+  it('follows New York time across daylight saving', () => {
+    // Winter (EST, UTC−5): 09:30 New York = 22:30 Taipei
+    expect(sessionName('us', newYork('2026-12-03T09:30', '-05:00'))).toBe('盤中')
+    expect(sessionName('us', newYork('2026-12-03T09:29', '-05:00'))).toBeNull()
+    // Summer (EDT, UTC−4): 09:30 New York = 21:30 Taipei
+    expect(sessionName('us', newYork('2026-07-08T09:30', '-04:00'))).toBe('盤中')
+    expect(sessionName('us', taipei('2026-07-08T21:29'))).toBeNull()
+  })
+
+  it('keeps polling 20 minutes after the close for the delayed feed', () => {
+    expect(isQuoteWindow('us', newYork('2026-12-03T16:19', '-05:00'))).toBe(true)
+    expect(isQuoteWindow('us', newYork('2026-12-03T16:20', '-05:00'))).toBe(false)
+  })
+})
+
+describe('taipeiDate', () => {
+  it('rolls over at Taipei midnight, not UTC midnight', () => {
+    expect(taipeiDate(new Date('2026-12-03T15:59:00Z'))).toBe('2026-12-03')
+    expect(taipeiDate(new Date('2026-12-03T16:00:00Z'))).toBe('2026-12-04')
+  })
+})

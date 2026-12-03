@@ -20,6 +20,10 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
 
   const doFetch = async () => {
+    // Dev builds log every upstream request so reload loops or runaway polling are visible.
+    if (import.meta.env.DEV && import.meta.env.MODE !== 'test') {
+      console.debug(`[tickside] ${source} ${url}`)
+    }
     try {
       return await fetch(url, { ...init, signal: combined })
     } catch (cause) {

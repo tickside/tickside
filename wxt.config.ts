@@ -24,6 +24,11 @@ export default defineConfig({
     host_permissions: DATA_SOURCE_HOSTS,
     action: { default_title: 'tickside' },
   },
+  // `pnpm dev` browser: a persistent profile so extension storage (watchlists, settings) survives
+  // restarts. Lives under .wxt/ (git-ignored); delete the folder for a clean profile.
+  webExt: {
+    chromiumArgs: ['--user-data-dir=./.wxt/chrome-data'],
+  },
   vite: () => ({
     plugins: [tailwindcss()],
     // `pnpm analyze` builds with source maps to attribute bundle bytes to packages.

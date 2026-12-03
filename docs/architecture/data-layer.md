@@ -11,8 +11,9 @@ src/data/
     request.ts       requestJson / requestText：逾時、限流、JSON 解析、zod 驗證
     rate-limiter.ts  滑動視窗限流、單一 FIFO 佇列、可共用的計數儲存
   sources/
-    mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts
-    yahoo/           Yahoo 股市：client.ts、chart.ts
+    mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts（台股報價）
+    yahoo/           Yahoo 股市：client.ts（yahooLimiter、{raw} 數字解析）、
+                     stock-list.ts（期貨、美股報價）、chart.ts（各市場 K 線）
 ```
 
 ## 一個來源模組的寫法
@@ -42,6 +43,8 @@ src/data/
   1. 跑 `pnpm test:live` 確認。
   2. 更新 schema、fixture、data-sources.md。
 - `requestJson` 預設逾時 10 秒，不會自動重試。重試交給輪詢的下一次執行。
+- dev build 會用 `console.debug` 印出每個請求，見 [performance.md](performance.md)「開發模式」。
+- **Yahoo 的回應用請求的 ids 對回 id**（`yahooLookup`），不要解析 Yahoo 代號。回應順序也不保證和請求一致。
 
 ## 新增一個資料來源的步驟
 

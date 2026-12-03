@@ -1,0 +1,146 @@
+import { venueOf, type InstrumentId, type Venue } from './instrument'
+
+/**
+ * Per-venue trading facts. Everything that differs between Taiwan stocks, TAIEX futures and US
+ * stocks is looked up here instead of being assumed elsewhere.
+ *
+ * Exchange holidays are not modelled yet: on a weekday holiday a venue reports an open session
+ * that has no trades. Polling then returns unchanged snapshots — wasteful, not wrong.
+ * Session times are the commonly published schedules; verify against exchange notices when the
+ * holiday calendar is added.
+ */
+export interface TradingSession {
+  name: string
+  /** Minutes after local midnight. */
+  open: number
+  /** Minutes after local midnight; smaller than `open` when the session crosses midnight. */
+  close: number
+}
+
+export interface Market {
+  venue: Venue
+  label: string
+  timeZone: string
+  currency: 'TWD' | 'USD'
+  /** Unit of `Quote.volume` and order-book sizes for this venue. */
+  volumeUnit: '張' | '口' | '股'
+  sessions: readonly TradingSession[]
+  /**
+   * Extra polling time around sessions: pre-open auctions before, closing auctions and delayed
+   * feeds (Yahoo US quotes lag 15 min) after.
+   */
+  quotePadding: { before: number; after: number }
+}
+
+const hm = (hours: number, minutes = 0) => hours * 60 + minutes
+
+const TW_STOCK = {
+  timeZone: 'Asia/Taipei',
+  currency: 'TWD',
+  volumeUnit: '張',
+  sessions: [{ name: '盤中', open: hm(9), close: hm(13, 30) }],
+  quotePadding: { before: 30, after: 5 },
+} as const
+
+export const MARKETS: Readonly<Record<Venue, Market>> = {
+  tse: { venue: 'tse', label: '上市', ...TW_STOCK },
+  otc: { venue: 'otc', label: '上櫃', ...TW_STOCK },
+  fut: {
+    venue: 'fut',
+    label: '期貨',
+    timeZone: 'Asia/Taipei',
+    currency: 'TWD',
+    volumeUnit: '口',
+    sessions: [
+      { name: '日盤', open: hm(8, 45), close: hm(13, 45) },
+      { name: '夜盤', open: hm(15), close: hm(5) },
+    ],
+    quotePadding: { before: 15, after: 5 },
+  },
+  us: {
+    venue: 'us',
+    label: '美股',
+    timeZone: 'America/New_York',
+    currency: 'USD',
+    volumeUnit: '股',
+    sessions: [{ name: '盤中', open: hm(9, 30), close: hm(16) }],
+    quotePadding: { before: 5, after: 20 },
+  },
+}
+
+export function marketOf(id: InstrumentId): Market {
+  return MARKETS[venueOf(id)]
+}
+
+export interface ZonedClock {
+  /** 0 = Sunday … 6 = Saturday */
+  weekday: number
+  /** Minutes after local midnight. */
+  minutes: number
+  /** Local calendar date, `YYYY-MM-DD`. */
+  date: string
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>()
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** Wall-clock time in `timeZone`, DST-aware via Intl. */
+export function zonedClock(at: Date, timeZone: string): ZonedClock {
+  let formatter = formatters.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      weekday: 'short',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    formatters.set(timeZone, formatter)
+  }
+  const parts: Record<string, string> = {}
+  for (const { type, value } of formatter.formatToParts(at)) parts[type] = value
+  return {
+    weekday: WEEKDAYS.indexOf(parts.weekday ?? ''),
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+  }
+}
+
+const isWeekday = (day: number) => day >= 1 && day <= 5
+
+/**
+ * The session `at` falls in, optionally widened by `padding` minutes. A session crossing midnight
+ * belongs to the trading day it opened on, so Saturday 02:00 is still Friday's night session.
+ */
+export function activeSession(
+  market: Market,
+  at: Date,
+  padding: { before: number; after: number } = { before: 0, after: 0 },
+): TradingSession | null {
+  const { weekday, minutes } = zonedClock(at, market.timeZone)
+  for (const session of market.sessions) {
+    const start = session.open - padding.before
+    const end =
+      (session.close < session.open ? session.close + 1440 : session.close) + padding.after
+    // daysAgo = 0: a session that opened today; 1: one that opened yesterday and runs past midnight.
+    for (const daysAgo of [0, 1]) {
+      const t = minutes + daysAgo * 1440
+      if (t >= start && t < end && isWeekday((weekday - daysAgo + 7) % 7)) return session
+    }
+  }
+  return null
+}
+
+/** Whether quotes for this venue can still change, i.e. whether polling is worthwhile. */
+export function isQuoteWindow(venue: Venue, at: Date): boolean {
+  const market = MARKETS[venue]
+  return activeSession(market, at, market.quotePadding) !== null
+}
+
+/** Taipei calendar date as `YYYY-MM-DD`. */
+export function taipeiDate(at: Date): string {
+  return zonedClock(at, 'Asia/Taipei').date
+}

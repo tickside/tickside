@@ -54,7 +54,16 @@ GET https://mis.twse.com.tw/stock/data/all_etf.txt?_=<timestamp>
 GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fields=avgPrice%2Corderbook;symbols=2330.TW
 ```
 
-- **誰在用**：Y（台股、期貨報價主來源，大盤 tooltip 也用它）；D（個股詳情頁的內外盤、均價、成交值、產業，每 10 秒）。
+- **誰在用**：
+  - Y：台股、期貨報價的主來源，大盤 tooltip 也用它。
+  - D：個股詳情頁的內外盤、均價、成交值、產業，每 10 秒。
+  - **tickside**：期貨與美股報價的主來源（`src/data/sources/yahoo/stock-list.ts`）。
+- **[已驗證 2026-12-03] 細節**：
+  - 回應順序和請求順序不一定相同。
+  - 美股有 `exchangeDataDelayedBy: 15`（延遲 15 分鐘），台股與期貨為 0。
+  - 台股的 `volume` 單位是股；期貨的 `volume` 與 `orderbook[].bidVol` 單位是口。
+  - 數字欄位 `raw` 是字串（例如 `"2315"`）。沒有值時是 `"-"`，例如美股與指數沒有 `limitUpPrice`。
+  - 美股指數 `^GSPC`、`^IXIC`、`^DJI`、`^SOX` 都查得到。
 - **驗證**：[已驗證 2026-12-03]
   - 可查：台股 `2330.TW`、上櫃 `.TWO`、指數 `^TWII` / `^TWOII`、期貨 `WTX&`（15:00 後有夜盤報價）、美股 `AAPL`。
   - yStock 查美股時是去爬 HTML，但這個 JSON 端點其實直接支援美股。
@@ -305,7 +314,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 - 期交所開放資料：三大法人期貨未平倉、Put/Call 比。
 - 公開資訊觀測站：月營收、重大訊息。
 - 注意股、處置股公告。
-- 交易所休市日（證交所 OpenAPI `holidaySchedule`，需要給 `domain/market-session.ts` 用）。
+- 交易所休市日（證交所 OpenAPI `holidaySchedule`，需要給 `domain/market.ts` 用）。
 
 ## 風險整理
 

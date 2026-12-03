@@ -1,2 +1,28 @@
+import { z } from 'zod/mini'
+
+import { createRateLimiter, sharedLimiterStore } from '../../http/rate-limiter'
+
 export const YAHOO_SOURCE = 'yahoo'
 export const YAHOO_RESOURCE = 'https://tw.stock.yahoo.com/_td-stock/api/resource'
+
+/**
+ * One budget for every Yahoo request from every extension page. No known threshold; requests are
+ * batched (one per poll per resource), so this mostly guards against bugs and dev reload loops.
+ */
+export const yahooLimiter = createRateLimiter({
+  limit: 8,
+  windowMs: 5_000,
+  store: sharedLimiterStore('tickside:limiter:yahoo'),
+})
+
+/** Yahoo wraps numbers as `{ raw, fmt }`; `raw` may be a number, a numeric string or `"-"`. */
+export const yahooNumber = z.optional(
+  z.nullable(z.object({ raw: z.optional(z.nullable(z.union([z.number(), z.string()]))) })),
+)
+
+export function rawNumber(value: z.infer<typeof yahooNumber> | string | number): number | null {
+  const raw = typeof value === 'object' && value !== null ? value.raw : value
+  if (raw === null || raw === undefined || raw === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
+}

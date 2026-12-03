@@ -9,7 +9,8 @@
 ## 目前狀態
 
 - **M0 基礎建設：完成**（2026-12-03）。
-- **下一步：M1 的第一項，多市場識別碼與市場資料表。** 這一項會影響儲存結構與自選清單，要先做。
+- **M1 進行中**：多市場識別碼、市場資料表、Yahoo 報價來源已完成。
+- **下一步：使用者資料儲存**（自選、分組、持股、設定的資料結構，要寫 ADR）。
 
 ### 已完成
 
@@ -19,7 +20,7 @@
   - 工具：oxlint／oxfmt、Vitest（unit、live）、bundle 預算檢查、Playwright smoke 截圖。
   - 分層架構與 lint 強制規則，包含 `compute/` 層的規則。
   - 資料層：request、限流、`SourceError`、zod/mini 驗證；已接上 MIS 報價與 Yahoo K 線。
-  - 領域模型：`SecurityId`、`Quote`、`Candle`、台股交易時段。
+  - 領域模型：`Quote`、`Candle`。
   - 設計 token：表面、文字、狀態、行情、熱力圖、圖表、疊加線色票，可切換紅漲綠跌與綠漲紅跌。
   - 骨架畫面：popup 與 side panel 顯示加權、櫃買指數，可互相切換。
   - 文件體系：AGENTS、架構文件、ADR 0001–0006。
@@ -28,11 +29,9 @@
 
 ### M1 自選股與報價核心（台股、台指期、美股一起做）
 
-- [ ] **多市場識別碼與市場資料表**（[ADR 0006](decisions/0006-multi-market-from-m1.md)）：
-  - venue 新增 `fut`、`us`，代號依 venue 分別驗證。
-  - 每個市場記錄時段（含台指期夜盤、美股夏令時間）、幣別、量的單位。
-  - 以各市場的輪詢時段取代 `isQuoteWindow`。
-- [ ] **Yahoo `stockList` 報價來源**：期貨、美股的主來源，並依 venue 分流報價 query，合併成最少的請求。
+- [x] **多市場識別碼與市場資料表**（[ADR 0006](decisions/0006-multi-market-from-m1.md)）：`InstrumentId` 支援 `tse`、`otc`、`fut`、`us`；`MARKETS` 記錄時段（含夜盤、夏令時間）、幣別、量的單位、輪詢延伸。
+- [x] **Yahoo `stockList` 報價來源**：期貨、美股的主來源；報價 query 依 venue 分流，各市場只在自己的時段輪詢。
+- [x] **dev 防暴量**：報價 `staleTime`、Yahoo 限流器、dev 請求記錄、固定的 dev 瀏覽器 profile。
 - [ ] **使用者資料儲存**：決定自選、分組、持股、設定的資料結構與 storage 分配。
   - 要考慮 `chrome.storage.sync` 的容量限制（單一 key 8 KB、總量 100 KB）與版本遷移。
   - 可以考慮 WXT 的 `wxt/utils/storage`（`defineItem` 支援版本與遷移）。

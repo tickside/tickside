@@ -38,7 +38,7 @@
                 │                        │
                 └──────────┬─────────────┘
                         domain/
-                        型別與最基本的規則：SecurityId、Quote、Candle、交易時段、手續費
+                        型別與最基本的規則：InstrumentId、市場資料表、Quote、Candle、手續費
 ```
 
 核心想法是 **data → compute → features**：
@@ -97,7 +97,7 @@ src/
   data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
-  domain/             symbol.ts、quote.ts、candle.ts、market-session.ts
+  domain/             instrument.ts、market.ts、quote.ts、candle.ts
   styles/main.css     Tailwind 入口與設計 token
 tests/fixtures/       錄製的上游回應（單元測試用）
 scripts/              check-bundle.mjs、smoke.mjs、build-icons.sh
@@ -108,27 +108,55 @@ design/icon.svg       圖示原稿
 
 ```
 IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
-                                     │  queryKey ['quotes', 排序後的 ids]
-                                     │  refetchInterval：盤中 5 秒，盤後停止（domain/market-session）
+                                     │  依 venue 分成兩組（quoteSourceOf）：
+                                     │    tse / otc → MIS；fut / us → Yahoo stockList
+                                     │  每組一個 query：key ['quotes', source, 排序後的 ids]
+                                     │  refetchInterval：組內任一市場在輪詢時段內才每 5 秒輪詢（domain/market）
+                                     │  staleTime 5 秒：重新掛載（含 dev HMR）不會多發請求
                                      ▼
-                         data/sources/mis/stock-info.ts
-                                     │  misLimiter（任意 5 秒內最多 4 次，popup 與 side panel 共用）
+                 data/sources/mis/stock-info.ts      data/sources/yahoo/stock-list.ts
+                                     │  各自的限流器（popup 與 side panel 共用額度）
                                      │  requestJson + zod schema → SourceError
-                                     │  normalizeStockInfo → Record<SecurityId, Quote>
+                                     │  normalize → Record<InstrumentId, Quote>
                                      ▼
-                         queries 以 mergeNewer 合併，舊快照不會覆蓋新資料
+                         queries 以 mergeNewer 合併，舊快照不會覆蓋新資料；
+                         兩組結果合併回傳，錯誤分組回報，一組失敗不影響另一組
 ```
 
 ## 識別碼
 
-- 全程式使用 `SecurityId`，格式是 `venue:code`，例如 `tse:2330`、`otc:6488`、`tse:t00`。
-- MIS、Yahoo 等來源的代號格式只在 `domain/symbol.ts` 互相轉換。
-- 上游的代號**區分大小寫**：MIS 不接受 `00631l`，而指數代號 `t00` 必須小寫。
-- **M1 會擴充 `fut:`（台指期）與 `us:`（美股）**，並加入市場資料表（時段、幣別、單位）。設計見 [ADR 0006](../decisions/0006-multi-market-from-m1.md)。目前程式碼只有 `tse` / `otc`。
+全程式使用 `InstrumentId`，格式是 `venue:code`（`domain/instrument.ts`），設計見 [ADR 0006](../decisions/0006-multi-market-from-m1.md)。
+
+| venue | 範例 | 代號規則 |
+|---|---|---|
+| `tse` / `otc` | `tse:2330`、`tse:00631L`、`tse:t00` | 英數 2–7 碼；證券轉大寫，指數 `t00` / `o00` 維持小寫 |
+| `fut` | `fut:WTX&`、`fut:WTXU6` | Yahoo 期貨代號，`&` 是近一、`@` 是近二 |
+| `us` | `us:AAPL`、`us:BRK-B`、`us:^IXIC` | ticker；指數帶 `^` |
+
+- 上游代號**區分大小寫**：MIS 不接受 `00631l`。
+- 轉換函式：
+  - 轉成 MIS 代號用 `toMisChannel`，只適用 `tse` / `otc`。
+  - 轉成 Yahoo 代號用 `toYahooSymbol`，所有 venue 都適用。
+- Yahoo 的代號單獨看會有歧義，例如 `WTX&` 和美股 ticker 分不出來。所以回應一律用 `yahooLookup(請求的 ids)` 對回原本的 id，不要直接解析代號。
+
+## 市場資料表
+
+`domain/market.ts` 的 `MARKETS` 是各市場差異的唯一來源：
+
+| venue | 時區 | 幣別 | 量的單位 | 時段 | 輪詢延伸 |
+|---|---|---|---|---|---|
+| `tse` / `otc` | Asia/Taipei | TWD | 張 | 09:00–13:30 | 前 30 分（試撮）、後 5 分 |
+| `fut` | Asia/Taipei | TWD | 口 | 日盤 08:45–13:45、夜盤 15:00–05:00 | 前 15 分、後 5 分 |
+| `us` | America/New_York | USD | 股 | 09:30–16:00 | 前 5 分、後 20 分（Yahoo 美股延遲 15 分） |
+
+- 時段數字是一般公開的時刻表，加入休市日時要再對照交易所公告核對。
+- `activeSession` 處理跨夜時段：夜盤屬於開盤那一天，所以週六 02:00 仍算週五的夜盤。
+- `zonedClock` 用 `Intl` 計算當地時間，夏令時間由瀏覽器處理。
+- `Quote.volume` 與五檔的數量都使用該市場的單位。Yahoo 回傳的台股量是「股」，normalize 時會換算成「張」。
 
 ## 開放問題
 
-- **多市場**：識別碼、市場資料表、Yahoo 報價來源尚未實作（ADR 0006，roadmap M1）。
+- **期貨指定月份合約**（例如 `WTXU6`）的代號格式已支援，但還沒有換月與到期資料。
 - **交易所休市日**尚未建模。休市日仍會照常輪詢，浪費請求但結果不會錯。資料來源候選見 data-sources §10。
 - **background service worker** 尚未建立。預計放入提醒（`chrome.alarms`）、工具列 badge、每週抓 TDCC。
 - **使用者資料的儲存結構**（自選、分組、持股、設定）尚未設計。要避開 `chrome.storage.sync` 的容量限制（單一 key 8 KB、總量 100 KB），見 roadmap M1。

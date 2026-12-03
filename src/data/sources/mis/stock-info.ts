@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 
 import type { PriceLevel, Quote } from '@/domain/quote'
-import { fromMisChannel, toMisChannel, type SecurityId } from '@/domain/symbol'
+import { fromMisChannel, toMisChannel, type InstrumentId } from '@/domain/instrument'
 
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
@@ -50,8 +50,8 @@ function levels(prices = '', sizes = ''): PriceLevel[] {
   })
 }
 
-export function normalizeStockInfo(response: StockInfoResponse): Record<SecurityId, Quote> {
-  const quotes: Record<SecurityId, Quote> = {}
+export function normalizeStockInfo(response: StockInfoResponse): Record<InstrumentId, Quote> {
+  const quotes: Record<InstrumentId, Quote> = {}
   for (const row of response.msgArray ?? []) {
     const id = fromMisChannel(row.ex, row.ch)
     const prevClose = positive(row.y)
@@ -84,9 +84,9 @@ export function normalizeStockInfo(response: StockInfoResponse): Record<Security
  * Rate-limited through {@link misLimiter}; callers should batch ids rather than call per id.
  */
 export async function fetchMisQuotes(
-  ids: readonly SecurityId[],
+  ids: readonly InstrumentId[],
   signal?: AbortSignal,
-): Promise<Record<SecurityId, Quote>> {
+): Promise<Record<InstrumentId, Quote>> {
   if (ids.length === 0) return {}
   const channels = ids.map(toMisChannel).join('|')
   const url = `${MIS_API}/getStockInfo.jsp?ex_ch=${encodeURIComponent(channels)}&json=1&delay=0&_=${Date.now()}`

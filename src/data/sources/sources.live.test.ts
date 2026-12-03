@@ -5,10 +5,11 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { TAIEX, TPEX_INDEX } from '@/domain/symbol'
+import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '@/domain/instrument'
 
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchYahooCandles } from './yahoo/chart'
+import { fetchYahooQuotes } from './yahoo/stock-list'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -22,5 +23,21 @@ describe('Yahoo ApacLibraCharts', () => {
   it.each(['d', 'w', 'm'] as const)('period=%s returns OHLCV bars', async (period) => {
     const charts = await fetchYahooCandles(['tse:2330'], period)
     expect(charts['tse:2330']?.length).toBeGreaterThan(100)
+  })
+})
+
+describe('Yahoo stockList', () => {
+  it('returns quotes for futures, US stocks and indices in one call', async () => {
+    const ids = [TX_NEAR, 'us:AAPL', NASDAQ] as const
+    const quotes = await fetchYahooQuotes(ids)
+    expect(Object.keys(quotes).toSorted()).toEqual([...ids].toSorted())
+  })
+})
+
+describe('Yahoo ApacLibraCharts across venues', () => {
+  it('returns daily bars for futures and US stocks', async () => {
+    const charts = await fetchYahooCandles([TX_NEAR, 'us:AAPL'], 'd')
+    expect(charts[TX_NEAR]?.length).toBeGreaterThan(20)
+    expect(charts['us:AAPL']?.length).toBeGreaterThan(100)
   })
 })

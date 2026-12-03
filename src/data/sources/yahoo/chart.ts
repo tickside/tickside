@@ -1,10 +1,10 @@
 import { z } from 'zod/mini'
 
 import type { Candle, CandlePeriod } from '@/domain/candle'
-import { fromYahooSymbol, toYahooSymbol, type SecurityId } from '@/domain/symbol'
+import { yahooLookup, type InstrumentId } from '@/domain/instrument'
 
 import { requestJson } from '../../http/request'
-import { YAHOO_RESOURCE, YAHOO_SOURCE } from './client'
+import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 
 const nullableNumbers = z.array(z.nullable(z.number()))
 
@@ -30,11 +30,17 @@ export const chartResponseSchema = z.array(chartSchema)
 
 export type ChartResponse = z.infer<typeof chartResponseSchema>
 
-/** Drops bars with any missing OHLC value (Yahoo pads gaps with nulls). */
-export function normalizeCharts(response: ChartResponse): Partial<Record<SecurityId, Candle[]>> {
-  const result: Partial<Record<SecurityId, Candle[]>> = {}
+/**
+ * Keys series by the requested ids (`lookup` from {@link yahooLookup}); unrequested symbols are
+ * dropped. Bars with any missing OHLC value are dropped too (Yahoo pads gaps with nulls).
+ */
+export function normalizeCharts(
+  response: ChartResponse,
+  lookup: ReadonlyMap<string, InstrumentId>,
+): Partial<Record<InstrumentId, Candle[]>> {
+  const result: Partial<Record<InstrumentId, Candle[]>> = {}
   for (const { symbol, chart } of response) {
-    const id = fromYahooSymbol(symbol)
+    const id = lookup.get(symbol)
     if (!id) continue
     const quote = chart.indicators.quote[0]
     const candles: Candle[] = []
@@ -52,17 +58,22 @@ export function normalizeCharts(response: ChartResponse): Partial<Record<Securit
 }
 
 /**
- * OHLCV bars for several securities in one request.
- * Each period returns at most ~361 bars (docs/research/data-sources.md §2.1).
+ * OHLCV bars for several instruments (any venue) in one request.
+ * Bar counts per period: docs/research/data-sources.md §2.1.
  */
 export async function fetchYahooCandles(
-  ids: readonly SecurityId[],
+  ids: readonly InstrumentId[],
   period: CandlePeriod,
   signal?: AbortSignal,
-): Promise<Partial<Record<SecurityId, Candle[]>>> {
+): Promise<Partial<Record<InstrumentId, Candle[]>>> {
   if (ids.length === 0) return {}
-  const symbols = encodeURIComponent(JSON.stringify(ids.map(toYahooSymbol)))
+  const lookup = yahooLookup(ids)
+  const symbols = encodeURIComponent(JSON.stringify([...lookup.keys()]))
   const url = `${YAHOO_RESOURCE}/FinanceChartService.ApacLibraCharts;period=${period};symbols=${symbols}`
-  const response = await requestJson(url, chartResponseSchema, { source: YAHOO_SOURCE, signal })
-  return normalizeCharts(response)
+  const response = await requestJson(url, chartResponseSchema, {
+    source: YAHOO_SOURCE,
+    signal,
+    limiter: yahooLimiter,
+  })
+  return normalizeCharts(response, lookup)
 }

@@ -1,4 +1,4 @@
-import type { SecurityId } from './symbol'
+import type { InstrumentId } from './instrument'
 
 export interface PriceLevel {
   price: number
@@ -7,7 +7,7 @@ export interface PriceLevel {
 }
 
 export interface Quote {
-  id: SecurityId
+  id: InstrumentId
   name: string
   /** Last traded price; `null` before the first trade of the day. */
   price: number | null
@@ -39,11 +39,11 @@ export function changeRatio(quote: Quote): number | null {
  * newer one; without this the displayed price jumps backwards.
  */
 export function mergeNewer(
-  previous: Readonly<Record<SecurityId, Quote>> | undefined,
-  next: Record<SecurityId, Quote>,
-): Record<SecurityId, Quote> {
+  previous: Readonly<Record<InstrumentId, Quote>> | undefined,
+  next: Record<InstrumentId, Quote>,
+): Record<InstrumentId, Quote> {
   if (!previous) return next
-  const merged: Record<SecurityId, Quote> = {}
+  const merged: Record<InstrumentId, Quote> = {}
   for (const quote of Object.values(next)) {
     const old = previous[quote.id]
     merged[quote.id] = old && old.time > quote.time ? old : quote

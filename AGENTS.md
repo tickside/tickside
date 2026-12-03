@@ -74,7 +74,8 @@ domain → data / compute → platform → queries → ui / features → app
   - 回應一律用 zod schema 驗證，失敗時拋出 `SourceError`。
   - 對同一個主機要自我限流。
 - 瀏覽器 API（`wxt/browser`）只能在 `platform/` 與 `entrypoints/` 使用。
-- 各來源自己的代號格式只在 `domain/symbol.ts` 轉換。程式其他地方一律使用 `SecurityId`，格式是 `tse:2330`。
+- 各來源自己的代號格式只在 `domain/instrument.ts` 轉換。程式其他地方一律使用 `InstrumentId`，格式是 `venue:code`，例如 `tse:2330`、`fut:WTX&`、`us:AAPL`。
+- 市場差異（時段、時區、幣別、量的單位）一律查 `domain/market.ts` 的 `MARKETS`，不要寫死台股的假設。
 
 詳見 [docs/architecture/overview.md](docs/architecture/overview.md)。
 
