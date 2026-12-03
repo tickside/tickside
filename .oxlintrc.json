@@ -55,9 +55,44 @@
                   "@/features/**",
                   "**/features/**",
                   "@/app/**",
-                  "**/app/**"
+                  "**/app/**",
+                  "@/compute/**",
+                  "**/compute/**"
                 ],
                 "message": "domain/ is the bottom layer and imports nothing from other layers."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/compute/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "@tanstack/*", "reka-ui", "wxt", "wxt/*", "zod", "zod/*"],
+                "message": "compute/ is pure TypeScript: deterministic functions over domain types."
+              },
+              {
+                "group": [
+                  "@/data/**",
+                  "@/platform/**",
+                  "@/queries/**",
+                  "@/ui/**",
+                  "@/features/**",
+                  "@/app/**",
+                  "**/data/**",
+                  "**/platform/**",
+                  "**/queries/**",
+                  "**/ui/**",
+                  "**/features/**",
+                  "**/app/**"
+                ],
+                "message": "compute/ may import only domain/. Fetching belongs to data/, wiring to queries/."
               }
             ]
           }
@@ -86,7 +121,9 @@
                   "@/features/**",
                   "**/features/**",
                   "@/app/**",
-                  "**/app/**"
+                  "**/app/**",
+                  "@/compute/**",
+                  "**/compute/**"
                 ],
                 "message": "data/ may import only domain/."
               }
@@ -115,7 +152,9 @@
                   "@/features/**",
                   "**/features/**",
                   "@/app/**",
-                  "**/app/**"
+                  "**/app/**",
+                  "@/compute/**",
+                  "**/compute/**"
                 ],
                 "message": "platform/ may import only domain/ and data/."
               }
@@ -173,7 +212,9 @@
                   "@/features/**",
                   "**/features/**",
                   "@/app/**",
-                  "**/app/**"
+                  "**/app/**",
+                  "@/compute/**",
+                  "**/compute/**"
                 ],
                 "message": "ui/ is presentational: props in, events out, no data access."
               }

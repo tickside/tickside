@@ -63,11 +63,13 @@
 分層由下而上：
 
 ```
-domain → data → platform → queries → ui / features → app
+domain → data / compute → platform → queries → ui / features → app
 ```
 
 - 每一層只能 import 比自己下層的模組。
-- `domain/`、`data/`、`platform/` 不依賴 Vue 或 TanStack，可以在 service worker 等任何環境執行。
+- `domain/`、`compute/`、`data/`、`platform/` 不依賴 Vue 或 TanStack，可以在 service worker 等任何環境執行。
+- `data/` 只負責取得基本資料；衍生計算（指標、聚合、條件引擎…）一律寫成 `compute/` 的純函式。
+- 沒有啟用的功能不能產生執行成本：不抓資料、不計算、不載入程式碼。
 - 所有對外 HTTP 都走 `src/data/sources/<source>/`。
   - 回應一律用 zod schema 驗證，失敗時拋出 `SourceError`。
   - 對同一個主機要自我限流。

@@ -14,7 +14,7 @@
 
 | 文件 | 內容 |
 |---|---|
-| [architecture/overview.md](architecture/overview.md) | 分層、目錄、資料流、介面 |
+| [architecture/overview.md](architecture/overview.md) | 分層（data → compute → features）、目錄、資料流、按需原則 |
 | [architecture/data-layer.md](architecture/data-layer.md) | 來源模組、驗證、限流、錯誤、測試；新增來源的步驟 |
 | [architecture/performance.md](architecture/performance.md) | 效能預算、輪詢、K 線、大型資料、量測方式 |
 | [architecture/frontend.md](architecture/frontend.md) | Vue、UI 元件、樣式與設計 token |
@@ -28,6 +28,7 @@
 | [0003](decisions/0003-zod-mini-at-source-boundary.md) | 在來源邊界用 zod/mini 驗證 | provisional |
 | [0004](decisions/0004-lightweight-charts.md) | K 線圖表用 lightweight-charts | provisional |
 | [0005](decisions/0005-polling-in-pages.md) | 由 UI 頁面輪詢，背景只負責排程工作 | provisional |
+| [0006](decisions/0006-multi-market-from-m1.md) | 多市場（台股、台指期、美股）從 M1 一起做 | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

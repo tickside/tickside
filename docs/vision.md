@@ -2,7 +2,7 @@
 
 ## 一句話
 
-一個**插件形態**的台股看盤工具：上班時看一眼方便，功能介於 yStock 與三竹之間，比現有任何台股插件都多。
+一個**插件形態**的看盤工具，以台股為主，也涵蓋台指期與美股。上班時看一眼方便，功能介於 yStock 與三竹之間，比現有任何台股插件都多。
 
 ## 背景
 
@@ -13,11 +13,24 @@
 ## 目標
 
 1. **單純的插件**：工具列 popup 隨點隨看，side panel 常駐；不做成網頁應用。
-2. **功能重、操作輕**：功能多不代表操作重。一眼看到的資訊維持簡潔，深入的功能放在第二層。
+2. **市場**：台股（上市、上櫃、ETF、指數）、台指期（含夜盤）、美股。三者從 M1 起一起支援，見 [ADR 0006](decisions/0006-multi-market-from-m1.md)。
 3. **桌面跨平台**：Chrome 與 Edge，在 Windows 與 macOS 上使用，設定可跨電腦同步。手機不在範圍內。
 4. **只用免費資料**：yStock、盯盤拿得到的資料這裡都拿得到，還會組合更多公開來源，見 [research/data-sources.md](research/data-sources.md)。
 5. **無伺服器**：所有請求都從使用者的瀏覽器直接發出，資料也存在瀏覽器裡。
 6. **不卡**：popup 每次打開都要快。效能預算見 [architecture/performance.md](architecture/performance.md)。
+
+## 設計原則：功能多，不代表產品臃腫
+
+要分開看四種複雜度：
+
+| 複雜度 | 目標 | 做法 |
+|---|---|---|
+| 功能複雜度 | **追求完整** | 只要基本資料取得到，衍生計算可以有很多玩法，見 [feature-gaps.md](feature-gaps.md) §D |
+| 工程複雜度 | **追求共用** | 新功能盡量由「資料層 → 計算層 → 功能」組合出來，不另開一條獨立管線，見 [architecture/overview.md](architecture/overview.md) |
+| 介面複雜度 | **追求克制** | 預設只顯示最常用的資訊，例如自選清單預設只有股價、漲跌幅、分時走勢；進階欄位與功能由使用者自行加入 |
+| 使用複雜度 | **追求克制** | 沒有使用的功能，不增加操作負擔，**也不產生任何執行成本**：不抓資料、不計算、不載入程式碼 |
+
+最後一條是工程上的硬性要求，做法見 [architecture/performance.md](architecture/performance.md)「按需取得、按需計算」。
 
 ## 非目標（使用者已明確表示）
 
@@ -31,8 +44,22 @@
 - 側邊欄開著，邊工作邊看分時走勢。
 - 價格到了或條件觸發時，收到桌面通知。
 - 盤後在插件裡看 K 線、指標、法人籌碼，不必另開網站。
+- 晚上看台指期夜盤與美股。
 
 ## 開放問題
 
-- 美股、期貨（含夜盤）要不要提前做？目前排在 roadmap M6。
-- 要不要支援 Firefox？Firefox 沒有 Chrome 的 side panel API，要改用 `sidebar_action`。
+### 是否支援 Firefox（產品決策，尚未決定）
+
+需要少量適配。大部分差異 WXT 會處理，剩下的集中在 `platform/`。以下依 2026-12-03 實測 `wxt build -b firefox` 與 MDN 文件整理：
+
+| 差異 | 誰處理 |
+|---|---|
+| Firefox 預設產出 MV2，`side_panel` 會自動轉成 `sidebar_action` | WXT 自動處理（已實測） |
+| 背景程式改成 event page，不是 service worker | WXT 自動處理 |
+| 切換側邊欄要改用 `browser.sidebarAction.open()`，Firefox 沒有 `sidePanel` API | 要改 `platform/surface-switch.ts` |
+| 上架 AMO 必須提供 `browser_specific_settings.gecko.id` 與 `data_collection_permissions`；`storage.sync` 也需要 add-on ID | 要改 `wxt.config.ts` |
+| MV3 的 host 權限，使用者可以隨時撤銷 | 要用 `permissions.contains` 檢查，缺少時提示使用者重新授權 |
+| `pnpm smoke` 只支援 Chromium | 要另外用 `web-ext run` 手動測試 |
+
+- 估計工作量：小到中，主要是 `platform/` 的分支處理加上手動測試。
+- 建議：維持「不阻斷」，也就是瀏覽器 API 一律走 `platform/`。等確定要支援時，再一次補齊上述差異。

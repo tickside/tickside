@@ -30,14 +30,54 @@
 ## 樣式與設計 token
 
 - Tailwind CSS 4，入口是 `src/styles/main.css`。
-- **只用語意 token，不用調色盤原色。** 例如 `bg-surface`、`text-muted-foreground`、`border`、`text-up`、`text-down`、`text-flat`。要新增顏色時，先在 `main.css` 定義 token。
-- 漲跌色依台灣慣例：**紅漲綠跌**。`text-up` 和 `text-down` 是唯一來源。
-  - 之後若要支援綠漲紅跌，只要在設定中交換這兩個 token。
-- 深色模式：`<html>` 加上 `.dark` class 時套用。
+- **只用語意 token，不用調色盤原色**（例如不要寫 `bg-red-500`）。
+  - 現有 token 不夠時，先在 `main.css` 新增，並更新下表，再使用。
+- 每個 token 都有對應的 Tailwind 類別，例如 `--up` 對應 `text-up`、`bg-up`、`border-up`。
+
+### Token 目錄
+
+| 群組 | Token | 用途 |
+|---|---|---|
+| 表面 | `background` | 頁面底色 |
+| | `surface` | 卡片、清單列 |
+| | `surface-sunken` | 輸入框、表格斑馬紋、內嵌區塊 |
+| | `surface-raised` | Popover、選單、Tooltip |
+| | `overlay` | Dialog 背後的遮罩 |
+| 文字 | `foreground` | 主要文字 |
+| | `muted-foreground` | 次要文字、標籤 |
+| | `subtle-foreground` | placeholder、停用狀態、極次要資訊 |
+| 線條 | `border` | 一般分隔線（`*` 預設） |
+| | `border-strong` | 需要強調的邊框 |
+| | `input` | 輸入元件邊框 |
+| | `ring` | 鍵盤焦點外框 |
+| 互動 | `primary` / `primary-foreground` | 主要按鈕 |
+| | `accent` / `accent-foreground` | hover、選中列的背景 |
+| | `selection` | 文字選取 |
+| 狀態 | `danger`、`warning`、`info`，各有 `-soft` 背景 | 錯誤、資料過期、提示。**不可用來表示漲跌** |
+| 行情 | `up` / `down` / `flat` | 漲、跌、平的文字與圖示 |
+| | `up-soft` / `down-soft` | 價格閃爍、漲跌背景條 |
+| | `limit-up` / `limit-down`，各有 `-foreground` | 漲停、跌停的反白底與文字 |
+| | `heat-up-1…4` / `heat-down-1…4` | 熱力圖色階（1 最淡，4 最深） |
+| 圖表 | `chart-grid`、`chart-axis`、`chart-crosshair` | 格線、座標軸文字、十字線 |
+| | `candle-up` / `candle-down` | K 棒，預設等於 `up` / `down` |
+| | `volume-up` / `volume-down` | 成交量柱（半透明） |
+| | `series-1…6` | 均線、比較線等疊加線。刻意避開純紅、純綠 |
+| 字級 | `text-2xs`（0.7rem） | 座標軸、徽章、次要數字 |
+| 圓角 | `radius-sm` / `md` / `lg` | 元件圓角 |
+
+### 規則
+
+- **漲跌色**依台灣慣例紅漲綠跌，`up`、`down` 是唯一來源。衍生的 `*-soft`、`heat-*`、`candle-*`、`volume-*` 都由這兩個 token 用 `color-mix(in oklab, …)` 算出。不要改用 `in oklch`：和無彩度的表面色混合時色相會偏移，例如綠色會變黃。
+  - 在 `<html>` 設定 `data-trend="green-up"`，就會切換成綠漲紅跌，所有衍生色跟著改變。
+  - **只能設定在 `<html>` 上**，因為衍生 token 是在根元素上計算的。
+- **狀態色與行情色分開。** 錯誤要用 `danger`，不要借用 `up` 的紅色；資料過期用 `warning`。
+- **深色模式**：在 `<html>` 加上 `.dark` class 時套用。
   - 目前跟隨系統設定（`app/mount.ts` 的 `applySystemTheme`）。
-  - 之後會由使用者設定控制。
+  - 之後改由使用者設定控制。
+- **圖表顏色**：lightweight-charts 是在 canvas 上畫，不吃 Tailwind class。要用 `getComputedStyle` 讀取 CSS 變數，主題切換時重新套用。
+  - token 是 oklch 與 `color-mix`，圖表函式庫不一定能解析。接上圖表時要寫一個轉換工具：把顏色畫到 1px canvas 再讀回 RGBA，轉成函式庫看得懂的格式。
 - 數字欄位一律加 `tabular-nums`，讓位數對齊、跳動時不會晃。
-- 基礎字級 13px（`html` 設定），配合 popup 400 × 560 的小畫面。
+- 基礎字級 13px（`html` 設定），配合 popup 400 × 560 的小畫面。Tailwind 的 rem 尺寸都以此為基準。
 
 ## 格式化（`src/ui/format.ts`）
 
