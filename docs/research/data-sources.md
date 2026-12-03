@@ -1,0 +1,312 @@
+# 免費資料來源目錄
+
+本文列出所有不用付費、不用登入就能取得的資料端點。
+
+- 大部分是**非官方、沒有文件**的介面，格式可能改變，也可能被限流。
+- 擴充功能只要在 `host_permissions` 列出主機，就能跨網域請求，不受 CORS 限制。
+- 驗證方式：從 macOS 用 `curl` 直接打端點（不帶 cookie）。這只能證明端點「可以」被呼叫，不代表在插件裡的長期穩定性。
+- 「誰在用」欄位依原始碼拆解結果：Y = yStock、D = 盯盤。
+
+## 1. 即時報價
+
+### 1.1 證交所 MIS：`getStockInfo.jsp`
+
+```
+GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_6488.tw|tse_t00.tw&json=1&delay=0&_=<timestamp>
+```
+
+- **誰在用**：D（盯盤的報價主來源，每 5 秒一次）。
+- **驗證**：[已驗證 2026-12-03] 上市、上櫃個股、加權指數 `tse_t00.tw`、櫃買指數 `otc_o00.tw`、寶島指數 `tse_FRMSA.tw` 都有回應。多檔股票用 `|` 串在同一個請求。
+- **代號格式**：`{tse|otc}_{代號}.tw`。
+- **回應**：`msgArray[]`，每檔一個物件。常用欄位如下（含意依盯盤的解析程式與實際回應比對）：
+
+| 欄位 | 意義 | 備註 |
+|---|---|---|
+| `c` / `n` / `nf` | 代號 / 簡稱 / 全名 | |
+| `ex` / `ch` | 市場（tse/otc）/ 頻道（`2330.tw`） | 盯盤用 `${ex}_${ch}` 當 key |
+| `z` | 最新成交價 | 尚無成交時可能是 `-`；盯盤的備援順序是 `z → trade.z → pz → 第一檔買價 → 昨收` |
+| `y` | 昨收（參考價） | |
+| `o` / `h` / `l` | 開 / 高 / 低 | |
+| `v` | 累積成交量（張） | |
+| `tv` | 當盤成交量 | [推論] |
+| `u` / `w` | 漲停 / 跌停價 | |
+| `a` / `f` | 五檔賣價 / 賣量，用 `_` 分隔 | |
+| `b` / `g` | 五檔買價 / 買量，用 `_` 分隔 | |
+| `t` / `tlong` | 成交時間字串 / 毫秒時間戳 | 盯盤用 `tlong` 防止新資料被舊資料覆蓋 |
+| `pz`、`ps`、`oa`、`ob`、`ot`、`trade{}` | 試撮或盤後相關欄位 | [未驗證] 確切含意待查 |
+
+- **限流**：所有 MIS 請求排成單一佇列並自我限流。證交所實際的封鎖門檻未知。
+- **時段**：盯盤只在台北時間週一至週五 09:00–13:35 輪詢（第 84–89 行）。
+
+### 1.2 證交所 MIS：ETF 淨值 `all_etf.txt`
+
+```
+GET https://mis.twse.com.tw/stock/data/all_etf.txt?_=<timestamp>
+```
+
+- **誰在用**：D（每 30 秒，自選有 `00` 開頭代號時才抓）。
+- **回應**：`a1[].msgArray[]`。欄位：`a` 代號、`f` 預估淨值、`g` 折溢價 %。
+- **驗證**：[未驗證] 只讀過程式碼，還沒實際打。
+
+### 1.3 Yahoo 股市：`StockServices.stockList`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fields=avgPrice%2Corderbook;symbols=2330.TW
+```
+
+- **誰在用**：Y（台股、期貨報價主來源，大盤 tooltip 也用它）；D（個股詳情頁的內外盤、均價、成交值、產業，每 10 秒）。
+- **驗證**：[已驗證 2026-12-03]
+  - 可查：台股 `2330.TW`、上櫃 `.TWO`、指數 `^TWII` / `^TWOII`、期貨 `WTX&`（15:00 後有夜盤報價）、美股 `AAPL`。
+  - yStock 查美股時是去爬 HTML，但這個 JSON 端點其實直接支援美股。
+- **回應欄位**：
+  - 價格：`price`、`change`、`changePercent`、`bid` / `ask`、`regularMarketOpen` / `DayHigh` / `DayLow` / `PreviousClose`
+  - 漲跌停：`limitUp` / `limitDown`（布林）、`limitUpPrice` / `limitDownPrice`
+  - 量與金額：`volume`（股）、`previousVolume`、`turnoverM`（百萬元）、`avgPrice`
+  - 內外盤：`inMarket` / `outMarket`
+  - 五檔：`orderbook[]`，每檔有 `bid`、`ask`、`bidVol`、`askVol`、`bidVolK`、`askVolK`
+  - 其他：`sectorName`、`marketStatus`、`exchange`（TAI / TWO / TFE / NMS…）、`holdingType`、`openInterest`（期貨）
+  - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
+- **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。
+
+## 2. 走勢與 K 線
+
+### 2.1 Yahoo 股市：`FinanceChartService.ApacLibraCharts`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLibraCharts;period=d;symbols=%5B%222330.TW%22%5D
+```
+
+- **誰在用**：
+  - Y：用 `type=tick` 抓當日分時。
+  - D：自選列表的迷你走勢用 `period=1m`，每 60 秒；詳情頁各區間用 1m / 5m / 30m / d / w / m；另用 `d` 計算 52 週高低。
+- **`symbols` 參數**：JSON 陣列，可一次查多檔。盯盤把整個自選清單放進同一個請求。
+- **回應**：`[{ symbol, chart: { meta, timestamp[], indicators.quote[0]{open,high,low,close,volume} } }]`。
+- **[已驗證 2026-12-03] 各 period 實測**（2330.TW）：
+
+| period | 筆數 | 涵蓋範圍 |
+|---|---|---|
+| `1m` | 266 | 當日 09:00–13:30 |
+| `5m` | 432 | 約 7 個交易日 |
+| `d` | 361 | 約 1.5 年（2025-06 起） |
+| `w` | 361 | 2019-12 起 |
+| `m` | 361 | 1996-12 起 |
+
+- **觀察**：
+  - 日、週、月 K 都固定回傳 361 筆，[推論] 伺服器有筆數上限。
+  - 有完整 OHLC，可以畫 K 棒、算技術指標；盯盤只用 `close` 畫折線。
+  - 日線最長只有約 1.5 年，長週期指標（例如 240 日均線）的資料仍夠用；要更長的日線得另找來源。
+
+### 2.2 Yahoo 股市：搜尋 `AutocompleteService`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=<關鍵字>
+```
+
+- **誰在用**：Y（把代號或名稱轉成 Yahoo symbol）。
+- **回應**：`ResultSet.Result[]`，每筆有 `symbol`、`name`。
+- **驗證**：[未驗證] 只讀過程式碼。
+
+## 3. 新聞
+
+| 端點 | 誰在用 | 說明 |
+|---|---|---|
+| `https://tw.stock.yahoo.com/rss?s=2330.TW` | D | RSS XML，用正規表示式解析 `<item>`，快取 10 分鐘 |
+| `https://tw.stock.yahoo.com/quote/{sym}/news` | Y | 爬 HTML 中的 `root.App.main` JSON，取 `StreamStore`。比較脆弱 |
+| `https://tw.stock.yahoo.com/_td-stock/api/resource/ApacStreamService;...` | Y | 期貨新聞。參數要先從期貨頁 HTML 的 `YDC-Stream` 設定組出來 |
+
+## 4. 證交所 OpenAPI（盤後、靜態資料）
+
+主機：`https://openapi.twse.com.tw/v1/`
+
+| 路徑 | 內容 | 誰在用 | 驗證 |
+|---|---|---|---|
+| `exchangeReport/STOCK_DAY_ALL` | 上市個股日成交（盯盤拿來當股票清單） | D | 未驗證 |
+| `exchangeReport/BWIBBU_ALL` | 本益比、殖利率、淨值比 | D | 未驗證 |
+| `opendata/t187ap03_L` | 上市公司基本資料（含發行股數） | D | 未驗證 |
+| `exchangeReport/TWT48U_ALL` | 除權除息預告 | D | 未驗證 |
+| `exchangeReport/MI_MARGN` | 融資融券 | — | [已驗證 2026-12-03] 200，約 470 KB |
+| `fund/T86_ALL` | 三大法人 | — | [已驗證 2026-12-03] **已失效**，302 轉到 404 頁 |
+
+### 4.1 證交所網站 RWD JSON（OpenAPI 沒有的資料）
+
+```
+GET https://www.twse.com.tw/rwd/zh/fund/T86?date=20261202&selectType=ALLBUT0999&response=json
+```
+
+- 三大法人買賣超日報。
+- [已驗證 2026-12-03]
+  - 帶前一交易日 `20261202` 時回傳 `stat: "OK"` 與資料。
+  - 當日 15:00 左右查詢回「沒有符合條件的資料」，[推論] 資料在收盤後稍晚才公布。
+
+## 5. 櫃買中心 OpenAPI
+
+主機：`https://www.tpex.org.tw/openapi/v1/`
+
+| 路徑 | 內容 | 誰在用 | 驗證 |
+|---|---|---|---|
+| `tpex_mainboard_quotes` | 上櫃個股行情（盯盤拿來當股票清單） | D | 未驗證 |
+| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | D | 未驗證 |
+| `mopsfin_t187ap03_O` | 上櫃公司基本資料 | D | 未驗證 |
+| `tpex_exright_prepost` | 除權除息 | D | 未驗證 |
+| `tpex_3insti_daily_trading` | 三大法人 | — | [已驗證 2026-12-03] 200，約 830 KB |
+
+## 6. 期交所 MIS
+
+```
+POST https://mis.taifex.com.tw/futures/api/getQuoteList
+Content-Type: application/json
+{"MarketType":"1","SymbolType":"F","KindID":"1","CID":"TXF","ExpireMonth":"","RowSize":"全部","PageNo":"","SortColumn":"","AscDesc":"A"}
+```
+
+- [已驗證 2026-12-03] 回傳 `RtData.QuoteList[]`，含臺指現貨與各月合約。
+- 欄位有 `CLastPrice`、`CRefPrice`、`CBidPrice1`、`CAskPrice1`、`CTotalVolume`、`OpenInterest` 等。
+- `MarketType` 的值：[推論] `0` 為日盤、`1` 為夜盤，待確認。
+- 目前沒有插件在用。可作為 Yahoo 期貨報價的備援或替代。
+
+## 7. 集保戶股權分散表（TDCC）
+
+### 7.1 最新一週：開放資料 CSV
+
+```
+GET https://opendata.tdcc.com.tw/getOD.ashx?id=1-5
+```
+
+- [已驗證 2026-12-03] 200，`text/csv; charset=UTF-8`（開頭有 BOM），約 2.4 MB、約 7 萬列。全市場**只有最新一週**（當時資料日期 20261127，週五）。
+- 欄位：`資料日期,證券代號,持股分級,人數,股數,占集保庫存數比例%`。
+- 證券代號**右側補空白**（`2330  `），解析時要 trim。
+- 持股分級：1–15 是持股級距（1 = 1–999 股 … 15 = 1,000,001 股以上），16 是差異數調整，17 是合計。
+- 回應標頭 `Cache-Control: no-cache`，沒有 ETag，無法用條件請求省流量。
+- `smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5` 內容相同。
+- **效能**：2.4 MB 不能在 popup 開啟時才抓。要在背景每週抓一次，只留自選股的資料。
+
+### 7.2 歷史週別：查詢頁 HTML 表單
+
+```
+GET  https://www.tdcc.com.tw/portal/zh/smWeb/qryStock          → 取 cookie 與 SYNCHRONIZER_TOKEN
+POST https://www.tdcc.com.tw/portal/zh/smWeb/qryStock
+     SYNCHRONIZER_TOKEN=…&SYNCHRONIZER_URI=/portal/zh/smWeb/qryStock&method=submit
+     &firDate=20261120&scaDate=20261120&sqlMethod=StockNo&stockNo=2330&stockName=
+```
+
+- [已驗證 2026-12-03，用 curl]
+  - 下拉選單列出 51 個週別，約一年。
+  - POST 後回傳 HTML 表格，共 16 列：級距 1–15 加合計，欄位是人數、股數、比例。
+- **限制**：
+  - 一次只能查一檔、一週，畫一年趨勢要打 51 次請求，又需要 cookie 和 token。
+  - 在擴充功能裡能否正常帶 cookie：[未驗證]。
+- **建議做法**：主要靠每週抓 §7.1 的 CSV，自己累積歷史；只有在使用者主動要求時，才用這個查詢頁補齊單一個股的歷史。
+
+## 8. 大盤總覽
+
+### 8.1 漲跌家數：Yahoo `stockList` 的 `indexMeta`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;symbols=^TWII,^TWOII
+```
+
+[已驗證 2026-12-03] 查詢指數時，回應裡附帶 `indexMeta`。欄位值的格式是 `{raw, fmt}`：
+
+| 欄位 | 意義 |
+|---|---|
+| `upCount` / `limitUpCount` | 上漲家數 / 漲停家數 |
+| `downCount` / `limitDownCount` | 下跌家數 / 跌停家數 |
+| `unchangeCount` / `noDealCount` | 平盤家數 / 未成交家數 |
+| `bidCount` / `askCount` / `dealCount` | 委買筆數 / 委賣筆數 / 成交筆數 |
+| `bidVolumeK` / `askVolumeK` / `dealVolumeK` | 委買張數 / 委賣張數 / 成交張數 |
+| `onlyBidCount` / `onlyAskCount` 等 | 只有買方或只有賣方的家數 [推論] |
+
+收盤後實測值：加權 1124 家上漲、47 家漲停、168 家下跌；櫃買 910 家上漲、189 家下跌。
+
+### 8.2 類股指數：Yahoo 類股代號加上 `stockList`
+
+- 類股清單：[已驗證] `https://tw.stock.yahoo.com/class` 頁面 HTML 中 `root.App.main` 的 `StockClassesStore`。
+  - 上市類股有 Yahoo 代號，例如水泥 `^TCMI`、半導體 `^NTSEMI`、金融 `^TFNI`、綠能環保 `IX0185.TW`。
+  - 上櫃類股只有部分有代號（例如 `IX0044.TWO`），其餘欄位是空的。
+- 報價：把類股代號放進 `stockList` 批次查詢即可 [已驗證 `^TCMI`]。
+- [推論] 類股代號清單很少變動，可以寫死在程式裡，定期跟頁面比對。
+
+### 8.3 委託與成交統計：MIS `getStatis.jsp`
+
+```
+GET https://mis.twse.com.tw/stock/api/getStatis.jsp?ex=tse&delay=0&_=<timestamp>     （需帶 JSESSIONID cookie）
+```
+
+- [已驗證 2026-12-03]
+  - 沒帶 cookie 時回 `{"rtcode":"9999"}`。
+  - 先打任一 MIS API 拿到 `JSESSIONID` 後再請求，就回傳 `detail`。
+  - 在擴充功能裡要設定 `credentials: 'include'`，能否成功：[未驗證]。
+- 內容是成交值、成交量、成交筆數，以及委買賣量與筆數、漲跌停委買賣，**不含漲跌家數**。
+- 欄位命名規則（依 MIS 前端 `refactorEntrustData` 解讀）：
+  - 前綴：`t` 整體、`f` / `s` 股票與基金（MIS 自己的對應有交錯）、`n` 創新板、`c` 認購權證、`b` 認售權證。
+  - 後綴：`z` 金額、`v` 量、`r` 筆數；`1`–`4` 是委賣筆、委買筆、委賣量、委買量。
+  - 中間碼：`u` 漲停、`w` 跌停。
+- 大盤需求多半能用 §8.1 滿足，這個端點列為備援。
+
+### 8.4 大盤分時：MIS `mis_ohlc_*.txt`
+
+```
+GET https://mis.twse.com.tw/stock/data/mis_ohlc_TSE.txt      （另有 _OTC、_FRMSA、_TW50 等）
+```
+
+- [已驗證 2026-12-03] 不需要 cookie。
+- `ohlcArray[]` 是每分鐘的指數（`c` 收盤、`s` 量、`t` 毫秒時間戳），`staticObj` 是累計成交量、成交值、成交筆數。
+- 可以當作加權指數分時圖的來源，與 Yahoo `1m` 互為備援。
+
+## 9. 排行
+
+### 9.1 Yahoo `StockServices.rank`（JSON）
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchange=TAI;limit=100;offset=0;period=1D;sortBy=-changePercent
+```
+
+- [已驗證 2026-12-03]
+  - 回傳 JSON `{ list: [...] }`，30 筆約 20 KB。
+  - 這個資源名稱沒有出現在 Yahoo 前端程式碼中，是依排行頁 SSR 資料裡的 `params` 推得後實測確認的。
+- 參數：
+  - `exchange`：`TAI`（上市）或 `TWO`（上櫃）。
+  - `limit` / `offset`：分頁。
+  - `period`：`1D`。
+  - `sortBy`：欄位名稱，前面加 `-` 表示遞減。
+- 已實測的 `sortBy`：
+
+| sortBy | 排行 | 資料時間 |
+|---|---|---|
+| `-changePercent` / `changePercent` | 漲幅 / 跌幅 | 盤中（`rankTime` 為當日 14:35） |
+| `-volume` | 成交量 | 盤中 |
+| `-turnoverK` | 成交值 | 盤中 |
+| `-dayHighLowDiff` | 振幅 | 盤中 |
+| `-foreignOverbought` | 外資買超 | 前一交易日 |
+| `-investmentTrustOverbought` | 投信買超 | 前一交易日 |
+| `-dealerOverbought` | 自營商買超 | 前一交易日 |
+
+- 每筆欄位：
+  - 行情：`symbol`、`symbolName`、`price`、`change`、`changePercent`、`volume`、`turnoverK`、`dayHigh`、`dayLow`、`limitUp`、`limitDown`
+  - 法人排行另有：`boughtK`、`soldK`、`overboughtK`、`holdK`、`holdPercent`
+- 排行頁 HTML（`/rank/change-up?exchange=TAI`，約 570 KB）的 SSR 資料內容相同，可作為 JSON 失效時的備援，但頁面太大，不適合常態使用。
+- 法人買賣超「排行」可以用這個端點；個股法人歷史仍以 §4.1、§5 為主。
+
+## 10. 候選來源（尚未調查）
+
+- 期交所開放資料：三大法人期貨未平倉、Put/Call 比。
+- 公開資訊觀測站：月營收、重大訊息。
+- 注意股、處置股公告。
+- 交易所休市日（證交所 OpenAPI `holidaySchedule`，需要給 `domain/market-session.ts` 用）。
+
+## 風險整理
+
+| 風險 | 程度 | 對策 |
+|---|---|---|
+| 非官方端點改格式或下線（例如 T86_ALL 已失效） | 必然會發生 | 資料層依來源拆開；解析失敗時保留最後一次的有效資料並標示時間 |
+| MIS 限流、封 IP | 中 | 單一佇列加自我限流；只在盤中輪詢；所有自選合併成一個請求 |
+| 爬 HTML（yStock 的美股、新聞） | 高 | 優先使用 JSON 端點，例如 `stockList` 可直接查美股 |
+| Yahoo 日線只有約 1.5 年 | 低 | 長週期改用週、月線；需要時再找其他日線來源 |
+| 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1）；真的要用時，在擴充功能環境實測 `credentials: 'include'` |
+| 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
+
+## 契約測試
+
+- `src/data/sources/sources.live.test.ts` 會對真實端點跑一輪，執行指令是 `pnpm test:live`。
+- 修改任何來源模組，或重新驗證本文件時，都要跑一次。
+- 失敗代表上游改了格式或擋了請求，不一定是程式退化。
+- 單元測試用的是錄製下來的回應，放在 `tests/fixtures/<source>/`。

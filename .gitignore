@@ -1,0 +1,11 @@
+node_modules/
+.output/
+.wxt/
+web-ext.config.ts
+*.log
+.DS_Store
+
+# 第三方插件安裝包與解出的原始碼（版權屬原作者，僅供本機參考，見 AGENTS.md）
+*.zip
+research/extracted/
+research/pretty/
