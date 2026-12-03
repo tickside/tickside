@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "useTabs": false,
+  "tabWidth": 2,
+  "printWidth": 100,
+  "singleQuote": true,
+  "semi": false,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "sortTailwindcss": {
+    "stylesheet": "./src/styles/main.css",
+    "functions": ["cn", "cva"]
+  },
+  "ignorePatterns": [
+    "node_modules",
+    ".output",
+    ".wxt",
+    "research",
+    "docs/**",
+    "**/*.md",
+    "pnpm-lock.yaml",
+    "tests/fixtures/**"
+  ]
+}

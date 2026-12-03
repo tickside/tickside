@@ -1,0 +1,32 @@
+import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'wxt'
+
+// Host permissions are the allowlist of upstream data sources (docs/research/data-sources.md).
+// Adding a source means adding its host here and a row in that document.
+const DATA_SOURCE_HOSTS = [
+  'https://mis.twse.com.tw/*',
+  'https://www.twse.com.tw/*',
+  'https://openapi.twse.com.tw/*',
+  'https://www.tpex.org.tw/*',
+  'https://mis.taifex.com.tw/*',
+  'https://tw.stock.yahoo.com/*',
+  'https://opendata.tdcc.com.tw/*',
+]
+
+export default defineConfig({
+  srcDir: 'src',
+  modules: ['@wxt-dev/module-vue'],
+  imports: false,
+  manifest: {
+    name: 'tickside',
+    description: '台股看盤：即時報價、K 線、籌碼，常駐瀏覽器側邊欄',
+    permissions: ['storage', 'alarms', 'notifications', 'sidePanel'],
+    host_permissions: DATA_SOURCE_HOSTS,
+    action: { default_title: 'tickside' },
+  },
+  vite: () => ({
+    plugins: [tailwindcss()],
+    // `pnpm analyze` builds with source maps to attribute bundle bytes to packages.
+    build: { sourcemap: process.env.ANALYZE === '1' },
+  }),
+})

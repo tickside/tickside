@@ -1,0 +1,210 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "vue", "import", "vitest", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "ignorePatterns": ["node_modules", ".output", ".wxt", "research", "docs"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/consistent-type-imports": "error",
+    "import/no-cycle": "error",
+    "no-console": [
+      "warn",
+      {
+        "allow": ["warn", "error"]
+      }
+    ],
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css"]
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**", "*.config.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      "files": ["src/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "@tanstack/*", "reka-ui", "wxt", "wxt/*", "zod", "zod/*"],
+                "message": "domain/ is pure TypeScript: no framework, platform or validation imports."
+              },
+              {
+                "group": [
+                  "@/data/**",
+                  "**/data/**",
+                  "@/platform/**",
+                  "**/platform/**",
+                  "@/queries/**",
+                  "**/queries/**",
+                  "@/ui/**",
+                  "**/ui/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**"
+                ],
+                "message": "domain/ is the bottom layer and imports nothing from other layers."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/data/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "@tanstack/*", "reka-ui", "wxt", "wxt/*"],
+                "message": "data/ is framework-free: plain fetch + zod, callable from any context."
+              },
+              {
+                "group": [
+                  "@/platform/**",
+                  "**/platform/**",
+                  "@/queries/**",
+                  "**/queries/**",
+                  "@/ui/**",
+                  "**/ui/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**"
+                ],
+                "message": "data/ may import only domain/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/platform/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "@tanstack/*", "reka-ui"],
+                "message": "platform/ wraps browser APIs and stays framework-free."
+              },
+              {
+                "group": [
+                  "@/queries/**",
+                  "**/queries/**",
+                  "@/ui/**",
+                  "**/ui/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**"
+                ],
+                "message": "platform/ may import only domain/ and data/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/queries/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["wxt/browser"],
+                "message": "Browser APIs go through platform/."
+              },
+              {
+                "group": [
+                  "@/ui/**",
+                  "**/ui/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**"
+                ],
+                "message": "queries/ sits below ui/, features/ and app/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["wxt/browser"],
+                "message": "Browser APIs go through platform/."
+              },
+              {
+                "group": [
+                  "@/data/**",
+                  "**/data/**",
+                  "@/platform/**",
+                  "**/platform/**",
+                  "@/queries/**",
+                  "**/queries/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**"
+                ],
+                "message": "ui/ is presentational: props in, events out, no data access."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/features/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["wxt/browser"],
+                "message": "Browser APIs go through platform/."
+              },
+              {
+                "group": ["@/data/**", "**/data/**"],
+                "message": "Features read data through queries/, never sources directly."
+              },
+              {
+                "group": ["@/app/**", "**/app/**"],
+                "message": "app/ composes features, not the other way round."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

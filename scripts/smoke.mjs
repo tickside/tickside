@@ -1,0 +1,69 @@
+// Loads the built extension into Chromium, opens each extension page, and saves screenshots plus
+// console errors to .output/smoke/. Run after `pnpm build`. Used to verify UI changes visually.
+//
+//   pnpm smoke              # popup + sidepanel at their native sizes
+//   pnpm smoke --dark       # same, with prefers-color-scheme: dark
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import { chromium } from 'playwright'
+
+const EXTENSION = resolve('.output/chrome-mv3')
+const OUT = resolve('.output/smoke')
+const dark = process.argv.includes('--dark')
+const PAGES = [
+  { name: 'popup', viewport: { width: 400, height: 560 } },
+  { name: 'sidepanel', viewport: { width: 380, height: 800 } },
+]
+
+mkdirSync(OUT, { recursive: true })
+const context = await chromium.launchPersistentContext(
+  join(tmpdir(), `tickside-smoke-${Date.now()}`),
+  {
+    channel: 'chromium',
+    headless: true,
+    colorScheme: dark ? 'dark' : 'light',
+    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+  },
+)
+
+let worker = context.serviceWorkers()[0]
+let extensionId
+if (worker) extensionId = new URL(worker.url()).host
+if (!extensionId) {
+  // No background entrypoint yet: read the id from the extensions page instead.
+  const page = await context.newPage()
+  await page.goto('chrome://extensions')
+  extensionId = await page.evaluate(async () => {
+    const items = await chrome.management.getAll()
+    return items.find((item) => item.name === 'tickside')?.id
+  })
+  await page.close()
+}
+if (!extensionId) throw new Error('Extension did not load')
+
+const report = []
+for (const { name, viewport } of PAGES) {
+  const page = await context.newPage()
+  await page.setViewportSize(viewport)
+  const errors = []
+  page.on('console', (msg) => msg.type() === 'error' && errors.push(msg.text()))
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const started = Date.now()
+  await page.goto(`chrome-extension://${extensionId}/${name}.html`)
+  await page.waitForLoadState('networkidle')
+  const loadMs = Date.now() - started
+  const file = join(OUT, `${name}${dark ? '-dark' : ''}.png`)
+  await page.screenshot({ path: file })
+  report.push({ page: name, loadMs, screenshot: file, errors })
+  await page.close()
+}
+
+await context.close()
+writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2))
+for (const { page, loadMs, screenshot, errors } of report) {
+  console.log(`${errors.length ? '✘' : '✔'} ${page}: networkidle in ${loadMs}ms → ${screenshot}`)
+  for (const error of errors) console.log(`    ${error}`)
+}
+process.exit(report.some((r) => r.errors.length) ? 1 : 0)
