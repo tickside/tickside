@@ -1,0 +1,85 @@
+# 效能
+
+popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**冷啟動速度就是使用者體感**。本文列出預算、規則與量測方式。
+
+## 預算
+
+| 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
+|---|---|---|---|
+| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 56.8 KB | `pnpm check:bundle`，已包含在 `verify` |
+| 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次 MIS 請求 | `pnpm smoke` 的輸出 |
+| 首次載入 bundle 的組成 | — | zod/mini 與 Vue 執行時期最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
+
+- 超過預算時，優先把新程式碼改成延遲載入。
+- 真的要調高預算，要在本表寫下理由。
+
+## 首次載入
+
+- **首屏以外的東西一律延遲載入。** 用 `defineAsyncComponent` 或動態 `import()`，例如：
+  - 個股詳情頁
+  - K 線圖：lightweight-charts v5 本身約 55 KB gzip，一定要延遲載入
+  - 設定頁
+- 擴充功能的延遲載入 chunk 是從本機讀取，沒有網路成本，主要成本是解析與執行。
+- **先顯示快取。** popup 開啟時應立即顯示上次的報價，再於背景更新。
+  - 尚未實作，見 roadmap M1：把 TanStack Query 快取寫入 `chrome.storage.local`，開啟時先還原。
+- **不在執行時下載字型。** 只用系統字型（`styles/main.css` 的 `--font-sans`）。盯盤從 jsDelivr 載入思源黑體，在公司網路擋 CDN 時會出問題。
+- 依賴套件要算 gzip 成本：
+  - zod 用 `zod/mini`，原本整包 76 KB，改用後首次載入從 224 KB 降到 159 KB（未壓縮）。
+  - 引入大型套件前先跑 `pnpm analyze` 確認影響。
+
+## 網路與輪詢
+
+- **只在可能變動時輪詢。** 報價只在台北時間 08:30–13:35 輪詢（`domain/market-session.ts` 的 `isQuoteWindow`）；盤後停止，只顯示最後的資料。
+- **合併請求。** 一個畫面所需的所有代號合併成一個請求，用 query key 去重。
+- **共用限流。** 同一主機的請求走同一個限流器；popup 與 side panel 共用同一份額度。
+- **頻率分級**：
+
+| 資料 | 頻率 |
+|---|---|
+| 報價、五檔 | 5 秒 |
+| 分時走勢 | 60 秒 |
+| 日 K | 盤中 60 秒更新最後一根，其餘快取一天 |
+| 法人、融資券 | 每天一次（盤後公布） |
+| 集保 | 每週一次 |
+
+- popup 與 side panel 同時開著時，會各自輪詢一次，請求數變成兩倍，限流器會擋住超量。取捨見 [ADR 0005](../decisions/0005-polling-in-pages.md)。
+
+## 渲染
+
+- **長清單要虛擬化。** 超過約 50 列就用 `@tanstack/vue-virtual`，只渲染看得到的列。
+- **大型陣列不要深層 reactive。**
+  - K 棒、分時資料用 `shallowRef`，或直接交給圖表，不要放進 `reactive()`。
+  - TanStack Query 的 `structuralSharing` 會深度比較資料。對幾千筆的 K 線陣列可以關掉，改用整份替換。
+- **價格閃爍提示**用 CSS animation，以 class 觸發，不要用 JS 計時器逐格修改樣式。
+- **清單中的迷你走勢**用 SVG `polyline`，或一個共用的 canvas 畫。**不要每一列建立一個圖表實例。**
+
+## K 線圖
+
+lightweight-charts 用 canvas 繪製，選型理由見 [ADR 0004](../decisions/0004-lightweight-charts.md)。
+
+- **資料量很小。** Yahoo 每個週期最多約 361 根。畫圖本身不會是瓶頸，瓶頸通常在使用方式。
+- **使用規則：**
+  1. 一個詳情畫面只建立一個 chart 實例。實例用 `markRaw` 包起來，不要讓 Vue 追蹤。
+  2. 第一次載入用 `series.setData()`；之後輪詢只用 `series.update(lastBar)` 更新最後一根，不要每次重設全部資料。
+  3. 元件 unmount 時呼叫 `chart.remove()` 釋放資源，否則 popup 和 side panel 反覆開關會累積記憶體。
+  4. 尺寸用 `autoSize: true`，交給內建的 ResizeObserver 處理。
+- **技術指標**寫成 `domain/` 的純函式，接收 `Candle[]` 回傳數值陣列，時間複雜度 O(n)。
+  - 依 candles 陣列的參考做 memoize。
+  - 只有最後一根變動時，可以只重算最後一個值；等量測出瓶頸再做這個最佳化。
+- 指標量大時（多條均線、多個副圖），先量測再考慮放進 Web Worker。目前資料量下不需要。
+
+## 大型資料
+
+- 適用對象：TDCC 集保 CSV（約 2.4 MB）、證交所與櫃買的 OpenAPI 全市場 JSON（數百 KB）。
+- 處理原則：
+  - **不在 popup 開啟的路徑上抓取或解析。**
+  - 由背景 service worker 依排程（`chrome.alarms`）抓取並解析。
+  - 只保留需要的部分，例如自選股或精簡過的對照表，存進 `chrome.storage.local` 或 IndexedDB；UI 只讀這份小資料。
+  - `chrome.storage.local` 預設上限 10 MB。真的不夠時，再加 `unlimitedStorage` 權限。
+
+## 量測方式
+
+- `pnpm check:bundle`：首次載入的 gzip 大小，超過預算就失敗。
+- `pnpm smoke`：每個頁面到 networkidle 的時間與截圖。
+- `pnpm analyze`：bundle 組成。
+- Chrome DevTools：在 popup 上按右鍵選「檢查」，用 Performance 面板錄製開啟過程。

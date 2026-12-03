@@ -2,22 +2,27 @@
 
 台股看盤瀏覽器擴充功能（Chrome / Edge）。
 
-上班時點一下工具列、或開在側邊欄就能看盤；功能比 yStock、盯盤這類輕量插件多得多（K 線、技術指標、籌碼、期貨、大盤總覽、條件提醒…），但仍維持插件形態，不做成網頁應用。
+點一下工具列就能看盤，也可以常駐在側邊欄。功能比 yStock、盯盤這類輕量插件多得多（K 線、技術指標、籌碼、大盤總覽、排行、條件提醒…），但仍然是插件，不是網頁應用。
 
 - 個人使用、免費、無伺服器
-- 只使用免費可取得的公開資料（證交所、櫃買中心、期交所、Yahoo 股市）
+- 只使用免費公開資料：證交所、櫃買中心、期交所、集保、Yahoo 股市
 
-## 狀態
+## 開發
 
-調查與規格階段，尚無程式碼。
+需要 Node 24（見 `mise.toml`）與 pnpm 12。
+
+```sh
+pnpm install
+pnpm dev          # 開一個已載入擴充功能的 Chrome，支援 HMR
+pnpm build        # 產出 .output/chrome-mv3/，可在 chrome://extensions「載入未封裝項目」
+pnpm verify       # 型別、lint、格式、測試、build、bundle 預算
+```
+
+完整指令與工作流程見 [AGENTS.md](AGENTS.md)。
 
 ## 文件
 
 - [產品定位](docs/vision.md)
-- [功能缺口與候選功能](docs/feature-gaps.md)
-- [現有插件比較](docs/research/competitors.md)
-- [免費資料來源目錄](docs/research/data-sources.md)
-- [yStock 拆解](docs/research/ystock-teardown.md)
-- [盯盤拆解](docs/research/dingpan-teardown.md)
-
-完整索引見 [docs/README.md](docs/README.md)；給 AI agent 的工作指引見 [AGENTS.md](AGENTS.md)。
+- [進度與下一步](docs/roadmap.md)
+- [架構總覽](docs/architecture/overview.md)
+- [文件索引](docs/README.md)

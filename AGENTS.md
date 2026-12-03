@@ -1,55 +1,107 @@
 # AGENTS.md
 
-給在本專案工作的 AI agent 的指引。`CLAUDE.md` 透過 import 指向本檔，兩者內容一致，只維護這一份。
+給在本專案工作的 AI agent 的指引。`CLAUDE.md` 只 import 本檔，只維護這一份。
 
-## 專案是什麼
+本檔每次都會載入，只放**不變的規則**與**知識地圖**。細節放在地圖指向的文件，依任務需要再讀。
 
-**tickside**：一個台股看盤用的瀏覽器擴充功能（Chrome / Edge，MV3）。定位介於三竹（完整看盤）與 yStock（輕量報價）之間：插件形態、上班時看一眼方便，但功能遠多於現有插件。
+## 專案一句話
 
-- 個人使用、不收費、不架伺服器，只用**免費可取得**的資料。
-- 形態是「單純的插件」：popup + side panel，不是網頁應用。
-- 跨平台指的是桌面 OS（Windows / macOS），不是手機。
+**tickside**：台股看盤的瀏覽器擴充功能（Chrome / Edge，MV3），介面是 popup 加 side panel。
 
-完整定位見 [docs/vision.md](docs/vision.md)。
+- 功能定位在 yStock 與三竹之間。
+- 個人使用，免費、無伺服器，只用免費公開資料。
+- 產品定位詳見 [docs/vision.md](docs/vision.md)。
 
-## 目前階段
+## 知識地圖：每種事實只有一個家
 
-**調查／規格階段，尚未有程式碼。** 技術棧、目錄結構、程式碼慣例都還沒決定；決定後記錄在 `docs/decisions/` 並更新本檔。
+| 問題 | 去哪裡找 | 文件性質 |
+|---|---|---|
+| 做什麼、為什麼、不做什麼 | `docs/vision.md` | 產品定位 |
+| 現在做到哪、下一步是什麼、還有哪些未決事項 | `docs/roadmap.md` | **進度唯一來源** |
+| 系統怎麼分層、目錄放什麼 | `docs/architecture/overview.md` | 現況描述 |
+| 資料來源模組怎麼寫、怎麼新增來源 | `docs/architecture/data-layer.md` | 現況描述 |
+| 效能預算、K 線與大量資料的做法 | `docs/architecture/performance.md` | 現況描述加預算 |
+| Vue、UI 元件、樣式慣例 | `docs/architecture/frontend.md` | 現況描述 |
+| 為什麼選這個技術、這個做法 | `docs/decisions/NNNN-*.md` | 決策紀錄（ADR） |
+| 外部端點的事實（URL、欄位、驗證日期） | `docs/research/data-sources.md` | 外部事實 |
+| 競品與原始碼拆解 | `docs/research/` | 外部事實 |
+| 候選功能清單與資料可行性 | `docs/feature-gaps.md` | 需求池 |
 
-## 目錄
+## 文件規則
+
+- **一個事實只有一個家。** 改事實時改它的家，其他地方只放連結。
+- **新文件要同時登記。** 在本檔地圖或 `docs/README.md` 加一列，與新文件放在同一個 commit。
+- **不把資訊只留在對話裡。** 下列內容在同一個任務內就寫進對應文件：
+  - 使用者的指示與裁決
+  - 做出的決策
+  - 發現的事實
+  - 未完成的事
+  - 下一個 agent 需要知道的事
+- **未決事項**放在它所阻擋的文件的「開放問題」段落；`docs/roadmap.md` 的「未決事項」彙總連結過去。
+- **不寫流水帳。** 文件描述的是「現在是什麼、為什麼」，不是「做過什麼」；歷史交給 git。
+  - 過時的內容直接刪除或改寫，不要標成「舊版」留著。
+  - roadmap 中已完成的里程碑，壓縮成一行摘要。
+- **跨 session 的進行中工作**可以開 `docs/plans/<主題>.md` 暫存。工作收尾時，把結論併入正式文件，再刪除計畫檔。
+- **區分事實等級**：已驗證（附方式與日期）、推論、假設、未驗證。推論不能寫成既定行為。
+- 文件一律使用**繁體中文**；程式碼、註解、commit 訊息的 subject 可以用英文。
+
+## 決策權
+
+- **使用者（owner）決定方向，並有否決權。** 以下情況才需要先問：
+  - 方向未定，而且不同選項會導向不同結構（附上建議）。
+  - 要推翻使用者已做的決定。
+  - 動作難以復原，或影響到 repo 之外（push、發佈、動到其他專案）。
+- **其餘由 agent 決定並直接執行**，例如細部設計、技術選型、工具、重構。
+  - 有結構影響的選擇要寫 ADR，標成 `provisional`，並附理由與「何時該重新檢討」。
+  - 使用者事後覺得不對可以推翻。
+- **使用者明確指定的決策**，ADR 標 `accepted（owner）`。不要把 agent 的選擇寫成使用者的決定。
+- **自由發揮不等於各寫各的。** 動手前先讀相關的架構文件與 ADR，沿用既有模式。
+  - 要建立新模式（新的分層、新的狀態管理方式、新的元件寫法）時，先更新架構文件或寫 ADR，再寫程式。
+
+## 架構不變式（違反時 lint 會擋，見 `.oxlintrc.json`）
+
+分層由下而上：
 
 ```
-AGENTS.md / CLAUDE.md / README.md
-docs/
-  README.md                 文件索引
-  vision.md                 產品定位、目標、非目標、開放問題
-  feature-gaps.md           功能缺口與候選功能清單
-  research/
-    competitors.md          現有插件功能比較
-    data-sources.md         免費資料來源目錄（含驗證日期）
-    ystock-teardown.md      yStock v2.6.1 原始碼拆解
-    dingpan-teardown.md     盯盤 v1.2.0 原始碼拆解
-  decisions/                架構決策紀錄（ADR），做出決策時才新增
-research/                   第三方插件解壓與格式化後的原始碼（僅供參考，不進版控）
+domain → data → platform → queries → ui / features → app
 ```
 
-## 文件維護規則
+- 每一層只能 import 比自己下層的模組。
+- `domain/`、`data/`、`platform/` 不依賴 Vue 或 TanStack，可以在 service worker 等任何環境執行。
+- 所有對外 HTTP 都走 `src/data/sources/<source>/`。
+  - 回應一律用 zod schema 驗證，失敗時拋出 `SourceError`。
+  - 對同一個主機要自我限流。
+- 瀏覽器 API（`wxt/browser`）只能在 `platform/` 與 `entrypoints/` 使用。
+- 各來源自己的代號格式只在 `domain/symbol.ts` 轉換。程式其他地方一律使用 `SecurityId`，格式是 `tse:2330`。
 
-- 文件一律使用**繁體中文**。
-- 學到新事實、做出決策、或推翻舊結論時，**同一個任務內**就更新對應文件，不要只留在對話裡。
-- 清楚區分 **已驗證事實**（附驗證方式與日期）、**推論**、**假設**、**未解問題**。不要把推論寫成既定行為。
-- `docs/research/data-sources.md` 的每個端點都要標註最後驗證日期與結果；端點失效時更新狀態而非刪除，保留歷史。
-- 新增文件時同步更新 `docs/README.md` 索引與本檔的目錄區塊。
-- 架構或技術選型決策寫成 ADR：`docs/decisions/NNNN-標題.md`（背景、決策、替代方案、後果）。
+詳見 [docs/architecture/overview.md](docs/architecture/overview.md)。
+
+## 指令
+
+| 指令 | 用途 |
+|---|---|
+| `pnpm dev` | 開發模式，WXT 會開一個載入擴充功能的 Chrome |
+| `pnpm build` | 產出 `.output/chrome-mv3/` |
+| `pnpm verify` | **交付前必跑**：typecheck、lint、format 檢查、單元測試、build、bundle 預算 |
+| `pnpm test:live` | 打真實端點的契約測試（修改資料來源時要跑） |
+| `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖） |
+| `pnpm analyze` | 分析 bundle 組成 |
+| `pnpm format` | 用 oxfmt 格式化 |
+
+環境：Node 24（`mise.toml`）、pnpm 12。pnpm 預設要求套件發佈滿一天才安裝，所以最新版偶爾會晚一天才裝得到。
+
+## 工作流程
+
+1. 先讀 `docs/roadmap.md` 確認目前進度，再讀任務相關的架構文件與 ADR。
+2. 實作，並寫有意義的測試。
+   - 測試要驗證可觀察的行為。如果實作明顯寫錯，測試卻仍會通過，就要加強測試。
+   - 不要為了讓測試通過而放寬斷言，也不要 mock 掉正要驗證的那一層。
+   - 解析器用 `tests/fixtures/` 裡錄製的真實回應來測。
+3. 跑 `pnpm verify`；動到 UI 時加跑 `pnpm smoke` 並查看截圖；動到資料來源時加跑 `pnpm test:live`。
+4. 更新受影響的文件，至少要更新 `docs/roadmap.md` 的進度。
+5. 用小而完整的 commit 直接提交到 `main`（目前不開分支）。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
 
 ## 第三方原始碼（research/）
 
-- `research/extracted/`、`research/pretty/` 是從 Chrome Web Store 安裝包解出的 yStock 與盯盤程式碼，**版權屬原作者**。
-- 只用來理解資料來源、端點行為與實作手法；**不要整段複製**到本專案程式碼。
-- 不在文件裡引用它們的檔案與行號。
-
-## 資料來源原則
-
-- 只用免費、無需付費授權的來源；這些多半是非官方端點，可能改格式或限流。
-- 資料層需可替換來源：單一來源壞掉不應拖垮其他功能。
-- 對同一主機自我限流（參考盯盤對 MIS 的 4 次 / 5 秒），避免使用者 IP 被擋。
+- `research/extracted/`、`research/pretty/` 是 yStock 與盯盤的安裝包內容，**版權屬原作者**，不進版控。
+- 只用來參考端點與做法，**不要整段複製**。引用時記下檔案與行號。

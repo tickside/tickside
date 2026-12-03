@@ -1,0 +1,66 @@
+# 資料層
+
+本文描述**現況**。端點本身的事實（URL、欄位、驗證日期）記在 [research/data-sources.md](../research/data-sources.md)，不在本文。
+
+## 組成
+
+```
+src/data/
+  http/
+    errors.ts        SourceError（kind: network | timeout | http | parse | schema | upstream）
+    request.ts       requestJson / requestText：逾時、限流、JSON 解析、zod 驗證
+    rate-limiter.ts  滑動視窗限流、單一 FIFO 佇列、可共用的計數儲存
+  sources/
+    mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts
+    yahoo/           Yahoo 股市：client.ts、chart.ts
+```
+
+## 一個來源模組的寫法
+
+以 `sources/mis/stock-info.ts` 為例，每個端點模組都包含四個部分：
+
+1. **schema**：用 `zod/mini` 定義上游回應的形狀，只列出實際用到的欄位。原因見 [ADR 0003](../decisions/0003-zod-mini-at-source-boundary.md)。
+2. **normalize**：純函式，把驗證過的回應轉成 `domain/` 型別。
+   - 上游的怪異寫法在這裡處理掉，例如 `-` 表示沒有值、數字以字串傳回、代號右側補空白。
+   - normalize 之後不會再出現上游格式。
+3. **fetch 函式**：組 URL，呼叫 `requestJson(url, schema, { source, signal, limiter })`。
+   - 上游自己的錯誤格式要轉成 `SourceError('upstream')`。
+4. **測試**：
+   - 以 `tests/fixtures/<source>/` 錄製的回應測試 normalize。
+   - 用假的 `fetch` 測錯誤路徑：上游錯誤格式、回應形狀改變。
+   - 在 `sources.live.test.ts` 加一個打真實端點的契約測試。
+
+## 規則
+
+- **只能在 `data/sources/` 發出 HTTP 請求。** features 與 queries 只能呼叫 fetch 函式。
+- **一次請求查多檔。** 能批次就批次（MIS 用 `|` 分隔，Yahoo 用 JSON 陣列或逗號），不要每檔各發一個請求。
+- **同一個主機共用一個限流器**，在該來源的 `client.ts` 建立。
+  - MIS 使用 `sharedLimiterStore`，存在 `localStorage`，所以 popup 與 side panel 共用同一份額度。
+  - service worker 沒有 `localStorage`，會退回到記憶體計數。
+- **不吞錯誤。** 失敗一律拋出 `SourceError`。要不要保留舊資料、怎麼顯示，由 queries 與 UI 決定。
+- **schema 驗證失敗**（`kind: 'schema'`）代表上游改了格式。處理順序：
+  1. 跑 `pnpm test:live` 確認。
+  2. 更新 schema、fixture、data-sources.md。
+- `requestJson` 預設逾時 10 秒，不會自動重試。重試交給輪詢的下一次執行。
+
+## 新增一個資料來源的步驟
+
+1. 在 `docs/research/data-sources.md` 記錄端點，並附上驗證日期。
+2. 把主機加入 `wxt.config.ts` 的 `DATA_SOURCE_HOSTS`。
+3. 建立 `src/data/sources/<source>/client.ts`，內容是 source 名稱、base URL、需要時的限流器。
+4. 寫端點模組：schema、normalize、fetch。
+5. 錄製 fixture 到 `tests/fixtures/<source>/`，寫單元測試。
+6. 在 `sources.live.test.ts` 加契約測試，跑 `pnpm test:live`。
+7. 在 `src/queries/` 寫對應的 `useXxx()`，決定 query key、輪詢條件、快取時間。
+
+## 錄製 fixture
+
+用 curl 抓真實回應，存成 JSON。注意兩點：
+
+- 不要手動修改內容。需要邊界案例時，在測試裡另外寫合成資料。
+- 檔名表達內容，例如 `chart-d.json`。測試的 describe 標題要寫錄製日期與市場狀態（盤中或盤後）。
+
+## 開放問題
+
+- **需要 cookie 的端點**（MIS `getStatis`、TDCC 歷史查詢）還沒在擴充功能環境驗證 `credentials: 'include'`。用到時再驗證，並記錄結果。
+- **大型檔案**（TDCC 2.4 MB CSV）的解析與快取位置尚未實作。方向見 [performance.md](performance.md)。

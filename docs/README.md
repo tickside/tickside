@@ -1,17 +1,47 @@
 # 文件索引
 
+每份文件的定位與維護規則見 [AGENTS.md](../AGENTS.md)「知識地圖」與「文件規則」。
+
+## 產品與進度
+
 | 文件 | 內容 |
 |---|---|
-| [vision.md](vision.md) | 產品定位、目標、非目標、開放問題 |
-| [feature-gaps.md](feature-gaps.md) | 現有插件缺什麼、候選功能與對應資料來源 |
-| [research/competitors.md](research/competitors.md) | Chrome Web Store 上台股插件的功能比較 |
+| [vision.md](vision.md) | 產品定位、目標、非目標 |
+| [roadmap.md](roadmap.md) | **目前進度、下一步、未決事項（唯一來源）** |
+| [feature-gaps.md](feature-gaps.md) | 候選功能與資料可行性 |
+
+## 架構（描述現況）
+
+| 文件 | 內容 |
+|---|---|
+| [architecture/overview.md](architecture/overview.md) | 分層、目錄、資料流、介面 |
+| [architecture/data-layer.md](architecture/data-layer.md) | 來源模組、驗證、限流、錯誤、測試；新增來源的步驟 |
+| [architecture/performance.md](architecture/performance.md) | 效能預算、輪詢、K 線、大型資料、量測方式 |
+| [architecture/frontend.md](architecture/frontend.md) | Vue、UI 元件、樣式與設計 token |
+
+## 決策紀錄
+
+| ADR | 標題 | 狀態 |
+|---|---|---|
+| [0001](decisions/0001-extension-stack.md) | 擴充功能技術棧 | accepted（owner）＋ provisional |
+| [0002](decisions/0002-typescript-6-alias.md) | TypeScript 6 別名 | provisional |
+| [0003](decisions/0003-zod-mini-at-source-boundary.md) | 在來源邊界用 zod/mini 驗證 | provisional |
+| [0004](decisions/0004-lightweight-charts.md) | K 線圖表用 lightweight-charts | provisional |
+| [0005](decisions/0005-polling-in-pages.md) | 由 UI 頁面輪詢，背景只負責排程工作 | provisional |
+
+ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
+
+## 外部調查
+
+| 文件 | 內容 |
+|---|---|
 | [research/data-sources.md](research/data-sources.md) | 免費資料端點目錄，含欄位與驗證紀錄 |
-| [research/ystock-teardown.md](research/ystock-teardown.md) | yStock v2.6.1 原始碼拆解 |
-| [research/dingpan-teardown.md](research/dingpan-teardown.md) | 盯盤 v1.2.0 原始碼拆解 |
-| decisions/ | 架構決策紀錄（尚無） |
+| [research/competitors.md](research/competitors.md) | 現有台股插件比較 |
+| [research/ystock-teardown.md](research/ystock-teardown.md) | yStock v2.6.1 拆解 |
+| [research/dingpan-teardown.md](research/dingpan-teardown.md) | 盯盤 v1.2.0 拆解 |
 
 ## 標記慣例
 
-- **[已驗證]**：實際打過端點或讀過原始碼確認，附日期。
+- **[已驗證 YYYY-MM-DD]**：實際打過端點或讀過原始碼確認。
 - **[推論]**：依證據合理推得，但未直接驗證。
-- **[未驗證]**：聽說／文件寫的，尚未確認。
+- **[未驗證]**：只有文件或傳聞的說法，尚未確認。
