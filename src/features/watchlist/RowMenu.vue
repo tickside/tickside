@@ -58,6 +58,7 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
         :reference="reference"
         :align="align"
         :side-offset="align === 'start' ? 2 : 4"
+        :collision-padding="8"
         :class="content"
         @close-auto-focus="onCloseAutoFocus"
       >
@@ -70,7 +71,7 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
             <FolderInput class="size-3.5" />移到群組
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuSubContent :side-offset="4" :class="content">
+            <DropdownMenuSubContent :side-offset="4" :collision-padding="8" :class="content">
               <DropdownMenuItem
                 v-for="group in others"
                 :key="group.id"
@@ -87,7 +88,7 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
             <Copy class="size-3.5" />複製到群組
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
-            <DropdownMenuSubContent :side-offset="4" :class="content">
+            <DropdownMenuSubContent :side-offset="4" :collision-padding="8" :class="content">
               <DropdownMenuItem
                 v-for="group in others"
                 :key="group.id"

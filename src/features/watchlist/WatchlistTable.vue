@@ -55,15 +55,42 @@ const menu = shallowRef<{
   returnFocus: HTMLElement | null
 } | null>(null)
 
+/** Right-click: the menu grows from the pointer. */
 function openMenuAt(event: MouseEvent, row: { id: InstrumentId; name: string }) {
+  const rowElement = event.currentTarget as HTMLElement
   const { clientX: x, clientY: y } = event
   menu.value = {
     id: row.id,
     name: row.name,
     reference: { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
     align: 'start',
-    returnFocus: null,
+    returnFocus: rowElement,
   }
+}
+
+/**
+ * The menu key or Shift+F10 on a focused row opens under its ⋯ (keyboard-triggered events carry
+ * no meaningful pointer position); focus returns to the row.
+ */
+function onRowKeydown(event: KeyboardEvent, row: { id: InstrumentId; name: string }) {
+  if (event.target !== event.currentTarget) return
+  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+  event.preventDefault()
+  const rowElement = event.currentTarget as HTMLElement
+  const button = rowElement.querySelector<HTMLElement>('[aria-haspopup="menu"]')
+  menu.value = {
+    id: row.id,
+    name: row.name,
+    reference: button ?? rowElement,
+    align: 'end',
+    returnFocus: rowElement,
+  }
+}
+
+function focusSibling(event: KeyboardEvent, step: -1 | 1) {
+  const row = event.currentTarget as HTMLElement
+  const next = step < 0 ? row.previousElementSibling : row.nextElementSibling
+  if (next instanceof HTMLElement) next.focus()
 }
 
 function openMenuFrom(event: MouseEvent, row: { id: InstrumentId; name: string }) {
@@ -146,7 +173,6 @@ const indicator = computed(() => {
         </button>
         <template v-else>{{ column.label }}</template>
       </div>
-      <div class="w-5 shrink-0" />
     </div>
     <ul class="divide-y" @dragleave.self="dropAt = null">
       <li
@@ -154,9 +180,11 @@ const indicator = computed(() => {
         :key="row.id"
         role="row"
         :draggable="sort === null"
+        tabindex="0"
+        :aria-label="row.name"
         :class="
           cn(
-            'group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent',
+            'group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
             dragFrom === index && 'opacity-40',
             indicator?.index === index &&
               indicator.edge === 'top' &&
@@ -171,14 +199,37 @@ const indicator = computed(() => {
         @drop.prevent="onDrop"
         @dragend="onDragEnd"
         @click="emit('open', row.id)"
+        @keydown.enter.self="emit('open', row.id)"
+        @keydown.up.self.prevent="focusSibling($event, -1)"
+        @keydown.down.self.prevent="focusSibling($event, 1)"
+        @keydown="onRowKeydown($event, row)"
         @contextmenu.prevent="openMenuAt($event, row)"
       >
-        <div role="cell" class="min-w-0 flex-1">
-          <div class="truncate text-sm font-medium">{{ row.name }}</div>
-          <div class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
-            <span>{{ row.code }}</span>
-            <span v-if="row.status">{{ row.status }}</span>
+        <!-- The ⋯ overlays the end of the name cell on hover or focus: it takes no width at rest
+             and never covers the figures. -->
+        <div role="cell" class="relative min-w-0 flex-1">
+          <div class="min-w-0">
+            <div class="truncate text-sm font-medium">{{ row.name }}</div>
+            <div class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
+              <span>{{ row.code }}</span>
+              <span v-if="row.status">{{ row.status }}</span>
+            </div>
           </div>
+          <button
+            type="button"
+            tabindex="-1"
+            :aria-label="`${row.name} 的選項`"
+            aria-haspopup="menu"
+            :class="
+              cn(
+                'absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground',
+                menu?.id === row.id && 'bg-background text-foreground opacity-100',
+              )
+            "
+            @click.stop="openMenuFrom($event, row)"
+          >
+            <Ellipsis class="size-3.5" />
+          </button>
         </div>
         <WatchlistCell
           v-for="column in columns"
@@ -190,20 +241,6 @@ const indicator = computed(() => {
           :intraday="intraday?.[row.id]"
           :technical="technical?.[row.id]"
         />
-        <button
-          type="button"
-          :aria-label="`${row.name} 的選項`"
-          aria-haspopup="menu"
-          :class="
-            cn(
-              'grid size-5 shrink-0 place-items-center rounded-md text-subtle-foreground opacity-0 group-hover:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100',
-              menu?.id === row.id && 'bg-background text-foreground opacity-100',
-            )
-          "
-          @click.stop="openMenuFrom($event, row)"
-        >
-          <Ellipsis class="size-3.5" />
-        </button>
       </li>
     </ul>
     <RowMenu

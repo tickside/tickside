@@ -24,7 +24,7 @@
   /* Text */
   --foreground: oklch(0.23 0.008 260);
   --muted-foreground: oklch(0.47 0.01 260);
-  --subtle-foreground: oklch(0.56 0.008 260);
+  --subtle-foreground: oklch(0.51 0.008 260);
 
   /* Lines and focus */
   --border: oklch(0.925 0.003 260);
@@ -47,9 +47,12 @@
   --info: oklch(0.58 0.14 250);
   --info-soft: oklch(0.95 0.03 250);
 
-  /* Market — Taiwan convention: red = up, green = down. See [data-trend] below. */
-  --up: oklch(0.58 0.21 27);
-  --down: oklch(0.58 0.15 150);
+  /*
+   * Market — Taiwan convention: red = up, green = down. See [data-trend] below. Light values keep
+   * ≥ 4.5:1 on the background and ≥ 4.5:1 / 4.7:1 on a hovered row for 11–12 px figures.
+   */
+  --up: oklch(0.55 0.21 27);
+  --down: oklch(0.52 0.14 150);
   --flat: oklch(0.52 0 0);
   --up-soft: color-mix(in oklab, var(--up) 14%, var(--surface));
   --down-soft: color-mix(in oklab, var(--down) 14%, var(--surface));
@@ -135,8 +138,8 @@
  * are computed where they are declared, i.e. on the root element.
  */
 :root[data-trend='green-up'] {
-  --up: oklch(0.58 0.15 150);
-  --down: oklch(0.58 0.21 27);
+  --up: oklch(0.52 0.14 150);
+  --down: oklch(0.55 0.21 27);
 }
 
 :root.dark[data-trend='green-up'] {

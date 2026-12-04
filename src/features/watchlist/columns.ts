@@ -31,25 +31,30 @@ export interface ColumnDef {
 }
 
 export const COLUMNS: readonly ColumnDef[] = [
-  { id: 'sparkline', label: '走勢', width: 'hidden w-16 @[22rem]:block', needs: ['intraday'] },
+  {
+    id: 'sparkline',
+    label: '走勢',
+    width: 'w-12 @[22rem]:w-16 @[32rem]:w-32',
+    needs: ['intraday'],
+  },
   {
     id: 'price',
     label: '成交',
-    width: 'w-20',
+    width: 'w-16 @[22rem]:w-20 @[32rem]:w-24',
     needs: ['quote'],
     sortValue: ({ quote }) => quote.price,
   },
   {
     id: 'change',
     label: '漲跌',
-    width: 'w-16',
+    width: 'w-16 @[32rem]:w-20',
     needs: ['quote'],
     sortValue: ({ quote }) => changeRatio(quote),
   },
   {
     id: 'volume',
     label: '成交量',
-    width: 'w-16',
+    width: 'hidden w-16 @[22rem]:block',
     needs: ['quote'],
     sortValue: ({ quote }) => quote.volume,
   },
@@ -108,7 +113,7 @@ export const COLUMNS: readonly ColumnDef[] = [
     id: 'range52w',
     label: '52週',
     hint: '在 52 週高低區間的位置：0% 為最低、100% 為最高',
-    width: 'w-12',
+    width: 'hidden w-12 @[22rem]:block',
     needs: ['quote', 'daily'],
     sortValue: ({ technical }) => technical?.range52w ?? null,
   },

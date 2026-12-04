@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { Check, ChevronDown } from '@lucide/vue'
+import { Check, ChevronDown, ChevronRight } from '@lucide/vue'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItemIndicator,
-  DropdownMenuLabel,
   DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from 'reka-ui'
 import { computed } from 'vue'
@@ -33,7 +35,8 @@ function toggle(id: string, on: boolean) {
 }
 
 const item =
-  'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent'
+  'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent data-[state=open]:bg-accent'
+const content = 'z-20 min-w-36 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg'
 </script>
 
 <template>
@@ -46,11 +49,7 @@ const item =
       <ChevronDown class="size-3.5" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <DropdownMenuContent
-        align="end"
-        :side-offset="4"
-        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
-      >
+      <DropdownMenuContent align="end" :side-offset="4" :collision-padding="8" :class="content">
         <DropdownMenuRadioGroup
           :model-value="view.id"
           @update:model-value="settings.set('watchlistView', String($event))"
@@ -63,22 +62,36 @@ const item =
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
-        <DropdownMenuLabel class="px-2 py-1 text-2xs text-subtle-foreground">
-          自訂欄位
-        </DropdownMenuLabel>
-        <DropdownMenuCheckboxItem
-          v-for="column in COLUMNS"
-          :key="column.id"
-          :model-value="custom.has(column.id)"
-          :class="item"
-          @select.prevent
-          @update:model-value="toggle(column.id, $event)"
-        >
-          <DropdownMenuItemIndicator class="absolute left-2">
-            <Check class="size-3.5" />
-          </DropdownMenuItemIndicator>
-          {{ column.label }}
-        </DropdownMenuCheckboxItem>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger :class="item">
+            <span class="flex-1">自訂欄位</span>
+            <ChevronRight class="size-3.5 text-subtle-foreground" />
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent
+              :side-offset="4"
+              :collision-padding="8"
+              :class="[
+                content,
+                'max-h-(--reka-dropdown-menu-content-available-height) overflow-y-auto',
+              ]"
+            >
+              <DropdownMenuCheckboxItem
+                v-for="column in COLUMNS"
+                :key="column.id"
+                :model-value="custom.has(column.id)"
+                :class="item"
+                @select.prevent
+                @update:model-value="toggle(column.id, $event)"
+              >
+                <DropdownMenuItemIndicator class="absolute left-2">
+                  <Check class="size-3.5" />
+                </DropdownMenuItemIndicator>
+                {{ column.label }}
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

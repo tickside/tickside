@@ -48,7 +48,7 @@ const tiles = computed(() =>
           <span class="truncate font-medium text-muted-foreground">{{ tile.label }}</span>
           <span
             class="shrink-0"
-            :class="tile.phase.trading ? 'text-primary' : 'text-subtle-foreground'"
+            :class="tile.phase.trading ? 'text-muted-foreground' : 'text-subtle-foreground'"
           >
             {{ tile.phase.label }}
           </span>
