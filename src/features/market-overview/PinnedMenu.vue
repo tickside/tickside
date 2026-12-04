@@ -43,7 +43,7 @@ const item =
         align="start"
         :side-offset="2"
         :collision-padding="8"
-        class="z-20 min-w-36 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) min-w-36 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
         @close-auto-focus="onCloseAutoFocus"
       >
         <div class="truncate px-2 py-1 text-2xs text-subtle-foreground">{{ label }}</div>

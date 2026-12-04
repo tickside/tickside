@@ -2,16 +2,15 @@
 import { ArrowLeft, Search } from '@lucide/vue'
 import { inject } from 'vue'
 
-import { OPEN_SEARCH } from './search-key'
+import { PAGE_SEARCH } from './search-key'
 
 /**
  * Title row of a page pushed over a section: back button, title, subtitle, trailing slot, and a
- * search button where the app keeps the search bar folded away (it does on pushed pages, to give
- * the content the height).
+ * search button where the app keeps the search bar folded away (the detail page).
  */
 defineProps<{ title: string }>()
 const emit = defineEmits<{ back: [] }>()
-const openSearch = inject(OPEN_SEARCH, null)
+const search = inject(PAGE_SEARCH, null)
 </script>
 
 <template>
@@ -36,12 +35,12 @@ const openSearch = inject(OPEN_SEARCH, null)
     </div>
     <slot />
     <button
-      v-if="openSearch"
+      v-if="search?.folded.value"
       type="button"
       aria-label="搜尋"
       title="搜尋（/）"
       class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-      @click="openSearch()"
+      @click="search.open()"
     >
       <Search class="size-4" />
     </button>

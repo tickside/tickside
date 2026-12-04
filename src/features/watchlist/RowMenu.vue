@@ -47,7 +47,8 @@ function onCloseAutoFocus(event: Event) {
 
 const item =
   'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent-raised'
-const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg'
+const content =
+  'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg max-h-(--reka-dropdown-menu-content-available-height) overflow-y-auto'
 </script>
 
 <template>
@@ -70,14 +71,18 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
             <DropdownMenuSubContent :side-offset="4" :collision-padding="8" :class="content">
-              <DropdownMenuItem
-                v-for="group in others"
-                :key="group.id"
-                :class="item"
-                @select="attempt(() => watchlist.transfer(instrumentId, group.id, { move: true }))"
-              >
-                {{ group.name }}
-              </DropdownMenuItem>
+              <div class="max-h-56 overflow-y-auto">
+                <DropdownMenuItem
+                  v-for="group in others"
+                  :key="group.id"
+                  :class="item"
+                  @select="
+                    attempt(() => watchlist.transfer(instrumentId, group.id, { move: true }))
+                  "
+                >
+                  {{ group.name }}
+                </DropdownMenuItem>
+              </div>
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>

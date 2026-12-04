@@ -44,7 +44,7 @@
   - 圖表元件只接收資料 props，不取資料；畫面由 feature 組合（`features/instrument-detail/IntradayPanel.vue`、`TechnicalPanel.vue`）。
 - `ui/loading/`：`Skeleton`（版面固定的內容）與 `Spinner`（版面不固定的內容，例如圖表）。兩者在 `prefers-reduced-motion` 時都不動。`ErrorState` 是載入失敗：標題、一行原因（`queries/errors.ts` 的 `describeFailure`，寫出來源與畫面資料的時間）與「重試」。
 - `features/watchlist/CurrentGroupPicker.vue`：在看不到自選清單的地方（排行、類股成分股）顯示並切換目前群組。
-- `ui/page/PageHeader.vue`：疊在區塊上的頁面共用的標題列。App 在疊加頁面上收起頂部搜尋列，透過 `OPEN_SEARCH`（provide／inject）讓標題列顯示搜尋按鈕；`/` 在任何頁面都會開啟並聚焦搜尋。收起狀態下搜尋框失焦就再收起，所以結果清單要擋掉 `mousedown`，避免點選結果時輸入框先失焦、清單先被卸載。
+- `ui/page/PageHeader.vue`：疊在區塊上的頁面共用的標題列。App 只在個股詳情頁收起頂部搜尋列，透過 `PAGE_SEARCH`（provide／inject，含 `folded` 與 `open`）讓標題列顯示搜尋按鈕；`/` 在任何頁面都會開啟並聚焦搜尋。收起狀態下搜尋框失焦就再收起，所以結果清單要擋掉 `mousedown`，避免點選結果時輸入框先失焦、清單先被卸載。
 - **popup ⇄ 側欄交接**：切換時把頁面堆疊與捲動位置寫進 local `navigation.handoff`（不 await，`sidePanel.open` 必須在點擊的 user gesture 內呼叫），另一邊啟動時還原。交接內容帶寄件方（`from`），寄件方自己的監聽要忽略，否則會在對方讀到之前就把它取走。[已驗證 2026-12-04，真實 Chrome] popup 開著台積電切到側欄，側欄直接開在台積電。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
@@ -88,7 +88,7 @@
 
 - **共用同一個 App**：popup 與 side panel 的差異只靠寬度，不寫兩套畫面。
 - **元件依容器寬度調整**：用 Tailwind 4 的 container query（`@container`、`@[26rem]:…`），不要用視窗寬度（`sm:`、`md:`）。原因是同一個元件可能放在寬度不同的區塊裡。
-  - 範例：`PinnedStrip.vue` 依格數與容器寬度決定欄數（21rem 以上最多一列四格，五、六格時兩列三格；36rem 以上一列放完），36rem 以上多顯示漲跌點數。自選清單在 22rem 以下隱藏走勢欄（`columns.ts` 的 `width`）。
+  - 範例：`PinnedStrip.vue` 依格數與容器寬度決定欄數（三格以下從 21rem 起一列；四格要 24rem 以上才一列，popup 扣掉 Windows 常駐捲軸仍符合；五、六格兩列三格；36rem 以上一列放完），36rem 以上多顯示漲跌點數。自選清單在 22rem 以下隱藏走勢欄（`columns.ts` 的 `width`）。
 - **捲動**：只有 `main` 捲動，搜尋列與 footer 固定。
 - **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。
 

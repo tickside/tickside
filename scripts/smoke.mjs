@@ -18,8 +18,10 @@ const PAGES = [
   { name: 'sidepanel', viewport: { width: 380, height: 800 } },
   { name: 'sidepanel', label: 'sidepanel-narrow', viewport: { width: 320, height: 800 } },
   { name: 'sidepanel', label: 'sidepanel-wide', viewport: { width: 640, height: 800 } },
-  // The widths where four pinned tiles used to truncate prices (critique F1, 2026-12-04).
+  // The widths where four pinned tiles used to truncate prices (critique F1, 2026-12-04), and
+  // the narrowest width that gets four columns (≈ the popup minus a classic Windows scrollbar).
   { name: 'sidepanel', label: 'sidepanel-360', viewport: { width: 360, height: 800 } },
+  { name: 'sidepanel', label: 'sidepanel-384', viewport: { width: 384, height: 800 } },
 ]
 
 // Fresh folder and per-run file names: image viewers (and agents' readers) may cache by path.

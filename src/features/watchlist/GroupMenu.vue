@@ -38,7 +38,7 @@ function onCloseAutoFocus(event: Event) {
         align="end"
         :side-offset="4"
         :collision-padding="8"
-        class="z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
         @close-auto-focus="onCloseAutoFocus"
       >
         <DropdownMenuItem

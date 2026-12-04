@@ -36,7 +36,8 @@ function toggle(id: string, on: boolean) {
 
 const item =
   'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent-raised data-[state=open]:bg-accent'
-const content = 'z-20 min-w-36 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg'
+const content =
+  'z-20 min-w-36 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg max-h-(--reka-dropdown-menu-content-available-height) overflow-y-auto'
 </script>
 
 <template>

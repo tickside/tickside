@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ChevronDown, Ellipsis, Plus } from '@lucide/vue'
-import { computed, defineAsyncComponent, h, nextTick, ref } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, ref, watch } from 'vue'
 
 import { canDeleteGroup, MAX_GROUP_NAME_LENGTH } from '@/domain/watchlist'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
 
 import { attempt, deleteGroupWithUndo } from './actions'
 
@@ -38,6 +39,18 @@ const watchlist = useWatchlist()
 const activeId = computed(() => watchlist.activeGroup.value?.id)
 const canDelete = computed(() => canDeleteGroup(watchlist.groups.value ?? []))
 
+// With many groups the strip overflows: keep the current one in view when it changes elsewhere
+// (search footer, right-click menus, the picker on market pages).
+const strip = ref<HTMLElement>()
+watch(
+  activeId,
+  async () => {
+    await nextTick()
+    revealInStrip(strip.value)
+  },
+  { immediate: true },
+)
+
 const editingId = ref<string | null>(null)
 const draft = ref('')
 const input = ref<HTMLInputElement[]>()
@@ -69,7 +82,11 @@ function deleteActive() {
 
 <template>
   <nav class="flex h-10 items-center gap-1 px-3">
-    <div class="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto">
+    <div
+      ref="strip"
+      class="relative flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
+      @wheel="wheelToHorizontal"
+    >
       <template v-for="group in watchlist.groups.value" :key="group.id">
         <input
           v-if="editingId === group.id"
@@ -93,6 +110,7 @@ function deleteActive() {
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             )
           "
+          :data-active="group.id === activeId || undefined"
           @click="watchlist.setActiveGroup(group.id)"
           @dblclick="group.id === activeId && startRename()"
         >

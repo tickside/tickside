@@ -55,20 +55,23 @@ const item =
   <DropdownMenuLabel class="truncate px-2 py-1 text-2xs text-subtle-foreground">
     {{ label }} · 自選群組
   </DropdownMenuLabel>
-  <DropdownMenuCheckboxItem
-    v-for="group in groups"
-    :key="group.id"
-    :model-value="group.has"
-    :class="item"
-    @select.prevent
-    @update:model-value="toggle(group.id, $event)"
-  >
-    <DropdownMenuItemIndicator class="absolute left-2">
-      <Check class="size-3.5" />
-    </DropdownMenuItemIndicator>
-    <span class="flex-1 truncate">{{ group.name }}</span>
-    <span v-if="group.id === activeId" class="text-2xs text-subtle-foreground">目前</span>
-  </DropdownMenuCheckboxItem>
+  <!-- Up to 20 groups: the list scrolls (about eight rows), the title and 置頂 stay put. -->
+  <div class="max-h-56 overflow-y-auto">
+    <DropdownMenuCheckboxItem
+      v-for="group in groups"
+      :key="group.id"
+      :model-value="group.has"
+      :class="item"
+      @select.prevent
+      @update:model-value="toggle(group.id, $event)"
+    >
+      <DropdownMenuItemIndicator class="absolute left-2">
+        <Check class="size-3.5" />
+      </DropdownMenuItemIndicator>
+      <span class="flex-1 truncate">{{ group.name }}</span>
+      <span v-if="group.id === activeId" class="text-2xs text-subtle-foreground">目前</span>
+    </DropdownMenuCheckboxItem>
+  </div>
   <DropdownMenuSeparator class="my-1 h-px bg-border" />
   <DropdownMenuCheckboxItem
     :model-value="pinned.has(instrumentId)"

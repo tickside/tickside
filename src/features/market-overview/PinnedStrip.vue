@@ -38,11 +38,13 @@ const tiles = computed(() =>
 
 // Columns by tile count: up to four in one row in the popup, five or six as two rows of three;
 // a wide panel (≥ 36rem) fits all in one row. Static strings so Tailwind generates them.
+// Four columns need 24rem: the popup's 400 px minus a classic (Windows) scrollbar still makes
+// it, while a 380 px side panel would cut 40,963.46 short (checked by `pnpm smoke`).
 const COLUMNS: Record<number, string> = {
   1: 'grid-cols-1',
   2: 'grid-cols-2',
   3: 'grid-cols-2 @[21rem]:grid-cols-3',
-  4: 'grid-cols-2 @[25rem]:grid-cols-4',
+  4: 'grid-cols-2 @[24rem]:grid-cols-4',
   5: 'grid-cols-2 @[21rem]:grid-cols-3 @[36rem]:grid-cols-5',
   6: 'grid-cols-2 @[21rem]:grid-cols-3 @[36rem]:grid-cols-6',
 }
@@ -97,7 +99,8 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
         type="button"
         draggable="true"
         :class="[
-          'relative min-w-0 bg-background px-3 py-2 text-left transition-colors hover:bg-accent',
+          // Left 12 px keeps the text on the app's left edge; right 8 px leaves the price room.
+          'relative min-w-0 bg-background py-2 pr-2 pl-3 text-left transition-colors hover:bg-accent',
           dragFrom === index && 'opacity-50',
         ]"
         :title="`${tile.label}（拖曳調整順序，右鍵取消置頂）`"

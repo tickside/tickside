@@ -39,7 +39,7 @@ const inAny = computed(() =>
         align="end"
         :side-offset="4"
         :collision-padding="8"
-        class="z-20 max-w-56 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) max-w-56 min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
       >
         <MembershipItems :instrument-id="instrumentId" :label="label" />
       </DropdownMenuContent>

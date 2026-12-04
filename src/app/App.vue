@@ -29,7 +29,7 @@ import {
 import { useDataStatus } from '@/queries/status'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
-import { OPEN_SEARCH } from '@/ui/page/search-key'
+import { PAGE_SEARCH } from '@/ui/page/search-key'
 import ToastHost from '@/ui/toast/ToastHost.vue'
 
 import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
@@ -75,7 +75,10 @@ onBeforeUnmount(watchPendingInstrument(openInstrument))
 // (or `/`) to give the page the height, and folds away again when it loses focus.
 const searchOpen = ref(false)
 const search = ref<{ focus: () => void } | null>(null)
-const showSearch = computed(() => !top.value || searchOpen.value)
+// Only the instrument detail page folds the bar: its chart needs the height (ADR 0010); the
+// other pushed pages are lists and keep search where it always is.
+const searchFolded = computed(() => top.value?.kind === 'instrument' && !searchOpen.value)
+const showSearch = computed(() => !searchFolded.value)
 function openSearch() {
   searchOpen.value = true
   void nextTick(() => search.value?.focus())
@@ -83,7 +86,7 @@ function openSearch() {
 // The search chunk may still be loading when it is opened: focus it once it arrives.
 watch(search, (component) => searchOpen.value && component?.focus())
 watch(top, () => (searchOpen.value = false))
-provide(OPEN_SEARCH, openSearch)
+provide(PAGE_SEARCH, { folded: searchFolded, open: openSearch })
 
 function onSlash(event: KeyboardEvent) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
@@ -135,7 +138,7 @@ const statusText = computed(() => {
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
     <header v-if="showSearch" class="shrink-0 px-3 pt-3 pb-2">
-      <InstrumentSearch ref="search" @open="openInstrument" @blur="top && (searchOpen = false)" />
+      <InstrumentSearch ref="search" @open="openInstrument" @blur="searchOpen = false" />
     </header>
     <div class="relative min-h-0 flex-1">
       <main ref="main" class="h-full overflow-y-auto">

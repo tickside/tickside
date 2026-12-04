@@ -10,7 +10,7 @@ import {
   ComboboxRoot,
   ComboboxViewport,
 } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { mergeSearchResults, normalizeQuery, type DirectoryEntry } from '@/domain/directory'
 import { venueOf, type InstrumentId } from '@/domain/instrument'
@@ -19,6 +19,7 @@ import { addToGroup, removeFromGroup } from '@/features/watchlist/actions'
 import { useLocalDirectory, useUsSearch } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
 
 /**
  * Global search, the same on every page:
@@ -79,6 +80,13 @@ function openResult(id: InstrumentId | undefined) {
 
 defineExpose({
   focus: () => (input.value?.$el as HTMLInputElement | undefined)?.focus(),
+})
+
+// Keep the current group's chip in view (Alt+↑↓ or a change elsewhere, with many groups).
+const chips = ref<HTMLElement>()
+watch([() => target.value?.id, open], async () => {
+  await nextTick()
+  revealInStrip(chips.value)
 })
 
 /** Alt+↑ / Alt+↓: the keyboard way to switch the current group from inside the box. */
@@ -205,13 +213,18 @@ function onEscape(event: KeyboardEvent) {
         @mousedown.prevent
       >
         <span class="shrink-0 pr-1" title="Alt+↑↓ 切換">目前群組</span>
-        <div class="flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto">
+        <div
+          ref="chips"
+          class="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto"
+          @wheel="wheelToHorizontal"
+        >
           <button
             v-for="group in groups"
             :key="group.id"
             type="button"
             tabindex="-1"
             :aria-pressed="group.id === target?.id"
+            :data-active="group.id === target?.id || undefined"
             :class="
               cn(
                 'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',

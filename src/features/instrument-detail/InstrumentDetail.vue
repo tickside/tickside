@@ -118,7 +118,8 @@ const tab = computed({
 <template>
   <TabsRoot v-model="tab" as="article" class="flex min-h-full flex-col">
     <!-- Header and tabs stay in view while a tab's content scrolls. -->
-    <div v-show="!maximized" class="sticky top-0 z-[2] bg-background">
+    <!-- pt-2: with the search bar folded away, the header would otherwise touch the top edge. -->
+    <div v-show="!maximized" class="sticky top-0 z-[2] bg-background pt-2">
       <PageHeader :title="label.name" @back="emit('back')">
         <template #subtitle>
           <span>{{ label.code }}</span>

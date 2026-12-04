@@ -40,12 +40,13 @@ const item =
         align="end"
         :side-offset="4"
         :collision-padding="8"
-        class="z-20 max-w-56 min-w-36 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) max-w-56 min-w-36 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
       >
         <DropdownMenuLabel class="px-2 py-1 text-2xs text-subtle-foreground">
           ＋ 加入的群組
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup
+          class="max-h-56 overflow-y-auto"
           :model-value="current?.id"
           @update:model-value="watchlist.setActiveGroup(String($event))"
         >
