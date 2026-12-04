@@ -11,7 +11,7 @@ import {
 const emit = defineEmits<{ groups: []; about: [] }>()
 
 const item =
-  'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent'
+  'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised'
 </script>
 
 <template>

@@ -17,10 +17,18 @@ import { addToGroup, removeFromGroup } from './actions'
 
 /**
  * Body of every "which groups hold this" menu (detail-page star, right-click on market rows):
- * one checkbox per group plus 置頂. Adding to a group also makes it the current group, so the
- * next quick ＋ goes there too and the watchlist opens on it.
+ * one checkbox per group plus 置頂. Adding to a group also makes it the current group (unless
+ * `makeCurrent` is off), so the next quick ＋ goes there too and the watchlist opens on it.
  */
-const props = defineProps<{ instrumentId: InstrumentId; label: string }>()
+const props = withDefaults(
+  defineProps<{
+    instrumentId: InstrumentId
+    label: string
+    /** Adding to a group makes it current. Off in the watchlist's own row menu. */
+    makeCurrent?: boolean
+  }>(),
+  { makeCurrent: true },
+)
 
 const watchlist = useWatchlist()
 const pinned = usePinned()
@@ -36,11 +44,11 @@ const groups = computed(() =>
 function toggle(groupId: string, on: boolean) {
   if (!on) return removeFromGroup(props.instrumentId, groupId, props.label)
   addToGroup(props.instrumentId, groupId, props.label)
-  watchlist.setActiveGroup(groupId)
+  if (props.makeCurrent) watchlist.setActiveGroup(groupId)
 }
 
 const item =
-  'relative flex h-7 cursor-pointer items-center gap-2 rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent'
+  'relative flex h-7 cursor-pointer items-center gap-2 rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent-raised'
 </script>
 
 <template>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ArrowLeft } from '@lucide/vue'
 import { computed } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
@@ -9,6 +8,9 @@ import { useSectorConstituents, useSectorQuotes } from '@/queries/sectors'
 import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
 
 import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
+
+import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
+import PageHeader from '@/ui/page/PageHeader.vue'
 
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
@@ -41,26 +43,20 @@ const rows = computed<QuoteRow[]>(() =>
 
 <template>
   <article>
-    <header class="flex items-center gap-2 px-3 py-2">
-      <button
-        type="button"
-        aria-label="返回"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="emit('back')"
-      >
-        <ArrowLeft class="size-4" />
-      </button>
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate text-base font-semibold">{{ sector.name }}</h1>
-        <p class="text-2xs text-subtle-foreground">
-          {{ sector.market === 'tse' ? '上市' : '上櫃' }}類股 · {{ rows.length }} 檔
-        </p>
-      </div>
+    <PageHeader :title="sector.name" @back="emit('back')">
+      <template #subtitle>
+        {{ sector.market === 'tse' ? '上市' : '上櫃' }}類股 · {{ rows.length }} 檔
+      </template>
       <div v-if="quote" class="shrink-0 text-right" :class="trendClass(indexRatio)">
         <div class="text-xl font-semibold">{{ formatPrice(quote.price) }}</div>
         <div class="text-xs font-medium">{{ formatPercent(indexRatio) }}</div>
       </div>
-    </header>
+    </PageHeader>
+    <div class="flex h-9 items-center px-3">
+      <span class="text-2xs font-medium text-muted-foreground">成分股</span>
+      <span class="flex-1" />
+      <CurrentGroupPicker />
+    </div>
     <QuoteRows
       v-if="rows.length > 0"
       :rows="rows"

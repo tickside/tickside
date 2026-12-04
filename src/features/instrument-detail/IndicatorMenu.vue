@@ -41,7 +41,7 @@ function togglePane(id: string, on: boolean) {
 }
 
 const item =
-  'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent'
+  'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent-raised'
 const label = 'px-2 py-1 text-2xs text-subtle-foreground'
 </script>
 

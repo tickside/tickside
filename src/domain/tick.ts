@@ -20,3 +20,28 @@ export function priceDecimals(id: InstrumentId, price: number | null | undefined
   if (abs < 500) return 1
   return 0
 }
+
+/** The exchange's minimum price step at `price` (same table as `priceDecimals`). */
+export function tickSize(id: InstrumentId, price: number): number {
+  if (isIndex(id)) return 0.01
+  const { venue, code } = parseInstrumentId(id)
+  if (venue === 'fut') return 1
+  const abs = Math.abs(price)
+  if (venue === 'us') return abs < 1 ? 0.0001 : 0.01
+  if (code.startsWith('00')) return abs < 50 ? 0.01 : 0.05
+  if (abs < 10) return 0.01
+  if (abs < 50) return 0.05
+  if (abs < 100) return 0.1
+  if (abs < 500) return 0.5
+  if (abs < 1000) return 1
+  return 5
+}
+
+/** `price` rounded to a valid tick, up or down. */
+export function roundToTick(id: InstrumentId, price: number, direction: 'up' | 'down'): number {
+  const tick = tickSize(id, price)
+  const steps = price / tick
+  // The epsilon keeps 2300 / 5 = 459.99999… from rounding to 459 or 461.
+  const whole = direction === 'up' ? Math.ceil(steps - 1e-9) : Math.floor(steps + 1e-9)
+  return Number((whole * tick).toFixed(4))
+}

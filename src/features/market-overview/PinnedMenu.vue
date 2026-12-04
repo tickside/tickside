@@ -32,7 +32,7 @@ function onCloseAutoFocus(event: Event) {
 }
 
 const item =
-  'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent'
+  'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent-raised'
 </script>
 
 <template>

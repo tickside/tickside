@@ -8,6 +8,7 @@ import {
   MAX_ALERTS,
   rearmAlert,
   removeAlert,
+  restoreAlert,
 } from './alerts'
 
 const at = (id: string) => ({ id, now: 1 })
@@ -31,6 +32,9 @@ describe('alert list operations', () => {
     alerts = rearmAlert(alerts, 'a')
     expect(alerts[0]!.firedAt).toBeNull()
     expect(removeAlert(alerts, 'a')).toEqual([])
+    // Undo puts it back once, at its old position.
+    const restored = restoreAlert(restoreAlert([], alerts[0]!, 0), alerts[0]!, 0)
+    expect(restored).toEqual(alerts)
   })
 
   it('rejects invalid thresholds, duplicates of an armed alert and more than the limit', () => {

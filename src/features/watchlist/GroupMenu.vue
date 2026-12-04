@@ -42,7 +42,7 @@ function onCloseAutoFocus(event: Event) {
         @close-auto-focus="onCloseAutoFocus"
       >
         <DropdownMenuItem
-          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent"
+          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised"
           @select="renameRequested = true"
         >
           <Pencil class="size-3.5" />重新命名群組
@@ -56,7 +56,7 @@ function onCloseAutoFocus(event: Event) {
         </DropdownMenuItem>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuItem
-          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent"
+          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised"
           @select="emit('manage')"
         >
           <FolderCog class="size-3.5" />管理群組…

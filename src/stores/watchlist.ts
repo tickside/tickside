@@ -82,14 +82,15 @@ export function createWatchlistStore(ui: UiStore = createUiStore()) {
       const fromId = requireGroup(options.fromId)
       groups.update((list) => transferItem(list, id, fromId, toId, options))
     },
-    createGroup(name: string): string {
+    /** `activate`: make the new group current (the tab bar's ＋ does; the manage page does not). */
+    createGroup(name: string, { activate = true }: { activate?: boolean } = {}): string {
       let created = ''
       groups.update((list) => {
         const group = createGroup(list, name, () => crypto.randomUUID().slice(0, 8))
         created = group.id
         return [...list, group]
       })
-      ui.set('activeGroupId', created)
+      if (activate) ui.set('activeGroupId', created)
       return created
     },
     renameGroup(groupId: string, name: string) {

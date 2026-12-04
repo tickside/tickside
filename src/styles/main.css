@@ -37,6 +37,8 @@
   --primary-foreground: oklch(0.99 0 0);
   --accent: oklch(0.955 0.004 260);
   --accent-foreground: oklch(0.23 0.008 260);
+  /* Highlight inside floating layers (menus, search results): on white it can equal accent. */
+  --accent-raised: oklch(0.955 0.004 260);
   --selection: oklch(0.89 0.05 255);
 
   /* Status — for app state (errors, stale data), never for price moves */
@@ -108,6 +110,8 @@
   --primary-foreground: oklch(0.16 0.01 260);
   --accent: oklch(0.235 0.005 260);
   --accent-foreground: oklch(0.95 0.003 260);
+  /* surface-raised is the same lightness as accent in dark: highlights there need a step more. */
+  --accent-raised: oklch(0.3 0.006 260);
   --selection: oklch(0.38 0.08 255);
 
   --danger: oklch(0.68 0.18 15);
@@ -164,6 +168,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-raised: var(--accent-raised);
   --color-selection: var(--selection);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);

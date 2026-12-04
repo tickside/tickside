@@ -18,6 +18,8 @@ const PAGES = [
   { name: 'sidepanel', viewport: { width: 380, height: 800 } },
   { name: 'sidepanel', label: 'sidepanel-narrow', viewport: { width: 320, height: 800 } },
   { name: 'sidepanel', label: 'sidepanel-wide', viewport: { width: 640, height: 800 } },
+  // The widths where four pinned tiles used to truncate prices (critique F1, 2026-12-04).
+  { name: 'sidepanel', label: 'sidepanel-360', viewport: { width: 360, height: 800 } },
 ]
 
 // Fresh folder and per-run file names: image viewers (and agents' readers) may cache by path.
@@ -60,6 +62,13 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.goto(`chrome-extension://${extensionId}/${name}.html`)
   await page.waitForLoadState('networkidle')
   const loadMs = Date.now() - started
+  // Prices must never be cut off: pinned tiles and list prices are the reason the panel exists.
+  const clipped = await page.evaluate(() =>
+    [...document.querySelectorAll('[aria-label="置頂"] button > div:nth-of-type(2)')]
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.textContent?.trim()),
+  )
+  for (const text of clipped) errors.push(`clipped price in the pinned strip: ${text}`)
   const file = join(OUT, `${label}${dark ? '-dark' : ''}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: label, loadMs, screenshot: file, errors })

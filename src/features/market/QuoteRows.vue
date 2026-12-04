@@ -113,7 +113,15 @@ const previousClose = (row: QuoteRow) =>
         </div>
         <div role="cell" class="relative min-w-0 flex-1">
           <div class="truncate text-sm font-medium">{{ row.name }}</div>
-          <div class="text-2xs text-subtle-foreground">{{ code(row.id) }}</div>
+          <div class="flex items-center gap-1 text-2xs text-subtle-foreground">
+            {{ code(row.id) }}
+            <!-- Already in the current group: visible at a glance, not only on hover. -->
+            <Check
+              v-if="inGroup.has(row.id)"
+              class="size-3 text-primary"
+              :aria-label="`已在「${groupName}」`"
+            />
+          </div>
           <button
             type="button"
             tabindex="-1"
@@ -130,7 +138,7 @@ const previousClose = (row: QuoteRow) =>
             class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
             @click.stop="toggle(row)"
           >
-            <Check v-if="inGroup.has(row.id)" class="size-3.5" />
+            <Check v-if="inGroup.has(row.id)" class="size-3.5 text-primary" />
             <Plus v-else class="size-3.5" />
           </button>
         </div>

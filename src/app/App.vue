@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, PanelRight, PanelTop } from '@lucide/vue'
+import { Ellipsis, PanelRight, PanelTop, TriangleAlert } from '@lucide/vue'
 import {
   computed,
   defineAsyncComponent,
@@ -194,13 +194,19 @@ const statusText = computed(() => {
           {{ s.label }}
         </button>
       </nav>
+      <!-- The warning hue goes on the icon: as 11 px text it is 2.7:1 on the light background. -->
       <span
-        class="min-w-0 flex-1 truncate text-right"
-        :class="status.failing ? 'text-warning' : 'text-subtle-foreground'"
+        class="flex min-w-0 flex-1 items-center justify-end gap-1 truncate"
+        :class="status.failing ? 'text-foreground' : 'text-subtle-foreground'"
         role="status"
         :title="status.failing ? '連線失敗，畫面上是最後一次成功取得的資料' : undefined"
       >
-        {{ statusText }}
+        <TriangleAlert
+          v-if="status.failing"
+          class="size-3 shrink-0 text-warning"
+          aria-hidden="true"
+        />
+        <span class="truncate">{{ statusText }}</span>
       </span>
       <FooterMenu @groups="nav.push({ kind: 'groups' })" @about="nav.push({ kind: 'about' })" />
       <button

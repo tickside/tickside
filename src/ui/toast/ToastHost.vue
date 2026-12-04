@@ -34,7 +34,7 @@ function runAction() {
       <button
         v-if="currentToast.action"
         type="button"
-        class="h-6 shrink-0 rounded-md px-2 font-medium text-primary hover:bg-accent"
+        class="h-6 shrink-0 rounded-md px-2 font-medium text-primary hover:bg-accent-raised"
         @click="runAction"
       >
         {{ currentToast.action.label }}
@@ -42,7 +42,7 @@ function runAction() {
       <button
         type="button"
         aria-label="關閉"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent-raised hover:text-foreground"
         @click="dismissToast"
       >
         <X class="size-3.5" />

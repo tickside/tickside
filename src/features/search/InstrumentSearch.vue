@@ -155,7 +155,7 @@ function onEscape(event: KeyboardEvent) {
           v-for="entry in results"
           :key="entry.id"
           :value="entry.id"
-          class="group flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent"
+          class="group flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent-raised"
         >
           <span class="w-16 shrink-0 font-medium">{{ entry.code }}</span>
           <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
@@ -206,8 +206,8 @@ function onEscape(event: KeyboardEvent) {
               cn(
                 'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',
                 group.id === target?.id
-                  ? 'bg-accent font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+                  ? 'bg-accent-raised font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-accent-raised hover:text-foreground',
               )
             "
             @click="watchlist.setActiveGroup(group.id)"

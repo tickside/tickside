@@ -258,7 +258,7 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 - **白紙面 / 浮起面** (`surface`、`surface-raised`)：`surface` 是聚焦中的輸入框與改名輸入框；`surface-raised` 是選單、搜尋結果等浮動層（深色主題下它比 `background` 亮一階，是深色模式裡唯一的「高度」線索）。
 - **次要 / 極次要文字** (`muted-foreground`、`subtle-foreground`)：`muted` 給標籤、未選取的分頁、指數名稱；`subtle` 給代號行、欄位標題、狀態列、placeholder、圖示。
 - **髮絲線** (`border`、`border-strong`、`input`)：`border` 是所有分隔線的預設（base layer 把 `*` 的 border-color 設為它）；`border-strong` 給走勢圖的昨收虛線與捲軸；`input` 給 outline 按鈕框線。
-- **懸停底色** (`accent`、`accent-foreground`)：hover、鍵盤焦點列、選單高亮項、選中的群組分頁。
+- **懸停底色** (`accent`、`accent-foreground`)：hover、鍵盤焦點列、選中的群組分頁。浮動層內改用 `accent-raised`。
 
 ### Market（行情色）
 
@@ -269,7 +269,7 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 
 ### Status
 
-- **危險 / 警告 / 資訊** (`danger`、`warning`、`info`，各有 `-soft` 背景)：只表示 app 狀態。`danger` 給刪除類選單項；`warning` 給連線失敗的狀態列文字，`warning-soft` 給警告 toast；`info` 已定義，目前未使用。`danger` 的色相（15）刻意和 `up` 的紅（27）分開，但兩者仍同屬紅色系，所以 `danger` 只出現在破壞性動作的文字上，不出現在數字旁。
+- **危險 / 警告 / 資訊** (`danger`、`warning`、`info`，各有 `-soft` 背景)：只表示 app 狀態。`danger` 給刪除類選單項；`warning` 給狀態列「連線失敗」前與提醒表單的警示圖示，`warning-soft` 給警告 toast；**`warning` 不當文字色**：淺色主題下 11 px 文字對 `background` 只有 2.7:1（2026-12-04 換算），所以警示一律是 `warning` 色的圖示加上可讀的中性文字；`info` 已定義，目前未使用。`danger` 的色相（15）刻意和 `up` 的紅（27）分開，但兩者仍同屬紅色系，所以 `danger` 只出現在破壞性動作的文字上，不出現在數字旁。
 
 ### Chart
 
@@ -297,7 +297,8 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 | | `input` | `oklch(0.88 0.004 260)` | `oklch(0.32 0.006 260)` | outline 按鈕框線 |
 | | `ring` | `oklch(0.58 0.15 255)` | `oklch(0.68 0.13 255)` | 焦點外框、聚焦邊框、拖曳落點線 |
 | 互動 | `primary` / `primary-foreground` | `oklch(0.55 0.15 255)` / `oklch(0.99 0 0)` | `oklch(0.66 0.14 255)` / `oklch(0.16 0.01 260)` | 主要按鈕 |
-| | `accent` / `accent-foreground` | `oklch(0.955 0.004 260)` / `oklch(0.23 0.008 260)` | `oklch(0.235 0.005 260)` / `oklch(0.95 0.003 260)` | hover、焦點列、選單高亮、選中分頁 |
+| | `accent` / `accent-foreground` | `oklch(0.955 0.004 260)` / `oklch(0.23 0.008 260)` | `oklch(0.235 0.005 260)` / `oklch(0.95 0.003 260)` | hover、焦點列、選中分頁 |
+| | `accent-raised` | `oklch(0.955 0.004 260)` | `oklch(0.3 0.006 260)` | 浮動層（選單、搜尋結果、toast）裡的高亮項與選中項。深色主題的 `surface-raised` 與 `accent` 同亮度，直接用 `accent` 會完全看不見（2026-12-04 設計審查 F2） |
 | | `selection` | `oklch(0.89 0.05 255)` | `oklch(0.38 0.08 255)` | 文字選取（`::selection`） |
 | 狀態 | `danger` / `danger-soft` | `oklch(0.55 0.2 15)` / `oklch(0.95 0.03 15)` | `oklch(0.68 0.18 15)` / `oklch(0.3 0.07 15)` | 破壞性動作文字與其高亮底 |
 | | `warning` / `warning-soft` | `oklch(0.7 0.15 70)` / `oklch(0.96 0.05 85)` | `oklch(0.78 0.14 75)` / `oklch(0.32 0.06 75)` | 連線失敗、資料過期、警告 toast |
@@ -539,7 +540,7 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 
 ### 狀態列與 toast（`App.vue`）
 
-- **狀態列:** 高 36 px、上方一條髮絲線、左右 6 px。左側是區塊切換（自選、類股、排行），按鈕與群組分頁同款（24 px、選中 `accent` 底 500 字重）；中間靠右是 11 px `subtle-foreground` 的「HH:MM:SS 更新」，連線失敗時改為 `warning` 色「連線失敗 HH:MM:SS」；最右是 24 × 24 px 的介面切換圖示按鈕。區塊切換放在底部，是為了不佔頂部的垂直空間（ADR 0008）。
+- **狀態列:** 高 36 px、上方一條髮絲線、左右 6 px。左側是區塊切換（自選、類股、排行），按鈕與群組分頁同款（24 px、選中 `accent` 底 500 字重）；中間靠右是 11 px `subtle-foreground` 的「HH:MM:SS 更新」，連線失敗時改為 `foreground` 的「連線失敗 HH:MM:SS」，前面是 12 px `warning` 色的三角警示圖示；最右是 24 × 24 px 的介面切換圖示按鈕。區塊切換放在底部，是為了不佔頂部的垂直空間（ADR 0008）。
 - **狀態列的「⋯」**：狀態文字與介面切換按鈕之間的 24 × 24 px 圖示按鈕，往上展開選單：管理自選群組、關於 tickside。之後的設定也放這裡。
 - **Toast:** 浮在主體底部、狀態列上方 8 px，水平置中，左右至少留 12 px。高 32 px、8 px 圓角、髮絲線、`shadow-lg`（屬於浮動層）、12 px 文字。一般訊息用 `surface-raised` 底；警告（限制、失敗）用 `warning-soft` 底、無邊框。右側可有一個 `primary` 色 500 字重的文字動作（「復原」），最右是 24 × 24 px 的關閉按鈕。一次只有一個，新的取代舊的；有動作時停留 6 秒，否則 3 秒。
 

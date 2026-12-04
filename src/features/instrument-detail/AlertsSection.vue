@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { Bell, Plus, RotateCcw, X } from '@lucide/vue'
+import { Bell, Plus, RotateCcw, TriangleAlert, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
 import { AlertError, describeCondition, type AlertCondition, type AlertKind } from '@/domain/alerts'
 import type { InstrumentId } from '@/domain/instrument'
 import type { Quote } from '@/domain/quote'
 import { useAlerts } from '@/stores/alerts'
+import { conditionHolds } from '@/compute/alerts'
+import { roundToTick } from '@/domain/tick'
 import { cn } from '@/ui/cn'
 import { toast } from '@/ui/toast/toast'
 import { formatPercent, formatPriceOf } from '@/ui/format'
@@ -47,9 +49,33 @@ function startEditing() {
   pick(options.value[0]!)
 }
 
+// A threshold at the current price would already hold and fire on the next check: start one
+// percent away, on a valid tick, in the direction of the condition.
 function pick(option: KindOption) {
   kind.value = option
-  value.value = option.input === 'price' ? String(props.quote.price ?? props.quote.prevClose) : ''
+  const base = props.quote.price ?? props.quote.prevClose
+  if (option.id === 'price-above') {
+    value.value = String(roundToTick(props.instrumentId, base * 1.01, 'up'))
+  } else if (option.id === 'price-below') {
+    value.value = String(roundToTick(props.instrumentId, base * 0.99, 'down'))
+  } else {
+    value.value = option.input === 'percent' ? '3' : ''
+  }
+}
+
+/** The condition being edited already holds: it will fire on the next check. */
+const alreadyMet = computed(() => {
+  if (!valid.value) return false
+  const condition = conditionOf(kind.value, Number(value.value))
+  return conditionHolds(condition, props.quote, undefined)
+})
+
+function remove(id: string) {
+  const removed = store.remove(id)
+  if (!removed) return
+  toast(`已刪除提醒「${describe(removed.alert.condition)}」`, {
+    action: { label: '復原', run: () => store.restore(removed) },
+  })
 }
 
 const valid = computed(() => !kind.value.input || Number(value.value) > 0)
@@ -151,7 +177,7 @@ const chip = (active: boolean) =>
           aria-label="刪除提醒"
           title="刪除"
           class="grid size-6 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-          @click="store.remove(alert.id)"
+          @click="remove(alert.id)"
         >
           <X class="size-3.5" />
         </button>
@@ -209,6 +235,15 @@ const chip = (active: boolean) =>
           新增提醒
         </button>
       </div>
+      <!-- Warning hue on the icon only: as 11 px text it is 2.7:1 on the light background. -->
+      <p
+        v-if="alreadyMet"
+        class="flex items-start gap-1 text-2xs text-muted-foreground"
+        role="status"
+      >
+        <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+        目前已經符合這個條件，盤中下一次檢查（30 秒內）就會通知。
+      </p>
     </form>
   </section>
 </template>

@@ -55,6 +55,14 @@ export function removeAlert(alerts: readonly Alert[], id: string): Alert[] {
   return alerts.filter((alert) => alert.id !== id)
 }
 
+/** Puts a removed alert back where it was (undo); no-op if it is already there. */
+export function restoreAlert(alerts: readonly Alert[], alert: Alert, index: number): Alert[] {
+  if (alerts.some((existing) => existing.id === alert.id)) return [...alerts]
+  const next = [...alerts]
+  next.splice(Math.min(index, next.length), 0, alert)
+  return next
+}
+
 /** Watches a fired alert again. */
 export function rearmAlert(alerts: readonly Alert[], id: string): Alert[] {
   return alerts.map((alert) => (alert.id === id ? { ...alert, firedAt: null } : alert))

@@ -1,6 +1,13 @@
 import { computed } from 'vue'
 
-import { addAlert, rearmAlert, removeAlert, type Alert, type AlertCondition } from '@/domain/alerts'
+import {
+  addAlert,
+  rearmAlert,
+  removeAlert,
+  restoreAlert,
+  type Alert,
+  type AlertCondition,
+} from '@/domain/alerts'
 import type { InstrumentId } from '@/domain/instrument'
 import { loadAlerts, onAlertsChanged, saveAlerts } from '@/platform/user-data/alerts-storage'
 
@@ -34,8 +41,15 @@ export function createAlertsStore() {
         }),
       )
     },
-    remove(id: string) {
+    /** Removes and returns what `restore` needs to undo it. */
+    remove(id: string): { alert: Alert; index: number } | null {
+      const index = list.value.findIndex((alert) => alert.id === id)
+      const alert = list.value[index]
       alerts.update((current) => removeAlert(current, id))
+      return alert ? { alert: { ...alert, condition: { ...alert.condition } }, index } : null
+    },
+    restore(removed: { alert: Alert; index: number }) {
+      alerts.update((current) => restoreAlert(current, removed.alert, removed.index))
     },
     rearm(id: string) {
       alerts.update((current) => rearmAlert(current, id))

@@ -39,7 +39,8 @@ function commitRename() {
 
 function addGroup() {
   attempt(() => {
-    const id = watchlist.createGroup(`群組${groups.value.length + 1}`)
+    // Created here, the group does not become current: ＋ elsewhere keeps adding where it did.
+    const id = watchlist.createGroup(`群組${groups.value.length + 1}`, { activate: false })
     const created = watchlist.groups.value?.find((group) => group.id === id)
     if (created) void startRename(created)
   })

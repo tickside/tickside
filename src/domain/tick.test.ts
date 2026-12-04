@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { priceDecimals } from './tick'
+import { priceDecimals, roundToTick, tickSize } from './tick'
 
 describe('priceDecimals', () => {
   it('follows the TWSE stock tick ladder', () => {
@@ -26,5 +26,20 @@ describe('priceDecimals', () => {
   it('uses cents for US stocks and four decimals below a dollar', () => {
     expect(priceDecimals('us:NVDA', 150.57)).toBe(2)
     expect(priceDecimals('us:SNDL', 0.8123)).toBe(4)
+  })
+})
+
+describe('tickSize / roundToTick', () => {
+  it('follows the TWSE tick table and rounds onto it', () => {
+    expect(tickSize('tse:2330', 2260)).toBe(5)
+    expect(tickSize('tse:2317', 223)).toBe(0.5)
+    expect(tickSize('tse:2603', 45)).toBe(0.05)
+    expect(tickSize('tse:0050', 96.4)).toBe(0.05)
+    expect(tickSize('fut:WTX&', 40613)).toBe(1)
+    expect(roundToTick('tse:2330', 2282.6, 'up')).toBe(2285)
+    expect(roundToTick('tse:2330', 2237.4, 'down')).toBe(2235)
+    expect(roundToTick('tse:2317', 225.23, 'up')).toBe(225.5)
+    expect(roundToTick('tse:2603', 44.56, 'down')).toBe(44.55)
+    expect(roundToTick('tse:2330', 2300, 'up')).toBe(2300)
   })
 })

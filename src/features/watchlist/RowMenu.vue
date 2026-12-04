@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpToLine, Check, Copy, FolderInput, Pin, PinOff, Trash2 } from '@lucide/vue'
+import { ArrowUpToLine, FolderInput, Trash2 } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -13,11 +13,10 @@ import {
 import { computed } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
-import { togglePinned } from '@/features/market-overview/pinned-actions'
-import { usePinned } from '@/stores/pinned'
 import { useWatchlist } from '@/stores/watchlist'
 
 import { attempt, removeFromGroup } from './actions'
+import MembershipItems from './MembershipItems.vue'
 
 /**
  * One menu instance for every row, anchored to whatever opened it: the row's ⋯ button or the
@@ -36,12 +35,9 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const watchlist = useWatchlist()
-const pinned = usePinned()
 const activeId = computed(() => watchlist.activeGroup.value?.id)
 const others = computed(() =>
-  (watchlist.groups.value ?? [])
-    .filter((group) => group.id !== activeId.value)
-    .map((group) => ({ ...group, has: group.items.includes(props.instrumentId) })),
+  (watchlist.groups.value ?? []).filter((group) => group.id !== activeId.value),
 )
 
 function onCloseAutoFocus(event: Event) {
@@ -50,7 +46,7 @@ function onCloseAutoFocus(event: Event) {
 }
 
 const item =
-  'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent'
+  'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent-raised'
 const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg'
 </script>
 
@@ -65,12 +61,11 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
         :class="content"
         @close-auto-focus="onCloseAutoFocus"
       >
-        <div class="truncate px-2 py-1 text-2xs text-subtle-foreground">{{ name }}</div>
         <DropdownMenuItem :class="item" @select="watchlist.pin(instrumentId)">
           <ArrowUpToLine class="size-3.5" />移到最上方
         </DropdownMenuItem>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger :disabled="others.length === 0" :class="item">
+        <DropdownMenuSub v-if="others.length > 0">
+          <DropdownMenuSubTrigger :class="item">
             <FolderInput class="size-3.5" />移到群組
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
@@ -86,29 +81,9 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger :disabled="others.length === 0" :class="item">
-            <Copy class="size-3.5" />複製到群組
-          </DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent :side-offset="4" :collision-padding="8" :class="content">
-              <DropdownMenuItem
-                v-for="group in others"
-                :key="group.id"
-                :disabled="group.has"
-                :class="item"
-                @select="attempt(() => watchlist.transfer(instrumentId, group.id, { move: false }))"
-              >
-                <span class="flex-1">{{ group.name }}</span>
-                <Check v-if="group.has" class="size-3.5" aria-label="已在群組中" />
-              </DropdownMenuItem>
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
-        <DropdownMenuItem :class="item" @select="togglePinned(instrumentId, name)">
-          <template v-if="pinned.has(instrumentId)"><PinOff class="size-3.5" />取消置頂</template>
-          <template v-else><Pin class="size-3.5" />置頂</template>
-        </DropdownMenuItem>
+        <DropdownMenuSeparator class="my-1 h-px bg-border" />
+        <!-- Same checklist as the detail star and market rows; here it never switches groups. -->
+        <MembershipItems :instrument-id="instrumentId" :label="name" :make-current="false" />
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuItem
           :class="[item, 'text-danger data-highlighted:bg-danger-soft']"

@@ -24,7 +24,7 @@ const current = computed(() => props.panes[props.index]!.def)
 const shown = computed(() => new Set(props.panes.map((pane) => pane.def.id)))
 
 const item =
-  'relative flex h-7 cursor-pointer items-center gap-2 rounded-md pr-2 pl-7 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent'
+  'relative flex h-7 cursor-pointer items-center gap-2 rounded-md pr-2 pl-7 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent-raised'
 </script>
 
 <template>
