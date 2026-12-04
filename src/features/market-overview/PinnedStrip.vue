@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
 
 import { tileLabel } from '@/domain/directory'
 import type { InstrumentId } from '@/domain/instrument'
@@ -14,8 +14,8 @@ const PinnedMenu = defineAsyncComponent(() => import('./PinnedMenu.vue'))
 
 /**
  * Pinned instruments above every section: indices by default, any instrument the user pins.
- * Right-click (or the menu key) on a tile to reorder or unpin; pin from a row menu or the
- * detail page. An empty strip takes no space.
+ * Drag a tile to reorder; right-click (or the menu key) to move or unpin; pin from a row menu or
+ * the detail page. An empty strip takes no space.
  */
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
@@ -64,6 +64,20 @@ function openMenuAt(event: MouseEvent, tile: { id: InstrumentId; label: string }
   }
 }
 
+// Native drag and drop within the strip, as in the watchlist; the drop side is the tile's left
+// or right edge.
+const dragFrom = ref<number | null>(null)
+const dropAt = ref<number | null>(null)
+function onDrop() {
+  if (dragFrom.value !== null && dropAt.value !== null) pinned.move(dragFrom.value, dropAt.value)
+  dragFrom.value = dropAt.value = null
+}
+function dropEdge(index: number) {
+  const from = dragFrom.value
+  if (from === null || dropAt.value !== index || from === index) return null
+  return index > from ? 'right' : 'left'
+}
+
 function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string }) {
   if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
   event.preventDefault()
@@ -78,15 +92,28 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
   <section v-if="tiles.length > 0" class="@container border-b" aria-label="置頂">
     <div class="grid gap-px bg-border" :class="COLUMNS[tiles.length]">
       <button
-        v-for="tile in tiles"
+        v-for="(tile, index) in tiles"
         :key="tile.id"
         type="button"
-        class="min-w-0 bg-background px-3 py-2 text-left transition-colors hover:bg-accent"
-        :title="`${tile.label}（右鍵可調整或取消置頂）`"
+        draggable="true"
+        :class="[
+          'relative min-w-0 bg-background px-3 py-2 text-left transition-colors hover:bg-accent',
+          dragFrom === index && 'opacity-50',
+        ]"
+        :title="`${tile.label}（拖曳調整順序，右鍵取消置頂）`"
+        @dragstart="dragFrom = index"
+        @dragover.prevent="dragFrom !== null && (dropAt = index)"
+        @drop="onDrop"
+        @dragend="dragFrom = dropAt = null"
         @click="emit('open', tile.id)"
         @contextmenu.prevent="openMenuAt($event, tile)"
         @keydown="onKeydown($event, tile)"
       >
+        <span
+          v-if="dropEdge(index)"
+          class="absolute inset-y-0 w-0.5 bg-primary"
+          :class="dropEdge(index) === 'left' ? 'left-0' : 'right-0'"
+        />
         <div class="flex items-baseline justify-between gap-1 text-2xs">
           <span class="truncate font-medium text-muted-foreground">{{ tile.label }}</span>
           <span

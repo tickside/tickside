@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
-import { pin, resolvePinned, shiftPinned, unpin } from '@/domain/pinned'
+import { movePinned, pin, resolvePinned, shiftPinned, unpin } from '@/domain/pinned'
 
 import { useSettings } from './settings'
 
@@ -16,6 +16,7 @@ export function usePinned() {
     pin: (id: InstrumentId) => save(pin(list.value, id)),
     unpin: (id: InstrumentId) => save(unpin(list.value, id)),
     shift: (id: InstrumentId, step: -1 | 1) => save(shiftPinned(list.value, id, step)),
+    move: (from: number, to: number) => save(movePinned(list.value, from, to)),
     /** Restores an earlier list (undo). */
     replace: (next: readonly InstrumentId[]) => save([...next]),
   }

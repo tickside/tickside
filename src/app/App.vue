@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { Ellipsis, PanelRight, PanelTop } from '@lucide/vue'
-import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+} from 'vue'
 
 import { AboutPage } from '@/features/about'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
@@ -11,13 +21,18 @@ import { GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@/domain/instrument'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
-import { watchPendingInstrument } from '@/platform/user-data/navigation-storage'
+import {
+  watchHandoff,
+  watchPendingInstrument,
+  writeHandoff,
+} from '@/platform/user-data/navigation-storage'
 import { useDataStatus } from '@/queries/status'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
+import { OPEN_SEARCH } from '@/ui/page/search-key'
 import ToastHost from '@/ui/toast/ToastHost.vue'
 
-import { bindNavigationInputs, createNavigation } from './navigation'
+import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
 
 // reka's menu stays out of the first load; the placeholder has the trigger's footprint.
 const FooterMenu = defineAsyncComponent({
@@ -56,6 +71,49 @@ onMounted(() => onBeforeUnmount(bindNavigationInputs(nav)))
 // A clicked alert notification asks the next (or already open) page to show its instrument.
 onBeforeUnmount(watchPendingInstrument(openInstrument))
 
+// Search: always shown over a section; on a pushed page it is folded into the header's button
+// (or `/`) to give the page the height, and folds away again when it loses focus.
+const searchOpen = ref(false)
+const search = ref<{ focus: () => void } | null>(null)
+const showSearch = computed(() => !top.value || searchOpen.value)
+function openSearch() {
+  searchOpen.value = true
+  void nextTick(() => search.value?.focus())
+}
+// The search chunk may still be loading when it is opened: focus it once it arrives.
+watch(search, (component) => searchOpen.value && component?.focus())
+watch(top, () => (searchOpen.value = false))
+provide(OPEN_SEARCH, openSearch)
+
+function onSlash(event: KeyboardEvent) {
+  if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target
+  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+  event.preventDefault()
+  openSearch()
+}
+onMounted(() => window.addEventListener('keydown', onSlash))
+onBeforeUnmount(() => window.removeEventListener('keydown', onSlash))
+
+// Popup ⇄ side panel: the other surface is a new page, so it is handed the open pages and the
+// scroll position and continues from there. The write is not awaited: opening the side panel
+// must happen within the click's user gesture.
+const main = ref<HTMLElement>()
+function switchTo(surface: Surface) {
+  void writeHandoff(props.surface, { pages: nav.stack.value, scroll: main.value?.scrollTop ?? 0 })
+  void switchSurface(surface)
+}
+onBeforeUnmount(
+  watchHandoff(props.surface, (state) => {
+    if (typeof state !== 'object' || state === null) return
+    const pages = 'pages' in state ? parsePages(state.pages) : []
+    if (pages.length > 0) nav.restore(pages)
+    const scroll = 'scroll' in state && typeof state.scroll === 'number' ? state.scroll : 0
+    // Best effort: the page's content has to render (and lazy chunks load) first.
+    if (scroll > 0) setTimeout(() => main.value?.scrollTo({ top: scroll }), 400)
+  }),
+)
+
 const status = useDataStatus()
 const timeFormat = new Intl.DateTimeFormat('zh-TW', {
   hour: '2-digit',
@@ -76,11 +134,11 @@ const statusText = computed(() => {
     class="flex flex-col bg-background"
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
-    <header class="shrink-0 px-3 pt-3 pb-2">
-      <InstrumentSearch @open="openInstrument" />
+    <header v-if="showSearch" class="shrink-0 px-3 pt-3 pb-2">
+      <InstrumentSearch ref="search" @open="openInstrument" @blur="top && (searchOpen = false)" />
     </header>
     <div class="relative min-h-0 flex-1">
-      <main class="h-full overflow-y-auto">
+      <main ref="main" class="h-full overflow-y-auto">
         <InstrumentDetail
           v-if="top?.kind === 'instrument'"
           :key="top.id"
@@ -150,7 +208,7 @@ const statusText = computed(() => {
         :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
         :title="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
         class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="switchSurface(props.surface === 'popup' ? 'sidepanel' : 'popup')"
+        @click="switchTo(props.surface === 'popup' ? 'sidepanel' : 'popup')"
       >
         <PanelRight v-if="props.surface === 'popup'" class="size-3.5" />
         <PanelTop v-else class="size-3.5" />

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { bindNavigationInputs, createNavigation } from './navigation'
+import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
 
 const stock = (id: `tse:${string}`) => ({ kind: 'instrument', id }) as const
 
@@ -108,5 +108,25 @@ describe('bindNavigationInputs', () => {
     expect(nav.top.value).toBeUndefined()
     press(']', { metaKey: true })
     expect(nav.top.value).toEqual(stock('tse:2330'))
+  })
+})
+
+describe('parsePages', () => {
+  it('keeps valid pages, re-resolves sectors by id and drops the rest', () => {
+    const pages = parsePages([
+      { kind: 'sector', sector: { id: '40', name: 'forged', market: 'tse', symbol: 'X' } },
+      { kind: 'instrument', id: 'tse:2330' },
+      { kind: 'instrument', id: 'not an id' },
+      { kind: 'sector', sector: { id: 'nope' } },
+      { kind: 'about' },
+      'junk',
+    ])
+    expect(pages.map((p) => p.kind)).toEqual(['sector', 'instrument', 'about'])
+    expect(pages[0]).toMatchObject({ sector: { id: '40', name: '半導體' } })
+  })
+
+  it('accepts only an array', () => {
+    expect(parsePages({ kind: 'about' })).toEqual([])
+    expect(parsePages(null)).toEqual([])
   })
 })

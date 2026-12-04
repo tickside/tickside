@@ -43,7 +43,8 @@
   - 切換週期時，`keepPreviousData` 的舊資料屬於前一個週期，畫面要用 `isPlaceholderData` 擋掉，否則新圖會先畫舊資料。
   - 圖表元件只接收資料 props，不取資料；畫面由 feature 組合（`features/instrument-detail/IntradayPanel.vue`、`TechnicalPanel.vue`）。
 - `ui/loading/`：`Skeleton`（版面固定的內容）與 `Spinner`（版面不固定的內容，例如圖表）。兩者在 `prefers-reduced-motion` 時都不動。
-- `ui/page/PageHeader.vue`：疊在區塊上的頁面共用的標題列。
+- `ui/page/PageHeader.vue`：疊在區塊上的頁面共用的標題列。App 在疊加頁面上收起頂部搜尋列，透過 `OPEN_SEARCH`（provide／inject）讓標題列顯示搜尋按鈕；`/` 在任何頁面都會開啟並聚焦搜尋。收起狀態下搜尋框失焦就再收起，所以結果清單要擋掉 `mousedown`，避免點選結果時輸入框先失焦、清單先被卸載。
+- **popup ⇄ 側欄交接**：切換時把頁面堆疊與捲動位置寫進 local `navigation.handoff`（不 await，`sidePanel.open` 必須在點擊的 user gesture 內呼叫），另一邊啟動時還原。交接內容帶寄件方（`from`），寄件方自己的監聽要忽略，否則會在對方讀到之前就把它取走。[已驗證 2026-12-04，真實 Chrome] popup 開著台積電切到側欄，側欄直接開在台積電。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
 - **Esc**：規則見 [ADR 0008](../decisions/0008-state-navigation.md)，實作在 `app/navigation.ts`。元件自己處理 Esc 時（例如關閉搜尋下拉、取消改名），一定要 `preventDefault`，否則 Chrome 會把整個 popup 關掉。沒被處理的 Esc 落在輸入框時，只會讓輸入框失焦。
@@ -52,6 +53,7 @@
 - **清單列的選單**只建立一個實例（`RowMenu.vue`，第一次使用才載入），用 reka `DropdownMenuContent` 的 `reference` 錨定在 ⋯ 按鈕，或右鍵時錨定在游標位置的虛擬元素。不要每列各放一個選單元件。
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
 - **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
+- **「目前群組」只有一個**（使用者裁決 2026-12-04）：就是自選頁選中的群組（`ui.activeGroupId`）。所有快速加入（市場清單的＋、搜尋列的＋與 Shift+Enter）都加到它；搜尋下拉底部的群組按鈕切換的也是它。右鍵（市場清單的列）與詳情頁星號開同一份選單（`MembershipItems.vue`：各群組勾選＋置頂），從選單加入某群組時，它就成為目前群組。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 
 ## 樣式與設計 token

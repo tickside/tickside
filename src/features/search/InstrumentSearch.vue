@@ -10,7 +10,7 @@ import {
   ComboboxRoot,
   ComboboxViewport,
 } from 'reka-ui'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
 import { mergeSearchResults, normalizeQuery, type DirectoryEntry } from '@/domain/directory'
 import { venueOf, type InstrumentId } from '@/domain/instrument'
@@ -23,13 +23,13 @@ import { cn } from '@/ui/cn'
 /**
  * Global search, the same on every page:
  * - Choosing a result (click, Enter) opens its detail page; the box then clears and closes.
- * - Each row's ＋ adds it to the target group (✓ removes it) and keeps the list open for more.
+ * - Each row's ＋ adds it to the current group (✓ removes it) and keeps the list open for more.
  *   Shift+Enter does the same for the highlighted row.
- * - The target group starts as the current watchlist group for every new search and can be
- *   switched in the footer.
+ * - The footer switches the current group: the same one the watchlist shows and every quick ＋
+ *   in the app adds to (one "current group" everywhere).
  * - The list closes on Esc, on a click outside, and when the box is emptied.
  */
-const emit = defineEmits<{ open: [id: InstrumentId] }>()
+const emit = defineEmits<{ open: [id: InstrumentId]; blur: [] }>()
 
 const term = ref('')
 const debounced = refDebounced(term, 250)
@@ -54,14 +54,7 @@ const open = computed({
 })
 
 const groups = computed(() => watchlist.groups.value ?? [])
-const targetId = ref<string | null>(null)
-// A new search (empty → typed) aims at the current group again.
-watch(active, (now, before) => {
-  if (now && !before) targetId.value = watchlist.activeGroup.value?.id ?? null
-})
-const target = computed(
-  () => groups.value.find((group) => group.id === targetId.value) ?? watchlist.activeGroup.value,
-)
+const target = computed(() => watchlist.activeGroup.value)
 const inTarget = computed(() => new Set(target.value?.items ?? []))
 
 function toggle(entry: DirectoryEntry) {
@@ -83,6 +76,10 @@ function openResult(id: InstrumentId | undefined) {
   close()
   emit('open', id)
 }
+
+defineExpose({
+  focus: () => (input.value?.$el as HTMLInputElement | undefined)?.focus(),
+})
 
 const highlighted = ref<InstrumentId | null>(null)
 function onHighlight(payload: { value: unknown } | undefined) {
@@ -131,6 +128,7 @@ function onEscape(event: KeyboardEvent) {
         placeholder="代號、名稱或美股 ticker"
         class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
         @keydown.esc="onEscape"
+        @blur="emit('blur')"
       />
       <button
         v-if="term"
@@ -147,7 +145,9 @@ function onEscape(event: KeyboardEvent) {
       position="inline"
       class="absolute inset-x-0 top-9 z-10 overflow-hidden rounded-lg border bg-surface-raised shadow-lg"
     >
-      <ComboboxViewport class="max-h-72 overflow-y-auto p-1">
+      <!-- mousedown kept from moving focus: the input must not blur mid-click, because on pushed
+           pages a blurred search folds away and would take the clicked result with it. -->
+      <ComboboxViewport class="max-h-72 overflow-y-auto p-1" @mousedown.prevent>
         <ComboboxEmpty class="px-2 py-3 text-center text-xs text-muted-foreground">
           {{ loading ? '搜尋中…' : '找不到符合的商品' }}
         </ComboboxEmpty>
@@ -189,12 +189,12 @@ function onEscape(event: KeyboardEvent) {
           </button>
         </ComboboxItem>
       </ComboboxViewport>
-      <!-- Target group. mousedown is prevented so the input keeps focus and the list stays open. -->
+      <!-- Current group. mousedown is prevented so the input keeps focus and the list stays open. -->
       <div
         class="flex h-9 items-center gap-1 border-t px-2 text-2xs text-subtle-foreground"
         @mousedown.prevent
       >
-        <span class="shrink-0 pr-1">加入到</span>
+        <span class="shrink-0 pr-1">目前群組</span>
         <div class="flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto">
           <button
             v-for="group in groups"
@@ -210,7 +210,7 @@ function onEscape(event: KeyboardEvent) {
                   : 'text-muted-foreground hover:bg-accent hover:text-foreground',
               )
             "
-            @click="targetId = group.id"
+            @click="watchlist.setActiveGroup(group.id)"
           >
             {{ group.name }}
           </button>

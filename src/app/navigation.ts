@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue'
 
-import type { InstrumentId } from '@/domain/instrument'
-import type { Sector } from '@/domain/sectors'
+import { isInstrumentId, type InstrumentId } from '@/domain/instrument'
+import { SECTORS, type Sector } from '@/domain/sectors'
 
 /** Pages stacked over the current section (ADR 0008). */
 export type Page =
@@ -9,6 +9,28 @@ export type Page =
   | { kind: 'sector'; sector: Sector }
   | { kind: 'groups' }
   | { kind: 'about' }
+
+/**
+ * Pages read back from storage (a popup ⇄ side panel handoff). Anything unrecognised is dropped;
+ * sectors are looked up again by id rather than trusted as stored.
+ */
+export function parsePages(value: unknown): Page[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item: unknown): Page[] => {
+    if (typeof item !== 'object' || item === null || !('kind' in item)) return []
+    if (item.kind === 'groups' || item.kind === 'about') return [{ kind: item.kind }]
+    if (item.kind === 'instrument' && 'id' in item && typeof item.id === 'string') {
+      return isInstrumentId(item.id) ? [{ kind: 'instrument', id: item.id }] : []
+    }
+    if (item.kind === 'sector' && 'sector' in item) {
+      const stored = item.sector
+      const id = typeof stored === 'object' && stored !== null && 'id' in stored ? stored.id : null
+      const sector = SECTORS.find((s) => s.id === id)
+      return sector ? [{ kind: 'sector', sector }] : []
+    }
+    return []
+  })
+}
 
 const samePage = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -43,6 +65,11 @@ export function createNavigation() {
       stack.value = [...stack.value, next]
       ahead.value = rest
       return true
+    },
+    /** Replaces the whole stack (restoring a handoff). */
+    restore(pages: Page[]) {
+      stack.value = pages
+      ahead.value = []
     },
     /** Back to the bare section, forgetting both directions (switching sections). */
     reset() {

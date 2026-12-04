@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import { computed, defineAsyncComponent, h } from 'vue'
+import { computed, defineAsyncComponent, h, onBeforeUnmount, ref, watch } from 'vue'
 
 import { displayLabel } from '@/domain/directory'
 import { isIndex, venueOf, type InstrumentId } from '@/domain/instrument'
@@ -73,6 +73,23 @@ const tabs = computed(() => [
   ...(hasNewsFeed(props.instrumentId) ? [{ id: 'news', label: '新聞' }] : []),
   { id: 'alerts', label: '提醒' },
 ])
+// The technical chart can take the whole height: header and tabs fold away until Esc or the
+// restore button. Esc is consumed here first (this listener predates the navigation's
+// end-of-dispatch check), unless a menu is open and should close instead.
+const maximized = ref(false)
+function onEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  if (document.querySelector('[data-dismissable-layer]')) return
+  event.preventDefault()
+  maximized.value = false
+}
+watch(maximized, (on) =>
+  on
+    ? window.addEventListener('keydown', onEscape)
+    : window.removeEventListener('keydown', onEscape),
+)
+onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
+
 const ui = useUi()
 const tab = computed({
   get: () => tabs.value.find((t) => t.id === ui.state.value.detailTab)?.id ?? 'intraday',
@@ -83,7 +100,7 @@ const tab = computed({
 <template>
   <TabsRoot v-model="tab" as="article" class="flex min-h-full flex-col">
     <!-- Header and tabs stay in view while a tab's content scrolls. -->
-    <div class="sticky top-0 z-[2] bg-background">
+    <div v-show="!maximized" class="sticky top-0 z-[2] bg-background">
       <PageHeader :title="label.name" @back="emit('back')">
         <template #subtitle>
           <span>{{ label.code }}</span>
@@ -173,7 +190,7 @@ const tab = computed({
     </TabsContent>
 
     <TabsContent value="technical" class="flex flex-1 flex-col">
-      <TechnicalPanel :instrument-id="instrumentId" />
+      <TechnicalPanel v-model:maximized="maximized" :instrument-id="instrumentId" />
     </TabsContent>
 
     <TabsContent value="fundamentals">

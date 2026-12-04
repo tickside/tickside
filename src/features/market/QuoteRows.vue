@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, Plus } from '@lucide/vue'
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, shallowRef } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
 import { addToGroup, removeFromGroup } from '@/features/watchlist/actions'
@@ -22,8 +22,9 @@ export interface QuoteRow {
 
 /**
  * Market lists (rankings, sector constituents) in the watchlist's row anatomy: name and code,
- * price, change, one optional extra column. Hover or focus shows a button that adds the stock
- * to the active watchlist group.
+ * price, change, one optional extra column. Hover or focus shows ＋, which adds the stock to (or
+ * removes it from) the current group; a right-click on the row opens the membership menu to
+ * pick another group, which then becomes the current one.
  */
 const props = defineProps<{
   rows: readonly QuoteRow[]
@@ -42,6 +43,33 @@ function toggle(row: QuoteRow) {
   if (!groupId) return
   if (inGroup.value.has(row.id)) removeFromGroup(row.id, groupId, row.name)
   else addToGroup(row.id, groupId, row.name)
+}
+
+// Loaded on the first right-click.
+const MembershipContextMenu = defineAsyncComponent(
+  () => import('@/features/watchlist/MembershipContextMenu.vue'),
+)
+const menu = shallowRef<{
+  row: QuoteRow
+  reference: Element | { getBoundingClientRect: () => DOMRect }
+  returnFocus: HTMLElement | null
+} | null>(null)
+
+function openMenuAt(event: MouseEvent, row: QuoteRow) {
+  const { clientX: x, clientY: y } = event
+  const target = event.currentTarget
+  menu.value = {
+    row,
+    reference: { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
+    returnFocus: target instanceof HTMLElement ? target : null,
+  }
+}
+
+function onRowKeydown(event: KeyboardEvent, row: QuoteRow) {
+  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+  event.preventDefault()
+  const element = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  if (element) menu.value = { row, reference: element, returnFocus: element }
 }
 
 const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
@@ -73,6 +101,8 @@ const previousClose = (row: QuoteRow) =>
         class="group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
         @click="emit('open', row.id)"
         @keydown.enter.self="emit('open', row.id)"
+        @keydown="onRowKeydown($event, row)"
+        @contextmenu.prevent="openMenuAt($event, row)"
       >
         <div
           v-if="numbered"
@@ -92,7 +122,11 @@ const previousClose = (row: QuoteRow) =>
                 ? `把 ${row.name} 移出「${groupName}」`
                 : `把 ${row.name} 加入「${groupName}」`
             "
-            :title="inGroup.has(row.id) ? `移出「${groupName}」` : `加入「${groupName}」`"
+            :title="
+              inGroup.has(row.id)
+                ? `移出「${groupName}」（右鍵選擇其他群組）`
+                : `加入「${groupName}」（右鍵選擇其他群組）`
+            "
             class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
             @click.stop="toggle(row)"
           >
@@ -123,5 +157,14 @@ const previousClose = (row: QuoteRow) =>
         </div>
       </li>
     </ul>
+    <MembershipContextMenu
+      v-if="menu"
+      :key="menu.row.id"
+      :instrument-id="menu.row.id"
+      :label="menu.row.name"
+      :reference="menu.reference"
+      :return-focus="menu.returnFocus"
+      @close="menu = null"
+    />
   </div>
 </template>

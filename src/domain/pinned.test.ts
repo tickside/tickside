@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PINNED,
   MAX_PINNED,
+  movePinned,
   pin,
   PinnedError,
   resolvePinned,
@@ -27,6 +28,13 @@ describe('pinned strip', () => {
     const full = Array.from({ length: MAX_PINNED }, (_, i) => `tse:${1000 + i}` as const)
     expect(() => pin(full, 'tse:2330')).toThrow(PinnedError)
     expect(unpin(list, 'tse:t00')).toEqual(['tse:2330'])
+  })
+
+  it('moves a dragged tile to the drop position', () => {
+    const list = ['tse:1', 'tse:2', 'tse:3'] as const
+    expect(movePinned(list, 0, 2)).toEqual(['tse:2', 'tse:3', 'tse:1'])
+    expect(movePinned(list, 2, 0)).toEqual(['tse:3', 'tse:1', 'tse:2'])
+    expect(movePinned(list, 0, 9)).toEqual(list)
   })
 
   it('shifts a tile one place, staying put at the edges', () => {

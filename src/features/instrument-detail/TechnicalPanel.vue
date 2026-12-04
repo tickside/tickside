@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Maximize2, Minimize2 } from '@lucide/vue'
 import type { UTCTimestamp } from 'lightweight-charts'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
@@ -31,6 +32,8 @@ import PaneMenu from './PaneMenu.vue'
  * The panel fills the height it is given.
  */
 const props = defineProps<{ instrumentId: InstrumentId }>()
+/** Maximized: the detail page hides its header and tabs so the chart takes the height. */
+const maximized = defineModel<boolean>('maximized', { default: false })
 
 // Native Yahoo periods (data-sources.md §2.1). Minute ranges reach back 1 week to ~3.5 months.
 const PERIODS: { label: string; period: CandlePeriod }[] = [
@@ -110,7 +113,8 @@ const legendFields = computed(() => {
     { label: '收', value: price(bar.close), tone: tone(bar.close) },
   ]
 })
-// Moving-average deductions describe the next bar, so they are shown for the latest bar only.
+// Moving-average deductions describe the next bar, so they are shown for the latest bar only;
+// while hovering they keep their space (invisible) so the legend does not reflow.
 const latestClose = computed(() => bars.value.at(-1)?.close ?? null)
 const showDeduction = computed(() => hovered.value === null)
 const valueAt = (values: readonly (number | null)[]) => values[legendIndex.value] ?? null
@@ -120,11 +124,18 @@ const formatPaneValue = (pane: ResolvedPane, value: number | null) =>
 // Pane positions come from the chart; the main legend's height is kept free above the candles.
 const boxes = shallowRef<PaneBox[]>([])
 const mainLegend = useTemplateRef<HTMLElement>('mainLegend')
+// The reserved height only grows while the width and the set of overlays stay the same: the
+// legend reflows as the crosshair moves (other values, other widths), and following it would
+// make the candles jump up and down.
 const legendHeight = ref(0)
+let reservedFor = ''
 let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {
-    legendHeight.value = Math.ceil(entry?.contentRect.height ?? 0)
+    const height = Math.ceil(entry?.contentRect.height ?? 0)
+    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${overlays.value.map((l) => l.id).join()}`
+    legendHeight.value = key === reservedFor ? Math.max(legendHeight.value, height) : height
+    reservedFor = key
   })
   if (mainLegend.value) observer.observe(mainLegend.value)
 })
@@ -154,6 +165,17 @@ const tab = (active: boolean) =>
       </button>
       <div class="flex-1" />
       <IndicatorMenu />
+      <button
+        type="button"
+        :aria-pressed="maximized"
+        :aria-label="maximized ? '還原' : '最大化'"
+        :title="maximized ? '還原（Esc）' : '最大化'"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+        @click="maximized = !maximized"
+      >
+        <Minimize2 v-if="maximized" class="size-3.5" />
+        <Maximize2 v-else class="size-3.5" />
+      </button>
     </nav>
 
     <div class="relative min-h-72 flex-1 border-t">
@@ -186,7 +208,7 @@ const tab = (active: boolean) =>
       <div
         v-show="bars.length > 0"
         ref="mainLegend"
-        class="pointer-events-none absolute inset-x-0 top-0 z-[3] px-3 pt-1 text-2xs"
+        class="pointer-events-none absolute inset-x-0 top-0 z-[3] pt-1 pr-14 pl-3 text-2xs"
       >
         <div class="flex flex-wrap gap-x-2 whitespace-nowrap">
           <span class="text-subtle-foreground">{{ legendTime }}</span>
@@ -201,8 +223,8 @@ const tab = (active: boolean) =>
               {{ line.label }} {{ price(valueAt(line.values)) }}
             </span>
             <span
-              v-if="showDeduction && line.deduction != null && latestClose !== null"
-              :class="trendClass(latestClose - line.deduction)"
+              v-if="line.deduction != null && latestClose !== null"
+              :class="showDeduction ? trendClass(latestClose - line.deduction) : 'invisible'"
               :title="`扣抵值：下一根 K 棒收盤高於 ${price(line.deduction)}，${line.label} 就會上升`"
             >
               扣 {{ price(line.deduction) }}

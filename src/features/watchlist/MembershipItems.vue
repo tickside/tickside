@@ -1,0 +1,76 @@
+<script setup lang="ts">
+import { Check } from '@lucide/vue'
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuItemIndicator,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from 'reka-ui'
+import { computed } from 'vue'
+
+import type { InstrumentId } from '@/domain/instrument'
+import { togglePinned } from '@/features/market-overview/pinned-actions'
+import { usePinned } from '@/stores/pinned'
+import { useWatchlist } from '@/stores/watchlist'
+
+import { addToGroup, removeFromGroup } from './actions'
+
+/**
+ * Body of every "which groups hold this" menu (detail-page star, right-click on market rows):
+ * one checkbox per group plus 置頂. Adding to a group also makes it the current group, so the
+ * next quick ＋ goes there too and the watchlist opens on it.
+ */
+const props = defineProps<{ instrumentId: InstrumentId; label: string }>()
+
+const watchlist = useWatchlist()
+const pinned = usePinned()
+const activeId = computed(() => watchlist.activeGroup.value?.id)
+const groups = computed(() =>
+  (watchlist.groups.value ?? []).map((group) => ({
+    id: group.id,
+    name: group.name,
+    has: group.items.includes(props.instrumentId),
+  })),
+)
+
+function toggle(groupId: string, on: boolean) {
+  if (!on) return removeFromGroup(props.instrumentId, groupId, props.label)
+  addToGroup(props.instrumentId, groupId, props.label)
+  watchlist.setActiveGroup(groupId)
+}
+
+const item =
+  'relative flex h-7 cursor-pointer items-center gap-2 rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent'
+</script>
+
+<template>
+  <DropdownMenuLabel class="truncate px-2 py-1 text-2xs text-subtle-foreground">
+    {{ label }} · 自選群組
+  </DropdownMenuLabel>
+  <DropdownMenuCheckboxItem
+    v-for="group in groups"
+    :key="group.id"
+    :model-value="group.has"
+    :class="item"
+    @select.prevent
+    @update:model-value="toggle(group.id, $event)"
+  >
+    <DropdownMenuItemIndicator class="absolute left-2">
+      <Check class="size-3.5" />
+    </DropdownMenuItemIndicator>
+    <span class="flex-1 truncate">{{ group.name }}</span>
+    <span v-if="group.id === activeId" class="text-2xs text-subtle-foreground">目前</span>
+  </DropdownMenuCheckboxItem>
+  <DropdownMenuSeparator class="my-1 h-px bg-border" />
+  <DropdownMenuCheckboxItem
+    :model-value="pinned.has(instrumentId)"
+    :class="item"
+    @select.prevent
+    @update:model-value="togglePinned(instrumentId, label)"
+  >
+    <DropdownMenuItemIndicator class="absolute left-2">
+      <Check class="size-3.5" />
+    </DropdownMenuItemIndicator>
+    置頂
+  </DropdownMenuCheckboxItem>
+</template>

@@ -30,3 +30,37 @@ export function watchPendingInstrument(open: (id: InstrumentId) => void): () => 
     if (keys.includes(KEY)) take()
   })
 }
+
+/**
+ * What one surface hands to the other when the user switches between popup and side panel
+ * (`navigation.handoff`): the open pages and scroll position, so the other surface continues
+ * where this one was. The payload is validated by the app; it expires after a short while so a
+ * stale handoff never reopens pages on a later, unrelated start.
+ */
+const HANDOFF_KEY = 'navigation.handoff'
+const HANDOFF_MAX_AGE_MS = 15_000
+
+/** `from` names the sending surface: it sees its own write too and must leave it alone. */
+export async function writeHandoff(from: string, state: unknown): Promise<void> {
+  await writeKeys('local', { [HANDOFF_KEY]: { at: Date.now(), from, state } })
+}
+
+/**
+ * Calls `apply` with a fresh handoff from another surface, now or when one arrives (the sender
+ * may still be saving when this page starts).
+ */
+export function watchHandoff(self: string, apply: (state: unknown) => void): () => void {
+  const take = async () => {
+    const value: unknown = (await readKeys('local', [HANDOFF_KEY]))[HANDOFF_KEY]
+    if (typeof value !== 'object' || value === null || !('at' in value)) return
+    if ('from' in value && value.from === self) return
+    await removeKeys('local', [HANDOFF_KEY])
+    const at = value.at
+    const state = 'state' in value ? value.state : null
+    if (typeof at === 'number' && Date.now() - at < HANDOFF_MAX_AGE_MS) apply(state)
+  }
+  void take()
+  return onKeysChanged('local', (keys) => {
+    if (keys.includes(HANDOFF_KEY)) void take()
+  })
+}

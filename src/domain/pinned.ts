@@ -29,6 +29,20 @@ export function unpin(list: readonly InstrumentId[], id: InstrumentId): Instrume
   return list.filter((item) => item !== id)
 }
 
+/** Moves the tile at `from` to `to` (drag and drop); out-of-range indices change nothing. */
+export function movePinned(
+  list: readonly InstrumentId[],
+  from: number,
+  to: number,
+): InstrumentId[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length)
+    return [...list]
+  const next = [...list]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
 /** Moves `id` one place left (`-1`) or right (`1`); at an edge it stays. */
 export function shiftPinned(
   list: readonly InstrumentId[],
