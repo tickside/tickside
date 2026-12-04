@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowUp, Ellipsis } from '@lucide/vue'
 import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
 
+import type { TechnicalSnapshot } from '@/compute/technical'
 import type { Candle } from '@/domain/candle'
 import { displayLabel } from '@/domain/directory'
 import type { InstrumentId } from '@/domain/instrument'
@@ -23,6 +24,7 @@ const props = defineProps<{
   columns: readonly ColumnDef[]
   quotes: Partial<Record<InstrumentId, Quote>>
   intraday?: Partial<Record<InstrumentId, Candle[]>>
+  technical?: Partial<Record<InstrumentId, TechnicalSnapshot>>
   /** Active header sort; while set, `items` is in display order and dragging is off. */
   sort: WatchlistSort | null
   attempt: (action: () => void) => void
@@ -126,7 +128,7 @@ const indicator = computed(() => {
         <button
           v-if="column.sortValue"
           type="button"
-          :title="`依${column.label}排序`"
+          :title="column.hint ? `${column.hint}（點一下排序）` : `依${column.label}排序`"
           :class="
             cn(
               'inline-flex items-center gap-0.5 rounded-sm hover:text-foreground',
@@ -186,6 +188,7 @@ const indicator = computed(() => {
           :instrument-id="row.id"
           :quote="quotes[row.id]"
           :intraday="intraday?.[row.id]"
+          :technical="technical?.[row.id]"
         />
         <button
           type="button"

@@ -57,8 +57,10 @@ export function normalizeCharts(
   return result
 }
 
+const MAX_SYMBOLS_PER_REQUEST = 50
+
 /**
- * OHLCV bars for several instruments (any venue) in one request.
+ * OHLCV bars for several instruments (any venue), up to 50 per request.
  * Bar counts per period: docs/research/data-sources.md §2.1.
  */
 export async function fetchYahooCandles(
@@ -67,13 +69,18 @@ export async function fetchYahooCandles(
   signal?: AbortSignal,
 ): Promise<Partial<Record<InstrumentId, Candle[]>>> {
   if (ids.length === 0) return {}
-  const lookup = yahooLookup(ids)
-  const symbols = encodeURIComponent(JSON.stringify([...lookup.keys()]))
-  const url = `${YAHOO_RESOURCE}/FinanceChartService.ApacLibraCharts;period=${period};symbols=${symbols}`
-  const response = await requestJson(url, chartResponseSchema, {
-    source: YAHOO_SOURCE,
-    signal,
-    limiter: yahooLimiter,
-  })
-  return normalizeCharts(response, lookup)
+  // 50 symbols per request is verified (data-sources.md §2.1); larger batches are untested.
+  const result: Partial<Record<InstrumentId, Candle[]>> = {}
+  for (let i = 0; i < ids.length; i += MAX_SYMBOLS_PER_REQUEST) {
+    const lookup = yahooLookup(ids.slice(i, i + MAX_SYMBOLS_PER_REQUEST))
+    const symbols = encodeURIComponent(JSON.stringify([...lookup.keys()]))
+    const url = `${YAHOO_RESOURCE}/FinanceChartService.ApacLibraCharts;period=${period};symbols=${symbols}`
+    const response = await requestJson(url, chartResponseSchema, {
+      source: YAHOO_SOURCE,
+      signal,
+      limiter: yahooLimiter,
+    })
+    Object.assign(result, normalizeCharts(response, lookup))
+  }
+  return result
 }

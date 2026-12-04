@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Columns3, Ellipsis, Plus } from '@lucide/vue'
+import { ChevronDown, Ellipsis, Plus } from '@lucide/vue'
 import { computed, defineAsyncComponent, h, nextTick, ref } from 'vue'
 
 import { canDeleteGroup, MAX_GROUP_NAME_LENGTH } from '@/domain/watchlist'
@@ -7,15 +7,20 @@ import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 
 // Menus pull in reka's DropdownMenu; load them after first paint.
-const iconPlaceholder = (icon: typeof Columns3) => () =>
+const iconPlaceholder = (icon: typeof Ellipsis) => () =>
   h(
     'span',
     { class: 'grid size-6 place-items-center text-subtle-foreground' },
     h(icon, { class: 'size-3.5' }),
   )
-const ColumnMenu = defineAsyncComponent({
-  loader: () => import('./ColumnMenu.vue'),
-  loadingComponent: iconPlaceholder(Columns3),
+const ViewMenu = defineAsyncComponent({
+  loader: () => import('./ViewMenu.vue'),
+  // Same footprint as the trigger, label included, so nothing shifts when it loads.
+  loadingComponent: () =>
+    h('span', { class: 'flex h-6 items-center gap-0.5 pr-1 pl-2 text-xs text-muted-foreground' }, [
+      props.viewLabel,
+      h(ChevronDown, { class: 'size-3.5' }),
+    ]),
   delay: 0,
 })
 const GroupMenu = defineAsyncComponent({
@@ -25,7 +30,7 @@ const GroupMenu = defineAsyncComponent({
 })
 
 /** Store mutations throw WatchlistError for user-facing limits; the parent shows them. */
-const props = defineProps<{ attempt: (action: () => void) => void }>()
+const props = defineProps<{ attempt: (action: () => void) => void; viewLabel: string }>()
 
 const watchlist = useWatchlist()
 const activeId = computed(() => watchlist.activeGroup.value?.id)
@@ -101,7 +106,7 @@ function deleteActive() {
         <Plus class="size-3.5" />
       </button>
     </div>
+    <ViewMenu />
     <GroupMenu :can-delete="canDelete" @rename="startRename" @delete="deleteActive" />
-    <ColumnMenu />
   </nav>
 </template>

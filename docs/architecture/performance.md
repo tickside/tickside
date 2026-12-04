@@ -33,7 +33,8 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
   - 設定頁
 - 擴充功能的延遲載入 chunk 是從本機讀取，沒有網路成本，主要成本是解析與執行。
 - **先顯示快取。** popup 開啟時立即顯示上次的資料，再由正常輪詢更新（`queries/persistence.ts`）。
-  - 哪些 query 會保存，由 key 的第一段決定：`quotes`、`candles` 最多 24 小時，`directory` 12 小時。新增需要保存的 query 時，加進 `PERSISTED`。
+  - 哪些 query 會保存，由 key 的第一段決定：`quotes`、`candles` 最多 24 小時，`directory`、`technical` 12 小時，`calendars` 7 天。新增需要保存的 query 時，加進 `PERSISTED`。
+- **自選清單的技術欄位**（距月線、5 日、52 週）：只有選到「技術」檢視或自訂了這些欄位時才抓日 K。日 K 一抓到就縮減成每檔約 25 個數字（`compute/technical.ts` 的 `dailyReference`），快取 30 分鐘、不輪詢；畫面上的數值由即時報價即時重算，所以不必反覆抓歷史資料。
   - 資料更新後 2 秒寫入一次，頁面隱藏時立即寫入；mount 前先還原，並保留原本的 `updatedAt`，所以過期的資料會先顯示、再立刻重抓。
   - 被保存的資料形狀改變時，要調高 `CACHE_VERSION`，舊快照就會被忽略。
   - 實測（2026-12-04）：斷網狀態下第二次開啟 popup，約 100 ms 就顯示完整清單與走勢。

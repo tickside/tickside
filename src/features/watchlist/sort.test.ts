@@ -22,11 +22,15 @@ const quote = (id: InstrumentId, price: number | null, prevClose = 100): Quote =
 })
 
 const items: InstrumentId[] = ['tse:a1', 'tse:b2', 'tse:c3', 'tse:d4']
-const quotes = {
+const quoteMap: Partial<Record<InstrumentId, Quote>> = {
   'tse:a1': quote('tse:a1', 101), // +1%
   'tse:b2': quote('tse:b2', 95), // −5%
   'tse:c3': quote('tse:c3', null), // no trade yet
   'tse:d4': quote('tse:d4', 50, 40), // +25%
+}
+const quotes = (id: InstrumentId) => {
+  const q = quoteMap[id]
+  return q && { quote: q, technical: null }
 }
 
 describe('sortItems', () => {

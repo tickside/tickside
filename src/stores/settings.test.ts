@@ -21,6 +21,7 @@ describe('settings store', () => {
     expect(store.settings.value).toEqual({
       theme: 'system',
       trend: 'green-up',
+      watchlistView: null,
       watchlistColumns: null,
     })
   })
@@ -34,6 +35,7 @@ describe('settings store', () => {
       v: 1,
       theme: 'dark',
       trend: 'red-up',
+      watchlistView: null,
       watchlistColumns: null,
     })
   })

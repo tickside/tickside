@@ -1,23 +1,44 @@
 import { describe, expect, it } from 'vitest'
 
-import { columnsNeed, resolveColumns } from './columns'
+import { columnsNeed, resolveColumns, resolveView, viewColumns, VIEWS } from './columns'
+
+const ids = (columns: { id: string }[]) => columns.map((c) => c.id)
 
 describe('resolveColumns', () => {
-  it('defaults to price, change and sparkline', () => {
-    expect(resolveColumns(null).map((c) => c.id)).toEqual(['sparkline', 'price', 'change'])
+  it('defaults to sparkline, price and change', () => {
+    expect(ids(resolveColumns(null))).toEqual(['sparkline', 'price', 'change'])
   })
 
   it('keeps registry order and drops unknown ids', () => {
-    expect(resolveColumns(['volume', 'price', 'from-the-future']).map((c) => c.id)).toEqual([
+    expect(ids(resolveColumns(['volume', 'price', 'from-the-future']))).toEqual(['price', 'volume'])
+  })
+})
+
+describe('views', () => {
+  it('falls back to the trend view, but keeps pre-view custom columns as the custom view', () => {
+    expect(resolveView(null, null).id).toBe('trend')
+    expect(resolveView('gone', ['volume']).id).toBe('trend')
+    expect(resolveView(null, ['volume']).id).toBe('custom')
+    expect(resolveView('technical', ['volume']).id).toBe('technical')
+  })
+
+  it('lists preset columns in the view order and custom columns from settings', () => {
+    const technical = VIEWS.find((v) => v.id === 'technical')!
+    expect(ids(viewColumns(technical, null))).toEqual(['change', 'ma20Gap', 'return5d', 'range52w'])
+    expect(ids(viewColumns(resolveView('custom', null), ['amplitude', 'price']))).toEqual([
       'price',
-      'volume',
+      'amplitude',
     ])
   })
 })
 
 describe('columnsNeed', () => {
-  it('requests intraday bars only when a column needs them', () => {
-    expect(columnsNeed(resolveColumns(null), 'intraday')).toBe(true)
-    expect(columnsNeed(resolveColumns(['price', 'volume']), 'intraday')).toBe(false)
+  it('requests intraday or daily bars only when a visible column needs them', () => {
+    const trend = viewColumns(resolveView('trend', null), null)
+    const technical = viewColumns(resolveView('technical', null), null)
+    expect(columnsNeed(trend, 'intraday')).toBe(true)
+    expect(columnsNeed(trend, 'daily')).toBe(false)
+    expect(columnsNeed(technical, 'daily')).toBe(true)
+    expect(columnsNeed(technical, 'intraday')).toBe(false)
   })
 })

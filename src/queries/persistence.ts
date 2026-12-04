@@ -16,6 +16,7 @@ const PERSISTED: Record<string, number> = {
   candles: 24 * 60 * 60_000,
   directory: 12 * 60 * 60_000,
   calendars: 7 * 24 * 60 * 60_000,
+  technical: 12 * 60 * 60_000,
 }
 
 const SAVE_DELAY_MS = 2_000

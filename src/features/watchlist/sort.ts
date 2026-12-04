@@ -1,8 +1,7 @@
 import type { InstrumentId } from '@/domain/instrument'
-import type { Quote } from '@/domain/quote'
 import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
 
-import { COLUMNS } from './columns'
+import { COLUMNS, type RowData } from './columns'
 
 /**
  * The display order of a group under a header sort. Sorting is view-only: the stored order is
@@ -12,14 +11,14 @@ import { COLUMNS } from './columns'
 export function sortItems(
   items: readonly InstrumentId[],
   sort: WatchlistSort | null,
-  quotes: Partial<Record<InstrumentId, Quote>>,
+  rowOf: (id: InstrumentId) => RowData | undefined,
 ): readonly InstrumentId[] {
   const valueOf = sort && COLUMNS.find((column) => column.id === sort.column)?.sortValue
   if (!sort || !valueOf) return items
   const sign = sort.direction === 'asc' ? 1 : -1
   const keyed = items.map((id, index) => {
-    const quote = quotes[id]
-    return { id, index, value: quote ? valueOf(quote) : null }
+    const row = rowOf(id)
+    return { id, index, value: row ? valueOf(row) : null }
   })
   keyed.sort((a, b) => {
     if (a.value === null || b.value === null) {

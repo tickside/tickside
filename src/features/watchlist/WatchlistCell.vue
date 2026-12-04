@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import { amplitude, limitState } from '@/compute/quote-metrics'
 import { downsampleMinMax } from '@/compute/series'
+import type { TechnicalSnapshot } from '@/compute/technical'
 import type { Candle } from '@/domain/candle'
 import type { InstrumentId } from '@/domain/instrument'
 import { marketOf, sessionBounds } from '@/domain/market'
@@ -26,6 +27,7 @@ const props = defineProps<{
   instrumentId: InstrumentId
   quote?: Quote
   intraday?: Candle[]
+  technical?: TechnicalSnapshot
 }>()
 
 const sparkline = computed(() => {
@@ -106,6 +108,21 @@ const { flash, tick } = usePriceFlash(() =>
     }}</span>
     <span v-else-if="column.id === 'amplitude'" class="text-xs">{{
       formatMagnitude(amplitude(quote))
+    }}</span>
+    <span
+      v-else-if="column.id === 'ma20Gap'"
+      class="text-xs"
+      :class="trendClass(technical?.ma20Gap)"
+      >{{ formatPercent(technical?.ma20Gap) }}</span
+    >
+    <span
+      v-else-if="column.id === 'return5d'"
+      class="text-xs"
+      :class="trendClass(technical?.return5d)"
+      >{{ formatPercent(technical?.return5d) }}</span
+    >
+    <span v-else-if="column.id === 'range52w'" class="text-xs">{{
+      technical?.range52w == null ? '—' : `${Math.round(technical.range52w * 100)}%`
     }}</span>
   </div>
 </template>
