@@ -39,7 +39,11 @@ describe('mutations', () => {
     const stored = await fakeBrowser.storage.sync.get(null)
     expect(stored['watchlist.index']).toEqual({ v: 1, order: ['default', second] })
     expect(stored[`watchlist.group.${second}`]).toEqual({ v: 1, name: '美股', items: ['us:AAPL'] })
-    expect((await fakeBrowser.storage.local.get('ui')).ui).toEqual({ v: 1, activeGroupId: second })
+    expect((await fakeBrowser.storage.local.get('ui')).ui).toEqual({
+      v: 1,
+      activeGroupId: second,
+      watchlistSort: null,
+    })
   })
 
   it('removes a deleted group from storage but never deletes the last one', async () => {

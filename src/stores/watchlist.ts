@@ -11,7 +11,7 @@ import {
   WatchlistError,
   type WatchlistGroup,
 } from '@/domain/watchlist'
-import { loadUiState, saveUiState } from '@/platform/user-data/ui-state-storage'
+import { loadUiState, saveUiState, type WatchlistSort } from '@/platform/user-data/ui-state-storage'
 import {
   loadWatchlist,
   onWatchlistChanged,
@@ -50,9 +50,13 @@ export function createWatchlistStore() {
   return {
     groups: groups.state,
     activeGroup,
+    sort: computed(() => ui.state.value?.watchlistSort ?? null),
     ready: Promise.all([groups.ready, ui.ready]).then(() => undefined),
     flush: () => Promise.all([groups.flush(), ui.flush()]).then(() => undefined),
 
+    setSort(sort: WatchlistSort | null) {
+      ui.update((state) => ({ ...state, watchlistSort: sort }))
+    },
     setActiveGroup(groupId: string) {
       ui.update((state) => ({ ...state, activeGroupId: groupId }))
     },

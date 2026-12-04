@@ -22,7 +22,7 @@
 | sync | `watchlist.index` | `{ v: 1, order: string[] }`：群組顯示順序 |
 | sync | `watchlist.group.<id>` | `{ v: 1, name, items: InstrumentId[] }`：**一個群組一個 item** |
 | sync | `settings` | `{ v: 1, theme, trend }` |
-| local | `ui` | `{ v: 1, activeGroupId }`：每台電腦各自的 UI 狀態 |
+| local | `ui` | `{ v: 1, activeGroupId, watchlistSort }`：目前群組、表頭排序（各裝置各自記住） |
 | local | `query-cache` | `{ v, entries: [{ key, data, updatedAt }] }`：TanStack Query 快照（報價、1 分 K、證券清單），約 140 KB |
 | local | （之後）集保等參考資料 | 可以很大，不同步 |
 

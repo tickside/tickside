@@ -10,6 +10,7 @@ import { useWatchlist } from '@/stores/watchlist'
 
 import { columnsNeed, resolveColumns } from './columns'
 import GroupTabs from './GroupTabs.vue'
+import { sortItems } from './sort'
 import WatchlistTable from './WatchlistTable.vue'
 
 const emit = defineEmits<{ error: [message: string]; open: [id: InstrumentId] }>()
@@ -22,6 +23,13 @@ const columns = computed(() => resolveColumns(settings.settings.value?.watchlist
 // Only the data the visible columns need is fetched.
 const quotes = useQuotes(items)
 const intraday = useIntradayCandles(items, () => columnsNeed(columns.value, 'intraday'))
+
+// A sort on a column that is no longer shown would reorder rows for no visible reason.
+const sort = computed(() => {
+  const current = watchlist.sort.value
+  return current && columns.value.some((column) => column.id === current.column) ? current : null
+})
+const rows = computed(() => sortItems(items.value, sort.value, quotes.data.value))
 
 function attempt(action: () => void) {
   try {
@@ -41,8 +49,9 @@ function attempt(action: () => void) {
     </p>
     <WatchlistTable
       v-else
-      :items="items"
+      :items="rows"
       :columns="columns"
+      :sort="sort"
       :quotes="quotes.data.value"
       :intraday="intraday.data.value"
       @open="emit('open', $event)"

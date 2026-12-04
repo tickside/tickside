@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue'
+import { ArrowDown, ArrowUp, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
 import type { Candle } from '@/domain/candle'
 import { displayLabel } from '@/domain/directory'
 import type { InstrumentId } from '@/domain/instrument'
 import type { Quote } from '@/domain/quote'
+import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 
 import type { ColumnDef } from './columns'
+import { nextSort } from './sort'
 import WatchlistCell from './WatchlistCell.vue'
 
 const props = defineProps<{
@@ -18,6 +20,8 @@ const props = defineProps<{
   columns: readonly ColumnDef[]
   quotes: Partial<Record<InstrumentId, Quote>>
   intraday?: Partial<Record<InstrumentId, Candle[]>>
+  /** Active header sort; while set, `items` is in display order and dragging is off. */
+  sort: WatchlistSort | null
 }>()
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
@@ -82,9 +86,35 @@ const indicator = computed(() => {
         v-for="column in columns"
         :key="column.id"
         role="columnheader"
+        :aria-sort="
+          sort?.column === column.id
+            ? sort.direction === 'asc'
+              ? 'ascending'
+              : 'descending'
+            : undefined
+        "
         :class="cn('shrink-0 text-right', column.width)"
       >
-        {{ column.label }}
+        <button
+          v-if="column.sortValue"
+          type="button"
+          :title="`依${column.label}排序`"
+          :class="
+            cn(
+              'inline-flex items-center gap-0.5 rounded-sm hover:text-foreground',
+              sort?.column === column.id && 'font-medium text-foreground',
+            )
+          "
+          @click="watchlist.setSort(nextSort(sort, column.id))"
+        >
+          <ArrowDown
+            v-if="sort?.column === column.id && sort.direction === 'desc'"
+            class="size-3"
+          />
+          <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
+          {{ column.label }}
+        </button>
+        <template v-else>{{ column.label }}</template>
       </div>
       <div class="w-4 shrink-0" />
     </div>
@@ -93,7 +123,7 @@ const indicator = computed(() => {
         v-for="(row, index) in rows"
         :key="row.id"
         role="row"
-        draggable="true"
+        :draggable="sort === null"
         :class="
           cn(
             'group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent',
