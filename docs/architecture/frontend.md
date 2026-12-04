@@ -33,6 +33,8 @@
   - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
   - `base-options.ts`：所有圖表共用的外觀。
   - `IntradayChart.vue`：分時圖。資料後方補 whitespace 到收盤時間，再用 `setVisibleLogicalRange` 固定整個時段（`fitContent` 會忽略尾端的 whitespace）。
+  - `CandleChart.vue`：K 棒、成交量、疊加線（`overlays`，顏色用 `series-*` token）。只有 `viewKey`（商品＋週期）改變時才重設可視範圍，輪詢更新不會打斷使用者的縮放。
+  - 切換週期時，`keepPreviousData` 的舊資料屬於前一個週期，畫面要用 `isPlaceholderData` 擋掉，否則新圖會先畫舊資料。
   - 圖表元件只接收資料 props，不取資料；畫面由 feature（例如 `features/instrument-detail/ChartPanel.vue`）組合。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。

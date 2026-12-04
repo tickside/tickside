@@ -1,4 +1,4 @@
-export type CandlePeriod = '1m' | '5m' | '30m' | 'd' | 'w' | 'm'
+export type CandlePeriod = '1m' | '5m' | '15m' | '30m' | '60m' | 'd' | 'w' | 'm'
 
 export interface Candle {
   /** Bar open time, epoch seconds (UTC). */
