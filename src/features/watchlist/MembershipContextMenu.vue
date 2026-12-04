@@ -3,6 +3,7 @@ import { DropdownMenuContent, DropdownMenuPortal, DropdownMenuRoot } from 'reka-
 
 import type { InstrumentId } from '@/domain/instrument'
 
+import { MEMBERSHIP_MENU } from './membership-menu'
 import MembershipItems from './MembershipItems.vue'
 
 /** The membership menu opened by a right-click, anchored at the pointer. Rendered while open. */
@@ -28,7 +29,7 @@ function onCloseAutoFocus(event: Event) {
         align="start"
         :side-offset="2"
         :collision-padding="8"
-        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) max-w-56 min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        :class="MEMBERSHIP_MENU"
         @close-auto-focus="onCloseAutoFocus"
       >
         <MembershipItems :instrument-id="instrumentId" :label="label" />

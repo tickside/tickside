@@ -434,6 +434,7 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 - **Outline:** 1 px `input` 框線，hover 同 ghost。
 - **Icon:** 24 × 24 px。
 - **Focus / Disabled:** `focus-visible` 時 2 px `ring`；停用時 50% 不透明度並取消指標事件。
+- **Cursor:** 可點的按鈕（`button`、`role=button`、`role=tab`、`select`）一律是手形游標，在 `main.css` 的 base 層全域設定（Tailwind 4 的 preflight 不再設定）；停用時是預設游標。個別元件要不同游標時用 `cursor-*` utility 覆蓋。
 
 ### Inputs / Fields
 
@@ -468,6 +469,7 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 - **破壞性選項:** `danger` 字，高亮時 `danger-soft` 底；刪除群組要在同一選單內點第二次確認，不另開對話框。
 - **停用:** 50% 不透明度、預設游標。
 - **列選單標題:** 第一行是該商品名稱，11 px `subtle-foreground`、左右 8 px、上下 4 px，說明這個選單作用在哪一列。
+- **群組清單只有一層捲動:** 群組最多 20 個，清單一律是選單裡唯一的捲動區，高度用到視窗剩下的空間（`membership-menu.ts`），標題與置頂固定不動。自選列選單的頂層保持短：移到最上方、移到群組 ›、自選群組 ›（勾選清單）、置頂（右側 ✓）、從群組移除；群組清單都放在子選單。
 
 ### Signature: 置頂區（`PinnedStrip.vue`）
 

@@ -9,6 +9,7 @@ import {
 import { computed } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
+import { MEMBERSHIP_MENU } from '@/features/watchlist/membership-menu'
 import MembershipItems from '@/features/watchlist/MembershipItems.vue'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
@@ -39,7 +40,7 @@ const inAny = computed(() =>
         align="end"
         :side-offset="4"
         :collision-padding="8"
-        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) max-w-56 min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        :class="MEMBERSHIP_MENU"
       >
         <MembershipItems :instrument-id="instrumentId" :label="label" />
       </DropdownMenuContent>

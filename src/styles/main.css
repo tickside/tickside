@@ -278,6 +278,18 @@
     outline-offset: 1px;
   }
 
+  /*
+   * Tailwind 4's preflight leaves buttons on the default cursor. Clickable things show the hand;
+   * a `cursor-*` utility still wins (utilities come after this layer).
+   */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  summary,
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
   /* Number fields are typed into, never nudged: the native spinner is unthemed browser chrome. */
   input[type='number'] {
     appearance: textfield;
