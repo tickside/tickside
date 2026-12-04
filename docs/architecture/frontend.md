@@ -98,11 +98,19 @@
 
 - 沒有值時一律顯示 `—`。
 
-## 介面尺寸
+## 介面尺寸與版面
 
-- popup：固定 400 × 560（`App.vue`）。Chrome 限制 popup 最大為 800 × 600。
-- side panel：寬度由使用者拖曳決定，常見約 320–500 px，版面要能伸縮。
-- 截圖檢查：`pnpm smoke` 會以 popup 400 × 560 與 side panel 380 × 800 截圖。
+| 介面 | 尺寸 | 版面 |
+|---|---|---|
+| popup | 固定 400 × 560（`App.vue`；Chrome 的 popup 上限是 800 × 600） | 搜尋列、指數列（一列四格）、自選清單，footer 顯示資料狀態 |
+| side panel | 寬度由使用者拖曳，常見 320–640 px；高度等於視窗 | 同 popup，但清單可以更長 |
+
+- **共用同一個 App**：popup 與 side panel 的差異只靠寬度，不寫兩套畫面。
+- **元件依容器寬度調整**：用 Tailwind 4 的 container query（`@container`、`@[26rem]:…`），不要用視窗寬度（`sm:`、`md:`）。原因是同一個元件可能放在寬度不同的區塊裡。
+  - 注意根字級是 13 px，所以 `26rem` 等於 338 px。
+  - 範例：`IndexStrip.vue` 在 26rem 以上一列四格，以下 2 × 2；36rem 以上多顯示漲跌點數。
+- **捲動**：只有 `main` 捲動，搜尋列與 footer 固定。
+- **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。
 
 ## 元件測試
 

@@ -12,7 +12,7 @@ import { formatPercent, formatPrice, formatSigned, trendClass } from '@/ui/forma
 const TILES: { id: InstrumentId; label: string }[] = [
   { id: TAIEX, label: '加權' },
   { id: TPEX_INDEX, label: '櫃買' },
-  { id: TX_NEAR, label: '台指期近一' },
+  { id: TX_NEAR, label: '台指期' },
   { id: NASDAQ, label: '那斯達克' },
 ]
 
@@ -42,20 +42,30 @@ const tiles = computed(() =>
 </script>
 
 <template>
-  <section class="grid grid-cols-2 gap-2">
-    <div v-for="tile in tiles" :key="tile.id" class="rounded-md border bg-surface px-3 py-2">
-      <div class="flex items-center justify-between text-xs text-muted-foreground">
-        <span>{{ tile.label }}</span>
-        <span class="text-2xs text-subtle-foreground">{{ tile.session }}</span>
-      </div>
-      <template v-if="tile.quote">
-        <div class="text-lg font-semibold tabular-nums">{{ formatPrice(tile.quote.price) }}</div>
-        <div class="text-xs tabular-nums" :class="trendClass(change(tile.quote))">
-          {{ formatSigned(change(tile.quote)) }} ({{ formatPercent(changeRatio(tile.quote)) }})
+  <!-- Four tiles in a row from 26rem (338 px at the 13 px root): popup and most side panels. -->
+  <section class="@container">
+    <div class="grid grid-cols-2 gap-1.5 @[26rem]:grid-cols-4">
+      <div
+        v-for="tile in tiles"
+        :key="tile.id"
+        class="min-w-0 rounded-md border bg-surface px-2 py-1.5"
+      >
+        <div class="flex items-baseline justify-between gap-1 text-2xs text-muted-foreground">
+          <span class="truncate">{{ tile.label }}</span>
+          <span class="shrink-0 text-subtle-foreground">{{ tile.session }}</span>
         </div>
-      </template>
-      <div v-else class="text-lg text-muted-foreground">
-        {{ tile.failed ? '無法取得' : '載入中…' }}
+        <template v-if="tile.quote">
+          <div class="truncate text-sm font-semibold tabular-nums">
+            {{ formatPrice(tile.quote.price) }}
+          </div>
+          <div class="truncate text-2xs tabular-nums" :class="trendClass(change(tile.quote))">
+            {{ formatPercent(changeRatio(tile.quote)) }}
+            <span class="hidden @[36rem]:inline">{{ formatSigned(change(tile.quote)) }}</span>
+          </div>
+        </template>
+        <div v-else class="text-sm text-muted-foreground">
+          {{ tile.failed ? '無法取得' : '載入中…' }}
+        </div>
       </div>
     </div>
   </section>

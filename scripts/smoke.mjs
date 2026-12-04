@@ -12,9 +12,12 @@ import { chromium } from 'playwright'
 const EXTENSION = resolve('.output/chrome-mv3')
 const OUT = resolve('.output/smoke')
 const dark = process.argv.includes('--dark')
+// Popup is fixed at 400 × 560; the side panel is as wide as the user drags it.
 const PAGES = [
   { name: 'popup', viewport: { width: 400, height: 560 } },
   { name: 'sidepanel', viewport: { width: 380, height: 800 } },
+  { name: 'sidepanel', label: 'sidepanel-narrow', viewport: { width: 320, height: 800 } },
+  { name: 'sidepanel', label: 'sidepanel-wide', viewport: { width: 640, height: 800 } },
 ]
 
 // Fresh folder and per-run file names: image viewers (and agents' readers) may cache by path.
@@ -47,7 +50,7 @@ if (!extensionId) {
 if (!extensionId) throw new Error('Extension did not load')
 
 const report = []
-for (const { name, viewport } of PAGES) {
+for (const { name, label = name, viewport } of PAGES) {
   const page = await context.newPage()
   await page.setViewportSize(viewport)
   const errors = []
@@ -57,9 +60,9 @@ for (const { name, viewport } of PAGES) {
   await page.goto(`chrome-extension://${extensionId}/${name}.html`)
   await page.waitForLoadState('networkidle')
   const loadMs = Date.now() - started
-  const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `${label}${dark ? '-dark' : ''}-${RUN}.png`)
   await page.screenshot({ path: file })
-  report.push({ page: name, loadMs, screenshot: file, errors })
+  report.push({ page: label, loadMs, screenshot: file, errors })
   await page.close()
 }
 
