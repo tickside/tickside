@@ -40,6 +40,7 @@
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
 - **選單內的危險動作**（例如刪除群組）用「再按一次確認」，不開 modal dialog。
 - **從選單觸發需要輸入焦點的動作**（例如改名）時，要在選單關閉、`close-auto-focus` 時 `preventDefault` 後才觸發，否則焦點回到 trigger 會讓輸入框立刻失焦。範例：`GroupMenu.vue`。
+- **清單列的選單**只建立一個實例（`RowMenu.vue`，第一次使用才載入），用 reka `DropdownMenuContent` 的 `reference` 錨定在 ⋯ 按鈕，或右鍵時錨定在游標位置的虛擬元素。不要每列各放一個選單元件。
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
 - **使用者可見的限制錯誤**（`WatchlistError`）由 feature 元件以 `error` 事件往上送，`App.vue` 用頁面底部的提示列顯示 3 秒。之後需要更完整的通知系統時再抽成元件。
 

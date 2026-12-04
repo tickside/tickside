@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, X } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { ArrowDown, ArrowUp, Ellipsis } from '@lucide/vue'
+import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
 
 import type { Candle } from '@/domain/candle'
 import { displayLabel } from '@/domain/directory'
@@ -15,6 +15,9 @@ import type { ColumnDef } from './columns'
 import { nextSort } from './sort'
 import WatchlistCell from './WatchlistCell.vue'
 
+// Loaded on the first right-click or ⋯ (reka's menu is already in a shared lazy chunk).
+const RowMenu = defineAsyncComponent(() => import('./RowMenu.vue'))
+
 const props = defineProps<{
   items: readonly InstrumentId[]
   columns: readonly ColumnDef[]
@@ -22,6 +25,7 @@ const props = defineProps<{
   intraday?: Partial<Record<InstrumentId, Candle[]>>
   /** Active header sort; while set, `items` is in display order and dragging is off. */
   sort: WatchlistSort | null
+  attempt: (action: () => void) => void
 }>()
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
@@ -40,6 +44,30 @@ const rows = computed(() =>
     }
   }),
 )
+
+const menu = shallowRef<{
+  id: InstrumentId
+  name: string
+  reference: Element | { getBoundingClientRect: () => DOMRect }
+  align: 'start' | 'end'
+  returnFocus: HTMLElement | null
+} | null>(null)
+
+function openMenuAt(event: MouseEvent, row: { id: InstrumentId; name: string }) {
+  const { clientX: x, clientY: y } = event
+  menu.value = {
+    id: row.id,
+    name: row.name,
+    reference: { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
+    align: 'start',
+    returnFocus: null,
+  }
+}
+
+function openMenuFrom(event: MouseEvent, row: { id: InstrumentId; name: string }) {
+  const button = event.currentTarget as HTMLElement
+  menu.value = { id: row.id, name: row.name, reference: button, align: 'end', returnFocus: button }
+}
 
 // Native drag and drop: no library, ~0 KB. The drop indicator is the row's top or bottom edge.
 const dragFrom = ref<number | null>(null)
@@ -116,7 +144,7 @@ const indicator = computed(() => {
         </button>
         <template v-else>{{ column.label }}</template>
       </div>
-      <div class="w-4 shrink-0" />
+      <div class="w-5 shrink-0" />
     </div>
     <ul class="divide-y" @dragleave.self="dropAt = null">
       <li
@@ -141,6 +169,7 @@ const indicator = computed(() => {
         @drop.prevent="onDrop"
         @dragend="onDragEnd"
         @click="emit('open', row.id)"
+        @contextmenu.prevent="openMenuAt($event, row)"
       >
         <div role="cell" class="min-w-0 flex-1">
           <div class="truncate text-sm font-medium">{{ row.name }}</div>
@@ -160,13 +189,30 @@ const indicator = computed(() => {
         />
         <button
           type="button"
-          aria-label="移除"
-          class="invisible grid size-4 shrink-0 place-items-center rounded text-subtle-foreground group-hover:visible hover:text-foreground"
-          @click.stop="watchlist.remove(row.id)"
+          :aria-label="`${row.name} 的選項`"
+          aria-haspopup="menu"
+          :class="
+            cn(
+              'grid size-5 shrink-0 place-items-center rounded-md text-subtle-foreground opacity-0 group-hover:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100',
+              menu?.id === row.id && 'bg-background text-foreground opacity-100',
+            )
+          "
+          @click.stop="openMenuFrom($event, row)"
         >
-          <X class="size-3.5" />
+          <Ellipsis class="size-3.5" />
         </button>
       </li>
     </ul>
+    <RowMenu
+      v-if="menu"
+      :key="menu.id"
+      :instrument-id="menu.id"
+      :name="menu.name"
+      :reference="menu.reference"
+      :align="menu.align"
+      :return-focus="menu.returnFocus"
+      :attempt="attempt"
+      @close="menu = null"
+    />
   </div>
 </template>

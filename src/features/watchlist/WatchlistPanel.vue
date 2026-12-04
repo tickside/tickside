@@ -52,6 +52,7 @@ function attempt(action: () => void) {
       :items="rows"
       :columns="columns"
       :sort="sort"
+      :attempt="attempt"
       :quotes="quotes.data.value"
       :intraday="intraday.data.value"
       @open="emit('open', $event)"

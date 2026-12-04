@@ -8,8 +8,10 @@ import {
   MAX_GROUPS,
   MAX_ITEMS_PER_GROUP,
   moveItem,
+  pinItem,
   removeItem,
   renameGroup,
+  transferItem,
   type WatchlistGroup,
 } from './watchlist'
 
@@ -72,5 +74,53 @@ describe('group management', () => {
   it('keeps at least one group', () => {
     expect(canDeleteGroup([group()])).toBe(false)
     expect(canDeleteGroup([group(), { ...group(), id: 'h' }])).toBe(true)
+  })
+})
+
+describe('pinItem', () => {
+  it('moves an item to the top and leaves the rest in order', () => {
+    expect(pinItem(group(['tse:1', 'tse:2', 'tse:3']), 'tse:3').items).toEqual([
+      'tse:3',
+      'tse:1',
+      'tse:2',
+    ])
+    const top = group(['tse:1', 'tse:2'])
+    expect(pinItem(top, 'tse:1')).toBe(top)
+  })
+})
+
+const groups = (): WatchlistGroup[] => [
+  { id: 'a', name: 'A', items: ['tse:1', 'tse:2'] },
+  { id: 'b', name: 'B', items: ['tse:9'] },
+]
+
+describe('transferItem', () => {
+  it('copies without touching the source', () => {
+    const next = transferItem(groups(), 'tse:1', 'a', 'b', { move: false })
+    expect(next[0]!.items).toEqual(['tse:1', 'tse:2'])
+    expect(next[1]!.items).toEqual(['tse:9', 'tse:1'])
+  })
+
+  it('moves: removed from the source, appended to the target', () => {
+    const next = transferItem(groups(), 'tse:1', 'a', 'b', { move: true })
+    expect(next[0]!.items).toEqual(['tse:2'])
+    expect(next[1]!.items).toEqual(['tse:9', 'tse:1'])
+  })
+
+  it('moving into a group that already has it just removes it from the source', () => {
+    const start = groups()
+    start[1]!.items = ['tse:1']
+    const next = transferItem(start, 'tse:1', 'a', 'b', { move: true })
+    expect(next[0]!.items).toEqual(['tse:2'])
+    expect(next[1]!.items).toEqual(['tse:1'])
+  })
+
+  it('fails as a whole when the target is full', () => {
+    const start = groups()
+    start[1]!.items = Array.from(
+      { length: MAX_ITEMS_PER_GROUP },
+      (_, i) => `tse:${1000 + i}` as const,
+    )
+    expect(() => transferItem(start, 'tse:1', 'a', 'b', { move: true })).toThrow(/最多/)
   })
 })

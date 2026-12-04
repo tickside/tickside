@@ -6,8 +6,10 @@ import {
   canDeleteGroup,
   createGroup,
   moveItem,
+  pinItem,
   removeItem,
   renameGroup,
+  transferItem,
   WatchlistError,
   type WatchlistGroup,
 } from '@/domain/watchlist'
@@ -68,6 +70,14 @@ export function createWatchlistStore() {
     },
     move(from: number, to: number, groupId?: string) {
       updateGroup(requireGroup(groupId), (group) => moveItem(group, from, to))
+    },
+    pin(id: InstrumentId, groupId?: string) {
+      updateGroup(requireGroup(groupId), (group) => pinItem(group, id))
+    },
+    /** Copies `id` from the active group (or `fromId`) into `toId`; `move` also removes it. */
+    transfer(id: InstrumentId, toId: string, options: { move: boolean; fromId?: string }) {
+      const fromId = requireGroup(options.fromId)
+      groups.update((list) => transferItem(list, id, fromId, toId, options))
     },
     createGroup(name: string): string {
       let created = ''

@@ -46,6 +46,20 @@ describe('mutations', () => {
     })
   })
 
+  it('moves an instrument between groups in one persisted update', async () => {
+    const store = createWatchlistStore()
+    await store.ready
+    const second = store.createGroup('半導體')
+    store.setActiveGroup('default')
+    store.transfer('tse:2454', second, { move: true })
+    await store.flush()
+    const stored = await fakeBrowser.storage.sync.get(null)
+    expect(stored['watchlist.group.default']).toMatchObject({
+      items: DEFAULT_GROUPS[0]!.items.filter((id) => id !== 'tse:2454'),
+    })
+    expect(stored[`watchlist.group.${second}`]).toMatchObject({ items: ['tse:2454'] })
+  })
+
   it('removes a deleted group from storage but never deletes the last one', async () => {
     const store = createWatchlistStore()
     await store.ready

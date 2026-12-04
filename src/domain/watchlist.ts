@@ -52,6 +52,35 @@ export function moveItem(group: WatchlistGroup, from: number, to: number): Watch
   return { ...group, items: next }
 }
 
+/** Moves `id` to the top of the group's stored order. */
+export function pinItem(group: WatchlistGroup, id: InstrumentId): WatchlistGroup {
+  const index = group.items.indexOf(id)
+  return index > 0 ? moveItem(group, index, 0) : group
+}
+
+/**
+ * Copies (or, with `move`, moves) an instrument from one group to another in a single update, so
+ * a move can never leave it in neither or both groups. Copying into a group that already holds
+ * it is a no-op there; a move then simply removes it from the source.
+ */
+export function transferItem(
+  groups: readonly WatchlistGroup[],
+  id: InstrumentId,
+  fromId: string,
+  toId: string,
+  { move }: { move: boolean },
+): WatchlistGroup[] {
+  if (fromId === toId) return [...groups]
+  const target = groups.find((group) => group.id === toId)
+  if (!target) throw new WatchlistError('找不到目標群組')
+  const filled = addItem(target, id)
+  return groups.map((group) => {
+    if (group.id === toId) return filled
+    if (move && group.id === fromId) return removeItem(group, id)
+    return group
+  })
+}
+
 export function renameGroup(group: WatchlistGroup, name: string): WatchlistGroup {
   return { ...group, name: normalizeGroupName(name) }
 }
