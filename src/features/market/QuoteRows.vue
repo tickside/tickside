@@ -1,0 +1,123 @@
+<script setup lang="ts">
+import { Check, Plus } from '@lucide/vue'
+import { computed } from 'vue'
+
+import type { InstrumentId } from '@/domain/instrument'
+import { WatchlistError } from '@/domain/watchlist'
+import { useWatchlist } from '@/stores/watchlist'
+import { cn } from '@/ui/cn'
+import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
+
+export interface QuoteRow {
+  id: InstrumentId
+  name: string
+  price: number | null
+  change: number | null
+  changeRatio: number | null
+  limitUp?: boolean
+  limitDown?: boolean
+  /** Value of the optional extra column, already formatted. */
+  extra?: string
+}
+
+/**
+ * Market lists (rankings, sector constituents) in the watchlist's row anatomy: name and code,
+ * price, change, one optional extra column. Hover or focus shows a button that adds the stock
+ * to the active watchlist group.
+ */
+const props = defineProps<{
+  rows: readonly QuoteRow[]
+  extraLabel?: string
+  numbered?: boolean
+}>()
+const emit = defineEmits<{ open: [id: InstrumentId]; error: [message: string] }>()
+
+const watchlist = useWatchlist()
+const inGroup = computed(() => new Set(watchlist.activeGroup.value?.items ?? []))
+
+function add(id: InstrumentId) {
+  try {
+    watchlist.add(id)
+  } catch (error) {
+    if (error instanceof WatchlistError) emit('error', error.message)
+    else throw error
+  }
+}
+
+const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
+const previousClose = (row: QuoteRow) =>
+  row.price !== null && row.change !== null ? row.price - row.change : (row.price ?? 0)
+</script>
+
+<template>
+  <div role="table" class="@container">
+    <div
+      role="row"
+      class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+    >
+      <div v-if="numbered" class="w-5 shrink-0" />
+      <div role="columnheader" class="min-w-0 flex-1">名稱</div>
+      <div role="columnheader" class="w-16 shrink-0 text-right @[22rem]:w-20">成交</div>
+      <div role="columnheader" class="w-16 shrink-0 text-right">漲跌</div>
+      <div v-if="extraLabel" role="columnheader" class="w-16 shrink-0 text-right">
+        {{ extraLabel }}
+      </div>
+    </div>
+    <ul class="divide-y">
+      <li
+        v-for="(row, index) in props.rows"
+        :key="row.id"
+        role="row"
+        tabindex="0"
+        :aria-label="row.name"
+        class="group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
+        @click="emit('open', row.id)"
+        @keydown.enter.self="emit('open', row.id)"
+      >
+        <div
+          v-if="numbered"
+          role="cell"
+          class="w-5 shrink-0 text-right text-2xs text-subtle-foreground"
+        >
+          {{ index + 1 }}
+        </div>
+        <div role="cell" class="relative min-w-0 flex-1">
+          <div class="truncate text-sm font-medium">{{ row.name }}</div>
+          <div class="text-2xs text-subtle-foreground">{{ code(row.id) }}</div>
+          <button
+            type="button"
+            tabindex="-1"
+            :aria-label="inGroup.has(row.id) ? `${row.name} 已在自選` : `把 ${row.name} 加入自選`"
+            :disabled="inGroup.has(row.id)"
+            class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground disabled:hover:bg-accent disabled:hover:text-subtle-foreground"
+            @click.stop="add(row.id)"
+          >
+            <Check v-if="inGroup.has(row.id)" class="size-3.5" />
+            <Plus v-else class="size-3.5" />
+          </button>
+        </div>
+        <div role="cell" class="w-16 shrink-0 text-right @[22rem]:w-20">
+          <span
+            :class="
+              cn(
+                'text-base font-semibold',
+                trendClass(row.change),
+                row.limitUp && '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
+                row.limitDown && '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+              )
+            "
+          >
+            {{ formatPriceOf(row.id, row.price) }}
+          </span>
+        </div>
+        <div role="cell" class="w-16 shrink-0 text-right" :class="trendClass(row.change)">
+          <div class="text-xs font-medium">{{ formatPercent(row.changeRatio) }}</div>
+          <div class="text-2xs">{{ formatChangeOf(row.id, row.change, previousClose(row)) }}</div>
+        </div>
+        <div v-if="extraLabel" role="cell" class="w-16 shrink-0 text-right text-xs">
+          {{ row.extra ?? '—' }}
+        </div>
+      </li>
+    </ul>
+  </div>
+</template>

@@ -13,7 +13,7 @@ import {
   WatchlistError,
   type WatchlistGroup,
 } from '@/domain/watchlist'
-import { loadUiState, saveUiState, type WatchlistSort } from '@/platform/user-data/ui-state-storage'
+import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
 import {
   loadWatchlist,
   onWatchlistChanged,
@@ -21,23 +21,23 @@ import {
 } from '@/platform/user-data/watchlist-storage'
 
 import { createPersistedState } from './persisted-state'
+import { createUiStore, useUi, type UiStore } from './ui'
 
 /**
  * Watchlist groups (synced) plus the active group (per device). Every mutation goes through the
  * pure functions in domain/watchlist; they throw `WatchlistError` for user-facing limits.
  */
-export function createWatchlistStore() {
+export function createWatchlistStore(ui: UiStore = createUiStore()) {
   const groups = createPersistedState<WatchlistGroup[]>({
     load: loadWatchlist,
     save: saveWatchlist,
     subscribe: onWatchlistChanged,
   })
-  const ui = createPersistedState({ load: loadUiState, save: saveUiState })
 
   const activeGroup = computed(() => {
     const list = groups.state.value
     if (!list) return undefined
-    return list.find((group) => group.id === ui.state.value?.activeGroupId) ?? list[0]
+    return list.find((group) => group.id === ui.state.value.activeGroupId) ?? list[0]
   })
 
   const requireGroup = (groupId?: string): string => {
@@ -52,15 +52,15 @@ export function createWatchlistStore() {
   return {
     groups: groups.state,
     activeGroup,
-    sort: computed(() => ui.state.value?.watchlistSort ?? null),
+    sort: computed(() => ui.state.value.watchlistSort),
     ready: Promise.all([groups.ready, ui.ready]).then(() => undefined),
     flush: () => Promise.all([groups.flush(), ui.flush()]).then(() => undefined),
 
     setSort(sort: WatchlistSort | null) {
-      ui.update((state) => ({ ...state, watchlistSort: sort }))
+      ui.set('watchlistSort', sort)
     },
     setActiveGroup(groupId: string) {
-      ui.update((state) => ({ ...state, activeGroupId: groupId }))
+      ui.set('activeGroupId', groupId)
     },
     add(id: InstrumentId, groupId?: string) {
       updateGroup(requireGroup(groupId), (group) => addItem(group, id))
@@ -86,7 +86,7 @@ export function createWatchlistStore() {
         created = group.id
         return [...list, group]
       })
-      ui.update((state) => ({ ...state, activeGroupId: created }))
+      ui.set('activeGroupId', created)
       return created
     },
     renameGroup(groupId: string, name: string) {
@@ -107,6 +107,6 @@ let store: WatchlistStore | undefined
 
 /** Page-wide watchlist store, created on first use. */
 export function useWatchlist(): WatchlistStore {
-  store ??= createWatchlistStore()
+  store ??= createWatchlistStore(useUi())
   return store
 }

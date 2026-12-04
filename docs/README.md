@@ -32,6 +32,7 @@
 | [0005](decisions/0005-polling-in-pages.md) | 由 UI 頁面輪詢，背景只負責排程工作 | provisional |
 | [0006](decisions/0006-multi-market-from-m1.md) | 多市場（台股、台指期、美股）從 M1 一起做 | accepted（owner）＋ provisional |
 | [0007](decisions/0007-user-data-storage.md) | 使用者資料：儲存配置與本地狀態 | provisional |
+| [0008](decisions/0008-state-navigation.md) | 狀態式導覽：底部區塊切換加堆疊，不用 router | provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

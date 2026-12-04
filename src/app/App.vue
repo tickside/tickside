@@ -5,23 +5,50 @@ import { computed, ref } from 'vue'
 
 import IndexStrip from '@/features/market-overview/IndexStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
+import { RankingsPanel } from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@/domain/instrument'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import { useDataStatus } from '@/queries/status'
-import { Button } from '@/ui/button'
+import { useUi } from '@/stores/ui'
+import { cn } from '@/ui/cn'
 
 const props = defineProps<{ surface: Surface }>()
 
-// Stack navigation without a router: the home view, or one instrument's detail on top.
-const opened = ref<InstrumentId | null>(null)
+// Navigation (ADR 0008): a section chosen in the footer, plus a stack of pages on top of it.
+const SECTIONS = [
+  { id: 'watchlist', label: '自選' },
+  { id: 'rankings', label: '排行' },
+] as const
+type SectionId = (typeof SECTIONS)[number]['id']
+type Page = { kind: 'instrument'; id: InstrumentId }
+
+const ui = useUi()
+const section = computed<SectionId>(
+  () => SECTIONS.find((s) => s.id === ui.state.value.section)?.id ?? 'watchlist',
+)
+const stack = ref<Page[]>([])
+const top = computed(() => stack.value.at(-1))
+
+function push(page: Page) {
+  stack.value = [...stack.value, page]
+}
+function pop() {
+  stack.value = stack.value.slice(0, -1)
+}
+const openInstrument = (id: InstrumentId) => push({ kind: 'instrument', id })
+function selectSection(id: SectionId) {
+  stack.value = []
+  ui.set('section', id)
+}
+
 // Esc belongs to the innermost thing first: an open menu (reka marks it data-dismissable-layer
 // and closes it from its own window listener) or the search box. Only a bare Esc goes back.
 onKeyStroke('Escape', (event) => {
   if (event.target instanceof HTMLInputElement) return
   if (document.querySelector('[data-dismissable-layer]')) return
-  if (opened.value) opened.value = null
+  if (stack.value.length > 0) pop()
 })
 
 const notice = ref<string | null>(null)
@@ -39,7 +66,7 @@ const statusText = computed(() => {
   const { updatedAt, failing } = status.value
   if (!updatedAt) return failing ? '無法取得報價' : ''
   const time = timeFormat.format(updatedAt)
-  return failing ? `連線失敗，顯示 ${time} 的資料` : `${time} 更新`
+  return failing ? `連線失敗 ${time}` : `${time} 更新`
 })
 
 function showNotice(message: string) {
@@ -57,10 +84,16 @@ function showNotice(message: string) {
       <InstrumentSearch @error="showNotice" />
     </header>
     <main class="flex-1 overflow-y-auto">
-      <InstrumentDetail v-if="opened" :instrument-id="opened" @back="opened = null" />
+      <InstrumentDetail
+        v-if="top?.kind === 'instrument'"
+        :key="top.id"
+        :instrument-id="top.id"
+        @back="pop"
+      />
       <template v-else>
-        <IndexStrip @open="opened = $event" />
-        <WatchlistPanel @error="showNotice" @open="opened = $event" />
+        <IndexStrip @open="openInstrument" />
+        <WatchlistPanel v-if="section === 'watchlist'" @error="showNotice" @open="openInstrument" />
+        <RankingsPanel v-else @error="showNotice" @open="openInstrument" />
       </template>
     </main>
     <div
@@ -70,21 +103,44 @@ function showNotice(message: string) {
     >
       {{ notice }}
     </div>
-    <footer
-      class="flex h-8 shrink-0 items-center justify-between border-t pr-1.5 pl-3 text-2xs text-subtle-foreground"
-    >
-      <span :class="status.failing ? 'text-warning' : ''" role="status">{{ statusText }}</span>
-      <Button
-        v-if="props.surface === 'popup'"
-        variant="ghost"
-        size="sm"
-        @click="switchSurface('sidepanel')"
+    <footer class="flex h-9 shrink-0 items-center gap-2 border-t px-1.5 text-2xs">
+      <nav class="flex items-center gap-0.5" aria-label="區塊">
+        <button
+          v-for="s in SECTIONS"
+          :key="s.id"
+          type="button"
+          :aria-current="s.id === section && !top ? 'page' : undefined"
+          :class="
+            cn(
+              'h-6 rounded-md px-2.5 text-xs transition-colors',
+              s.id === section
+                ? 'bg-accent font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+            )
+          "
+          @click="selectSection(s.id)"
+        >
+          {{ s.label }}
+        </button>
+      </nav>
+      <span
+        class="min-w-0 flex-1 truncate text-right"
+        :class="status.failing ? 'text-warning' : 'text-subtle-foreground'"
+        role="status"
+        :title="status.failing ? '連線失敗，畫面上是最後一次成功取得的資料' : undefined"
       >
-        <PanelRight class="size-3.5" />側邊欄
-      </Button>
-      <Button v-else variant="ghost" size="sm" @click="switchSurface('popup')">
-        <PanelTop class="size-3.5" />彈出視窗
-      </Button>
+        {{ statusText }}
+      </span>
+      <button
+        type="button"
+        :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
+        :title="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+        @click="switchSurface(props.surface === 'popup' ? 'sidepanel' : 'popup')"
+      >
+        <PanelRight v-if="props.surface === 'popup'" class="size-3.5" />
+        <PanelTop v-else class="size-3.5" />
+      </button>
     </footer>
   </div>
 </template>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  fromYahooTwSymbol,
   fromMisChannel,
   instrumentId,
   isIndex,
@@ -96,5 +97,15 @@ describe('isInstrumentId', () => {
   it('accepts well-formed ids of every venue and rejects the rest', () => {
     expect(['tse:2330', TAIEX, TX_NEAR, 'us:^IXIC'].every(isInstrumentId)).toBe(true)
     expect(['2330', 'nyse:AAPL', 'tse:', 'fut:WTX&&'].some(isInstrumentId)).toBe(false)
+  })
+})
+
+describe('fromYahooTwSymbol', () => {
+  it('maps listed and OTC symbols and rejects others', () => {
+    expect(fromYahooTwSymbol('2330.TW')).toBe('tse:2330')
+    expect(fromYahooTwSymbol('6488.TWO')).toBe('otc:6488')
+    expect(fromYahooTwSymbol('00631L.TW')).toBe('tse:00631L')
+    expect(fromYahooTwSymbol('^TWII')).toBeNull()
+    expect(fromYahooTwSymbol('NVDA')).toBeNull()
   })
 })

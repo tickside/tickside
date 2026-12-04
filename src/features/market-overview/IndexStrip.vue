@@ -11,7 +11,7 @@ const TILES: { id: InstrumentId; label: string }[] = [
   { id: TAIEX, label: '加權' },
   { id: TPEX_INDEX, label: '櫃買' },
   { id: TX_NEAR, label: '台指期' },
-  { id: NASDAQ, label: '那斯達克' },
+  { id: NASDAQ, label: '那指' },
 ]
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()

@@ -337,6 +337,10 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
   - 法人排行另有：`boughtK`、`soldK`、`overboughtK`、`holdK`、`holdPercent`
 - 排行頁 HTML（`/rank/change-up?exchange=TAI`，約 570 KB）的 SSR 資料內容相同，可作為 JSON 失效時的備援，但頁面太大，不適合常態使用。
 - 法人買賣超「排行」可以用這個端點；個股法人歷史仍以 §4.1、§5 為主。
+- [已驗證 2026-12-04] 單位與格式（tickside 用法：`src/data/sources/yahoo/rank.ts`）：
+  - 數值是字串，`changePercent` 帶 `%` 與正負號（`"+10%"`）；`volume` 單位是股、`turnoverK` 是千元、`overboughtK` 是張（成交量 603,607 張的 ETF 買超 260,376 張）。
+  - 法人排行的當日欄位（`price`、`change`、`changePercent`）是 `null`，要改讀 `previousClose`、`previousChange`、`previousChangePercent`；`rankTime` 是前一交易日 00:00。
+  - `limit` 實際上限未測，tickside 只取前 30 名。
 
 ## 10. 候選來源（尚未調查）
 

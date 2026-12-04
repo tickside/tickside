@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+
+import gainers from '../../../../tests/fixtures/yahoo/rank-change-up-tai.json'
+import foreign from '../../../../tests/fixtures/yahoo/rank-foreign-tai.json'
+import { normalizeRank, yahooRankSchema } from './rank'
+
+describe('normalizeRank: gainers (TWSE, recorded 2026-12-04 13:19 Taipei, in session)', () => {
+  const ranking = normalizeRank(yahooRankSchema.parse(gainers))
+
+  it('maps symbols to ids and converts units', () => {
+    expect(ranking.entries).toHaveLength(30)
+    expect(ranking.entries[0]).toMatchObject({
+      id: 'tse:6919',
+      name: '康霈*',
+      price: 75.9,
+      change: 6.9,
+      changeRatio: 0.1,
+      volume: 11_192,
+      turnover: 836_550_000,
+      limitUp: true,
+      netBuy: null,
+    })
+    // 7.70 range over a 69.0 previous close
+    expect(ranking.entries[0]!.amplitude).toBeCloseTo(7.7 / 69, 10)
+    expect(ranking.asOf).toBe(Date.parse('2026-12-04T13:19:30+08:00'))
+  })
+
+  it('is ordered by change, descending', () => {
+    const ratios = ranking.entries.map((e) => e.changeRatio!)
+    expect(ratios).toEqual(ratios.toSorted((a, b) => b - a))
+  })
+})
+
+describe('normalizeRank: foreign net buy (previous session)', () => {
+  const ranking = normalizeRank(yahooRankSchema.parse(foreign))
+
+  it("uses the previous session's close and move, and reads net buy in lots", () => {
+    expect(ranking.entries[0]).toMatchObject({
+      id: 'tse:00406A',
+      price: 7.21,
+      change: 0.35,
+      changeRatio: 0.051,
+      netBuy: 260_376,
+      volume: 603_607,
+    })
+    expect(ranking.asOf).toBe(Date.parse('2026-12-03T00:00:00+08:00'))
+  })
+})

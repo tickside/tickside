@@ -104,6 +104,17 @@ export function toYahooSymbol(id: InstrumentId): string {
   return code
 }
 
+/** Taiwan securities from a Yahoo symbol (`2330.TW`, `6488.TWO`); `null` for anything else. */
+export function fromYahooTwSymbol(symbol: string): InstrumentId | null {
+  const match = /^([0-9A-Za-z]+)\.(TW|TWO)$/.exec(symbol)
+  if (!match) return null
+  try {
+    return instrumentId(match[2] === 'TW' ? 'tse' : 'otc', match[1]!)
+  } catch {
+    return null
+  }
+}
+
 /**
  * Yahoo symbols are ambiguous on their own (`WTX&` vs a US ticker), so responses are mapped back
  * through the ids that were requested rather than parsed.

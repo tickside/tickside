@@ -8,29 +8,53 @@ export interface WatchlistSort {
   direction: 'asc' | 'desc'
 }
 
-/** Per-device UI state (`chrome.storage.local`, key `ui`): not worth syncing across machines. */
+/**
+ * Per-device UI state (`chrome.storage.local`, key `ui`): not worth syncing across machines.
+ * String fields are validated by the features that own them; unknown values fall back there.
+ */
 export interface UiState {
   activeGroupId: string | null
   /** View-only ordering of the watchlist; `null` keeps the user's own order. */
   watchlistSort: WatchlistSort | null
+  /** Bottom-bar section (ADR 0008). */
+  section: string | null
+  rankingKind: string | null
+  /** `tse` or `otc`, shared by rankings and sectors. */
+  twMarket: string | null
+}
+
+export const DEFAULT_UI_STATE: UiState = {
+  activeGroupId: null,
+  watchlistSort: null,
+  section: null,
+  rankingKind: null,
+  twMarket: null,
 }
 
 const KEY = 'ui'
+const text = z.optional(z.nullable(z.string()))
 // Fields are individually optional so state written by an older version still loads.
 const uiSchema = z.object({
   v: z.literal(1),
-  activeGroupId: z.optional(z.nullable(z.string())),
+  activeGroupId: text,
   watchlistSort: z.optional(
     z.nullable(z.object({ column: z.string(), direction: z.enum(['asc', 'desc']) })),
   ),
+  section: text,
+  rankingKind: text,
+  twMarket: text,
 })
 
 export async function loadUiState(): Promise<UiState> {
   const parsed = uiSchema.safeParse((await readKeys('local', [KEY]))[KEY])
-  if (!parsed.success) return { activeGroupId: null, watchlistSort: null }
+  if (!parsed.success) return { ...DEFAULT_UI_STATE }
+  const stored = parsed.data
   return {
-    activeGroupId: parsed.data.activeGroupId ?? null,
-    watchlistSort: parsed.data.watchlistSort ?? null,
+    activeGroupId: stored.activeGroupId ?? null,
+    watchlistSort: stored.watchlistSort ?? null,
+    section: stored.section ?? null,
+    rankingKind: stored.rankingKind ?? null,
+    twMarket: stored.twMarket ?? null,
   }
 }
 

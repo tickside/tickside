@@ -129,10 +129,11 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 
 ## 導覽
 
-- 沒有 router。`App.vue` 保存 `opened: InstrumentId | null`，不是首頁就是某個商品的詳情頁。
-- 點自選列或指數卡片會開啟詳情；返回鍵或 Esc 關閉。
-- 詳情頁（`features/instrument-detail/`）是延遲載入的 chunk。首頁卸載後，它的 query 不再輪詢。
-- 真的需要更多頁面（設定、排行、大盤）時，再評估要不要引入 router；評估結果寫成 ADR。
+- 沒有 router，決策見 [ADR 0008](../decisions/0008-state-navigation.md)。`App.vue` 保存兩個狀態：
+  - `section`：底部狀態列切換的區塊（自選、類股、排行），存在本機 `ui.section`。
+  - `stack`：疊在區塊上的頁面（個股詳情、類股成分股），只渲染最上層；返回鍵或 Esc pop 一層，切換區塊時清空。
+- 指數列在每個區塊頂部都顯示；點指數卡片開啟該指數的詳情頁，也就是大盤總覽。
+- 區塊與 stack 頁面都是延遲載入的 chunk（`features/market/index.ts`、`features/instrument-detail/index.ts`）。離開的頁面直接卸載，它的 query 不再輪詢；不用 `<KeepAlive>`。
 
 ## 使用者資料
 
