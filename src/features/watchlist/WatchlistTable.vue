@@ -18,6 +18,8 @@ const props = defineProps<{
   intraday?: Partial<Record<InstrumentId, Candle[]>>
 }>()
 
+const emit = defineEmits<{ open: [id: InstrumentId] }>()
+
 const watchlist = useWatchlist()
 
 // Native drag and drop: no library, ~0 KB. The drop indicator is the row's top or bottom border.
@@ -75,7 +77,7 @@ const indicator = computed(() => {
         draggable="true"
         :class="
           cn(
-            'group flex items-center gap-2 py-1.5 pr-3 pl-1',
+            'group flex cursor-pointer items-center gap-2 py-1.5 pr-3 pl-1 hover:bg-accent/50',
             dragFrom === index && 'opacity-40',
             indicator?.index === index &&
               indicator.edge === 'top' &&
@@ -89,6 +91,7 @@ const indicator = computed(() => {
         @dragover="onDragOver($event, index)"
         @drop.prevent="onDrop"
         @dragend="onDragEnd"
+        @click="emit('open', id)"
       >
         <GripVertical
           class="size-3 shrink-0 cursor-grab text-subtle-foreground opacity-0 group-hover:opacity-100"
@@ -109,7 +112,7 @@ const indicator = computed(() => {
           type="button"
           aria-label="移除"
           class="invisible shrink-0 text-muted-foreground group-hover:visible hover:text-foreground"
-          @click="watchlist.remove(id)"
+          @click.stop="watchlist.remove(id)"
         >
           <X class="size-3.5" />
         </button>

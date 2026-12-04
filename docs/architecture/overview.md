@@ -127,6 +127,13 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
                          兩組結果合併回傳，錯誤分組回報，一組失敗不影響另一組
 ```
 
+## 導覽
+
+- 沒有 router。`App.vue` 保存 `opened: InstrumentId | null`，不是首頁就是某個商品的詳情頁。
+- 點自選列或指數卡片會開啟詳情；返回鍵或 Esc 關閉。
+- 詳情頁（`features/instrument-detail/`）是延遲載入的 chunk。首頁卸載後，它的 query 不再輪詢。
+- 真的需要更多頁面（設定、排行、大盤）時，再評估要不要引入 router；評估結果寫成 ADR。
+
 ## 使用者資料
 
 - 儲存配置與狀態模型見 [ADR 0007](../decisions/0007-user-data-storage.md)。

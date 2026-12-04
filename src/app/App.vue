@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import { PanelRight, PanelTop } from '@lucide/vue'
-import { useTimeoutFn } from '@vueuse/core'
+import { onKeyStroke, useTimeoutFn } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
 import IndexStrip from '@/features/market-overview/IndexStrip.vue'
+import { InstrumentDetail } from '@/features/instrument-detail'
 import { InstrumentSearch } from '@/features/search'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
+import type { InstrumentId } from '@/domain/instrument'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import { useDataStatus } from '@/queries/status'
 import { Button } from '@/ui/button'
 
 const props = defineProps<{ surface: Surface }>()
+
+// Stack navigation without a router: the home view, or one instrument's detail on top.
+const opened = ref<InstrumentId | null>(null)
+onKeyStroke('Escape', (event) => {
+  if (opened.value && !(event.target instanceof HTMLInputElement)) opened.value = null
+})
 
 const notice = ref<string | null>(null)
 const { start: hideNoticeLater } = useTimeoutFn(() => (notice.value = null), 3000, {
@@ -44,9 +52,12 @@ function showNotice(message: string) {
     <header class="p-3 pb-2">
       <InstrumentSearch @error="showNotice" />
     </header>
-    <main class="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
-      <IndexStrip />
-      <WatchlistPanel @error="showNotice" />
+    <main class="flex-1 overflow-y-auto px-3 pb-3">
+      <InstrumentDetail v-if="opened" :instrument-id="opened" @back="opened = null" />
+      <div v-else class="space-y-3">
+        <IndexStrip @open="opened = $event" />
+        <WatchlistPanel @error="showNotice" @open="opened = $event" />
+      </div>
     </main>
     <div
       v-if="notice"

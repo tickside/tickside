@@ -16,6 +16,8 @@ const TILES: { id: InstrumentId; label: string }[] = [
   { id: NASDAQ, label: '那斯達克' },
 ]
 
+const emit = defineEmits<{ open: [id: InstrumentId] }>()
+
 const { data, errors } = useQuotes(TILES.map((tile) => tile.id))
 const calendars = useMarketCalendars()
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -45,10 +47,12 @@ const tiles = computed(() =>
   <!-- Four tiles in a row from 26rem (338 px at the 13 px root): popup and most side panels. -->
   <section class="@container">
     <div class="grid grid-cols-2 gap-1.5 @[26rem]:grid-cols-4">
-      <div
+      <button
         v-for="tile in tiles"
         :key="tile.id"
-        class="min-w-0 rounded-md border bg-surface px-2 py-1.5"
+        type="button"
+        class="min-w-0 rounded-md border bg-surface px-2 py-1.5 text-left hover:bg-accent/50"
+        @click="emit('open', tile.id)"
       >
         <div class="flex items-baseline justify-between gap-1 text-2xs text-muted-foreground">
           <span class="truncate">{{ tile.label }}</span>
@@ -66,7 +70,7 @@ const tiles = computed(() =>
         <div v-else class="text-sm text-muted-foreground">
           {{ tile.failed ? '無法取得' : '載入中…' }}
         </div>
-      </div>
+      </button>
     </div>
   </section>
 </template>

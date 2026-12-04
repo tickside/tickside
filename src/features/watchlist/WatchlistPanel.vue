@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import type { InstrumentId } from '@/domain/instrument'
 import { WatchlistError } from '@/domain/watchlist'
 import { useIntradayCandles } from '@/queries/candles'
 import { useQuotes } from '@/queries/quotes'
@@ -11,7 +12,7 @@ import { columnsNeed, resolveColumns } from './columns'
 import GroupTabs from './GroupTabs.vue'
 import WatchlistTable from './WatchlistTable.vue'
 
-const emit = defineEmits<{ error: [message: string] }>()
+const emit = defineEmits<{ error: [message: string]; open: [id: InstrumentId] }>()
 
 const watchlist = useWatchlist()
 const settings = useSettings()
@@ -44,6 +45,7 @@ function attempt(action: () => void) {
       :columns="columns"
       :quotes="quotes.data.value"
       :intraday="intraday.data.value"
+      @open="emit('open', $event)"
     />
   </section>
 </template>
