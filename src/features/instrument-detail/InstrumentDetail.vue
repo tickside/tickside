@@ -6,10 +6,12 @@ import { displayLabel } from '@/domain/directory'
 import type { InstrumentId } from '@/domain/instrument'
 import { marketOf } from '@/domain/market'
 import { change, changeRatio } from '@/domain/quote'
+import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
+import ValuationSection from './ValuationSection.vue'
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
 
@@ -29,6 +31,9 @@ const quote = computed(() => quotes.data.value[props.instrumentId])
 const label = computed(() => displayLabel(props.instrumentId, quote.value?.name))
 const market = computed(() => marketOf(props.instrumentId))
 const phaseOf = useMarketPhases()
+const extras = useQuoteExtras(() => props.instrumentId)
+const valuation = useValuation(() => props.instrumentId)
+const exRights = useExRights(() => props.instrumentId)
 </script>
 
 <template>
@@ -47,6 +52,7 @@ const phaseOf = useMarketPhases()
         <p class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
           <span>{{ label.code }}</span>
           <span>{{ market.label }}</span>
+          <span v-if="extras.data.value?.sector">{{ extras.data.value.sector }}</span>
           <span>{{ phaseOf(instrumentId).label }}</span>
         </p>
       </div>
@@ -69,8 +75,19 @@ const phaseOf = useMarketPhases()
         >
           報價
         </h2>
-        <QuoteStats class="px-3 pb-3" :instrument-id="instrumentId" :quote="quote" />
+        <QuoteStats
+          class="px-3 pb-3"
+          :instrument-id="instrumentId"
+          :quote="quote"
+          :extras="extras.data.value"
+        />
       </section>
+      <ValuationSection
+        :instrument-id="instrumentId"
+        :valuation="valuation"
+        :ex-rights="exRights"
+        :extras="extras.data.value"
+      />
       <section
         v-if="quote.bids.length > 0 || quote.asks.length > 0"
         aria-labelledby="detail-depth"

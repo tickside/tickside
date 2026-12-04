@@ -73,7 +73,13 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
   - 價格：`price`、`change`、`changePercent`、`bid` / `ask`、`regularMarketOpen` / `DayHigh` / `DayLow` / `PreviousClose`
   - 漲跌停：`limitUp` / `limitDown`（布林）、`limitUpPrice` / `limitDownPrice`
   - 量與金額：`volume`（股）、`previousVolume`、`turnoverM`（百萬元）、`avgPrice`
-  - 內外盤：`inMarket` / `outMarket`
+  - 內外盤：`inMarket`（內盤）/ `outMarket`（外盤）、`inMarketPercentage`
+  - [已驗證 2026-12-04] 這些統計欄位**不是** `{ raw, fmt }` 物件，而是字串或數字，不適用時為 `"-"` 或 `null`：
+    - `avgPrice`（字串，期貨為 `"-"`）、`turnoverM`（百萬元，字串）、`sectorName`。
+    - `inMarket` / `outMarket` 的單位是「原始成交量單位的千分之一」：台股是張（與 `volumeK` 相同），期貨是千口（`57.305` = 57,305 口）。內盤 + 外盤 ≈ `totalMarketVolK`，略小於總量（[推論] 差額是開盤集合競價等無法判定內外盤的成交）。
+    - 期貨有 `openInterest`（未平倉，口，字串）。
+    - 美股有 `epsTrailingTwelveMonths`、`trailingPE`、`marketCap`（如 `"3.636T"`）、`fiftyTwoWeekHigh` / `fiftyTwoWeekLow`；台股這些欄位為 `null`。
+    - tickside 用法：`fetchYahooQuoteExtras`，詳情頁每 15 秒（盤中）。
   - 五檔：`orderbook[]`，每檔有 `bid`、`ask`、`bidVol`、`askVol`、`bidVolK`、`askVolK`
   - 其他：`sectorName`、`marketStatus`、`exchange`（TAI / TWO / TFE / NMS…）、`holdingType`、`openInterest`（期貨）
   - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
@@ -146,9 +152,9 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=
 | 路徑 | 內容 | 誰在用 | 驗證 |
 |---|---|---|---|
 | `exchangeReport/STOCK_DAY_ALL` | 上市個股日成交（盯盤拿來當股票清單） | D | 未驗證 |
-| `exchangeReport/BWIBBU_ALL` | 本益比、殖利率、淨值比 | D | 未驗證 |
+| `exchangeReport/BWIBBU_ALL` | 本益比、殖利率、淨值比 | D | [已驗證 2026-12-04] 約 1,087 列、110 KB；`Date` 是民國年 `1151203`，為前一交易日收盤計算；無值為空字串；欄位 `PEratio`、`DividendYield`（%）、`PBratio`；ETF 不在其中 |
 | `opendata/t187ap03_L` | 上市公司基本資料（含發行股數） | D | 未驗證 |
-| `exchangeReport/TWT48U_ALL` | 除權除息預告 | D | 未驗證 |
+| `exchangeReport/TWT48U_ALL` | 除權除息預告 | D | [已驗證 2026-12-04] 約 64 列，涵蓋前後數週（含剛過去的日期）；`Exdividend` 為 息／權／權息；`CashDividend`（元／股，未定時為空）、`StockDividendRatio`（股／股）、`SubscriptionRatio` 與 `SubscriptionPricePerShare`（現金增資）|
 | `exchangeReport/MI_MARGN` | 融資融券 | — | [已驗證 2026-12-03] 200，約 470 KB |
 | `fund/T86_ALL` | 三大法人 | — | [已驗證 2026-12-03] **已失效**，302 轉到 404 頁 |
 
@@ -182,9 +188,9 @@ GET https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=20260101
 | 路徑 | 內容 | 誰在用 | 驗證 |
 |---|---|---|---|
 | `tpex_mainboard_quotes` | 上櫃個股行情（盯盤拿來當股票清單） | D | 未驗證 |
-| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | D | 未驗證 |
+| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | D | [已驗證 2026-12-04] 約 897 列、150 KB；無值為 `N/A`；欄位 `PriceEarningRatio`、`YieldRatio`（%）、`PriceBookRatio`、`DividendPerShare` |
 | `mopsfin_t187ap03_O` | 上櫃公司基本資料 | D | 未驗證 |
-| `tpex_exright_prepost` | 除權除息 | D | 未驗證 |
+| `tpex_exright_prepost` | 除權除息 | D | [已驗證 2026-12-04] 約 67 列；`ExRrightsExDividend` 為 除息／除權；沒有的數值填 `0.00000000`；「除權」也包含現金增資（`SubscriptionRatioToNewSharesIssued`，認購價可能是「註4」這類文字）|
 | `tpex_3insti_daily_trading` | 三大法人 | — | [已驗證 2026-12-03] 200，約 830 KB |
 
 ## 6. 期交所 MIS

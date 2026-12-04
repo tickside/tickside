@@ -1,0 +1,66 @@
+[
+ {
+  "Date": "1151203",
+  "Code": "1101",
+  "Name": "台泥",
+  "PEratio": "71.43",
+  "DividendYield": "3.20",
+  "PBratio": "0.80"
+ },
+ {
+  "Date": "1151203",
+  "Code": "2317",
+  "Name": "鴻海",
+  "PEratio": "13.79",
+  "DividendYield": "3.14",
+  "PBratio": "1.62"
+ },
+ {
+  "Date": "1151203",
+  "Code": "2330",
+  "Name": "台積電",
+  "PEratio": "23.56",
+  "DividendYield": "0.95",
+  "PBratio": "8.58"
+ },
+ {
+  "Date": "1151203",
+  "Code": "1213",
+  "Name": "大飲",
+  "PEratio": "",
+  "DividendYield": "",
+  "PBratio": "0.65"
+ },
+ {
+  "Date": "1151203",
+  "Code": "1218",
+  "Name": "泰山",
+  "PEratio": "",
+  "DividendYield": "11.53",
+  "PBratio": "0.50"
+ },
+ {
+  "Date": "1151203",
+  "Code": "1219",
+  "Name": "福壽",
+  "PEratio": "",
+  "DividendYield": "4.65",
+  "PBratio": "1.03"
+ },
+ {
+  "Date": "1151203",
+  "Code": "1213",
+  "Name": "大飲",
+  "PEratio": "",
+  "DividendYield": "",
+  "PBratio": "0.65"
+ },
+ {
+  "Date": "1151203",
+  "Code": "1225",
+  "Name": "福懋油",
+  "PEratio": "",
+  "DividendYield": "",
+  "PBratio": "1.52"
+ }
+]

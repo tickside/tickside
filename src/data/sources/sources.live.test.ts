@@ -10,10 +10,12 @@ import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '@/domain/instrument'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchYahooCandles } from './yahoo/chart'
 import { fetchTpexDirectory } from './tpex/mainboard-quotes'
+import { fetchTpexExRights, fetchTpexValuation } from './tpex/fundamentals'
+import { fetchTwseExRights, fetchTwseValuation } from './twse/fundamentals'
 import { fetchTwseHolidays } from './twse/holiday-schedule'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
-import { fetchYahooQuotes } from './yahoo/stock-list'
+import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -69,5 +71,28 @@ describe('TWSE holiday schedule', () => {
     const year = new Date().getFullYear()
     const holidays = await fetchTwseHolidays(year)
     expect(holidays.some((date) => date === `${year}-01-01`)).toBe(true)
+  })
+})
+
+describe('valuation and ex-rights (TWSE, TPEx)', () => {
+  it('publishes valuation for 2330 and 6488', async () => {
+    const [twse, tpex] = await Promise.all([fetchTwseValuation(), fetchTpexValuation()])
+    expect(twse['tse:2330']?.pe).toEqual(expect.any(Number))
+    expect(tpex['otc:6488']?.pb).toEqual(expect.any(Number))
+  })
+
+  it('lists announced ex-rights dates on both markets', async () => {
+    const [twse, tpex] = await Promise.all([fetchTwseExRights(), fetchTpexExRights()])
+    expect(Object.keys(twse).length).toBeGreaterThan(0)
+    expect(Object.keys(tpex).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Yahoo quote extras', () => {
+  it('returns statistics for a stock, a future and a US stock', async () => {
+    const extras = await fetchYahooQuoteExtras(['tse:2330', 'fut:WTX&', 'us:NVDA'])
+    expect(extras['tse:2330']?.sector).toEqual(expect.any(String))
+    expect(extras['fut:WTX&']?.openInterest).toEqual(expect.any(Number))
+    expect(extras['us:NVDA']?.marketCap).toEqual(expect.any(Number))
   })
 })

@@ -38,6 +38,7 @@ describe('format', () => {
     expect(formatCompact(8681)).toBe('8,681')
     expect(formatCompact(23_681)).toBe('2.4萬')
     expect(formatCompact(1_003_743_000)).toBe('10億')
+    expect(formatCompact(3.636e12)).toBe('3.6兆')
   })
 
   it('maps moves to semantic colour classes', () => {

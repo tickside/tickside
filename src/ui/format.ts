@@ -56,10 +56,14 @@ export function formatMagnitude(ratio: number | null | undefined): string {
 
 const compactFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 1 })
 
-/** Large counts in Chinese units: 8,681 → 8,681; 23,681 → 2.4萬; 1,003,743,000 → 10億. */
+/**
+ * Large counts in Chinese units: 8,681 → 8,681; 23,681 → 2.4萬; 1,003,743,000 → 10億;
+ * 3.6e12 → 3.6兆.
+ */
 export function formatCompact(value: number | null | undefined): string {
   if (value == null) return '—'
   const abs = Math.abs(value)
+  if (abs >= 1e12) return `${compactFormat.format(value / 1e12)}兆`
   if (abs >= 1e8) return `${compactFormat.format(value / 1e8)}億`
   if (abs >= 1e4) return `${compactFormat.format(value / 1e4)}萬`
   return compactFormat.format(value)
