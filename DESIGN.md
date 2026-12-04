@@ -507,6 +507,8 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 - **評價:** 標題列右側用 11 px `subtle-foreground` 註明計算日期（「依 12/3 收盤價」）；數值同報價統計的格線但不上色。即將到來的除權息列在下方：12 px 500 的「除息 12/30」、11 px `subtle-foreground` 的倒數天數、右側 `muted-foreground` 的金額。
 - **最佳五檔:** 每檔 24 px 高；委買在左、委賣在右，量條用 `up-soft` / `down-soft`，以兩側最大量為 100%。
 
+- **新聞:** 區塊標題右側是 11 px `subtle-foreground` 的「Yahoo 股市 ↗」外部連結。每則是滿版連結列（左右 12 px、上下 8 px、髮絲線分隔、hover `accent` 底）：標題 13 px 最多兩行，下方 11 px `subtle-foreground` 相對時間（一天內「55 分鐘前」，之後顯示日期）。最多 8 則。
+
 ### 狀態列與提示列（`App.vue`）
 
 - **狀態列:** 高 32 px、上方一條髮絲線、左 12 px 右 6 px、11 px `subtle-foreground`；左側「HH:MM:SS 更新」，連線失敗時改為 `warning` 色的說明文字；右側是 ghost `sm` 的介面切換按鈕。

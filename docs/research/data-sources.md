@@ -145,6 +145,12 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=
 | `https://tw.stock.yahoo.com/quote/{sym}/news` | Y | 爬 HTML 中的 `root.App.main` JSON，取 `StreamStore`。比較脆弱 |
 | `https://tw.stock.yahoo.com/_td-stock/api/resource/ApacStreamService;...` | Y | 期貨新聞。參數要先從期貨頁 HTML 的 `YDC-Stream` 設定組出來 |
 
+- [已驗證 2026-12-04] RSS `rss?s=` 收 `2330`、`2330.TW`、`6488.TWO`、`0050` 都回傳 20 則；`NVDA`、`WTX&` 回傳 0 則（feed 本身仍是合法的 RSS）。
+  - 標題與摘要包在 CDATA 裡；標題常用全形空白（U+3000）當分隔，解析時不能把它併成半形空白。
+  - `content-type: text/xml`，沒有 CORS 標頭；擴充功能有 host 權限，所以可以直接抓。
+- [已驗證 2026-12-04] 英文 Yahoo Finance 的 `feeds.finance.yahoo.com/rss/2.0/headline?s=NVDA` 回 404，美股與期貨新聞目前沒有找到可用的免費 JSON／RSS 來源，候選見 §10。
+- tickside 用法：`src/data/sources/yahoo/news.ts`（用正規表示式解析，因為 service worker 沒有 `DOMParser`），只有台股與 ETF；詳情頁捲到新聞區才抓，10 分鐘內不重抓。
+
 ## 4. 證交所 OpenAPI（盤後、靜態資料）
 
 主機：`https://openapi.twse.com.tw/v1/`
@@ -334,6 +340,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 - 期交所開放資料：三大法人期貨未平倉、Put/Call 比。
 - 公開資訊觀測站：月營收、重大訊息。
 - 注意股、處置股公告。
+- 美股與期貨新聞：Yahoo 台灣的 `ApacStreamService`（Y 用於期貨，參數要從 HTML 組出來）、`quote/{sym}/news` 的內嵌 JSON；都比 RSS 脆弱，尚未實測。
 
 ## 風險整理
 

@@ -12,6 +12,7 @@ import { useQuotes } from '@/queries/quotes'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 import ValuationSection from './ValuationSection.vue'
+import NewsSection from './NewsSection.vue'
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
 
@@ -102,8 +103,10 @@ const exRights = useExRights(() => props.instrumentId)
         <OrderBook class="px-3 pb-3" :instrument-id="instrumentId" :quote="quote" />
       </section>
     </template>
-    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
+    <p v-if="!quote" class="px-3 py-10 text-center text-xs text-muted-foreground">
       {{ quotes.errors.value.mis || quotes.errors.value.yahoo ? '無法取得報價' : '載入中…' }}
     </p>
+    <!-- After the quote, so the section starts below the fold and only loads when scrolled to. -->
+    <NewsSection v-else :instrument-id="instrumentId" />
   </article>
 </template>

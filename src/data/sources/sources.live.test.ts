@@ -15,6 +15,7 @@ import { fetchTwseExRights, fetchTwseValuation } from './twse/fundamentals'
 import { fetchTwseHolidays } from './twse/holiday-schedule'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
+import { fetchYahooNews } from './yahoo/news'
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
 
 describe('MIS getStockInfo', () => {
@@ -94,5 +95,13 @@ describe('Yahoo quote extras', () => {
     expect(extras['tse:2330']?.sector).toEqual(expect.any(String))
     expect(extras['fut:WTX&']?.openInterest).toEqual(expect.any(Number))
     expect(extras['us:NVDA']?.marketCap).toEqual(expect.any(Number))
+  })
+})
+
+describe('Yahoo news RSS', () => {
+  it('lists recent headlines for a listed stock', async () => {
+    const items = await fetchYahooNews('tse:2330')
+    expect(items.length).toBeGreaterThan(0)
+    expect(items[0]!.url).toMatch(/^https:\/\//)
   })
 })
