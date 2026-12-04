@@ -11,17 +11,20 @@ import {
 import type { InstrumentId } from '@/domain/instrument'
 import { marketOf, taipeiDate } from '@/domain/market'
 import { formatCompact, formatPriceOf } from '@/ui/format'
+import Skeleton from '@/ui/loading/Skeleton.vue'
 
 /**
- * Valuation and corporate events: exchange-published P/E, yield and P/B for Taiwan stocks, trailing
- * figures from Yahoo for US stocks, and the next announced ex-rights / ex-dividend dates.
- * Renders nothing when the instrument has none of these (futures, indices).
+ * The 基本 tab: exchange-published P/E, yield and P/B for Taiwan stocks with their announced
+ * ex-rights / ex-dividend dates, or trailing figures from Yahoo for US stocks.
  */
 const props = defineProps<{
   instrumentId: InstrumentId
   valuation: Valuation | null
   exRights: readonly ExRightsEvent[]
   extras?: QuoteExtras | null
+  /** Taiwan stocks list ex-rights events (an empty list then means "none announced"). */
+  taiwan: boolean
+  loading: boolean
 }>()
 
 const fixed = (value: number | null, digits = 2) => (value === null ? '—' : value.toFixed(digits))
@@ -83,16 +86,12 @@ const events = computed(() =>
 </script>
 
 <template>
-  <section
-    v-if="stats.length > 0 || events.length > 0"
-    aria-labelledby="detail-valuation"
-    class="border-t"
-  >
+  <section aria-labelledby="detail-valuation">
     <h2
       id="detail-valuation"
       class="flex h-8 items-center justify-between px-3 text-2xs font-medium text-muted-foreground"
     >
-      評價
+      {{ taiwan ? '評價' : '基本資料' }}
       <span v-if="valuation" class="font-normal text-subtle-foreground">
         依 {{ shortDate(valuation.date) }} 收盤價
       </span>
@@ -107,15 +106,36 @@ const events = computed(() =>
           <dd>{{ stat.value }}</dd>
         </div>
       </dl>
-      <ul v-if="events.length > 0" class="mt-3 space-y-1 text-xs">
-        <li v-for="event in events" :key="event.key" class="flex items-baseline gap-2">
-          <span class="font-medium">{{ event.label }} {{ event.date }}</span>
-          <span class="text-2xs text-subtle-foreground">{{ event.when }}</span>
-          <span class="min-w-0 flex-1 truncate text-right text-muted-foreground">{{
-            event.detail
-          }}</span>
-        </li>
-      </ul>
+      <div
+        v-else-if="loading"
+        class="grid grid-cols-2 gap-x-6 gap-y-2.5 py-0.5 @[30rem]:grid-cols-4"
+        aria-label="載入中"
+      >
+        <div v-for="n in 4" :key="n" class="flex justify-between gap-2">
+          <Skeleton class="h-3 w-10" />
+          <Skeleton class="h-3 w-12" />
+        </div>
+      </div>
+      <p v-else class="text-xs text-muted-foreground">沒有評價資料</p>
     </div>
+  </section>
+  <section v-if="taiwan" aria-labelledby="detail-exrights" class="border-t">
+    <h2
+      id="detail-exrights"
+      class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
+    >
+      除權息
+    </h2>
+    <ul v-if="events.length > 0" class="space-y-1 px-3 pb-3 text-xs">
+      <li v-for="event in events" :key="event.key" class="flex items-baseline gap-2">
+        <span class="font-medium">{{ event.label }} {{ event.date }}</span>
+        <span class="text-2xs text-subtle-foreground">{{ event.when }}</span>
+        <span class="min-w-0 flex-1 truncate text-right text-muted-foreground">{{
+          event.detail
+        }}</span>
+      </li>
+    </ul>
+    <div v-else-if="loading" class="px-3 pb-3"><Skeleton class="h-3 w-40" /></div>
+    <p v-else class="px-3 pb-3 text-xs text-muted-foreground">近期沒有除權息公告</p>
   </section>
 </template>

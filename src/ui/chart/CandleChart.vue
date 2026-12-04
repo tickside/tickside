@@ -12,6 +12,7 @@ import {
 } from 'lightweight-charts'
 import { markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { formatCompact } from '../format'
 import { themedChartOptions } from './base-options'
 import { onThemeChange, resolveColor } from './colors'
 import { marketTimeFormat } from './time'
@@ -19,26 +20,44 @@ import { marketTimeFormat } from './time'
 /** One plotted series, aligned with `bars` (`null` where the indicator has no value yet). */
 export interface ChartLine {
   id: string
-  /** Design token for the colour, e.g. `--series-1`. Histograms colour by sign instead. */
+  /** Design token for the colour, e.g. `--series-1`. Histograms colour themselves instead. */
   color: `--${string}`
   values: readonly (number | null)[]
-  kind?: 'line' | 'histogram'
+  /**
+   * `histogram` is coloured by sign (MACD OSC); `volume` by the bar's direction (close ≥ open),
+   * like the candles.
+   */
+  kind?: 'line' | 'histogram' | 'volume'
 }
 
-/** A sub-chart under the candles (KD, MACD…). */
+/** A pane under the candles (volume, KD, MACD…). */
 export interface ChartPane {
+  /** Stable identity of the pane (its indicator id). */
+  key: string
   lines: readonly ChartLine[]
   /** Fixed scale, e.g. 0–100 for oscillators; otherwise the pane autoscales. */
   range?: { min: number; max: number }
   /** Dashed reference levels, e.g. 20 and 80. */
   levels?: readonly number[]
+  /** Height weight against the other panes. */
+  weight: number
+}
+
+/** Where a pane sits inside the chart, in CSS px from its top-left, for overlay legends. */
+export interface PaneBox {
+  top: number
+  height: number
 }
 
 /**
- * Candlesticks with volume, line overlays (moving averages, bands) and an optional indicator pane.
+ * Candlesticks with line overlays (moving averages, bands) and any number of indicator panes
+ * below, separated by draggable dividers (docs/architecture/frontend.md).
  * Scroll and zoom are enabled; the visible range resets only when `viewKey` changes (another
- * instrument or period), not on every data refresh, so polling never yanks the user's zoom.
- * Emits the bar index under the crosshair (`null` when the pointer leaves) for the legend.
+ * instrument or period), never on a data refresh, so polling does not yank the user's zoom.
+ *
+ * Emits the bar index under the crosshair (`hover`), the pane positions whenever they change
+ * (`layout`, for legends drawn over the chart) and new height weights after the user drags a
+ * divider (`resize`: candle pane first, then each pane).
  */
 const props = defineProps<{
   bars: readonly {
@@ -50,7 +69,9 @@ const props = defineProps<{
     volume: number
   }[]
   overlays: readonly ChartLine[]
-  pane?: ChartPane | null
+  panes: readonly ChartPane[]
+  /** Height weight of the candle pane. */
+  mainWeight: number
   timeZone: string
   /** Minute bars show times on the axis; daily and longer show dates. */
   intraday: boolean
@@ -58,58 +79,67 @@ const props = defineProps<{
   viewKey: string
   /** Bars visible after a reset. */
   initialBars?: number
+  /** Space kept free above the candles, in px, for a legend drawn over them. */
+  topInset?: number
 }>()
 
-const emit = defineEmits<{ hover: [index: number | null] }>()
+const emit = defineEmits<{
+  hover: [index: number | null]
+  layout: [panes: PaneBox[]]
+  resize: [weights: number[]]
+}>()
 
 const container = ref<HTMLDivElement>()
 let chart: IChartApi | null = null
 let candles: ISeriesApi<'Candlestick'> | null = null
-let volume: ISeriesApi<'Histogram'> | null = null
 /** Plotted indicator series by `${pane}:${line id}`; rebuilt when the set of lines changes. */
 const plotted = new Map<string, ISeriesApi<'Line'> | ISeriesApi<'Histogram'>>()
 let plottedShape = ''
+let appliedWeights = ''
 let stopThemeWatch: (() => void) | null = null
+let resizeObserver: ResizeObserver | null = null
 let shownKey = ''
 
 const time = (seconds: number) => seconds as UTCTimestamp
 
 function lineSet() {
-  const main = props.overlays.map((line) => ({ pane: 0, line }))
-  const sub = (props.pane?.lines ?? []).map((line) => ({ pane: 1, line }))
+  const main = props.overlays.map((line) => ({ pane: 0, line, def: undefined }))
+  const sub = props.panes.flatMap((def, i) => def.lines.map((line) => ({ pane: i + 1, line, def })))
   return [...main, ...sub]
 }
 
-/** Creates or removes series (and the second pane) when the chosen indicators change. */
+/** Creates or removes series and panes when the chosen indicators change. */
 function syncSeries() {
   if (!chart) return
   const shape = JSON.stringify([
     lineSet().map(({ pane, line }) => `${pane}:${line.id}:${line.kind ?? 'line'}`),
-    props.pane?.levels,
-    props.pane?.range,
+    props.panes.map((pane) => [pane.key, pane.levels, pane.range]),
   ])
   if (shape === plottedShape) return
   plottedShape = shape
+  appliedWeights = ''
   for (const series of plotted.values()) chart.removeSeries(series)
   plotted.clear()
-  if (chart.panes().length > 1) chart.removePane(1)
+  for (let i = chart.panes().length - 1; i >= 1; i--) chart.removePane(i)
 
-  // Captured now: the chart may call the autoscale provider after the props have moved on.
-  const range = props.pane?.range
-  for (const { pane, line } of lineSet()) {
+  for (const { pane, line, def } of lineSet()) {
+    // Captured now: the chart may call the autoscale provider after the props have moved on.
+    const range = def?.range
     const common = {
       priceLineVisible: false,
       lastValueVisible: false,
-      // Price-pane lines use the instrument's price format; oscillators their own scale.
+      // The candle pane uses the instrument's price format; indicator panes their own scale.
       priceFormat:
         pane === 0
           ? { type: 'custom' as const, formatter: props.formatPrice, minMove: 0.01 }
-          : {
-              type: 'custom' as const,
-              formatter: (value: number) => value.toFixed(range ? 0 : 2),
-              minMove: 0.01,
-            },
-      ...(pane === 1 && range
+          : line.kind === 'volume'
+            ? { type: 'custom' as const, formatter: formatCompact, minMove: 1 }
+            : {
+                type: 'custom' as const,
+                formatter: (value: number) => value.toFixed(range ? 0 : 2),
+                minMove: 0.01,
+              },
+      ...(range
         ? {
             autoscaleInfoProvider: () => ({
               priceRange: { minValue: range.min, maxValue: range.max },
@@ -118,7 +148,7 @@ function syncSeries() {
         : {}),
     }
     const series =
-      line.kind === 'histogram'
+      line.kind === 'histogram' || line.kind === 'volume'
         ? chart.addSeries(HistogramSeries, common, pane)
         : chart.addSeries(
             LineSeries,
@@ -128,19 +158,28 @@ function syncSeries() {
     plotted.set(`${pane}:${line.id}`, series)
   }
 
-  const first = props.pane?.lines[0] && plotted.get(`1:${props.pane.lines[0].id}`)
-  for (const level of props.pane?.levels ?? []) {
-    first?.createPriceLine({
-      price: level,
-      color: resolveColor('--border-strong'),
-      lineWidth: 1,
-      lineStyle: LineStyle.Dashed,
-      axisLabelVisible: false,
-    })
-  }
-  const panes = chart.panes()
-  panes[0]?.setStretchFactor(3)
-  panes[1]?.setStretchFactor(1)
+  props.panes.forEach((def, i) => {
+    const first = def.lines[0] && plotted.get(`${i + 1}:${def.lines[0].id}`)
+    for (const level of def.levels ?? []) {
+      first?.createPriceLine({
+        price: level,
+        color: resolveColor('--border-strong'),
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+      })
+    }
+  })
+}
+
+/** Applies height weights from props, unless they are what the chart already shows. */
+function syncWeights() {
+  if (!chart) return
+  const weights = [props.mainWeight, ...props.panes.map((pane) => pane.weight)]
+  const key = weights.join()
+  if (key === appliedWeights) return
+  appliedWeights = key
+  chart.panes().forEach((pane, i) => pane.setStretchFactor(weights[i] ?? 1))
 }
 
 function applyTheme() {
@@ -162,7 +201,7 @@ function applyTheme() {
 }
 
 function render() {
-  if (!chart || !candles || !volume) return
+  if (!chart || !candles) return
   const bars = props.bars
   candles.setData(
     bars.map((bar) => ({
@@ -173,28 +212,26 @@ function render() {
       close: bar.close,
     })),
   )
-  const up = resolveColor('--volume-up')
-  const down = resolveColor('--volume-down')
-  volume.setData(
-    bars.map((bar) => ({
-      time: time(bar.time),
-      value: bar.volume,
-      color: bar.close >= bar.open ? up : down,
-    })),
-  )
 
   syncSeries()
+  syncWeights()
   const histogramUp = resolveColor('--up', 0.55)
   const histogramDown = resolveColor('--down', 0.55)
+  const volumeUp = resolveColor('--volume-up')
+  const volumeDown = resolveColor('--volume-down')
   for (const { pane, line } of lineSet()) {
     const series = plotted.get(`${pane}:${line.id}`)
     if (!series) continue
-    const color = resolveColor(line.color)
-    series.applyOptions({ color })
+    series.applyOptions({ color: resolveColor(line.color) })
     series.setData(
       bars.flatMap((bar, i) => {
         const value = line.values[i]
         if (value == null) return [{ time: time(bar.time) }]
+        if (line.kind === 'volume') {
+          return [
+            { time: time(bar.time), value, color: bar.close >= bar.open ? volumeUp : volumeDown },
+          ]
+        }
         if (line.kind !== 'histogram') return [{ time: time(bar.time), value }]
         return [{ time: time(bar.time), value, color: value >= 0 ? histogramUp : histogramDown }]
       }),
@@ -206,12 +243,61 @@ function render() {
     const count = props.initialBars ?? 90
     chart.timeScale().setVisibleLogicalRange({ from: bars.length - count, to: bars.length + 2 })
   }
+  scheduleLayout()
+}
+
+// Pane positions settle after the chart's own layout pass, so they are read a frame later.
+let layoutFrame = 0
+let lastLayout = ''
+function scheduleLayout() {
+  cancelAnimationFrame(layoutFrame)
+  layoutFrame = requestAnimationFrame(() => {
+    if (!chart || !container.value) return
+    const origin = container.value.getBoundingClientRect().top
+    const boxes = chart.panes().map((pane) => {
+      const element = pane.getHTMLElement()
+      const rect = element?.getBoundingClientRect()
+      return {
+        top: Math.round((rect?.top ?? origin) - origin),
+        height: Math.round(rect?.height ?? pane.getHeight()),
+      }
+    })
+    const key = JSON.stringify(boxes)
+    if (key === lastLayout) return
+    lastLayout = key
+    applyTopInset()
+    emit('layout', boxes)
+  })
+}
+
+/** After a divider drag, report the weights the chart now uses so they can be saved. */
+function onPointerUp() {
+  if (!chart) return
+  const weights = chart.panes().map((pane) => pane.getStretchFactor())
+  const key = weights.join()
+  scheduleLayout()
+  if (key === appliedWeights) return
+  appliedWeights = key
+  emit('resize', weights)
+}
+
+function onPointerMove(event: PointerEvent) {
+  // Keeps overlay legends glued to their panes while a divider is dragged.
+  if (event.buttons !== 0) scheduleLayout()
 }
 
 function onCrosshairMove(param: MouseEventParams) {
   if (!param.point || param.logical === undefined) return emit('hover', null)
   const index = Math.round(param.logical)
   emit('hover', index >= 0 && index < props.bars.length ? index : null)
+}
+
+/** Scale margins are fractions of the candle pane, so the legend's px height is converted. */
+function applyTopInset() {
+  if (!candles || !chart) return
+  const height = Math.max(chart.panes()[0]?.getHeight() ?? 0, 1)
+  const top = Math.min(0.45, ((props.topInset ?? 0) + 8) / height)
+  candles.priceScale().applyOptions({ scaleMargins: { top, bottom: 0.05 } })
 }
 
 onMounted(() => {
@@ -221,7 +307,7 @@ onMounted(() => {
     createChart(container.value!, {
       ...themed,
       autoSize: true,
-      // No global priceFormatter: it would also format the indicator pane's axis as a price.
+      // No global priceFormatter: it would also format the indicator panes' axes as prices.
       localization: { timeFormatter: format.timeFormatter },
       timeScale: {
         ...themed.timeScale,
@@ -234,30 +320,33 @@ onMounted(() => {
     priceLineVisible: false,
     priceFormat: { type: 'custom', formatter: props.formatPrice, minMove: 0.01 },
   })
-  volume = chart.addSeries(HistogramSeries, {
-    priceScaleId: 'volume',
-    priceFormat: { type: 'volume' },
-    priceLineVisible: false,
-    lastValueVisible: false,
-  })
-  chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
-  candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.25 } })
   chart.subscribeCrosshairMove(onCrosshairMove)
   stopThemeWatch = onThemeChange(applyTheme)
+  resizeObserver = new ResizeObserver(scheduleLayout)
+  resizeObserver.observe(container.value!)
+  applyTopInset()
   applyTheme()
 })
 
-watch(() => [props.bars, props.overlays, props.pane, props.viewKey], render)
+watch(() => [props.bars, props.overlays, props.panes, props.mainWeight, props.viewKey], render)
+watch(() => props.topInset, applyTopInset)
 
 onBeforeUnmount(() => {
+  cancelAnimationFrame(layoutFrame)
+  resizeObserver?.disconnect()
   stopThemeWatch?.()
   chart?.unsubscribeCrosshairMove(onCrosshairMove)
   chart?.remove()
-  chart = candles = volume = null
+  chart = candles = null
   plotted.clear()
 })
 </script>
 
 <template>
-  <div ref="container" class="h-full w-full" />
+  <div
+    ref="container"
+    class="h-full w-full"
+    @pointerup="onPointerUp"
+    @pointermove="onPointerMove"
+  />
 </template>

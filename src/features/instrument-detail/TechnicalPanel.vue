@@ -1,0 +1,243 @@
+<script setup lang="ts">
+import type { UTCTimestamp } from 'lightweight-charts'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+
+import type { CandlePeriod } from '@/domain/candle'
+import type { InstrumentId } from '@/domain/instrument'
+import { marketOf } from '@/domain/market'
+import { useCandles } from '@/queries/candles'
+import { useSettings } from '@/stores/settings'
+import { useUi } from '@/stores/ui'
+import CandleChart, { type ChartPane, type PaneBox } from '@/ui/chart/CandleChart.vue'
+import { marketTimeFormat } from '@/ui/chart/time'
+import { cn } from '@/ui/cn'
+import { formatPriceOf, priceFormatterOf, trendClass } from '@/ui/format'
+import Spinner from '@/ui/loading/Spinner.vue'
+
+import IndicatorMenu from './IndicatorMenu.vue'
+import {
+  DEFAULT_MAIN_WEIGHT,
+  paneLayout,
+  resolveOverlays,
+  resolvePanes,
+  type LegendLine,
+  type ResolvedPane,
+} from './indicators'
+import PaneMenu from './PaneMenu.vue'
+
+/**
+ * Candles with overlays and a stack of indicator panes that the user adds, reorders, swaps and
+ * resizes (dragging a divider); the layout is synced in settings. Legends sit over each pane.
+ * The panel fills the height it is given.
+ */
+const props = defineProps<{ instrumentId: InstrumentId }>()
+
+// Native Yahoo periods (data-sources.md §2.1). Minute ranges reach back 1 week to ~3.5 months.
+const PERIODS: { label: string; period: CandlePeriod }[] = [
+  { label: '5分', period: '5m' },
+  { label: '15分', period: '15m' },
+  { label: '60分', period: '60m' },
+  { label: '日', period: 'd' },
+  { label: '週', period: 'w' },
+  { label: '月', period: 'm' },
+]
+
+const ui = useUi()
+const period = computed(
+  () => PERIODS.find((p) => p.period === ui.state.value.chartPeriod)?.period ?? 'd',
+)
+const minuteBars = computed(() => period.value.endsWith('m') && period.value !== 'm')
+
+const candles = useCandles(() => [props.instrumentId], period)
+// While another period loads, placeholder data belongs to the previous period: show nothing.
+const bars = computed(() =>
+  candles.isPlaceholderData.value ? [] : (candles.data.value?.[props.instrumentId] ?? []),
+)
+const market = computed(() => marketOf(props.instrumentId))
+const priceFormatter = computed(() => priceFormatterOf(props.instrumentId))
+const price = (value: number | null | undefined) => formatPriceOf(props.instrumentId, value)
+
+// Only the indicators that are switched on are computed.
+const settings = useSettings()
+const overlayDefs = computed(() => resolveOverlays(settings.settings.value?.chartOverlays ?? null))
+const paneDefs = computed(() => resolvePanes(settings.settings.value?.chartPanes ?? null))
+const mainWeight = computed(() => settings.settings.value?.chartMainWeight ?? DEFAULT_MAIN_WEIGHT)
+const overlays = computed(() => overlayDefs.value.flatMap((def) => def.compute(bars.value)))
+const panes = computed(() =>
+  paneDefs.value.map(
+    ({ def, weight }): ChartPane & { lines: LegendLine[]; resolved: ResolvedPane } => ({
+      key: def.id,
+      lines: def.compute(bars.value),
+      range: def.range,
+      levels: def.levels,
+      weight,
+      resolved: { def, weight },
+    }),
+  ),
+)
+
+function savePanes(next: ReturnType<typeof paneLayout.add>) {
+  settings.set('chartPanes', next)
+}
+function onResize(weights: number[]) {
+  const [main, ...rest] = weights
+  if (main) settings.set('chartMainWeight', main)
+  savePanes(paneLayout.reweigh(paneDefs.value, rest))
+}
+
+// Legends follow the crosshair; without one they show the latest bar.
+const hovered = ref<number | null>(null)
+watch([() => props.instrumentId, period], () => (hovered.value = null))
+const legendIndex = computed(() => hovered.value ?? bars.value.length - 1)
+const legendBar = computed(() => bars.value[legendIndex.value])
+const legendTime = computed(() => {
+  const bar = legendBar.value
+  if (!bar) return ''
+  return marketTimeFormat(market.value.timeZone, minuteBars.value).timeFormatter(
+    bar.time as UTCTimestamp,
+  )
+})
+const legendFields = computed(() => {
+  const bar = legendBar.value
+  if (!bar) return []
+  // Coloured against the previous close, like the quote stats.
+  const previous = bars.value[legendIndex.value - 1]?.close ?? bar.open
+  const tone = (value: number) => trendClass(value - previous)
+  return [
+    { label: '開', value: price(bar.open), tone: tone(bar.open) },
+    { label: '高', value: price(bar.high), tone: tone(bar.high) },
+    { label: '低', value: price(bar.low), tone: tone(bar.low) },
+    { label: '收', value: price(bar.close), tone: tone(bar.close) },
+  ]
+})
+// Moving-average deductions describe the next bar, so they are shown for the latest bar only.
+const latestClose = computed(() => bars.value.at(-1)?.close ?? null)
+const showDeduction = computed(() => hovered.value === null)
+const valueAt = (values: readonly (number | null)[]) => values[legendIndex.value] ?? null
+const formatPaneValue = (pane: ResolvedPane, value: number | null) =>
+  value === null ? '—' : (pane.def.format ?? ((n: number) => n.toFixed(2)))(value)
+
+// Pane positions come from the chart; the main legend's height is kept free above the candles.
+const boxes = shallowRef<PaneBox[]>([])
+const mainLegend = useTemplateRef<HTMLElement>('mainLegend')
+const legendHeight = ref(0)
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  observer = new ResizeObserver(([entry]) => {
+    legendHeight.value = Math.ceil(entry?.contentRect.height ?? 0)
+  })
+  if (mainLegend.value) observer.observe(mainLegend.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+const tab = (active: boolean) =>
+  cn(
+    'h-6 rounded-md px-2 text-xs transition-colors',
+    active
+      ? 'bg-accent font-medium text-foreground'
+      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+  )
+</script>
+
+<template>
+  <section class="flex min-h-0 flex-1 flex-col" aria-label="技術線圖">
+    <nav class="flex h-10 shrink-0 items-center gap-1 px-3" aria-label="週期">
+      <button
+        v-for="p in PERIODS"
+        :key="p.period"
+        type="button"
+        :aria-pressed="p.period === period"
+        :class="tab(p.period === period)"
+        @click="ui.set('chartPeriod', p.period)"
+      >
+        {{ p.label }}
+      </button>
+      <div class="flex-1" />
+      <IndicatorMenu />
+    </nav>
+
+    <div class="relative min-h-72 flex-1 border-t">
+      <CandleChart
+        v-if="bars.length > 0"
+        :key="period"
+        class="absolute inset-0"
+        :bars="bars"
+        :overlays="overlays"
+        :panes="panes"
+        :main-weight="mainWeight"
+        :time-zone="market.timeZone"
+        :intraday="minuteBars"
+        :format-price="priceFormatter"
+        :view-key="`${instrumentId}:${period}`"
+        :top-inset="legendHeight"
+        @hover="hovered = $event"
+        @layout="boxes = $event"
+        @resize="onResize"
+      />
+      <Spinner v-else-if="candles.isFetching.value" class="absolute inset-0" />
+      <p
+        v-else
+        class="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
+      >
+        {{ candles.isError.value ? '無法取得 K 線' : '尚無 K 線資料' }}
+      </p>
+
+      <!-- Legends over the panes; only the pane menus take pointer events. -->
+      <div
+        v-show="bars.length > 0"
+        ref="mainLegend"
+        class="pointer-events-none absolute inset-x-0 top-0 z-[3] px-3 pt-1 text-2xs"
+      >
+        <div class="flex flex-wrap gap-x-2 whitespace-nowrap">
+          <span class="text-subtle-foreground">{{ legendTime }}</span>
+          <span v-for="field in legendFields" :key="field.label" class="inline-flex gap-1">
+            <span class="text-subtle-foreground">{{ field.label }}</span>
+            <span :class="field.tone">{{ field.value }}</span>
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-x-3 whitespace-nowrap">
+          <span v-for="line in overlays" :key="line.id" class="inline-flex gap-1">
+            <span :style="{ color: `var(${line.color})` }">
+              {{ line.label }} {{ price(valueAt(line.values)) }}
+            </span>
+            <span
+              v-if="showDeduction && line.deduction != null && latestClose !== null"
+              :class="trendClass(latestClose - line.deduction)"
+              :title="`扣抵值：下一根 K 棒收盤高於 ${price(line.deduction)}，${line.label} 就會上升`"
+            >
+              扣 {{ price(line.deduction) }}
+            </span>
+          </span>
+        </div>
+      </div>
+      <template v-for="(pane, index) in panes" :key="pane.key">
+        <div
+          v-if="boxes[index + 1] && bars.length > 0"
+          class="pointer-events-none absolute left-1 z-[3] flex max-w-[calc(100%-4rem)] items-center gap-x-2 overflow-hidden rounded-sm bg-background/85 pr-1.5 pl-1 text-2xs whitespace-nowrap"
+          :style="{ top: `${boxes[index + 1]!.top + 2}px` }"
+        >
+          <PaneMenu
+            :panes="paneDefs"
+            :index="index"
+            @replace="savePanes(paneLayout.replace(paneDefs, index, $event))"
+            @move="savePanes(paneLayout.move(paneDefs, index, $event))"
+            @remove="savePanes(paneLayout.remove(paneDefs, index))"
+          />
+          <span
+            v-for="line in pane.lines"
+            :key="line.id"
+            :style="
+              line.kind === 'histogram' || line.kind === 'volume'
+                ? undefined
+                : { color: `var(${line.color})` }
+            "
+            :class="line.kind === 'histogram' ? trendClass(valueAt(line.values)) : undefined"
+          >
+            {{ line.kind === 'volume' ? '' : `${line.label} `
+            }}{{ formatPaneValue(pane.resolved, valueAt(line.values)) }}
+          </span>
+        </div>
+      </template>
+    </div>
+  </section>
+</template>

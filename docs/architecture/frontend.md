@@ -33,12 +33,17 @@
   - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
   - `base-options.ts`：所有圖表共用的外觀。
   - `IntradayChart.vue`：分時圖。資料後方補 whitespace 到收盤時間，再用 `setVisibleLogicalRange` 固定整個時段（`fitContent` 會忽略尾端的 whitespace）。
-  - `CandleChart.vue`：K 棒、成交量、主圖疊加線（`overlays`）與一個副圖（`pane`，用 lightweight-charts v5 的 pane）。線條是 `ChartLine`（顏色用 token，`kind: 'histogram'` 依正負上漲跌色）；副圖可指定固定刻度（`range`）與參考線（`levels`）。十字線移動時 emit `hover`（K 棒索引），由 feature 畫圖例。
+  - `CandleChart.vue`：K 棒、主圖疊加線（`overlays`）與任意數量的副圖（`panes`，用 lightweight-charts v5 的 pane；[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）。線條是 `ChartLine`（顏色用 token；`kind: 'histogram'` 依正負上漲跌色，`'volume'` 依 K 棒方向上色）；副圖可指定固定刻度（`range`）、參考線（`levels`）與高度比例（`weight`，即 stretch factor）。
+    - 事件：`hover`（十字線所在的 K 棒索引）、`layout`（各 pane 在容器內的位置，給疊在圖上的圖例用）、`resize`（使用者拖曳分隔線後的新高度比例，由 feature 存檔）。
+    - `topInset`：主圖上方要留給圖例的 px 高度；會換算成 K 棒價格座標的 `scaleMargins`（以主 pane 的高度為基準）。
+    - 圖上的 HTML 圖例要設 `z-index`，否則會被圖表的 canvas 蓋住而點不到。
     - 只有 `viewKey`（商品＋週期）改變時才重設可視範圍，輪詢更新不會打斷使用者的縮放。
     - 價格格式設在各 series 的 `priceFormat`（custom formatter），**不要用全域 `localization.priceFormatter`**：它會連副圖刻度都當成價格格式化。
     - 給圖表的回呼（例如 `autoscaleInfoProvider`）要在建立當下捕捉值，不要在回呼裡讀 props：圖表可能在 props 已經換掉之後才呼叫它。
   - 切換週期時，`keepPreviousData` 的舊資料屬於前一個週期，畫面要用 `isPlaceholderData` 擋掉，否則新圖會先畫舊資料。
-  - 圖表元件只接收資料 props，不取資料；畫面由 feature（例如 `features/instrument-detail/ChartPanel.vue`）組合。
+  - 圖表元件只接收資料 props，不取資料；畫面由 feature 組合（`features/instrument-detail/IntradayPanel.vue`、`TechnicalPanel.vue`）。
+- `ui/loading/`：`Skeleton`（版面固定的內容）與 `Spinner`（版面不固定的內容，例如圖表）。兩者在 `prefers-reduced-motion` 時都不動。
+- `ui/page/PageHeader.vue`：疊在區塊上的頁面共用的標題列。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
 - **Esc**：規則見 [ADR 0008](../decisions/0008-state-navigation.md)，實作在 `app/navigation.ts`。元件自己處理 Esc 時（例如關閉搜尋下拉、取消改名），一定要 `preventDefault`，否則 Chrome 會把整個 popup 關掉。沒被處理的 Esc 落在輸入框時，只會讓輸入框失焦。

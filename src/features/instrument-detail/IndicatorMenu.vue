@@ -6,8 +6,6 @@ import {
   DropdownMenuItemIndicator,
   DropdownMenuLabel,
   DropdownMenuPortal,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -16,13 +14,16 @@ import { computed } from 'vue'
 
 import { useSettings } from '@/stores/settings'
 
-import { OVERLAYS, PANES, resolveOverlays, resolvePane } from './indicators'
+import { MAX_PANES, OVERLAYS, paneLayout, PANES, resolveOverlays, resolvePanes } from './indicators'
 
+/** Switches overlays on the candles, and adds or removes indicator panes (at most MAX_PANES). */
 const settings = useSettings()
 const overlays = computed(
   () => new Set(resolveOverlays(settings.settings.value?.chartOverlays ?? null).map((i) => i.id)),
 )
-const pane = computed(() => resolvePane(settings.settings.value?.chartPane ?? null)?.id ?? 'none')
+const panes = computed(() => resolvePanes(settings.settings.value?.chartPanes ?? null))
+const shown = computed(() => new Set(panes.value.map((pane) => pane.def.id)))
+const full = computed(() => panes.value.length >= MAX_PANES)
 
 function toggleOverlay(id: string, on: boolean) {
   settings.set(
@@ -31,8 +32,16 @@ function toggleOverlay(id: string, on: boolean) {
   )
 }
 
+function togglePane(id: string, on: boolean) {
+  const index = panes.value.findIndex((pane) => pane.def.id === id)
+  settings.set(
+    'chartPanes',
+    on ? paneLayout.add(panes.value, id) : paneLayout.remove(panes.value, index),
+  )
+}
+
 const item =
-  'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent'
+  'relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent'
 const label = 'px-2 py-1 text-2xs text-subtle-foreground'
 </script>
 
@@ -66,24 +75,21 @@ const label = 'px-2 py-1 text-2xs text-subtle-foreground'
           {{ indicator.label }}
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
-        <DropdownMenuLabel :class="label">副圖</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          :model-value="pane"
-          @update:model-value="settings.set('chartPane', $event === 'none' ? null : String($event))"
+        <DropdownMenuLabel :class="label">副圖（最多 {{ MAX_PANES }} 個）</DropdownMenuLabel>
+        <DropdownMenuCheckboxItem
+          v-for="indicator in PANES"
+          :key="indicator.id"
+          :model-value="shown.has(indicator.id)"
+          :disabled="full && !shown.has(indicator.id)"
+          :class="item"
+          @select.prevent
+          @update:model-value="togglePane(indicator.id, $event)"
         >
-          <DropdownMenuRadioItem
-            v-for="option in [{ id: 'none', label: '無' }, ...PANES]"
-            :key="option.id"
-            :value="option.id"
-            :class="item"
-            @select.prevent
-          >
-            <DropdownMenuItemIndicator class="absolute left-2">
-              <Check class="size-3.5" />
-            </DropdownMenuItemIndicator>
-            {{ option.label }}
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
+          <DropdownMenuItemIndicator class="absolute left-2">
+            <Check class="size-3.5" />
+          </DropdownMenuItemIndicator>
+          {{ indicator.label }}
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

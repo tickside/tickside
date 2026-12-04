@@ -1,31 +1,49 @@
 <script setup lang="ts">
-import { ArrowLeft } from '@lucide/vue'
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { computed, defineAsyncComponent, h } from 'vue'
 
 import { displayLabel } from '@/domain/directory'
-import type { InstrumentId } from '@/domain/instrument'
+import { isIndex, venueOf, type InstrumentId } from '@/domain/instrument'
 import { marketOf } from '@/domain/market'
+import { hasNewsFeed } from '@/domain/news'
 import { change, changeRatio } from '@/domain/quote'
 import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
+import { useAlerts } from '@/stores/alerts'
+import { useUi } from '@/stores/ui'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
+import Skeleton from '@/ui/loading/Skeleton.vue'
+import Spinner from '@/ui/loading/Spinner.vue'
+import PageHeader from '@/ui/page/PageHeader.vue'
 
-import ValuationSection from './ValuationSection.vue'
 import AlertsSection from './AlertsSection.vue'
 import BreadthSection from './BreadthSection.vue'
 import NewsSection from './NewsSection.vue'
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
+import ValuationSection from './ValuationSection.vue'
+import WatchlistMenu from './WatchlistMenu.vue'
 
-// lightweight-charts (~55 KB gzip) loads after the header and stats are on screen. The
-// placeholder has the panel's height so nothing below jumps when it arrives.
-const ChartPanel = defineAsyncComponent({
-  loader: () => import('./ChartPanel.vue'),
-  loadingComponent: () => h('div', { class: 'h-[19.625rem] border-y' }),
+// lightweight-charts (~55 KB gzip) loads after the header and stats are on screen.
+const loading = () => h(Spinner, { class: 'h-56' })
+const IntradayPanel = defineAsyncComponent({
+  loader: () => import('./IntradayPanel.vue'),
+  loadingComponent: () => h('div', { class: 'h-62' }, h(Spinner)),
+  delay: 0,
+})
+const TechnicalPanel = defineAsyncComponent({
+  loader: () => import('./TechnicalPanel.vue'),
+  loadingComponent: loading,
   delay: 0,
 })
 
+/**
+ * One instrument, in tabs (owner ruling 2026-12-04): 走勢 (intraday, quote, depth), 技術
+ * (candles and indicator panes), 基本, 新聞, 提醒. Tabs without content for this instrument are
+ * hidden; the last tab is remembered per device. Only the open tab is mounted, so a closed tab
+ * fetches nothing.
+ */
 const props = defineProps<{ instrumentId: InstrumentId }>()
 const emit = defineEmits<{ back: [] }>()
 
@@ -37,41 +55,83 @@ const phaseOf = useMarketPhases()
 const extras = useQuoteExtras(() => props.instrumentId)
 const valuation = useValuation(() => props.instrumentId)
 const exRights = useExRights(() => props.instrumentId)
+const alerts = useAlerts()
+const armedAlerts = computed(
+  () => alerts.forInstrument(props.instrumentId).filter((alert) => alert.firedAt === null).length,
+)
+
+const isStock = computed(() => {
+  const venue = venueOf(props.instrumentId)
+  return !isIndex(props.instrumentId) && (venue === 'tse' || venue === 'otc' || venue === 'us')
+})
+const isTaiwanStock = computed(() => isStock.value && venueOf(props.instrumentId) !== 'us')
+
+const tabs = computed(() => [
+  { id: 'intraday', label: '走勢' },
+  { id: 'technical', label: '技術' },
+  ...(isStock.value ? [{ id: 'fundamentals', label: '基本' }] : []),
+  ...(hasNewsFeed(props.instrumentId) ? [{ id: 'news', label: '新聞' }] : []),
+  { id: 'alerts', label: '提醒' },
+])
+const ui = useUi()
+const tab = computed({
+  get: () => tabs.value.find((t) => t.id === ui.state.value.detailTab)?.id ?? 'intraday',
+  set: (id: string) => ui.set('detailTab', id),
+})
 </script>
 
 <template>
-  <article>
-    <header class="flex items-center gap-2 px-3 py-2">
-      <button
-        type="button"
-        aria-label="返回"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="emit('back')"
-      >
-        <ArrowLeft class="size-4" />
-      </button>
-      <div class="min-w-0 flex-1">
-        <h1 class="truncate text-base font-semibold">{{ label.name }}</h1>
-        <p class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
+  <TabsRoot v-model="tab" as="article" class="flex min-h-full flex-col">
+    <!-- Header and tabs stay in view while a tab's content scrolls. -->
+    <div class="sticky top-0 z-[2] bg-background">
+      <PageHeader :title="label.name" @back="emit('back')">
+        <template #subtitle>
           <span>{{ label.code }}</span>
           <span>{{ market.label }}</span>
           <span v-if="extras.data.value?.sector">{{ extras.data.value.sector }}</span>
           <span>{{ phaseOf(instrumentId).label }}</span>
-        </p>
-      </div>
-      <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
-        <div class="text-xl font-semibold">{{ formatPriceOf(instrumentId, quote.price) }}</div>
-        <div class="text-xs font-medium">
-          {{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }}
-          {{ formatPercent(changeRatio(quote)) }}
+        </template>
+        <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
+          <div class="text-xl font-semibold">{{ formatPriceOf(instrumentId, quote.price) }}</div>
+          <div class="text-xs font-medium">
+            {{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }}
+            {{ formatPercent(changeRatio(quote)) }}
+          </div>
         </div>
-      </div>
-    </header>
+        <div v-else-if="!quotes.errors.value.mis && !quotes.errors.value.yahoo" class="space-y-1.5">
+          <Skeleton class="ml-auto h-5 w-20" />
+          <Skeleton class="ml-auto h-3 w-14" />
+        </div>
+        <WatchlistMenu :instrument-id="instrumentId" :label="label.name" />
+      </PageHeader>
+      <TabsList class="flex h-9 items-end gap-4 border-b px-3 text-xs" aria-label="詳情分頁">
+        <TabsTrigger
+          v-for="t in tabs"
+          :key="t.id"
+          :value="t.id"
+          class="-mb-px flex h-9 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground"
+        >
+          {{ t.label }}
+          <span
+            v-if="t.id === 'alerts' && armedAlerts > 0"
+            class="text-2xs text-primary"
+            :aria-label="`${armedAlerts} 個監看中`"
+            >{{ armedAlerts }}</span
+          >
+        </TabsTrigger>
+      </TabsList>
+    </div>
 
-    <ChartPanel :instrument-id="instrumentId" :quote="quote" />
+    <p
+      v-if="!quote && (quotes.errors.value.mis || quotes.errors.value.yahoo)"
+      class="px-3 py-10 text-center text-xs text-muted-foreground"
+    >
+      無法取得報價
+    </p>
 
-    <template v-if="quote">
-      <section aria-labelledby="detail-stats">
+    <TabsContent value="intraday" class="pb-3">
+      <IntradayPanel :instrument-id="instrumentId" :quote="quote" />
+      <section aria-labelledby="detail-stats" class="border-t">
         <h2
           id="detail-stats"
           class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
@@ -79,24 +139,28 @@ const exRights = useExRights(() => props.instrumentId)
           報價
         </h2>
         <QuoteStats
-          class="px-3 pb-3"
+          v-if="quote"
+          class="px-3"
           :instrument-id="instrumentId"
           :quote="quote"
           :extras="extras.data.value"
         />
+        <div v-else class="grid grid-cols-2 gap-x-6 gap-y-2.5 px-3 py-0.5" aria-label="載入中">
+          <div v-for="n in 8" :key="n" class="flex justify-between gap-2">
+            <Skeleton class="h-3 w-8" />
+            <Skeleton class="h-3 w-14" />
+          </div>
+        </div>
       </section>
-      <AlertsSection :instrument-id="instrumentId" :quote="quote" />
-      <BreadthSection v-if="extras.data.value?.breadth" :breadth="extras.data.value.breadth" />
-      <ValuationSection
-        :instrument-id="instrumentId"
-        :valuation="valuation"
-        :ex-rights="exRights"
-        :extras="extras.data.value"
+      <BreadthSection
+        v-if="extras.data.value?.breadth"
+        class="mt-3"
+        :breadth="extras.data.value.breadth"
       />
       <section
-        v-if="quote.bids.length > 0 || quote.asks.length > 0"
+        v-if="quote && (quote.bids.length > 0 || quote.asks.length > 0)"
         aria-labelledby="detail-depth"
-        class="border-t"
+        class="mt-3 border-t"
       >
         <h2
           id="detail-depth"
@@ -104,13 +168,36 @@ const exRights = useExRights(() => props.instrumentId)
         >
           最佳五檔
         </h2>
-        <OrderBook class="px-3 pb-3" :instrument-id="instrumentId" :quote="quote" />
+        <OrderBook class="px-3" :instrument-id="instrumentId" :quote="quote" />
       </section>
-    </template>
-    <p v-if="!quote" class="px-3 py-10 text-center text-xs text-muted-foreground">
-      {{ quotes.errors.value.mis || quotes.errors.value.yahoo ? '無法取得報價' : '載入中…' }}
-    </p>
-    <!-- After the quote, so the section starts below the fold and only loads when scrolled to. -->
-    <NewsSection v-else :instrument-id="instrumentId" />
-  </article>
+    </TabsContent>
+
+    <TabsContent value="technical" class="flex flex-1 flex-col">
+      <TechnicalPanel :instrument-id="instrumentId" />
+    </TabsContent>
+
+    <TabsContent value="fundamentals">
+      <ValuationSection
+        :instrument-id="instrumentId"
+        :valuation="valuation.data.value"
+        :ex-rights="exRights.data.value"
+        :extras="extras.data.value"
+        :taiwan="isTaiwanStock"
+        :loading="
+          isTaiwanStock
+            ? valuation.isLoading.value || exRights.isLoading.value
+            : extras.isLoading.value
+        "
+      />
+    </TabsContent>
+
+    <TabsContent value="news">
+      <NewsSection :instrument-id="instrumentId" />
+    </TabsContent>
+
+    <TabsContent value="alerts">
+      <AlertsSection v-if="quote" :instrument-id="instrumentId" :quote="quote" />
+      <Spinner v-else class="py-10" />
+    </TabsContent>
+  </TabsRoot>
 </template>

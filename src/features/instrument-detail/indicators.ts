@@ -1,12 +1,14 @@
 /**
- * Chart indicator registry. Each entry declares where it is drawn (on the candles or in the pane
- * below) and how to compute its series from bars; only the indicators the user switched on are
- * computed (docs/architecture/overview.md "按需取得、按需計算"). Adding an indicator = a pure
- * function in compute/indicators.ts + an entry here.
+ * Chart indicator registry. Each entry declares where it is drawn (on the candles, or in a pane
+ * of its own below them) and how to compute its series from bars; only the indicators the user
+ * switched on are computed (docs/architecture/overview.md "按需取得、按需計算"). Adding an
+ * indicator = a pure function in compute/indicators.ts + an entry here.
  */
 import { bollinger, kd, macd, maDeduction, rsi, sma } from '@/compute/indicators'
 import type { Candle } from '@/domain/candle'
+import type { ChartPaneSetting } from '@/platform/user-data/settings-storage'
 import type { ChartLine, ChartPane } from '@/ui/chart/CandleChart.vue'
+import { formatCompact } from '@/ui/format'
 
 export interface LegendLine extends ChartLine {
   label: string
@@ -31,13 +33,15 @@ export interface PaneIndicator extends IndicatorBase {
   placement: 'pane'
   range?: ChartPane['range']
   levels?: ChartPane['levels']
+  /** Legend number format; two decimals by default. */
+  format?: (value: number) => string
 }
 
 export type IndicatorDef = OverlayIndicator | PaneIndicator
 
 const closesOf = (bars: readonly Candle[]) => bars.map((bar) => bar.close)
 
-export const INDICATORS: readonly IndicatorDef[] = [
+export const OVERLAYS: readonly OverlayIndicator[] = [
   {
     id: 'ma',
     label: '均線',
@@ -72,6 +76,24 @@ export const INDICATORS: readonly IndicatorDef[] = [
         { id: 'bb-lower', label: '下軌', color: '--series-6', values: lower },
       ]
     },
+  },
+]
+
+export const PANES: readonly PaneIndicator[] = [
+  {
+    id: 'volume',
+    label: '成交量',
+    placement: 'pane',
+    format: formatCompact,
+    compute: (bars) => [
+      {
+        id: 'volume',
+        label: '量',
+        color: '--flat',
+        kind: 'volume',
+        values: bars.map((bar) => bar.volume),
+      },
+    ],
   },
   {
     id: 'kd',
@@ -122,17 +144,67 @@ export const INDICATORS: readonly IndicatorDef[] = [
   },
 ]
 
-export const OVERLAYS = INDICATORS.filter((i): i is OverlayIndicator => i.placement === 'overlay')
-export const PANES = INDICATORS.filter((i): i is PaneIndicator => i.placement === 'pane')
+export const INDICATORS: readonly IndicatorDef[] = [...OVERLAYS, ...PANES]
 
-/** Chart indicators shown by default: moving averages, no sub-chart. */
+/** Chart indicators shown by default: moving averages, with volume underneath. */
 export const DEFAULT_OVERLAYS: readonly string[] = ['ma']
+export const DEFAULT_PANES: readonly ChartPaneSetting[] = [{ id: 'volume', weight: 1 }]
+/** Candles against a pane of weight 1: the price pane keeps most of the height. */
+export const DEFAULT_MAIN_WEIGHT = 3
+/** More would leave each pane too short to read in the popup. */
+export const MAX_PANES = 3
 
 export function resolveOverlays(ids: readonly string[] | null): OverlayIndicator[] {
   const selected = new Set(ids ?? DEFAULT_OVERLAYS)
   return OVERLAYS.filter((indicator) => selected.has(indicator.id))
 }
 
-export function resolvePane(id: string | null): PaneIndicator | null {
-  return PANES.find((indicator) => indicator.id === id) ?? null
+export interface ResolvedPane {
+  def: PaneIndicator
+  weight: number
+}
+
+/** Stored layout → panes in order: unknown and duplicate ids dropped, at most MAX_PANES. */
+export function resolvePanes(stored: readonly ChartPaneSetting[] | null): ResolvedPane[] {
+  const seen = new Set<string>()
+  return (stored ?? DEFAULT_PANES).flatMap(({ id, weight }) => {
+    const def = PANES.find((pane) => pane.id === id)
+    if (!def || seen.has(id) || seen.size >= MAX_PANES) return []
+    seen.add(id)
+    return [{ def, weight: weight > 0 ? weight : 1 }]
+  })
+}
+
+const toSetting = (panes: readonly ResolvedPane[]): ChartPaneSetting[] =>
+  panes.map(({ def, weight }) => ({ id: def.id, weight }))
+
+/** Layout edits, all returning the value to store. */
+export const paneLayout = {
+  /** Adds a pane at the bottom (weight 1); no-op when present or full. */
+  add(panes: readonly ResolvedPane[], id: string): ChartPaneSetting[] {
+    const next = toSetting(panes)
+    if (next.length >= MAX_PANES || next.some((pane) => pane.id === id)) return next
+    return [...next, { id, weight: 1 }]
+  },
+  remove(panes: readonly ResolvedPane[], index: number): ChartPaneSetting[] {
+    return toSetting(panes).filter((_, i) => i !== index)
+  },
+  /** Shows another indicator in the pane at `index`, keeping its height. */
+  replace(panes: readonly ResolvedPane[], index: number, id: string): ChartPaneSetting[] {
+    const next = toSetting(panes)
+    if (next.some((pane) => pane.id === id) || !next[index]) return next
+    next[index] = { id, weight: next[index].weight }
+    return next
+  },
+  move(panes: readonly ResolvedPane[], index: number, step: -1 | 1): ChartPaneSetting[] {
+    const next = toSetting(panes)
+    const to = index + step
+    if (to < 0 || to >= next.length) return next
+    ;[next[index], next[to]] = [next[to]!, next[index]!]
+    return next
+  },
+  /** New heights after a separator drag, in the same order. */
+  reweigh(panes: readonly ResolvedPane[], weights: readonly number[]): ChartPaneSetting[] {
+    return toSetting(panes).map((pane, i) => ({ ...pane, weight: weights[i] ?? pane.weight }))
+  },
 }

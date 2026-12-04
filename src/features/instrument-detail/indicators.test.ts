@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { Candle } from '@/domain/candle'
 
-import { INDICATORS, resolveOverlays, resolvePane } from './indicators'
+import {
+  INDICATORS,
+  MAX_PANES,
+  paneLayout,
+  PANES,
+  resolveOverlays,
+  resolvePanes,
+} from './indicators'
 
 const bars: Candle[] = Array.from({ length: 80 }, (_, i) => {
   const close = 100 + Math.sin(i / 4) * 5 + i * 0.1
@@ -10,11 +17,11 @@ const bars: Candle[] = Array.from({ length: 80 }, (_, i) => {
 })
 
 describe('indicator registry', () => {
-  it('defaults to moving averages and no sub-chart, ignoring unknown ids', () => {
+  it('defaults to moving averages over a volume pane, ignoring unknown ids', () => {
     expect(resolveOverlays(null).map((i) => i.id)).toEqual(['ma'])
     expect(resolveOverlays(['bb', 'gone']).map((i) => i.id)).toEqual(['bb'])
-    expect(resolvePane(null)).toBeNull()
-    expect(resolvePane('kd')?.placement).toBe('pane')
+    expect(resolvePanes(null).map((p) => p.def.id)).toEqual(['volume'])
+    expect(resolvePanes([]).map((p) => p.def.id)).toEqual([])
   })
 
   it.each(INDICATORS.map((i) => [i.id, i] as const))(
@@ -37,7 +44,7 @@ describe('indicator registry', () => {
 
   it('keeps oscillators inside their declared range', () => {
     for (const id of ['kd', 'rsi']) {
-      const pane = resolvePane(id)!
+      const pane = PANES.find((p) => p.id === id)!
       for (const line of pane.compute(bars)) {
         for (const value of line.values) {
           if (value === null) continue
@@ -46,5 +53,45 @@ describe('indicator registry', () => {
         }
       }
     }
+  })
+})
+
+const ids = (stored: readonly { id: string }[]) => stored.map((p) => p.id)
+
+describe('pane layout', () => {
+  const panes = resolvePanes([
+    { id: 'volume', weight: 1 },
+    { id: 'kd', weight: 2 },
+  ])
+
+  it('drops unknown and duplicate panes and caps the count', () => {
+    const stored = ['kd', 'gone', 'kd', 'macd', 'rsi', 'volume'].map((id) => ({ id, weight: 1 }))
+    expect(resolvePanes(stored).map((p) => p.def.id)).toEqual(['kd', 'macd', 'rsi'])
+    expect(resolvePanes(stored)).toHaveLength(MAX_PANES)
+  })
+
+  it('adds at the bottom, refusing duplicates and a fourth pane', () => {
+    expect(ids(paneLayout.add(panes, 'macd'))).toEqual(['volume', 'kd', 'macd'])
+    expect(ids(paneLayout.add(panes, 'kd'))).toEqual(['volume', 'kd'])
+    const full = resolvePanes(paneLayout.add(panes, 'macd'))
+    expect(ids(paneLayout.add(full, 'rsi'))).toEqual(['volume', 'kd', 'macd'])
+  })
+
+  it('replaces in place keeping the height, moves and removes', () => {
+    expect(paneLayout.replace(panes, 1, 'rsi')).toEqual([
+      { id: 'volume', weight: 1 },
+      { id: 'rsi', weight: 2 },
+    ])
+    expect(ids(paneLayout.replace(panes, 1, 'volume'))).toEqual(['volume', 'kd'])
+    expect(ids(paneLayout.move(panes, 1, -1))).toEqual(['kd', 'volume'])
+    expect(ids(paneLayout.move(panes, 0, -1))).toEqual(['volume', 'kd'])
+    expect(ids(paneLayout.remove(panes, 0))).toEqual(['kd'])
+  })
+
+  it('stores new heights after a drag', () => {
+    expect(paneLayout.reweigh(panes, [0.5, 1.5])).toEqual([
+      { id: 'volume', weight: 0.5 },
+      { id: 'kd', weight: 1.5 },
+    ])
   })
 })

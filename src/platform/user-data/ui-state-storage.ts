@@ -21,6 +21,10 @@ export interface UiState {
   rankingKind: string | null
   /** `tse` or `otc`, shared by rankings and sectors. */
   twMarket: string | null
+  /** Last tab of the detail page (falls back when an instrument lacks it). */
+  detailTab: string | null
+  /** Last candle period of the technical chart. */
+  chartPeriod: string | null
 }
 
 export const DEFAULT_UI_STATE: UiState = {
@@ -29,6 +33,8 @@ export const DEFAULT_UI_STATE: UiState = {
   section: null,
   rankingKind: null,
   twMarket: null,
+  detailTab: null,
+  chartPeriod: null,
 }
 
 const KEY = 'ui'
@@ -43,6 +49,8 @@ const uiSchema = z.object({
   section: text,
   rankingKind: text,
   twMarket: text,
+  detailTab: text,
+  chartPeriod: text,
 })
 
 export async function loadUiState(): Promise<UiState> {
@@ -55,6 +63,8 @@ export async function loadUiState(): Promise<UiState> {
     section: stored.section ?? null,
     rankingKind: stored.rankingKind ?? null,
     twMarket: stored.twMarket ?? null,
+    detailTab: stored.detailTab ?? null,
+    chartPeriod: stored.chartPeriod ?? null,
   }
 }
 

@@ -13,8 +13,13 @@ export interface Settings {
   watchlistColumns: string[] | null
   /** Indicators drawn on the candles (ids validated by the feature); `null` = default set. */
   chartOverlays: string[] | null
-  /** Indicator in the pane under the candles; `null` = none. */
-  chartPane: string | null
+  /**
+   * Indicator panes under the candles, top to bottom, with their height weights (ids validated
+   * by the feature); `null` = the default (volume only).
+   */
+  chartPanes: ChartPaneSetting[] | null
+  /** Height weight of the candle pane against `chartPanes`; `null` = default. */
+  chartMainWeight: number | null
   /** Pinned strip (ids validated by domain/pinned); `null` = the default four. */
   pinned: string[] | null
 }
@@ -25,8 +30,14 @@ export const DEFAULT_SETTINGS: Settings = {
   watchlistView: null,
   watchlistColumns: null,
   chartOverlays: null,
-  chartPane: null,
+  chartPanes: null,
+  chartMainWeight: null,
   pinned: null,
+}
+
+export interface ChartPaneSetting {
+  id: string
+  weight: number
 }
 
 const KEY = 'settings'
@@ -39,7 +50,12 @@ const settingsSchema = z.object({
   watchlistView: z.optional(z.nullable(z.string())),
   watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
   chartOverlays: z.optional(z.nullable(z.array(z.string()))),
+  /** Before 2026-12-04 there was a single pane; read only to migrate it. */
   chartPane: z.optional(z.nullable(z.string())),
+  chartPanes: z.optional(
+    z.nullable(z.array(z.object({ id: z.string(), weight: z.number().check(z.positive()) }))),
+  ),
+  chartMainWeight: z.optional(z.nullable(z.number().check(z.positive()))),
   pinned: z.optional(z.nullable(z.array(z.string()))),
 })
 
@@ -52,9 +68,20 @@ export async function loadSettings(): Promise<Settings> {
     watchlistView: parsed.data.watchlistView ?? null,
     watchlistColumns: parsed.data.watchlistColumns ?? null,
     chartOverlays: parsed.data.chartOverlays ?? null,
-    chartPane: parsed.data.chartPane ?? null,
+    chartPanes: parsed.data.chartPanes ?? legacyPanes(parsed.data.chartPane ?? null),
+    chartMainWeight: parsed.data.chartMainWeight ?? null,
     pinned: parsed.data.pinned ?? null,
   }
+}
+
+/** The old single sub-chart becomes volume plus that indicator, as it was drawn. */
+function legacyPanes(pane: string | null): ChartPaneSetting[] | null {
+  return pane === null
+    ? null
+    : [
+        { id: 'volume', weight: 1 },
+        { id: pane, weight: 1 },
+      ]
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

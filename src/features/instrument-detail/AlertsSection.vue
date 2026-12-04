@@ -102,7 +102,7 @@ const chip = (active: boolean) =>
 </script>
 
 <template>
-  <section aria-labelledby="detail-alerts" class="border-t">
+  <section aria-labelledby="detail-alerts">
     <h2
       id="detail-alerts"
       class="flex h-8 items-center justify-between px-3 text-2xs font-medium text-muted-foreground"

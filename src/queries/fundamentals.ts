@@ -48,7 +48,11 @@ export function useValuation(id: MaybeRefOrGetter<InstrumentId>) {
     enabled: computed(() => market.value !== null),
     staleTime: DAILY_STALE_MS,
   })
-  return computed(() => table.data.value?.[toValue(id)] ?? null)
+  return {
+    data: computed(() => table.data.value?.[toValue(id)] ?? null),
+    isLoading: table.isLoading,
+    isError: table.isError,
+  }
 }
 
 export function useExRights(id: MaybeRefOrGetter<InstrumentId>) {
@@ -60,5 +64,9 @@ export function useExRights(id: MaybeRefOrGetter<InstrumentId>) {
     enabled: computed(() => market.value !== null),
     staleTime: DAILY_STALE_MS,
   })
-  return computed(() => table.data.value?.[toValue(id)] ?? [])
+  return {
+    data: computed(() => table.data.value?.[toValue(id)] ?? []),
+    isLoading: table.isLoading,
+    isError: table.isError,
+  }
 }
