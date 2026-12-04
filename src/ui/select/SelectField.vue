@@ -1,0 +1,97 @@
+<script setup lang="ts" generic="T extends string | number">
+import { Check, ChevronDown, ChevronUp } from '@lucide/vue'
+import {
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectLabel,
+  SelectPortal,
+  SelectRoot,
+  SelectScrollDownButton,
+  SelectScrollUpButton,
+  SelectTrigger,
+  SelectValue,
+  SelectViewport,
+} from 'reka-ui'
+
+import { cn } from '../cn'
+
+export interface SelectOption<V> {
+  value: V
+  label: string
+}
+export interface SelectOptionGroup<V> {
+  /** Shown above the group's options; omit for a flat list. */
+  label?: string
+  options: readonly SelectOption<V>[]
+}
+
+/**
+ * A form select in the app's field style (sunken, 32 px): a reka listbox, so the open list is a
+ * floating layer like the menus and has typeahead and keyboard selection.
+ */
+const model = defineModel<T>({ required: true })
+defineProps<{
+  groups: readonly SelectOptionGroup<T>[]
+  /** Accessible name of the trigger. */
+  label: string
+  class?: string
+}>()
+</script>
+
+<template>
+  <SelectRoot v-model="model">
+    <SelectTrigger
+      :aria-label="label"
+      :class="
+        cn(
+          'flex h-8 min-w-0 items-center gap-1 rounded-md border border-transparent bg-surface-sunken pr-1.5 pl-2.5 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:border-ring data-[state=open]:border-ring data-[state=open]:bg-surface',
+          $props.class,
+        )
+      "
+    >
+      <span class="min-w-0 flex-1 truncate"><SelectValue /></span>
+      <ChevronDown class="size-3.5 shrink-0 text-subtle-foreground" />
+    </SelectTrigger>
+    <SelectPortal>
+      <SelectContent
+        position="popper"
+        :side-offset="4"
+        :collision-padding="8"
+        class="z-20 max-h-(--reka-select-content-available-height) min-w-(--reka-select-trigger-width) overflow-hidden rounded-lg border bg-surface-raised text-sm shadow-lg"
+      >
+        <SelectScrollUpButton class="flex h-5 items-center justify-center text-subtle-foreground">
+          <ChevronUp class="size-3.5" />
+        </SelectScrollUpButton>
+        <SelectViewport class="p-1">
+          <SelectGroup v-for="(group, index) in groups" :key="group.label ?? index">
+            <SelectLabel
+              v-if="group.label"
+              :class="
+                cn('px-2 pb-0.5 text-2xs text-subtle-foreground', index > 0 ? 'pt-2' : 'pt-1')
+              "
+            >
+              {{ group.label }}
+            </SelectLabel>
+            <SelectItem
+              v-for="option in group.options"
+              :key="option.value"
+              :value="option.value"
+              class="relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none select-none data-highlighted:bg-accent-raised data-[state=checked]:font-medium"
+            >
+              <SelectItemIndicator class="absolute left-2">
+                <Check class="size-3.5" />
+              </SelectItemIndicator>
+              <SelectItemText>{{ option.label }}</SelectItemText>
+            </SelectItem>
+          </SelectGroup>
+        </SelectViewport>
+        <SelectScrollDownButton class="flex h-5 items-center justify-center text-subtle-foreground">
+          <ChevronDown class="size-3.5" />
+        </SelectScrollDownButton>
+      </SelectContent>
+    </SelectPortal>
+  </SelectRoot>
+</template>

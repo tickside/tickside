@@ -1,7 +1,7 @@
 import { METRICS, metricValue } from '@/compute/alert-metrics'
 import type { Firing } from '@/compute/alerts'
 import { describeCondition, describeValue, type ConditionFormat } from '@/compute/alert-templates'
-import type { Alert, AlertCondition, GroupMembers } from '@/domain/alerts'
+import type { Alert, AlertCondition, AlertTarget, GroupMembers } from '@/domain/alerts'
 import { displayLabel } from '@/domain/directory'
 import { isIndex, type InstrumentId } from '@/domain/instrument'
 import { marketOf } from '@/domain/market'
@@ -36,7 +36,7 @@ export function describeConditions(
 
 /** One instrument's format when every target shares a market, else plain numbers. */
 export function formatTargetOf(
-  alert: Alert,
+  alert: { target: AlertTarget },
   members: readonly InstrumentId[],
 ): InstrumentId | undefined {
   const [first] = members
@@ -58,9 +58,44 @@ export function repeatLabel(alert: Pick<Alert, 'repeat' | 'cooldownMinutes'>): s
     : REPEAT_LABELS[alert.repeat]
 }
 
+/** Short names for the editor's segmented control; `REPEAT_HINTS` explains the chosen one. */
+export const REPEAT_SHORT: Record<Alert['repeat'], string> = {
+  once: '一次',
+  daily: '每天一次',
+  rearm: '每次成立',
+}
+export const REPEAT_HINTS: Record<Alert['repeat'], string> = {
+  once: '每一檔通知一次後停止，之後可以重新啟用。',
+  daily: '每一檔每天最多通知一次，隔天自動繼續。',
+  rearm: '先不成立、再成立才通知，兩次至少間隔',
+}
+
+/**
+ * The whole alert as one sentence, e.g. `台積電 2330 跌幅 ≥ 3% 時通知，只通知一次`, or
+ * `群組「自選」任一檔觸及漲停時通知，每天最多一次`.
+ */
+export function alertSentence(
+  target: string,
+  conditions: string,
+  alert: Pick<Alert, 'repeat' | 'cooldownMinutes'>,
+  many: boolean,
+): string {
+  const how =
+    alert.repeat === 'once'
+      ? many
+        ? '每檔只通知一次'
+        : '只通知一次'
+      : alert.repeat === 'daily'
+        ? '每天最多一次'
+        : `每次重新成立都通知（間隔 ${alert.cooldownMinutes} 分鐘）`
+  // A space after a number (`≥ 3% 時`), none after Chinese (`觸及漲停時`).
+  const gap = /[\u4e00-\u9fff]$/u.test(conditions) ? '' : ' '
+  return `${target}${many ? '任一檔' : ' '}${conditions}${gap}時通知，${how}`
+}
+
 /** `台積電`, `台積電、鴻海`, `台積電等 5 檔`, `群組「半導體」`, `已刪除的群組`. */
 export function targetLabel(
-  alert: Pick<Alert, 'target'>,
+  alert: { target: AlertTarget },
   groups: readonly GroupMembers[],
   nameOf: (id: InstrumentId) => string,
 ): string {

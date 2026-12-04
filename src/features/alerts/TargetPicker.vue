@@ -1,20 +1,20 @@
 <script setup lang="ts">
 import { Plus, Search, X } from '@lucide/vue'
 import { refDebounced } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { MAX_TARGETS } from '@/domain/alerts'
 import { mergeSearchResults, normalizeQuery } from '@/domain/directory'
-import type { InstrumentId } from '@/domain/instrument'
+import { venueOf, type InstrumentId } from '@/domain/instrument'
 import { MARKETS } from '@/domain/market'
-import { venueOf } from '@/domain/instrument'
 import { useLocalDirectory, useUsSearch } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import SelectField from '@/ui/select/SelectField.vue'
 
 /**
- * What an alert watches: instruments picked one by one, or a watchlist group (which the alert
- * then follows as it changes). Names come from the caller, which already has the quotes.
+ * What an alert watches: instruments picked one by one (chips plus an inline search), or a
+ * watchlist group, which the alert then follows as it changes.
  */
 const kind = defineModel<'instruments' | 'group'>('kind', { required: true })
 const ids = defineModel<InstrumentId[]>('ids', { required: true })
@@ -22,7 +22,24 @@ const groupId = defineModel<string | null>('groupId', { required: true })
 defineProps<{ nameOf: (id: InstrumentId) => string }>()
 
 const watchlist = useWatchlist()
-const groups = computed(() => watchlist.groups.value ?? [])
+const groupOptions = computed(() => [
+  {
+    options: (watchlist.groups.value ?? []).map((group) => ({
+      value: group.id,
+      label: `${group.name}（${group.items.length} 檔）`,
+    })),
+  },
+])
+const groupModel = computed({
+  get: () => groupId.value ?? '',
+  set: (value: string) => (groupId.value = value || null),
+})
+function setKind(next: 'instruments' | 'group') {
+  kind.value = next
+  if (next === 'group' && !groupId.value) {
+    groupId.value = watchlist.activeGroup.value?.id ?? watchlist.groups.value?.[0]?.id ?? null
+  }
+}
 
 const term = ref('')
 const debounced = refDebounced(term, 250)
@@ -35,14 +52,34 @@ const results = computed(() =>
     : [],
 )
 
+const loading = computed(() => directory.isFetching.value || us.isFetching.value)
+const failed = computed(() => directory.isError.value && results.value.length === 0)
+
+// With nothing picked the search box is the control; afterwards it opens from ＋ 加入.
+const adding = ref(false)
+const showSearch = computed(() => ids.value.length === 0 || adding.value)
+const input = ref<HTMLInputElement>()
+async function startAdding() {
+  adding.value = true
+  await nextTick()
+  input.value?.focus()
+}
 function add(id: InstrumentId) {
   if (!ids.value.includes(id) && ids.value.length < MAX_TARGETS) ids.value = [...ids.value, id]
   term.value = ''
+  adding.value = false
 }
 function remove(id: InstrumentId) {
   ids.value = ids.value.filter((existing) => existing !== id)
 }
+function onEscape(event: KeyboardEvent) {
+  if (!term.value && !adding.value) return
+  event.preventDefault()
+  if (term.value) term.value = ''
+  else adding.value = false
+}
 
+// Same as the group tabs and the rankings' segments.
 const segment = (active: boolean) =>
   cn(
     'h-6 rounded-md px-2.5 text-xs transition-colors',
@@ -53,14 +90,14 @@ const segment = (active: boolean) =>
 </script>
 
 <template>
-  <div class="space-y-2">
+  <div class="min-w-0 space-y-2">
     <div class="flex gap-1" role="radiogroup" aria-label="對象種類">
       <button
         type="button"
         role="radio"
         :aria-checked="kind === 'instruments'"
         :class="segment(kind === 'instruments')"
-        @click="kind = 'instruments'"
+        @click="setKind('instruments')"
       >
         指定商品
       </button>
@@ -69,7 +106,7 @@ const segment = (active: boolean) =>
         role="radio"
         :aria-checked="kind === 'group'"
         :class="segment(kind === 'group')"
-        @click="kind = 'group'"
+        @click="setKind('group')"
       >
         自選群組
       </button>
@@ -80,7 +117,7 @@ const segment = (active: boolean) =>
         <li
           v-for="id in ids"
           :key="id"
-          class="flex h-6 items-center gap-1 rounded-md bg-accent pr-0.5 pl-2 text-xs"
+          class="flex h-6 items-center gap-0.5 rounded-md bg-accent pr-0.5 pl-2 text-xs"
         >
           {{ nameOf(id) }}
           <button
@@ -92,32 +129,48 @@ const segment = (active: boolean) =>
             <X class="size-3" />
           </button>
         </li>
+        <li v-if="!adding && ids.length < MAX_TARGETS">
+          <button
+            type="button"
+            class="flex h-6 items-center gap-1 rounded-md px-2 text-xs text-subtle-foreground hover:bg-accent hover:text-foreground"
+            @click="startAdding"
+          >
+            <Plus class="size-3" />加入
+          </button>
+        </li>
       </ul>
-      <div class="relative">
+      <div v-if="showSearch">
         <label
           class="flex h-8 items-center gap-2 rounded-md border border-transparent bg-surface-sunken px-2.5 focus-within:border-ring focus-within:bg-surface"
         >
           <Search class="size-3.5 shrink-0 text-subtle-foreground" />
           <input
+            ref="input"
             v-model="term"
             type="text"
             class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
-            :placeholder="
-              ids.length >= MAX_TARGETS
-                ? `最多 ${MAX_TARGETS} 檔`
-                : '加入商品：代號、名稱或美股 ticker'
-            "
-            :disabled="ids.length >= MAX_TARGETS"
+            placeholder="代號、名稱或美股 ticker"
             aria-label="加入商品"
             @keydown.enter.prevent="results[0] && add(results[0].id)"
-            @keydown.esc="term && ($event.preventDefault(), (term = ''))"
+            @keydown.esc="onEscape"
+            @blur="!term && ids.length > 0 && (adding = false)"
           />
         </label>
+        <p
+          v-if="searching && results.length === 0"
+          class="px-1 pt-1.5 text-2xs text-subtle-foreground"
+          role="status"
+        >
+          {{
+            loading ? '搜尋中…' : failed ? '無法取得證券清單，稍後再試' : `找不到「${term.trim()}」`
+          }}
+        </p>
         <ul v-if="results.length > 0" class="mt-1 rounded-md border p-1" aria-label="搜尋結果">
           <li v-for="entry in results" :key="entry.id">
             <button
               type="button"
               class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
+              @mousedown.prevent
               @click="add(entry.id)"
             >
               <span class="w-14 shrink-0 font-medium">{{ entry.code }}</span>
@@ -132,25 +185,9 @@ const segment = (active: boolean) =>
       </div>
     </template>
 
-    <div v-else role="radiogroup" aria-label="群組" class="space-y-0.5">
-      <label
-        v-for="group in groups"
-        :key="group.id"
-        class="relative flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-accent has-checked:bg-accent has-focus-visible:outline-2 has-focus-visible:outline-ring"
-      >
-        <input
-          v-model="groupId"
-          type="radio"
-          class="sr-only"
-          name="alert-group"
-          :value="group.id"
-        />
-        <span class="flex-1 truncate" :class="groupId === group.id && 'font-medium'">{{
-          group.name
-        }}</span>
-        <span class="text-2xs text-subtle-foreground">{{ group.items.length }} 檔</span>
-      </label>
-      <p class="pt-1 text-2xs text-subtle-foreground">群組之後加入或移除的商品，提醒會跟著變動。</p>
-    </div>
+    <template v-else>
+      <SelectField v-model="groupModel" :groups="groupOptions" label="群組" class="w-full" />
+      <p class="text-2xs text-subtle-foreground">群組之後加入或移除的商品，提醒會跟著變動。</p>
+    </template>
   </div>
 </template>

@@ -51,6 +51,7 @@
 - **Esc**：規則見 [ADR 0008](../decisions/0008-state-navigation.md)，實作在 `app/navigation.ts`。元件自己處理 Esc 時（例如關閉搜尋下拉、取消改名），一定要 `preventDefault`，否則 Chrome 會把整個 popup 關掉。沒被處理的 Esc 落在輸入框時，只會讓輸入框失焦。
 - **破壞性動作立即執行，用 toast 提供「復原」**（例如刪除群組、從群組移除），不再用「再按一次確認」，也不開 modal dialog。
 - **從選單觸發需要輸入焦點的動作**（例如改名）時，要在選單關閉、`close-auto-focus` 時 `preventDefault` 後才觸發，否則焦點回到 trigger 會讓輸入框立刻失焦。範例：`GroupMenu.vue`。
+- **表單裡的下拉**用 `ui/select/SelectField.vue`（reka Select，可分組），與其他欄位同樣的凹陷樣式；不要用原生 `<select>`，展開後的樣式無法統一。範例：`features/alerts/AlertEditor.vue`。
 - **相鄰的子選單入口**要用 `ui/menu/submenu-intent.ts` 控制開關。reka 會忽略「往已開子選單移動途中」的指標事件；子選單很高時，這個範圍會蓋住相鄰的入口，結果是指標停在第二個入口上卻什麼都不發生（已用 Playwright 重現，2026-12-04）。範例：`RowMenu.vue`。
 - **清單列的選單**只建立一個實例（`RowMenu.vue`，第一次使用才載入），用 reka `DropdownMenuContent` 的 `reference` 錨定在 ⋯ 按鈕，或右鍵時錨定在游標位置的虛擬元素。不要每列各放一個選單元件。
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。

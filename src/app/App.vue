@@ -100,9 +100,12 @@ onBeforeUnmount(
 // (or `/`) to give the page the height, and folds away again when it loses focus.
 const searchOpen = ref(false)
 const search = ref<{ focus: () => void } | null>(null)
-// Only the instrument detail page folds the bar: its chart needs the height (ADR 0010); the
-// other pushed pages are lists and keep search where it always is.
-const searchFolded = computed(() => top.value?.kind === 'instrument' && !searchOpen.value)
+// The instrument detail page folds the bar (its chart needs the height, ADR 0010), and so does
+// the alert editor (a form, not a place to search from); list pages keep search where it is.
+const searchFolded = computed(
+  () =>
+    (top.value?.kind === 'instrument' || top.value?.kind === 'alert-editor') && !searchOpen.value,
+)
 const showSearch = computed(() => !searchFolded.value)
 function openSearch() {
   searchOpen.value = true
