@@ -6,7 +6,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 | 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 68.4 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
+| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 72.3 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
 | 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次 MIS 請求 | `pnpm smoke` 的輸出 |
 | 首次載入 bundle 的組成 | — | Vue 執行時期、TanStack Query、tailwind-merge、reka-ui（基礎元件）最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
 
@@ -65,7 +65,9 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
   - K 棒、分時資料用 `shallowRef`，或直接交給圖表，不要放進 `reactive()`。
   - TanStack Query 的 `structuralSharing` 會深度比較資料。對幾千筆的 K 線陣列可以關掉，改用整份替換。
 - **價格閃爍提示**用 CSS animation，以 class 觸發，不要用 JS 計時器逐格修改樣式。
-- **清單中的迷你走勢**用 SVG `polyline`，或一個共用的 canvas 畫。**不要每一列建立一個圖表實例。**
+- **清單中的迷你走勢**用 SVG `polyline`（`ui/sparkline`），點數先用 `compute/series.ts` 的 `downsampleMinMax` 降到 80 點以內。**不要每一列建立一個圖表實例。**
+- 所有自選的 1 分 K 合併成一個 Yahoo 請求，每 60 秒更新，只在勾選「走勢」欄時才啟動。
+- 欄位選單（reka DropdownMenu）與搜尋框一樣是延遲載入的 chunk。
 
 ## K 線圖
 

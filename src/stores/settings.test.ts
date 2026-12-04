@@ -18,7 +18,11 @@ describe('settings store', () => {
     await fakeBrowser.storage.sync.set({ settings: { v: 1, trend: 'green-up' } })
     const store = createSettingsStore()
     await store.ready
-    expect(store.settings.value).toEqual({ theme: 'system', trend: 'green-up' })
+    expect(store.settings.value).toEqual({
+      theme: 'system',
+      trend: 'green-up',
+      watchlistColumns: null,
+    })
   })
 
   it('persists a change', async () => {
@@ -30,6 +34,7 @@ describe('settings store', () => {
       v: 1,
       theme: 'dark',
       trend: 'red-up',
+      watchlistColumns: null,
     })
   })
 })

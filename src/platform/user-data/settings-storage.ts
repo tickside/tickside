@@ -7,9 +7,15 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark'
   /** `red-up` is the Taiwan convention; `green-up` the Western one. */
   trend: 'red-up' | 'green-up'
+  /** Visible watchlist column ids in order; `null` = the app's default set. Ids are validated by the feature. */
+  watchlistColumns: string[] | null
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', trend: 'red-up' }
+export const DEFAULT_SETTINGS: Settings = {
+  theme: 'system',
+  trend: 'red-up',
+  watchlistColumns: null,
+}
 
 const KEY = 'settings'
 
@@ -18,6 +24,7 @@ const settingsSchema = z.object({
   v: z.literal(1),
   theme: z.optional(z.enum(['system', 'light', 'dark'])),
   trend: z.optional(z.enum(['red-up', 'green-up'])),
+  watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
 })
 
 export async function loadSettings(): Promise<Settings> {
@@ -26,6 +33,7 @@ export async function loadSettings(): Promise<Settings> {
   return {
     theme: parsed.data.theme ?? DEFAULT_SETTINGS.theme,
     trend: parsed.data.trend ?? DEFAULT_SETTINGS.trend,
+    watchlistColumns: parsed.data.watchlistColumns ?? null,
   }
 }
 

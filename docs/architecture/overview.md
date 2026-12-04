@@ -83,7 +83,8 @@
 
 - 每個可選功能，例如自選清單欄位、圖表指標、提醒條件，都要**宣告它依賴的資料**，例如「需要日 K」或「需要法人資料」。
 - 畫面只為**目前啟用**的功能啟動對應的 query；沒啟用就不抓、不算。程式碼也用延遲載入。
-- 自選欄位會以「欄位登錄表」實作（M1）：每個欄位定義 id、名稱、依賴的 query、計算函式、格式化方式。清單依使用者勾選的欄位，組出最少的請求。
+- 自選欄位的「欄位登錄表」（`features/watchlist/columns.ts`）：每個欄位定義 id、名稱、寬度、依賴的資料（`needs`）。清單依勾選的欄位決定要啟動哪些 query，例如沒有勾「走勢」就不抓 1 分 K。
+  - 新增欄位的步驟：登錄表加一筆；`WatchlistCell.vue` 加一個分支；需要新資料時，在 `DataNeed` 加型別，並在 `WatchlistPanel.vue` 用 `columnsNeed()` 控制對應 query 的 `enabled`。
 
 ## 目錄
 
@@ -94,7 +95,7 @@ src/
   features/           每個功能一個資料夾，例如 market-overview/
   queries/            query-client.ts、各資料的 useXxx()
   stores/             persisted-state.ts、watchlist.ts、settings.ts
-  compute/            衍生計算的純函式（尚未建立，第一個使用者是 M2 的技術指標）
+  compute/            衍生計算的純函式：series.ts（降採樣）、quote-metrics.ts（振幅、漲跌停）
   ui/                 cn.ts、format.ts、button/…（shadcn-vue 風格：一個元件一個資料夾）
   platform/           storage.ts、surface-switch.ts、user-data/（各類使用者資料的儲存格式）
   data/

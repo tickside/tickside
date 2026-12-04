@@ -111,6 +111,33 @@ export function zonedClock(at: Date, timeZone: string): ZonedClock {
 
 const isWeekday = (day: number) => day >= 1 && day <= 5
 
+interface SessionHit {
+  session: TradingSession
+  /** Minutes since the session opened (may be negative inside the `before` padding). */
+  elapsed: number
+}
+
+function locateSession(
+  market: Market,
+  at: Date,
+  padding: { before: number; after: number },
+): SessionHit | null {
+  const { weekday, minutes } = zonedClock(at, market.timeZone)
+  for (const session of market.sessions) {
+    const start = session.open - padding.before
+    const end =
+      (session.close < session.open ? session.close + 1440 : session.close) + padding.after
+    // daysAgo = 0: a session that opened today; 1: one that opened yesterday and runs past midnight.
+    for (const daysAgo of [0, 1]) {
+      const t = minutes + daysAgo * 1440
+      if (t >= start && t < end && isWeekday((weekday - daysAgo + 7) % 7)) {
+        return { session, elapsed: t - session.open }
+      }
+    }
+  }
+  return null
+}
+
 /**
  * The session `at` falls in, optionally widened by `padding` minutes. A session crossing midnight
  * belongs to the trading day it opened on, so Saturday 02:00 is still Friday's night session.
@@ -120,18 +147,22 @@ export function activeSession(
   at: Date,
   padding: { before: number; after: number } = { before: 0, after: 0 },
 ): TradingSession | null {
-  const { weekday, minutes } = zonedClock(at, market.timeZone)
-  for (const session of market.sessions) {
-    const start = session.open - padding.before
-    const end =
-      (session.close < session.open ? session.close + 1440 : session.close) + padding.after
-    // daysAgo = 0: a session that opened today; 1: one that opened yesterday and runs past midnight.
-    for (const daysAgo of [0, 1]) {
-      const t = minutes + daysAgo * 1440
-      if (t >= start && t < end && isWeekday((weekday - daysAgo + 7) % 7)) return session
-    }
-  }
-  return null
+  return locateSession(market, at, padding)?.session ?? null
+}
+
+const sessionLength = (session: TradingSession) =>
+  (session.close < session.open ? session.close + 1440 : session.close) - session.open
+
+/**
+ * Start and end instants of the session containing `at` (e.g. a bar's timestamp), for drawing an
+ * intraday chart on the session's real time scale. `null` outside every session.
+ */
+export function sessionBounds(market: Market, at: Date): { start: Date; end: Date } | null {
+  const hit = locateSession(market, at, { before: 0, after: 1 })
+  if (!hit) return null
+  const minuteStart = Math.floor(at.getTime() / 60_000) * 60_000
+  const start = minuteStart - hit.elapsed * 60_000
+  return { start: new Date(start), end: new Date(start + sessionLength(hit.session) * 60_000) }
 }
 
 /** Whether quotes for this venue can still change, i.e. whether polling is worthwhile. */

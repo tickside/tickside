@@ -11,7 +11,7 @@
     "zip": "wxt zip",
     "postinstall": "wxt prepare",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "oxlint --type-aware --deny-warnings && eslint \"src/**/*.vue\"",
+    "lint": "oxlint --type-aware --deny-warnings && eslint --max-warnings 0 \"src/**/*.vue\"",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "test": "vitest run --project unit",

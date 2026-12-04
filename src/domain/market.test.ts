@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { activeSession, isQuoteWindow, MARKETS, taipeiDate, zonedClock } from './market'
+import {
+  activeSession,
+  isQuoteWindow,
+  MARKETS,
+  sessionBounds,
+  taipeiDate,
+  zonedClock,
+} from './market'
 
 /** Instant from Taipei wall-clock time, independent of the test machine's zone. */
 const taipei = (iso: string) => new Date(`${iso}:00+08:00`)
@@ -78,5 +85,38 @@ describe('taipeiDate', () => {
   it('rolls over at Taipei midnight, not UTC midnight', () => {
     expect(taipeiDate(new Date('2026-12-03T15:59:00Z'))).toBe('2026-12-03')
     expect(taipeiDate(new Date('2026-12-03T16:00:00Z'))).toBe('2026-12-04')
+  })
+})
+
+describe('sessionBounds', () => {
+  it('spans the Taiwan session for a bar inside it', () => {
+    expect(sessionBounds(MARKETS.tse, taipei('2026-12-03T10:17'))).toEqual({
+      start: taipei('2026-12-03T09:00'),
+      end: taipei('2026-12-03T13:30'),
+    })
+  })
+
+  it('includes the final 13:30 bar', () => {
+    expect(sessionBounds(MARKETS.tse, taipei('2026-12-03T13:30'))?.end).toEqual(
+      taipei('2026-12-03T13:30'),
+    )
+  })
+
+  it('spans a night session across midnight', () => {
+    expect(sessionBounds(MARKETS.fut, taipei('2026-12-04T02:00'))).toEqual({
+      start: taipei('2026-12-03T15:00'),
+      end: taipei('2026-12-04T05:00'),
+    })
+  })
+
+  it('follows New York time for US bars', () => {
+    expect(sessionBounds(MARKETS.us, newYork('2026-12-03T11:00', '-05:00'))).toEqual({
+      start: newYork('2026-12-03T09:30', '-05:00'),
+      end: newYork('2026-12-03T16:00', '-05:00'),
+    })
+  })
+
+  it('is null outside sessions', () => {
+    expect(sessionBounds(MARKETS.tse, taipei('2026-12-03T14:00'))).toBeNull()
   })
 })
