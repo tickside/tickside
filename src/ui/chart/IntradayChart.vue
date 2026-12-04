@@ -5,6 +5,7 @@ import {
   HistogramSeries,
   type IChartApi,
   type ISeriesApi,
+  type MouseEventParams,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import { markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -26,6 +27,9 @@ const props = defineProps<{
   timeZone: string
   formatPrice: (price: number) => string
 }>()
+
+/** Bar time (epoch seconds) under the crosshair; `null` off the data or when the pointer leaves. */
+const emit = defineEmits<{ hover: [time: number | null] }>()
 
 const container = ref<HTMLDivElement>()
 let chart: IChartApi | null = null
@@ -103,13 +107,20 @@ onMounted(() => {
   })
   chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
   price.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.25 } })
+  chart.subscribeCrosshairMove(onCrosshairMove)
   stopThemeWatch = onThemeChange(applyTheme)
   applyTheme()
 })
 
 watch(() => [props.bars, props.prevClose, props.start, props.end], render)
 
+function onCrosshairMove(param: MouseEventParams) {
+  const hasData = price !== null && param.point !== undefined && param.seriesData.has(price)
+  emit('hover', hasData && typeof param.time === 'number' ? param.time : null)
+}
+
 onBeforeUnmount(() => {
+  chart?.unsubscribeCrosshairMove(onCrosshairMove)
   stopThemeWatch?.()
   chart?.remove()
   chart = price = volume = null

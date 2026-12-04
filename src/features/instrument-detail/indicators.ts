@@ -4,12 +4,17 @@
  * computed (docs/architecture/overview.md "按需取得、按需計算"). Adding an indicator = a pure
  * function in compute/indicators.ts + an entry here.
  */
-import { bollinger, kd, macd, rsi, sma } from '@/compute/indicators'
+import { bollinger, kd, macd, maDeduction, rsi, sma } from '@/compute/indicators'
 import type { Candle } from '@/domain/candle'
 import type { ChartLine, ChartPane } from '@/ui/chart/CandleChart.vue'
 
 export interface LegendLine extends ChartLine {
   label: string
+  /**
+   * Moving averages: the close that drops out of the window on the next bar (扣抵值). The
+   * average rises tomorrow exactly when the next close beats it.
+   */
+  deduction?: number | null
 }
 
 interface IndicatorBase {
@@ -51,6 +56,7 @@ export const INDICATORS: readonly IndicatorDef[] = [
         label: `MA${period}`,
         color,
         values: sma(closes, period),
+        deduction: maDeduction(closes, period),
       }))
     },
   },

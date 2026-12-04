@@ -30,6 +30,11 @@ describe('indicator registry', () => {
     },
   )
 
+  it('gives each moving average its next-bar deduction', () => {
+    const [ma5] = resolveOverlays(['ma'])[0]!.compute(bars)
+    expect(ma5!.deduction).toBe(bars.at(-5)!.close)
+  })
+
   it('keeps oscillators inside their declared range', () => {
     for (const id of ['kd', 'rsi']) {
       const pane = resolvePane(id)!

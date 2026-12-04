@@ -20,7 +20,7 @@ import QuoteStats from './QuoteStats.vue'
 // placeholder has the panel's height so nothing below jumps when it arrives.
 const ChartPanel = defineAsyncComponent({
   loader: () => import('./ChartPanel.vue'),
-  loadingComponent: () => h('div', { class: 'h-[19.5rem] border-y' }),
+  loadingComponent: () => h('div', { class: 'h-[19.625rem] border-y' }),
   delay: 0,
 })
 

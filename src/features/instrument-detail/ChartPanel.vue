@@ -12,7 +12,13 @@ import CandleChart from '@/ui/chart/CandleChart.vue'
 import IntradayChart from '@/ui/chart/IntradayChart.vue'
 import { marketTimeFormat } from '@/ui/chart/time'
 import { cn } from '@/ui/cn'
-import { formatCompact, formatPriceOf, priceFormatterOf, trendClass } from '@/ui/format'
+import {
+  formatCompact,
+  formatPercent,
+  formatPriceOf,
+  priceFormatterOf,
+  trendClass,
+} from '@/ui/format'
 
 import IndicatorMenu from './IndicatorMenu.vue'
 import { resolveOverlays, resolvePane } from './indicators'
@@ -91,6 +97,29 @@ const legendFields = computed(() => {
     { label: '量', value: formatCompact(bar.volume), tone: '' },
   ]
 })
+// Moving-average deductions describe the next bar, so they are shown for the latest bar only.
+const latestClose = computed(() => bars.value.at(-1)?.close ?? null)
+const showDeduction = computed(() => hovered.value === null)
+
+// Intraday: the minute under the crosshair (or the latest), against the previous close.
+const hoveredTime = ref<number | null>(null)
+watch([() => props.instrumentId, range], () => (hoveredTime.value = null))
+const intradayLegend = computed(() => {
+  const list = bars.value
+  const bar =
+    (hoveredTime.value !== null && list.find((b) => b.time === hoveredTime.value)) || list.at(-1)
+  if (!bar) return null
+  const base = props.quote?.prevClose ?? null
+  const move = base === null ? null : bar.close - base
+  return {
+    time: marketTimeFormat(market.value.timeZone, true).timeFormatter(bar.time as UTCTimestamp),
+    price: price(bar.close),
+    tone: trendClass(move),
+    change: base === null || move === null ? '—' : formatPercent(move / base),
+    volume: formatCompact(bar.volume),
+  }
+})
+
 const valueAt = (values: readonly (number | null)[]) => values[legendIndex.value] ?? null
 const formatIndicator = (value: number | null) => (value === null ? '—' : value.toFixed(2))
 </script>
@@ -131,11 +160,37 @@ const formatIndicator = (value: number | null) => (value === null ? '—' : valu
         </template>
       </div>
       <div class="flex min-h-5 flex-wrap items-center gap-x-3 px-3 text-2xs whitespace-nowrap">
-        <span v-for="line in overlays" :key="line.id" :style="{ color: `var(${line.color})` }">
-          {{ line.label }} {{ price(valueAt(line.values)) }}
+        <span v-for="line in overlays" :key="line.id" class="inline-flex gap-1">
+          <span :style="{ color: `var(${line.color})` }">
+            {{ line.label }} {{ price(valueAt(line.values)) }}
+          </span>
+          <span
+            v-if="showDeduction && line.deduction != null && latestClose !== null"
+            :class="trendClass(latestClose - line.deduction)"
+            :title="`扣抵值：下一根 K 棒收盤高於 ${price(line.deduction)}，${line.label} 就會上升`"
+          >
+            扣 {{ price(line.deduction) }}
+          </span>
         </span>
       </div>
     </template>
+
+    <div
+      v-else
+      class="flex h-5 items-center gap-x-2 overflow-hidden px-3 text-2xs whitespace-nowrap"
+    >
+      <template v-if="intradayLegend">
+        <span class="text-subtle-foreground">{{ intradayLegend.time }}</span>
+        <span class="inline-flex gap-1">
+          <span class="text-subtle-foreground">價</span>
+          <span :class="intradayLegend.tone">{{ intradayLegend.price }}</span>
+          <span :class="intradayLegend.tone">{{ intradayLegend.change }}</span>
+        </span>
+        <span class="inline-flex gap-1">
+          <span class="text-subtle-foreground">量</span>{{ intradayLegend.volume }}
+        </span>
+      </template>
+    </div>
 
     <div :class="pane ? 'h-80' : 'h-56'">
       <template v-if="bars.length > 0">
@@ -147,6 +202,7 @@ const formatIndicator = (value: number | null) => (value === null ? '—' : valu
           :end="session.end"
           :time-zone="market.timeZone"
           :format-price="priceFormatter"
+          @hover="hoveredTime = $event"
         />
         <CandleChart
           v-else-if="!isIntraday"
