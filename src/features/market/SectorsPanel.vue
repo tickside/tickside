@@ -7,6 +7,7 @@ import { useSectorQuotes } from '@/queries/sectors'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
+import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
 
 const emit = defineEmits<{ select: [sector: Sector] }>()
 
@@ -97,8 +98,12 @@ const tab = (active: boolean) =>
         </button>
       </li>
     </ul>
-    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
-      {{ quotes.isError.value ? '無法取得類股' : '載入中…' }}
+    <p
+      v-else-if="quotes.isError.value"
+      class="px-3 py-10 text-center text-xs text-muted-foreground"
+    >
+      無法取得類股
     </p>
+    <RowsSkeleton v-else :rows="10" />
   </section>
 </template>

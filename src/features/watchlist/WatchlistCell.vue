@@ -9,6 +9,7 @@ import type { InstrumentId } from '@/domain/instrument'
 import { marketOf, sessionBounds } from '@/domain/market'
 import { change, changeRatio, type Quote } from '@/domain/quote'
 import { cn } from '@/ui/cn'
+import Skeleton from '@/ui/loading/Skeleton.vue'
 import {
   formatChangeOf,
   formatCompact,
@@ -28,6 +29,8 @@ const props = defineProps<{
   quote?: Quote
   intraday?: Candle[]
   technical?: TechnicalSnapshot
+  /** No quote yet because the first request is in flight (rather than failed). */
+  loading?: boolean
 }>()
 
 const sparkline = computed(() => {
@@ -70,6 +73,7 @@ const { flash, tick } = usePriceFlash(() =>
         />
       </div>
     </template>
+    <Skeleton v-else-if="!quote && loading" class="ml-auto h-3.5 w-12" />
     <span v-else-if="!quote" class="text-subtle-foreground">—</span>
     <span
       v-else-if="column.id === 'price'"

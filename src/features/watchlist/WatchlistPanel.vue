@@ -70,6 +70,7 @@ const rows = computed(() => sortItems(items.value, sort.value, rowOf))
       :columns="columns"
       :sort="sort"
       :quotes="quotes.data.value"
+      :loading="quotes.isLoading.value"
       :intraday="intraday.data.value"
       :technical="technical"
       @open="emit('open', $event)"

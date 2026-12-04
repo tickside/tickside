@@ -8,6 +8,8 @@ import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import { formatCompact, formatMagnitude } from '@/ui/format'
 
+import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
+
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
@@ -109,8 +111,12 @@ const tab = (active: boolean) =>
       numbered
       @open="emit('open', $event)"
     />
-    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
-      {{ ranking.isError.value ? '無法取得排行' : '載入中…' }}
+    <p
+      v-else-if="ranking.isError.value"
+      class="px-3 py-10 text-center text-xs text-muted-foreground"
+    >
+      無法取得排行
     </p>
+    <RowsSkeleton v-else />
   </section>
 </template>

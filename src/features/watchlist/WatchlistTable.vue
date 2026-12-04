@@ -28,6 +28,8 @@ const props = defineProps<{
   technical?: Partial<Record<InstrumentId, TechnicalSnapshot>>
   /** Active header sort; while set, `items` is in display order and dragging is off. */
   sort: WatchlistSort | null
+  /** Quotes are still loading: cells without one show a skeleton instead of a dash. */
+  loading?: boolean
 }>()
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
@@ -246,6 +248,7 @@ const indicator = computed(() => {
           :quote="quotes[row.id]"
           :intraday="intraday?.[row.id]"
           :technical="technical?.[row.id]"
+          :loading="loading"
         />
       </li>
     </ul>

@@ -8,6 +8,8 @@ import type { Sector } from '@/domain/sectors'
 import { useSectorConstituents, useSectorQuotes } from '@/queries/sectors'
 import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
 
+import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
+
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
 /** A sector's index and its constituents, best performers first. */
@@ -65,8 +67,12 @@ const rows = computed<QuoteRow[]>(() =>
       extra-label="成交量"
       @open="emit('open', $event)"
     />
-    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
-      {{ constituents.isError.value ? '無法取得成分股' : '載入中…' }}
+    <p
+      v-else-if="constituents.isError.value"
+      class="px-3 py-10 text-center text-xs text-muted-foreground"
+    >
+      無法取得成分股
     </p>
+    <RowsSkeleton v-else />
   </article>
 </template>
