@@ -26,6 +26,7 @@ import type { InstrumentId } from '@/domain/instrument'
 import { togglePinned } from '@/features/market-overview/pinned-actions'
 import { usePinned } from '@/stores/pinned'
 import { useWatchlist } from '@/stores/watchlist'
+import { useSubmenuIntent } from '@/ui/menu/submenu-intent'
 
 import { attempt, removeFromGroup } from './actions'
 import { MEMBERSHIP_MENU } from './membership-menu'
@@ -55,6 +56,8 @@ const others = computed(() =>
   (watchlist.groups.value ?? []).filter((group) => group.id !== activeId.value),
 )
 
+const submenus = useSubmenuIntent<'move' | 'groups'>()
+
 function onCloseAutoFocus(event: Event) {
   event.preventDefault()
   props.returnFocus?.focus()
@@ -80,8 +83,16 @@ const content =
         <DropdownMenuItem :class="item" @select="watchlist.pin(instrumentId)">
           <ArrowUpToLine class="size-3.5" />移到最上方
         </DropdownMenuItem>
-        <DropdownMenuSub v-if="others.length > 0">
-          <DropdownMenuSubTrigger :class="item">
+        <DropdownMenuSub
+          v-if="others.length > 0"
+          :open="submenus.isOpen('move')"
+          @update:open="submenus.setOpen('move', $event)"
+        >
+          <DropdownMenuSubTrigger
+            :class="item"
+            @pointerenter="submenus.enter('move', $event)"
+            @pointerleave="submenus.leave"
+          >
             <FolderInput class="size-3.5" />
             <span class="flex-1">移到群組</span>
             <ChevronRight class="size-3.5 text-subtle-foreground" />
@@ -104,8 +115,15 @@ const content =
           </DropdownMenuPortal>
         </DropdownMenuSub>
         <!-- Same checklist as the detail star and market rows; here it never switches groups. -->
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger :class="item">
+        <DropdownMenuSub
+          :open="submenus.isOpen('groups')"
+          @update:open="submenus.setOpen('groups', $event)"
+        >
+          <DropdownMenuSubTrigger
+            :class="item"
+            @pointerenter="submenus.enter('groups', $event)"
+            @pointerleave="submenus.leave"
+          >
             <ListChecks class="size-3.5" />
             <span class="flex-1">自選群組</span>
             <ChevronRight class="size-3.5 text-subtle-foreground" />
