@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatCompact, formatPercent, formatPrice, formatSigned, trendClass } from './format'
+import {
+  formatChangeOf,
+  formatCompact,
+  formatPercent,
+  formatPrice,
+  formatPriceOf,
+  formatSigned,
+  trendClass,
+} from './format'
 
 describe('format', () => {
   it('formats prices with two decimals and a dash for missing values', () => {
@@ -13,6 +21,17 @@ describe('format', () => {
     expect(formatSigned(-3.2)).toBe('−3.20')
     expect(formatSigned(0)).toBe('0.00')
     expect(formatPercent(0.0192)).toBe('+1.92%')
+  })
+
+  it('uses the instrument tick size for prices and changes', () => {
+    expect(formatPriceOf('tse:2330', 2275)).toBe('2,275')
+    expect(formatPriceOf('fut:WTX&', 41431)).toBe('41,431')
+    expect(formatPriceOf('tse:0050', 97.55)).toBe('97.55')
+    expect(formatChangeOf('tse:2330', -40, 2315)).toBe('−40')
+    // 99.5 → 100.5 crosses into a coarser tick: keep the finer decimals of the two.
+    expect(formatChangeOf('tse:2603', 1, 99.5)).toBe('+1.0')
+    expect(formatChangeOf('tse:2317', -2.5, 228)).toBe('−2.5')
+    expect(formatSigned(-1234.5)).toBe('−1,234.50')
   })
 
   it('compacts large counts into 萬 and 億', () => {

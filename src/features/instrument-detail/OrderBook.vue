@@ -2,10 +2,11 @@
 import { computed } from 'vue'
 
 import type { Quote } from '@/domain/quote'
-import { formatCompact, formatPrice, trendClass } from '@/ui/format'
+import type { InstrumentId } from '@/domain/instrument'
+import { formatCompact, formatPriceOf, trendClass } from '@/ui/format'
 
 /** Five-level depth; bars are scaled to the largest size on either side. */
-const props = defineProps<{ quote: Quote }>()
+const props = defineProps<{ instrumentId: InstrumentId; quote: Quote }>()
 
 const rows = computed(() => {
   const { bids, asks, prevClose } = props.quote
@@ -39,13 +40,13 @@ const totals = computed(() => ({
           row.bid ? formatCompact(row.bid.size) : ''
         }}</span>
         <span class="relative" :class="row.bidTone">{{
-          row.bid ? formatPrice(row.bid.price) : ''
+          row.bid ? formatPriceOf(instrumentId, row.bid.price) : ''
         }}</span>
       </div>
       <div class="relative flex justify-between px-1 py-0.5">
         <div class="absolute inset-y-0 left-0 bg-down-soft" :style="{ width: row.askWidth }" />
         <span class="relative" :class="row.askTone">{{
-          row.ask ? formatPrice(row.ask.price) : ''
+          row.ask ? formatPriceOf(instrumentId, row.ask.price) : ''
         }}</span>
         <span class="relative text-muted-foreground">{{
           row.ask ? formatCompact(row.ask.size) : ''

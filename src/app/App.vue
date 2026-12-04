@@ -49,15 +49,20 @@ function showNotice(message: string) {
     class="flex flex-col bg-background"
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
-    <header class="p-3 pb-2">
+    <header class="shrink-0 px-3 pt-3 pb-2">
       <InstrumentSearch @error="showNotice" />
     </header>
-    <main class="flex-1 overflow-y-auto px-3 pb-3">
-      <InstrumentDetail v-if="opened" :instrument-id="opened" @back="opened = null" />
-      <div v-else class="space-y-3">
+    <main class="flex-1 overflow-y-auto">
+      <InstrumentDetail
+        v-if="opened"
+        class="px-3 pb-3"
+        :instrument-id="opened"
+        @back="opened = null"
+      />
+      <template v-else>
         <IndexStrip @open="opened = $event" />
         <WatchlistPanel @error="showNotice" @open="opened = $event" />
-      </div>
+      </template>
     </main>
     <div
       v-if="notice"
@@ -67,7 +72,7 @@ function showNotice(message: string) {
       {{ notice }}
     </div>
     <footer
-      class="flex items-center justify-between border-t px-2 py-1 text-xs text-muted-foreground"
+      class="flex h-8 shrink-0 items-center justify-between border-t pr-1.5 pl-3 text-2xs text-subtle-foreground"
     >
       <span :class="status.failing ? 'text-warning' : ''" role="status">{{ statusText }}</span>
       <Button
@@ -76,10 +81,10 @@ function showNotice(message: string) {
         size="sm"
         @click="switchSurface('sidepanel')"
       >
-        <PanelRight class="size-3.5" />在側邊欄開啟
+        <PanelRight class="size-3.5" />側邊欄
       </Button>
       <Button v-else variant="ghost" size="sm" @click="switchSurface('popup')">
-        <PanelTop class="size-3.5" />改回彈出視窗
+        <PanelTop class="size-3.5" />彈出視窗
       </Button>
     </footer>
   </div>

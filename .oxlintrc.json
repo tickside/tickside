@@ -5,7 +5,16 @@
     "correctness": "error",
     "suspicious": "warn"
   },
-  "ignorePatterns": ["node_modules", ".output", ".wxt", "research", "docs"],
+  "ignorePatterns": [
+    "node_modules",
+    ".output",
+    ".wxt",
+    "research",
+    "docs",
+    ".agents",
+    ".claude",
+    ".impeccable"
+  ],
   "rules": {
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",

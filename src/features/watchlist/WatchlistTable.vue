@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { GripVertical, X } from '@lucide/vue'
+import { X } from '@lucide/vue'
 import { computed, ref } from 'vue'
 
 import type { Candle } from '@/domain/candle'
+import { displayLabel } from '@/domain/directory'
 import type { InstrumentId } from '@/domain/instrument'
 import type { Quote } from '@/domain/quote'
+import { useMarketPhases } from '@/queries/market-phase'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 
@@ -21,8 +23,21 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
 const watchlist = useWatchlist()
+const phaseOf = useMarketPhases()
 
-// Native drag and drop: no library, ~0 KB. The drop indicator is the row's top or bottom border.
+const rows = computed(() =>
+  props.items.map((id) => {
+    const phase = phaseOf.value(id)
+    return {
+      id,
+      ...displayLabel(id, props.quotes[id]?.name),
+      // Only off-session markets are labelled; a trading row needs no badge.
+      status: phase.trading ? null : phase.label,
+    }
+  }),
+)
+
+// Native drag and drop: no library, ~0 KB. The drop indicator is the row's top or bottom edge.
 const dragFrom = ref<number | null>(null)
 const dropAt = ref<number | null>(null)
 
@@ -57,27 +72,31 @@ const indicator = computed(() => {
 </script>
 
 <template>
-  <div class="rounded-md border bg-surface">
-    <div class="flex items-center gap-2 border-b py-1 pr-3 pl-1 text-2xs text-subtle-foreground">
-      <div class="w-3 shrink-0" />
-      <div class="min-w-0 flex-1">名稱</div>
+  <div role="table" aria-label="自選清單" class="@container">
+    <div
+      role="row"
+      class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+    >
+      <div role="columnheader" class="min-w-0 flex-1">名稱</div>
       <div
         v-for="column in columns"
         :key="column.id"
+        role="columnheader"
         :class="cn('shrink-0 text-right', column.width)"
       >
         {{ column.label }}
       </div>
-      <div class="w-3.5 shrink-0" />
+      <div class="w-4 shrink-0" />
     </div>
     <ul class="divide-y" @dragleave.self="dropAt = null">
       <li
-        v-for="(id, index) in items"
-        :key="id"
+        v-for="(row, index) in rows"
+        :key="row.id"
+        role="row"
         draggable="true"
         :class="
           cn(
-            'group flex cursor-pointer items-center gap-2 py-1.5 pr-3 pl-1 hover:bg-accent/50',
+            'group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent',
             dragFrom === index && 'opacity-40',
             indicator?.index === index &&
               indicator.edge === 'top' &&
@@ -91,28 +110,29 @@ const indicator = computed(() => {
         @dragover="onDragOver($event, index)"
         @drop.prevent="onDrop"
         @dragend="onDragEnd"
-        @click="emit('open', id)"
+        @click="emit('open', row.id)"
       >
-        <GripVertical
-          class="size-3 shrink-0 cursor-grab text-subtle-foreground opacity-0 group-hover:opacity-100"
-        />
-        <div class="min-w-0 flex-1">
-          <div class="truncate text-sm">{{ quotes[id]?.name ?? id }}</div>
-          <div class="text-2xs text-subtle-foreground">{{ id.split(':')[1] }}</div>
+        <div role="cell" class="min-w-0 flex-1">
+          <div class="truncate text-sm font-medium">{{ row.name }}</div>
+          <div class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
+            <span>{{ row.code }}</span>
+            <span v-if="row.status">{{ row.status }}</span>
+          </div>
         </div>
         <WatchlistCell
           v-for="column in columns"
           :key="column.id"
+          role="cell"
           :column="column"
-          :instrument-id="id"
-          :quote="quotes[id]"
-          :intraday="intraday?.[id]"
+          :instrument-id="row.id"
+          :quote="quotes[row.id]"
+          :intraday="intraday?.[row.id]"
         />
         <button
           type="button"
           aria-label="移除"
-          class="invisible shrink-0 text-muted-foreground group-hover:visible hover:text-foreground"
-          @click.stop="watchlist.remove(id)"
+          class="invisible grid size-4 shrink-0 place-items-center rounded text-subtle-foreground group-hover:visible hover:text-foreground"
+          @click.stop="watchlist.remove(row.id)"
         >
           <X class="size-3.5" />
         </button>

@@ -8,30 +8,36 @@
  * themes and the up/down colour convention change in one place.
  */
 :root {
+  /*
+   * Visual system: DESIGN.md. Neutrals carry a faint cool tint (hue 260) so greys read as one
+   * family; the only chromatic UI colour is the blue in --primary / --ring. Red and green are
+   * reserved for price moves.
+   */
+
   /* Surfaces, from back to front */
-  --background: oklch(0.985 0 0);
+  --background: oklch(0.993 0.001 260);
   --surface: oklch(1 0 0);
-  --surface-sunken: oklch(0.965 0 0);
+  --surface-sunken: oklch(0.962 0.003 260);
   --surface-raised: oklch(1 0 0);
-  --overlay: oklch(0 0 0 / 0.4);
+  --overlay: oklch(0.2 0.01 260 / 0.4);
 
   /* Text */
-  --foreground: oklch(0.21 0 0);
-  --muted-foreground: oklch(0.52 0 0);
-  --subtle-foreground: oklch(0.68 0 0);
+  --foreground: oklch(0.23 0.008 260);
+  --muted-foreground: oklch(0.47 0.01 260);
+  --subtle-foreground: oklch(0.56 0.008 260);
 
   /* Lines and focus */
-  --border: oklch(0.92 0 0);
-  --border-strong: oklch(0.84 0 0);
-  --input: oklch(0.88 0 0);
-  --ring: oklch(0.62 0.12 255);
+  --border: oklch(0.925 0.003 260);
+  --border-strong: oklch(0.86 0.005 260);
+  --input: oklch(0.88 0.004 260);
+  --ring: oklch(0.58 0.15 255);
 
   /* Interactive */
-  --primary: oklch(0.25 0 0);
-  --primary-foreground: oklch(0.98 0 0);
-  --accent: oklch(0.95 0 0);
-  --accent-foreground: oklch(0.21 0 0);
-  --selection: oklch(0.9 0.05 255);
+  --primary: oklch(0.55 0.15 255);
+  --primary-foreground: oklch(0.99 0 0);
+  --accent: oklch(0.955 0.004 260);
+  --accent-foreground: oklch(0.23 0.008 260);
+  --selection: oklch(0.89 0.05 255);
 
   /* Status — for app state (errors, stale data), never for price moves */
   --danger: oklch(0.55 0.2 15);
@@ -63,7 +69,7 @@
   --heat-down-4: var(--down);
 
   /* Charts */
-  --chart-grid: oklch(0.94 0 0);
+  --chart-grid: oklch(0.945 0.003 260);
   --chart-axis: var(--muted-foreground);
   --chart-crosshair: oklch(0.6 0 0);
   --candle-up: var(--up);
@@ -80,25 +86,25 @@
 }
 
 .dark {
-  --background: oklch(0.16 0 0);
-  --surface: oklch(0.2 0 0);
-  --surface-sunken: oklch(0.18 0 0);
-  --surface-raised: oklch(0.24 0 0);
+  --background: oklch(0.175 0.004 260);
+  --surface: oklch(0.195 0.004 260);
+  --surface-sunken: oklch(0.225 0.005 260);
+  --surface-raised: oklch(0.235 0.005 260);
   --overlay: oklch(0 0 0 / 0.6);
 
-  --foreground: oklch(0.94 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --subtle-foreground: oklch(0.52 0 0);
+  --foreground: oklch(0.95 0.003 260);
+  --muted-foreground: oklch(0.72 0.008 260);
+  --subtle-foreground: oklch(0.6 0.008 260);
 
-  --border: oklch(0.29 0 0);
-  --border-strong: oklch(0.38 0 0);
-  --input: oklch(0.34 0 0);
-  --ring: oklch(0.68 0.12 255);
+  --border: oklch(0.27 0.005 260);
+  --border-strong: oklch(0.36 0.006 260);
+  --input: oklch(0.32 0.006 260);
+  --ring: oklch(0.68 0.13 255);
 
-  --primary: oklch(0.94 0 0);
-  --primary-foreground: oklch(0.2 0 0);
-  --accent: oklch(0.27 0 0);
-  --accent-foreground: oklch(0.94 0 0);
+  --primary: oklch(0.66 0.14 255);
+  --primary-foreground: oklch(0.16 0.01 260);
+  --accent: oklch(0.235 0.005 260);
+  --accent-foreground: oklch(0.95 0.003 260);
   --selection: oklch(0.38 0.08 255);
 
   --danger: oklch(0.68 0.18 15);
@@ -114,7 +120,7 @@
   --limit-up-foreground: oklch(0.16 0 0);
   --limit-down-foreground: oklch(0.16 0 0);
 
-  --chart-grid: oklch(0.25 0 0);
+  --chart-grid: oklch(0.24 0.004 260);
   --chart-crosshair: oklch(0.55 0 0);
   --series-1: oklch(0.8 0.14 80);
   --series-2: oklch(0.72 0.13 250);
@@ -193,9 +199,24 @@
   --color-series-5: var(--series-5);
   --color-series-6: var(--series-6);
 
-  /* Dense UI: one step below text-xs for axis labels, badges, secondary figures. */
-  --text-2xs: 0.7rem;
-  --text-2xs--line-height: 1rem;
+  /*
+   * Type scale (16 px root, so spacing stays on a 4 px grid). Dense but readable: body 13 px,
+   * secondary 12 px, smallest 11 px; prices step up to 14 px by weight as much as by size.
+   */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.875rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.125rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.25rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.375rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.625rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.875rem;
 
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
@@ -244,12 +265,30 @@
     background: var(--color-selection);
   }
 
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 1px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-strong) transparent;
+  }
+
   html,
   body {
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-size: 13px;
+  }
+
+  /* The root stays at the browser's 16 px so rem spacing is a 4 px grid; body text is 13 px. */
+  body {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    /* Prices refresh every few seconds: every figure is tabular so columns never jitter. */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }

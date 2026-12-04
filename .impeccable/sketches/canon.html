@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+    }
+    body {
+      width: 400px;
+      height: 560px;
+      font:
+        14px/1.4 -apple-system,
+        'PingFang TC',
+        sans-serif;
+      background: #fafafa;
+      color: #111827;
+      font-variant-numeric: tabular-nums;
+      padding: 12px;
+    }
+    .search {
+      border: 1px solid #e5e7eb;
+      background: #fff;
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: #9ca3af;
+      font-size: 13px;
+    }
+    .idx {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .idx div {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .n {
+      font-size: 11px;
+      color: #6b7280;
+    }
+    .p {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .c {
+      font-size: 12px;
+    }
+    .dn {
+      color: #16a34a;
+    }
+    .up {
+      color: #dc2626;
+    }
+    .tabs {
+      margin: 12px 0 6px;
+      font-size: 13px;
+    }
+    .tabs span {
+      background: #111827;
+      color: #fff;
+      border-radius: 6px;
+      padding: 3px 10px;
+    }
+    .list {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      padding: 9px 10px;
+      border-bottom: 1px solid #f3f4f6;
+    }
+    .row .nm {
+      flex: 1;
+    }
+    .row .p {
+      width: 80px;
+      text-align: right;
+    }
+    .row .c {
+      width: 60px;
+      text-align: right;
+    }
+  </style>
+  <body>
+    <div class="search">代號、名稱或美股 ticker</div>
+    <div class="idx">
+      <div>
+        <div class="n">加權</div>
+        <div class="p">41,470</div>
+        <div class="c dn">−1.36%</div>
+      </div>
+      <div>
+        <div class="n">櫃買</div>
+        <div class="p">320.48</div>
+        <div class="c dn">−1.37%</div>
+      </div>
+      <div>
+        <div class="n">台指期</div>
+        <div class="p">41,431</div>
+        <div class="c dn">−1.41%</div>
+      </div>
+      <div>
+        <div class="n">那斯達克</div>
+        <div class="p">24,773</div>
+        <div class="c up">+0.34%</div>
+      </div>
+    </div>
+    <div class="tabs"><span>自選</span></div>
+    <div class="list">
+      <div class="row">
+        <div class="nm">台積電</div>
+        <div class="p">2,275</div>
+        <div class="c dn">−1.73%</div>
+      </div>
+      <div class="row">
+        <div class="nm">鴻海</div>
+        <div class="p">225.5</div>
+        <div class="c dn">−1.10%</div>
+      </div>
+      <div class="row">
+        <div class="nm">聯發科</div>
+        <div class="p">3,965</div>
+        <div class="c dn">−0.75%</div>
+      </div>
+      <div class="row">
+        <div class="nm">元大台灣50</div>
+        <div class="p">97.55</div>
+        <div class="c dn">−1.66%</div>
+      </div>
+      <div class="row">
+        <div class="nm">台指期</div>
+        <div class="p">41,431</div>
+        <div class="c dn">−1.41%</div>
+      </div>
+      <div class="row">
+        <div class="nm">NVIDIA</div>
+        <div class="p">150.57</div>
+        <div class="c dn">−0.76%</div>
+      </div>
+    </div>
+  </body>
+</html>

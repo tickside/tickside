@@ -60,9 +60,9 @@ function add(id: InstrumentId | undefined) {
     @update:model-value="add($event as InstrumentId | undefined)"
   >
     <ComboboxAnchor
-      class="flex h-8 items-center gap-2 rounded-md border border-input bg-surface-sunken px-2 focus-within:ring-2 focus-within:ring-ring"
+      class="flex h-8 items-center gap-2 rounded-md border border-transparent bg-surface-sunken px-2.5 transition-colors focus-within:border-ring focus-within:bg-surface"
     >
-      <Search class="size-3.5 shrink-0 text-muted-foreground" />
+      <Search class="size-4 shrink-0 text-subtle-foreground" />
       <ComboboxInput
         v-model="term"
         placeholder="代號、名稱或美股 ticker"
@@ -82,7 +82,7 @@ function add(id: InstrumentId | undefined) {
 
     <ComboboxContent
       position="inline"
-      class="absolute inset-x-0 top-9 z-10 max-h-80 overflow-hidden rounded-md border bg-surface-raised shadow-lg"
+      class="absolute inset-x-0 top-9 z-10 max-h-80 overflow-hidden rounded-lg border bg-surface-raised shadow-lg"
     >
       <ComboboxViewport class="max-h-80 overflow-y-auto p-1">
         <ComboboxEmpty class="px-2 py-3 text-center text-xs text-muted-foreground">
@@ -92,9 +92,9 @@ function add(id: InstrumentId | undefined) {
           v-for="entry in results"
           :key="entry.id"
           :value="entry.id"
-          class="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 data-highlighted:bg-accent"
+          class="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 data-highlighted:bg-accent"
         >
-          <span class="w-16 shrink-0 font-medium tabular-nums">{{ entry.code }}</span>
+          <span class="w-16 shrink-0 font-medium">{{ entry.code }}</span>
           <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
           <span class="shrink-0 text-2xs text-subtle-foreground">{{
             MARKETS[venueOf(entry.id)].label

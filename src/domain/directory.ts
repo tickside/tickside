@@ -1,4 +1,14 @@
-import { NASDAQ, SOX, SP500, TAIEX, TPEX_INDEX, venueOf, type InstrumentId } from './instrument'
+import {
+  isIndex,
+  NASDAQ,
+  parseInstrumentId,
+  SOX,
+  SP500,
+  TAIEX,
+  TPEX_INDEX,
+  venueOf,
+  type InstrumentId,
+} from './instrument'
 
 /** A searchable instrument: what the user types to find it and how it is labelled. */
 export interface DirectoryEntry {
@@ -34,6 +44,30 @@ export const STATIC_ENTRIES: readonly DirectoryEntry[] = [
   { id: 'us:^DJI', code: '^DJI', name: '道瓊工業' },
   { id: SOX, code: '^SOX', name: '費城半導體' },
 ]
+
+const FUTURES_NAME: ReadonlyMap<string, string> = new Map(FUTURES)
+
+/**
+ * How a row names an instrument: a readable name plus a short secondary code. Futures show the
+ * product and the contract (`台指期` / `近月`) rather than Yahoo's `WTX&`; indices drop the
+ * source-specific code.
+ */
+export function displayLabel(
+  id: InstrumentId,
+  sourceName?: string,
+): { name: string; code: string } {
+  const { venue, code } = parseInstrumentId(id)
+  if (venue === 'fut') {
+    const product = FUTURES_NAME.get(code.replace(/[&@]$/, ''))
+    const contract = code.endsWith('&') ? '近月' : code.endsWith('@') ? '次月' : code
+    return { name: product ?? sourceName ?? code, code: contract }
+  }
+  if (isIndex(id)) {
+    const entry = STATIC_ENTRIES.find((e) => e.id === id)
+    return { name: entry?.name ?? sourceName ?? code, code: '指數' }
+  }
+  return { name: sourceName ?? code, code }
+}
 
 /** Extra keywords for entries whose names users rarely type verbatim. */
 const ALIASES: ReadonlyMap<InstrumentId, string> = new Map([

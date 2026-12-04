@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR, type InstrumentId } from '@/domain/instrument'
-import { activeSession, marketOf, zonedClock } from '@/domain/market'
 import { change, changeRatio } from '@/domain/quote'
-import { useMarketCalendars } from '@/queries/calendars'
+import { useMarketPhases } from '@/queries/market-phase'
 import { quoteSourceOf, useQuotes } from '@/queries/quotes'
-import { formatPercent, formatPrice, formatSigned, trendClass } from '@/ui/format'
+import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 const TILES: { id: InstrumentId; label: string }[] = [
   { id: TAIEX, label: '加權' },
@@ -19,15 +17,7 @@ const TILES: { id: InstrumentId; label: string }[] = [
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
 const { data, errors } = useQuotes(TILES.map((tile) => tile.id))
-const calendars = useMarketCalendars()
-const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
-
-function sessionLabel(id: InstrumentId): string {
-  const market = marketOf(id)
-  const holidays = calendars.value[market.venue]
-  if (holidays.has(zonedClock(now.value, market.timeZone).date)) return '休市'
-  return activeSession(market, now.value, { holidays })?.name ?? '收盤'
-}
+const phaseOf = useMarketPhases()
 
 const tiles = computed(() =>
   TILES.map(({ id, label }) => {
@@ -36,7 +26,7 @@ const tiles = computed(() =>
       id,
       label,
       quote,
-      session: sessionLabel(id),
+      phase: phaseOf.value(id),
       failed: !quote && errors.value[quoteSourceOf(id)] != null,
     }
   }),
@@ -44,31 +34,42 @@ const tiles = computed(() =>
 </script>
 
 <template>
-  <!-- Four tiles in a row from 26rem (338 px at the 13 px root): popup and most side panels. -->
-  <section class="@container">
-    <div class="grid grid-cols-2 gap-1.5 @[26rem]:grid-cols-4">
+  <!-- Four columns from 21rem (336 px), 2 × 2 below; hairlines come from the 1px grid gap. -->
+  <section class="@container border-b">
+    <div class="grid grid-cols-2 gap-px bg-border @[21rem]:grid-cols-4">
       <button
         v-for="tile in tiles"
         :key="tile.id"
         type="button"
-        class="min-w-0 rounded-md border bg-surface px-2 py-1.5 text-left hover:bg-accent/50"
+        class="min-w-0 bg-background px-3 py-2 text-left transition-colors hover:bg-accent"
         @click="emit('open', tile.id)"
       >
-        <div class="flex items-baseline justify-between gap-1 text-2xs text-muted-foreground">
-          <span class="truncate">{{ tile.label }}</span>
-          <span class="shrink-0 text-subtle-foreground">{{ tile.session }}</span>
+        <div class="flex items-baseline justify-between gap-1 text-2xs">
+          <span class="truncate font-medium text-muted-foreground">{{ tile.label }}</span>
+          <span
+            class="shrink-0"
+            :class="tile.phase.trading ? 'text-primary' : 'text-subtle-foreground'"
+          >
+            {{ tile.phase.label }}
+          </span>
         </div>
         <template v-if="tile.quote">
-          <div class="truncate text-sm font-semibold tabular-nums">
-            {{ formatPrice(tile.quote.price) }}
+          <div class="mt-0.5 truncate text-base font-semibold">
+            {{ formatPriceOf(tile.id, tile.quote.price) }}
           </div>
-          <div class="truncate text-2xs tabular-nums" :class="trendClass(change(tile.quote))">
+          <div class="truncate text-xs" :class="trendClass(change(tile.quote))">
             {{ formatPercent(changeRatio(tile.quote)) }}
-            <span class="hidden @[36rem]:inline">{{ formatSigned(change(tile.quote)) }}</span>
+            <span class="hidden @[36rem]:inline">
+              {{ formatChangeOf(tile.id, change(tile.quote), tile.quote.prevClose) }}
+            </span>
           </div>
         </template>
-        <div v-else class="text-sm text-muted-foreground">
-          {{ tile.failed ? '無法取得' : '載入中…' }}
+        <div v-else-if="tile.failed" class="mt-0.5 text-sm leading-9 text-subtle-foreground">
+          無法取得
+        </div>
+        <div v-else class="mt-1.5 space-y-2" aria-label="載入中">
+          <div class="h-3.5 w-16 animate-pulse rounded-sm bg-surface-sunken" />
+          <div class="h-2.5 w-10 animate-pulse rounded-sm bg-surface-sunken" />
         </div>
       </button>
     </div>

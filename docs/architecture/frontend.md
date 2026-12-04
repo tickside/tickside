@@ -93,13 +93,15 @@
 - **圖表顏色**：lightweight-charts 是在 canvas 上畫，不吃 Tailwind class。要用 `getComputedStyle` 讀取 CSS 變數，主題切換時重新套用。
   - token 是 oklch 與 `color-mix`，圖表函式庫不一定能解析。接上圖表時要寫一個轉換工具：把顏色畫到 1px canvas 再讀回 RGBA，轉成函式庫看得懂的格式。
 - 數字欄位一律加 `tabular-nums`，讓位數對齊、跳動時不會晃。
-- 基礎字級 13px（`html` 設定），配合 popup 400 × 560 的小畫面。Tailwind 的 rem 尺寸都以此為基準。
+- 根字級維持瀏覽器的 16 px（rem 間距是 4 px 格線），內文 13 px 設在 `body`；字級階層見 DESIGN.md。
 
 ## 格式化（`src/ui/format.ts`）
 
 | 函式 | 用途 | 範例 |
 |---|---|---|
-| `formatPrice` | 價格，保留兩位小數 | `2,315.00` |
+| `formatPrice` | 價格，固定小數位（預設兩位） | `2,315.00` |
+| `formatPriceOf` / `priceFormatterOf` | 依商品跳動單位決定小數位（`domain/tick.ts`） | `2,275`、`97.55`、`41,431` |
+| `formatChangeOf` | 漲跌點數，小數位同上 | `−40`、`−2.5` |
 | `formatSigned` | 漲跌，帶正負號 | `+5.00`、`−3.20`（使用 U+2212 減號） |
 | `formatPercent` | 比例轉百分比 | `+1.92%` |
 | `trendClass` | 依數值正負回傳 `text-up`、`text-down` 或 `text-flat` | — |
@@ -115,8 +117,7 @@
 
 - **共用同一個 App**：popup 與 side panel 的差異只靠寬度，不寫兩套畫面。
 - **元件依容器寬度調整**：用 Tailwind 4 的 container query（`@container`、`@[26rem]:…`），不要用視窗寬度（`sm:`、`md:`）。原因是同一個元件可能放在寬度不同的區塊裡。
-  - 注意根字級是 13 px，所以 `26rem` 等於 338 px。
-  - 範例：`IndexStrip.vue` 在 26rem 以上一列四格，以下 2 × 2；36rem 以上多顯示漲跌點數。
+  - 範例：`IndexStrip.vue` 在 21rem（336 px）以上一列四格，以下 2 × 2；36rem 以上多顯示漲跌點數。自選清單在 22rem 以下隱藏走勢欄（`columns.ts` 的 `width`）。
 - **捲動**：只有 `main` 捲動，搜尋列與 footer 固定。
 - **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。
 

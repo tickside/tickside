@@ -39,7 +39,7 @@ function onDelete(event: Event) {
   <DropdownMenuRoot @update:open="confirming = false">
     <DropdownMenuTrigger
       aria-label="群組選項"
-      class="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
+      class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
     >
       <Ellipsis class="size-3.5" />
     </DropdownMenuTrigger>
@@ -47,18 +47,18 @@ function onDelete(event: Event) {
       <DropdownMenuContent
         align="end"
         :side-offset="4"
-        class="z-20 min-w-36 rounded-md border bg-surface-raised p-1 text-sm shadow-lg"
+        class="z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
         @close-auto-focus="onCloseAutoFocus"
       >
         <DropdownMenuItem
-          class="flex cursor-pointer items-center gap-2 rounded px-2 py-1 outline-none data-highlighted:bg-accent"
+          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent"
           @select="renameRequested = true"
         >
           <Pencil class="size-3.5" />重新命名群組
         </DropdownMenuItem>
         <DropdownMenuItem
           :disabled="!canDelete"
-          class="flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-danger outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-danger-soft"
+          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-danger outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-danger-soft"
           @select="onDelete"
         >
           <Trash2 class="size-3.5" />{{ confirming ? '再按一次確認刪除' : '刪除群組' }}

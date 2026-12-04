@@ -185,6 +185,24 @@ export function isQuoteWindow(venue: Venue, at: Date, holidays?: HolidayCalendar
   return activeSession(market, at, { padding: market.quotePadding, holidays }) !== null
 }
 
+/**
+ * What a market is doing right now, as one short label: the session name while trading, `未開盤`
+ * before the first session of a trading day, `休市` on a holiday or weekend, otherwise `收盤`.
+ */
+export interface MarketPhase {
+  trading: boolean
+  label: string
+}
+
+export function marketPhase(market: Market, at: Date, holidays?: HolidayCalendar): MarketPhase {
+  const session = activeSession(market, at, { holidays })
+  if (session) return { trading: true, label: session.name }
+  const { weekday, minutes, date } = zonedClock(at, market.timeZone)
+  if (!isWeekday(weekday) || holidays?.has(date)) return { trading: false, label: '休市' }
+  const firstOpen = Math.min(...market.sessions.map((s) => s.open))
+  return { trading: false, label: minutes < firstOpen ? '未開盤' : '收盤' }
+}
+
 /** Taipei calendar date as `YYYY-MM-DD`. */
 export function taipeiDate(at: Date): string {
   return zonedClock(at, 'Asia/Taipei').date

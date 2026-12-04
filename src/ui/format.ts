@@ -1,16 +1,48 @@
-const priceFormat = new Intl.NumberFormat('zh-TW', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
+import type { InstrumentId } from '@/domain/instrument'
+import { priceDecimals } from '@/domain/tick'
 
-export function formatPrice(value: number | null | undefined): string {
-  return value == null ? '—' : priceFormat.format(value)
+const fixedFormats = new Map<number, Intl.NumberFormat>()
+const fixedFormat = (digits: number) => {
+  let format = fixedFormats.get(digits)
+  if (!format) {
+    format = new Intl.NumberFormat('zh-TW', {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })
+    fixedFormats.set(digits, format)
+  }
+  return format
+}
+
+/** Grouped price with a fixed number of decimals (two unless the instrument is known). */
+export function formatPrice(value: number | null | undefined, digits = 2): string {
+  return value == null ? '—' : fixedFormat(digits).format(value)
+}
+
+/** Price with the decimals the instrument's tick size calls for (`2,275`, `97.55`, `41,431`). */
+export function formatPriceOf(id: InstrumentId, value: number | null | undefined): string {
+  return formatPrice(value, priceDecimals(id, value))
+}
+
+/** A price formatter bound to one instrument, e.g. for chart axes. */
+export function priceFormatterOf(id: InstrumentId): (value: number) => string {
+  return (value) => formatPriceOf(id, value)
 }
 
 export function formatSigned(value: number | null | undefined, digits = 2): string {
   if (value == null) return '—'
   const sign = value > 0 ? '+' : value < 0 ? '−' : ''
-  return `${sign}${Math.abs(value).toFixed(digits)}`
+  return `${sign}${fixedFormat(digits).format(Math.abs(value))}`
+}
+
+/** Price change with the instrument's decimals (enough for both the price and the reference). */
+export function formatChangeOf(
+  id: InstrumentId,
+  value: number | null | undefined,
+  reference: number,
+): string {
+  const digits = Math.max(priceDecimals(id, reference), priceDecimals(id, reference + (value ?? 0)))
+  return formatSigned(value, digits)
 }
 
 export function formatPercent(ratio: number | null | undefined): string {

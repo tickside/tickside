@@ -26,6 +26,9 @@
 | 外部端點的事實（URL、欄位、驗證日期） | `docs/research/data-sources.md` | 外部事實 |
 | 競品與原始碼拆解 | `docs/research/` | 外部事實 |
 | 候選功能清單與資料可行性 | `docs/feature-gaps.md` | 需求池 |
+| 設計用的產品脈絡（使用者、情境、視覺方向的承諾） | `PRODUCT.md` | 產品事實（給 impeccable skill 讀） |
+| 視覺規範：色彩、字級、間距、元件樣式、token 目錄 | `DESIGN.md` | 現況描述 |
+| 各畫面的設計方向（direction contract） | `.impeccable/surfaces/*.md` | 設計紀錄 |
 
 ## 文件規則
 

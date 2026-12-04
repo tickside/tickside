@@ -5,6 +5,7 @@ import {
   isQuoteWindow,
   MARKETS,
   sessionBounds,
+  marketPhase,
   taipeiDate,
   zonedClock,
 } from './market'
@@ -151,5 +152,27 @@ describe('holidays', () => {
     const us = new Set(['2026-11-26'])
     expect(isQuoteWindow('us', newYork('2026-11-26T10:00', '-05:00'), us)).toBe(false)
     expect(isQuoteWindow('us', newYork('2026-11-27T10:00', '-05:00'), us)).toBe(true)
+  })
+})
+
+describe('marketPhase', () => {
+  const holidays = new Set(['2026-12-25'])
+  const phase = (venue: 'tse' | 'fut' | 'us', at: Date) =>
+    marketPhase(MARKETS[venue], at, holidays).label
+
+  it('names the session while trading', () => {
+    expect(phase('tse', taipei('2026-12-03T10:00'))).toBe('盤中')
+    expect(phase('fut', taipei('2026-12-03T20:00'))).toBe('夜盤')
+    // Saturday 02:00 still belongs to Friday's night session.
+    expect(phase('fut', taipei('2026-12-05T02:00'))).toBe('夜盤')
+  })
+
+  it('distinguishes before the open, after the close and non-trading days', () => {
+    expect(phase('tse', taipei('2026-12-03T08:00'))).toBe('未開盤')
+    expect(phase('tse', taipei('2026-12-03T14:00'))).toBe('收盤')
+    expect(phase('fut', taipei('2026-12-03T14:00'))).toBe('收盤')
+    expect(phase('tse', taipei('2026-12-06T10:00'))).toBe('休市')
+    expect(phase('tse', taipei('2026-12-25T10:00'))).toBe('休市')
+    expect(phase('us', newYork('2026-12-03T08:00', '-05:00'))).toBe('未開盤')
   })
 })

@@ -8,7 +8,7 @@ import { activeSession, marketOf } from '@/domain/market'
 import { change, changeRatio } from '@/domain/quote'
 import { useMarketCalendars } from '@/queries/calendars'
 import { useQuotes } from '@/queries/quotes'
-import { formatPercent, formatPrice, formatSigned, trendClass } from '@/ui/format'
+import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
@@ -54,10 +54,12 @@ const session = computed(
       </div>
       <div v-if="quote" class="text-right tabular-nums">
         <div class="text-xl font-semibold" :class="trendClass(change(quote))">
-          {{ formatPrice(quote.price) }}
+          {{ formatPriceOf(instrumentId, quote.price) }}
         </div>
         <div class="text-xs" :class="trendClass(change(quote))">
-          {{ formatSigned(change(quote)) }} ({{ formatPercent(changeRatio(quote)) }})
+          {{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }} ({{
+            formatPercent(changeRatio(quote))
+          }})
         </div>
       </div>
     </header>
@@ -73,7 +75,7 @@ const session = computed(
         class="rounded-md border bg-surface p-3"
       >
         <h2 class="mb-1 text-xs font-medium text-muted-foreground">最佳五檔</h2>
-        <OrderBook :quote="quote" />
+        <OrderBook :instrument-id="instrumentId" :quote="quote" />
       </section>
     </template>
     <p v-else class="py-8 text-center text-xs text-muted-foreground">

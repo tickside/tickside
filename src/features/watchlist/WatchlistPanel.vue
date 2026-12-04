@@ -36,8 +36,8 @@ function attempt(action: () => void) {
 <template>
   <section>
     <GroupTabs :attempt="attempt" />
-    <p v-if="items.length === 0" class="py-8 text-center text-xs text-muted-foreground">
-      用上方搜尋加入股票、期貨或美股
+    <p v-if="items.length === 0" class="px-3 py-10 text-center text-xs text-muted-foreground">
+      這個群組還是空的。用上方的搜尋加入股票、期貨或美股。
     </p>
     <WatchlistTable
       v-else

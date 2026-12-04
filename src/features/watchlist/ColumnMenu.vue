@@ -30,7 +30,7 @@ function toggle(id: string, on: boolean) {
   <DropdownMenuRoot>
     <DropdownMenuTrigger
       aria-label="選擇欄位"
-      class="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
+      class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
     >
       <Columns3 class="size-3.5" />
     </DropdownMenuTrigger>
@@ -38,7 +38,7 @@ function toggle(id: string, on: boolean) {
       <DropdownMenuContent
         align="end"
         :side-offset="4"
-        class="z-20 min-w-36 rounded-md border bg-surface-raised p-1 text-sm shadow-lg"
+        class="z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
       >
         <DropdownMenuLabel class="px-2 py-1 text-2xs text-muted-foreground"
           >顯示欄位</DropdownMenuLabel
@@ -47,7 +47,7 @@ function toggle(id: string, on: boolean) {
           v-for="column in COLUMNS"
           :key="column.id"
           :model-value="visible.has(column.id)"
-          class="relative flex cursor-pointer items-center rounded py-1 pr-2 pl-7 outline-none data-highlighted:bg-accent"
+          class="relative flex h-7 cursor-pointer items-center rounded-md pr-2 pl-7 outline-none data-highlighted:bg-accent"
           @select.prevent
           @update:model-value="toggle(column.id, $event)"
         >

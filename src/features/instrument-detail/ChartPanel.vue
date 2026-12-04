@@ -10,7 +10,7 @@ import { useCandles } from '@/queries/candles'
 import CandleChart, { type ChartOverlay } from '@/ui/chart/CandleChart.vue'
 import IntradayChart from '@/ui/chart/IntradayChart.vue'
 import { cn } from '@/ui/cn'
-import { formatPrice } from '@/ui/format'
+import { formatPriceOf, priceFormatterOf } from '@/ui/format'
 
 const props = defineProps<{ instrumentId: InstrumentId; quote?: Quote }>()
 
@@ -43,6 +43,7 @@ const bars = computed(() =>
   candles.isPlaceholderData.value ? [] : (candles.data.value?.[props.instrumentId] ?? []),
 )
 const market = computed(() => marketOf(props.instrumentId))
+const priceFormatter = computed(() => priceFormatterOf(props.instrumentId))
 
 const session = computed(() => {
   const last = bars.value.at(-1)
@@ -92,7 +93,7 @@ const legend = computed(() =>
     </nav>
     <div v-if="!isIntraday" class="mb-1 flex flex-wrap gap-x-2 text-2xs tabular-nums">
       <span v-for="item in legend" :key="item.label" :style="{ color: `var(${item.color})` }">
-        {{ item.label }} {{ formatPrice(item.value) }}
+        {{ item.label }} {{ formatPriceOf(instrumentId, item.value) }}
       </span>
     </div>
     <div class="h-52">
@@ -104,7 +105,7 @@ const legend = computed(() =>
           :start="session.start"
           :end="session.end"
           :time-zone="market.timeZone"
-          :format-price="formatPrice"
+          :format-price="priceFormatter"
         />
         <CandleChart
           v-else-if="!isIntraday"
@@ -113,7 +114,7 @@ const legend = computed(() =>
           :overlays="overlays"
           :time-zone="market.timeZone"
           :intraday="range.period.endsWith('m') && range.period !== 'm'"
-          :format-price="formatPrice"
+          :format-price="priceFormatter"
           :view-key="`${instrumentId}:${range.period}`"
         />
       </template>

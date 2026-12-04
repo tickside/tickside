@@ -8,15 +8,18 @@ export type DataNeed = 'quote' | 'intraday'
 export interface ColumnDef {
   id: string
   label: string
-  /** Tailwind width class shared by header and cells. */
+  /**
+   * Tailwind classes shared by header and cells: the width, plus a container-query rule for
+   * columns that give way first when the panel is narrow (the table is an `@container`).
+   */
   width: string
   needs: readonly DataNeed[]
 }
 
 export const COLUMNS: readonly ColumnDef[] = [
-  { id: 'sparkline', label: '走勢', width: 'w-16', needs: ['intraday'] },
+  { id: 'sparkline', label: '走勢', width: 'hidden w-16 @[22rem]:block', needs: ['intraday'] },
   { id: 'price', label: '成交', width: 'w-20', needs: ['quote'] },
-  { id: 'change', label: '漲跌', width: 'w-20', needs: ['quote'] },
+  { id: 'change', label: '漲跌', width: 'w-16', needs: ['quote'] },
   { id: 'volume', label: '成交量', width: 'w-16', needs: ['quote'] },
   { id: 'open', label: '開盤', width: 'w-16', needs: ['quote'] },
   { id: 'high', label: '最高', width: 'w-16', needs: ['quote'] },

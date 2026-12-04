@@ -9,11 +9,11 @@ import { marketOf, sessionBounds } from '@/domain/market'
 import { change, changeRatio, type Quote } from '@/domain/quote'
 import { cn } from '@/ui/cn'
 import {
+  formatChangeOf,
   formatCompact,
   formatMagnitude,
   formatPercent,
-  formatPrice,
-  formatSigned,
+  formatPriceOf,
   trendClass,
 } from '@/ui/format'
 import { Sparkline } from '@/ui/sparkline'
@@ -55,9 +55,9 @@ const { flash, tick } = usePriceFlash(() =>
 </script>
 
 <template>
-  <div :class="cn('shrink-0 text-right tabular-nums', column.width)">
+  <div :class="cn('shrink-0 text-right', column.width)">
     <template v-if="column.id === 'sparkline'">
-      <div class="h-6">
+      <div class="h-7">
         <Sparkline
           v-if="sparkline"
           :points="sparkline.points"
@@ -74,7 +74,7 @@ const { flash, tick } = usePriceFlash(() =>
       :key="tick"
       :class="
         cn(
-          'rounded-sm px-1 text-sm font-medium',
+          '-mr-1 rounded-sm px-1 text-base font-semibold',
           flash === 'up' && 'animate-flash-up',
           flash === 'down' && 'animate-flash-down',
           limit === 'limit-up' && 'bg-limit-up text-limit-up-foreground',
@@ -82,21 +82,27 @@ const { flash, tick } = usePriceFlash(() =>
         )
       "
     >
-      {{ formatPrice(quote.price) }}
+      {{ formatPriceOf(instrumentId, quote.price) }}
     </span>
-    <div v-else-if="column.id === 'change'" class="text-xs" :class="trendClass(change(quote))">
-      <div>{{ formatSigned(change(quote)) }}</div>
-      <div>{{ formatPercent(changeRatio(quote)) }}</div>
+    <div v-else-if="column.id === 'change'" :class="trendClass(change(quote))">
+      <div class="text-xs font-medium">{{ formatPercent(changeRatio(quote)) }}</div>
+      <div class="text-2xs">{{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }}</div>
     </div>
     <span v-else-if="column.id === 'volume'" class="text-xs"
       >{{ formatCompact(quote.volume)
       }}<span class="ml-0.5 text-2xs text-subtle-foreground">{{ volumeUnit }}</span></span
     >
-    <span v-else-if="column.id === 'open'" class="text-xs">{{ formatPrice(quote.open) }}</span>
-    <span v-else-if="column.id === 'high'" class="text-xs">{{ formatPrice(quote.high) }}</span>
-    <span v-else-if="column.id === 'low'" class="text-xs">{{ formatPrice(quote.low) }}</span>
+    <span v-else-if="column.id === 'open'" class="text-xs">{{
+      formatPriceOf(instrumentId, quote.open)
+    }}</span>
+    <span v-else-if="column.id === 'high'" class="text-xs">{{
+      formatPriceOf(instrumentId, quote.high)
+    }}</span>
+    <span v-else-if="column.id === 'low'" class="text-xs">{{
+      formatPriceOf(instrumentId, quote.low)
+    }}</span>
     <span v-else-if="column.id === 'prevClose'" class="text-xs">{{
-      formatPrice(quote.prevClose)
+      formatPriceOf(instrumentId, quote.prevClose)
     }}</span>
     <span v-else-if="column.id === 'amplitude'" class="text-xs">{{
       formatMagnitude(amplitude(quote))

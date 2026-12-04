@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  displayLabel,
   looksLikeTicker,
   mergeSearchResults,
   normalizeQuery,
@@ -82,5 +83,18 @@ describe('mergeSearchResults', () => {
     ]
     const merged = mergeSearchResults(ENTRIES, remote, 'sox')
     expect(merged.map((e) => e.id)).toEqual(['us:^SOX', 'us:TSM'])
+  })
+})
+
+describe('displayLabel', () => {
+  it('names futures by product and contract month', () => {
+    expect(displayLabel('fut:WTX&', '台指期近一')).toEqual({ name: '台指期', code: '近月' })
+    expect(displayLabel('fut:WMT@')).toEqual({ name: '小型台指', code: '次月' })
+  })
+
+  it('labels indices without source codes and keeps stock codes', () => {
+    expect(displayLabel('tse:t00', 'x')).toEqual({ name: '加權指數', code: '指數' })
+    expect(displayLabel('tse:2330', '台積電')).toEqual({ name: '台積電', code: '2330' })
+    expect(displayLabel('us:NVDA')).toEqual({ name: 'NVDA', code: 'NVDA' })
   })
 })

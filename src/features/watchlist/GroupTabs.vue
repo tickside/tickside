@@ -8,7 +8,11 @@ import { cn } from '@/ui/cn'
 
 // Menus pull in reka's DropdownMenu; load them after first paint.
 const iconPlaceholder = (icon: typeof Columns3) => () =>
-  h('span', { class: 'p-1 text-subtle-foreground' }, h(icon, { class: 'size-3.5' }))
+  h(
+    'span',
+    { class: 'grid size-6 place-items-center text-subtle-foreground' },
+    h(icon, { class: 'size-3.5' }),
+  )
 const ColumnMenu = defineAsyncComponent({
   loader: () => import('./ColumnMenu.vue'),
   loadingComponent: iconPlaceholder(Columns3),
@@ -57,7 +61,7 @@ function deleteActive() {
 </script>
 
 <template>
-  <nav class="flex items-center gap-1 pb-2">
+  <nav class="flex h-10 items-center gap-1 px-3">
     <div class="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto">
       <template v-for="group in watchlist.groups.value" :key="group.id">
         <input
@@ -66,7 +70,7 @@ function deleteActive() {
           v-model="draft"
           :maxlength="MAX_GROUP_NAME_LENGTH"
           aria-label="群組名稱"
-          class="w-24 shrink-0 rounded border border-input bg-surface px-2 py-0.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+          class="h-6 w-24 shrink-0 rounded-md border border-ring bg-surface px-2 text-xs outline-none"
           @keydown.enter="commitRename"
           @keydown.esc="editingId = null"
           @blur="commitRename"
@@ -76,10 +80,10 @@ function deleteActive() {
           type="button"
           :class="
             cn(
-              'shrink-0 rounded px-2 py-0.5 text-xs',
+              'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',
               group.id === activeId
-                ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:bg-accent',
+                ? 'bg-accent font-medium text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             )
           "
           @click="watchlist.setActiveGroup(group.id)"
@@ -91,7 +95,7 @@ function deleteActive() {
       <button
         type="button"
         aria-label="新增群組"
-        class="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
         @click="addGroup"
       >
         <Plus class="size-3.5" />

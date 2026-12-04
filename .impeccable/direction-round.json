@@ -1,0 +1,49 @@
+{
+  "title": "tickside 的視覺方向",
+  "question": "這一輪抽到「捷運路線」。可以採用、改選右邊的方向、維持業界標準，或重抽。",
+  "options": [
+    {
+      "id": "assigned",
+      "kind": "assigned",
+      "label": "捷運路線",
+      "kicker": "THE ROLL",
+      "lineage": "台北捷運站務標示與台鐵時刻表",
+      "thesis": "每個市場是一條路線，任何時候都知道現在開到哪一站。",
+      "palette": ["#F3F4F1", "#1F2731", "#0070BD", "#C48C31", "#8246AF", "#F8B61C"],
+      "materials": ["站務標示的深色帶與白字", "路線色只標示市場與指標線，不代表漲跌"],
+      "viewport": "頂部深色標示帶放搜尋與四個市場；每個市場底下有一條路線條，標出盤前、開盤、收盤、夜盤等站點和現在的位置。下面是自選清單，每列左側有一條路線色細邊，標出台股、期貨或美股。",
+      "risk": "路線色若用得太多，會和紅漲綠跌搶注意力，所以只能用在細邊與指標線。",
+      "html": ".impeccable/sketches/assigned.html",
+      "htmlFrame": "400x560"
+    },
+    {
+      "id": "model-pick",
+      "kind": "pick",
+      "label": "報紙行情表",
+      "kicker": "IMPECCABLE’S PICK",
+      "lineage": "經濟日報、工商時報的股市行情版",
+      "thesis": "自選清單排成每天早上的行情表：黑字、細線，加上第二種油墨的紅。",
+      "palette": ["#F2EEE4", "#1C1A17", "#B3261E", "#2F6B3F", "#8C857A"],
+      "materials": ["新聞紙底色", "細線分隔、每五列一條粗線"],
+      "viewport": "米白紙色底，指數列像報頭下的大盤摘要；自選清單是緊密的行情表，用細線分隔，每五列加一條粗線方便視線對齊。",
+      "risk": "細線加米白紙是 AI 介面常見的「報紙風」，熟悉，但不夠獨特。",
+      "html": ".impeccable/sketches/pick.html",
+      "htmlFrame": "400x560"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code", "toggle": true },
+  "canon": true,
+  "canonCard": {
+    "kind": "canon",
+    "label": "業界標準",
+    "thesis": "看盤 App 的常見做法，做到最精緻。",
+    "palette": ["#FFFFFF", "#111827", "#2563EB"],
+    "materials": ["中性灰階", "單一強調色"],
+    "viewport": "就是現在的版面，把細節做到最好。",
+    "risk": "和其他看盤工具看起來沒有差別。",
+    "html": ".impeccable/sketches/canon.html",
+    "htmlFrame": "400x560"
+  },
+  "steer": true
+}

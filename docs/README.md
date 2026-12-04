@@ -9,6 +9,8 @@
 | [vision.md](vision.md) | 產品定位、目標、非目標 |
 | [roadmap.md](roadmap.md) | **目前進度、下一步、未決事項（唯一來源）** |
 | [feature-gaps.md](feature-gaps.md) | 候選功能與資料可行性 |
+| [../PRODUCT.md](../PRODUCT.md) | 設計用的產品脈絡與視覺方向的承諾 |
+| [../DESIGN.md](../DESIGN.md) | 視覺規範與 token 目錄 |
 
 ## 架構（描述現況）
 
