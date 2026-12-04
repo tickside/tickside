@@ -1,0 +1,79 @@
+import type { InstrumentId } from './instrument'
+
+/**
+ * Watchlist groups and the pure operations on them. Persistence lives in platform/user-data,
+ * reactive state in stores/; both delegate every change to these functions.
+ */
+export interface WatchlistGroup {
+  id: string
+  name: string
+  items: InstrumentId[]
+}
+
+/**
+ * Each group is stored as its own `chrome.storage.sync` item (8 KB cap). 200 ids of ~12 bytes
+ * stay far below it and are more than a glanceable list should hold.
+ */
+export const MAX_ITEMS_PER_GROUP = 200
+export const MAX_GROUPS = 20
+export const MAX_GROUP_NAME_LENGTH = 12
+
+export class WatchlistError extends Error {
+  override readonly name = 'WatchlistError'
+}
+
+export function normalizeGroupName(name: string): string {
+  const trimmed = name.trim()
+  if (!trimmed) throw new WatchlistError('群組名稱不可空白')
+  // Cap by user-perceived characters so emoji and combining marks are never split.
+  const graphemes = Array.from(new Intl.Segmenter('zh-TW').segment(trimmed), (part) => part.segment)
+  return graphemes.slice(0, MAX_GROUP_NAME_LENGTH).join('')
+}
+
+export function addItem(group: WatchlistGroup, id: InstrumentId): WatchlistGroup {
+  if (group.items.includes(id)) return group
+  if (group.items.length >= MAX_ITEMS_PER_GROUP) {
+    throw new WatchlistError(`每個群組最多 ${MAX_ITEMS_PER_GROUP} 檔`)
+  }
+  return { ...group, items: [...group.items, id] }
+}
+
+export function removeItem(group: WatchlistGroup, id: InstrumentId): WatchlistGroup {
+  return group.items.includes(id) ? { ...group, items: group.items.filter((i) => i !== id) } : group
+}
+
+/** Moves the item at `from` to `to`; out-of-range indices leave the group unchanged. */
+export function moveItem(group: WatchlistGroup, from: number, to: number): WatchlistGroup {
+  const { items } = group
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return group
+  const next = [...items]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return { ...group, items: next }
+}
+
+export function renameGroup(group: WatchlistGroup, name: string): WatchlistGroup {
+  return { ...group, name: normalizeGroupName(name) }
+}
+
+export function createGroup(
+  existing: readonly WatchlistGroup[],
+  name: string,
+  makeId: () => string,
+): WatchlistGroup {
+  if (existing.length >= MAX_GROUPS) throw new WatchlistError(`最多 ${MAX_GROUPS} 個群組`)
+  return { id: makeId(), name: normalizeGroupName(name), items: [] }
+}
+
+/** The last group cannot be deleted: the app always has somewhere to add an instrument. */
+export function canDeleteGroup(groups: readonly WatchlistGroup[]): boolean {
+  return groups.length > 1
+}
+
+export const DEFAULT_GROUPS: readonly WatchlistGroup[] = [
+  {
+    id: 'default',
+    name: '自選',
+    items: ['tse:2330', 'tse:2317', 'tse:2454', 'tse:0050', 'fut:WTX&', 'us:NVDA'],
+  },
+]

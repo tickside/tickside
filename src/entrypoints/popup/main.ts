@@ -1,3 +1,3 @@
 import { mountApp } from '@/app/mount'
 
-mountApp('popup')
+void mountApp('popup')

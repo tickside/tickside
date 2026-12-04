@@ -12,9 +12,11 @@
 - **WXT 的自動 import 已關閉**（`imports: false`），所有東西都要明確 import，方便 lint、型別檢查與閱讀。
 - 路徑別名：`@/` 指向 `src/`。
 - 狀態管理：
-  - 伺服器資料用 TanStack Query（`queries/`）。
-  - 使用者設定、自選股要持久化，會走 `platform/` 的 storage 包裝。尚未實作。
-  - 目前不使用 Pinia。真的出現跨元件的本地狀態需求時，再寫 ADR 決定。
+  - **上游資料**（報價、K 線…）用 TanStack Query（`queries/`）。
+  - **使用者狀態**（自選、設定、UI 狀態）用 `stores/` 的單例 store，例如 `useWatchlist()`、`useSettings()`；會自動持久化並跨頁面同步，見 [ADR 0007](../decisions/0007-user-data-storage.md)。
+  - 只在單一元件內用到的暫時狀態，就用元件內的 `ref`。
+  - 不使用 Pinia。
+- 主題：`app/theme.ts` 依 `settings.theme` 與 `settings.trend` 設定 `<html>` 的 `.dark` 與 `data-trend`；mount 前會先等設定載入，避免畫面閃爍。
 
 ## UI 元件（`src/ui/`）
 

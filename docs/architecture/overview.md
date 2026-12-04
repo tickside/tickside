@@ -25,8 +25,9 @@
       features/<feature>/            ui/
       功能畫面與該功能的元件          設計系統：與資料無關的元件、cn、格式化
                 │
-            queries/
-            TanStack Query：把「資料」和「計算」接起來，決定 key、輪詢、快取
+      queries/                       stores/
+      TanStack Query：上游資料，       使用者狀態：自選、設定、UI 狀態
+      接起「資料」和「計算」           （持久化到 extension storage）
                 │
             platform/
             瀏覽器 API 包裝（side panel、storage、alarms…）
@@ -56,9 +57,10 @@
 | `compute/` | `domain/` | 任何框架、zod、`data/` 與其上各層 |
 | `data/` | `domain/`、zod | Vue、TanStack、`wxt/*`、`compute/` |
 | `platform/` | `domain/`、`data/`、`wxt/browser` | Vue、TanStack、`compute/` |
-| `queries/` | 下層全部、Vue、TanStack | `ui/`、`features/`、`app/`、`wxt/browser` |
+| `queries/` | 下層全部、Vue、TanStack | `stores/`、`ui/`、`features/`、`app/`、`wxt/browser` |
+| `stores/` | `domain/`、`compute/`、`platform/`、Vue | `data/`、`ui/`、`features/`、`app/`、`wxt/browser` |
 | `ui/` | `domain/`（型別）、reka-ui、Vue | `data/`、`compute/`、`platform/`、`queries/` |
-| `features/` | `queries/`、`compute/`、`ui/`、`domain/`、`platform/` | `data/`（必須經由 `queries/`）、`app/` |
+| `features/` | `queries/`、`stores/`、`compute/`、`ui/`、`domain/`、`platform/` | `data/`（必須經由 `queries/`）、`app/` |
 | `app/` | 全部 | — |
 | `entrypoints/` | 全部（background 會直接組合 `data/` 與 `compute/`） | — |
 
@@ -91,9 +93,10 @@ src/
   app/                App.vue、mount.ts
   features/           每個功能一個資料夾，例如 market-overview/
   queries/            query-client.ts、各資料的 useXxx()
+  stores/             persisted-state.ts、watchlist.ts、settings.ts
   compute/            衍生計算的純函式（尚未建立，第一個使用者是 M2 的技術指標）
   ui/                 cn.ts、format.ts、button/…（shadcn-vue 風格：一個元件一個資料夾）
-  platform/           surface-switch.ts…
+  platform/           storage.ts、surface-switch.ts、user-data/（各類使用者資料的儲存格式）
   data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
@@ -121,6 +124,21 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
                                      ▼
                          queries 以 mergeNewer 合併，舊快照不會覆蓋新資料；
                          兩組結果合併回傳，錯誤分組回報，一組失敗不影響另一組
+```
+
+## 使用者資料
+
+- 儲存配置與狀態模型見 [ADR 0007](../decisions/0007-user-data-storage.md)。
+- 資料流：
+
+```
+元件 ──useWatchlist().add(id)──▶ stores/watchlist.ts ──domain/watchlist.addItem（純函式、檢查上限）
+                                    │ 立即更新記憶體（畫面馬上反映）
+                                    │ 300 ms 合併寫入；頁面隱藏時立即寫入
+                                    ▼
+                    platform/user-data/watchlist-storage.ts ── 只寫有變動的群組 ──▶ chrome.storage.sync
+                                    ▲
+             storage.onChanged（其他頁面或其他裝置）── 本地無未存修改時重新載入
 ```
 
 ## 識別碼
@@ -159,4 +177,3 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 - **期貨指定月份合約**（例如 `WTXU6`）的代號格式已支援，但還沒有換月與到期資料。
 - **交易所休市日**尚未建模。休市日仍會照常輪詢，浪費請求但結果不會錯。資料來源候選見 data-sources §10。
 - **background service worker** 尚未建立。預計放入提醒（`chrome.alarms`）、工具列 badge、每週抓 TDCC。
-- **使用者資料的儲存結構**（自選、分組、持股、設定）尚未設計。要避開 `chrome.storage.sync` 的容量限制（單一 key 8 KB、總量 100 KB），見 roadmap M1。

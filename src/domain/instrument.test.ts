@@ -4,6 +4,7 @@ import {
   fromMisChannel,
   instrumentId,
   isIndex,
+  isInstrumentId,
   NASDAQ,
   parseInstrumentId,
   TAIEX,
@@ -88,5 +89,12 @@ describe('isIndex', () => {
     expect(isIndex(NASDAQ)).toBe(true)
     expect(isIndex('tse:2330')).toBe(false)
     expect(isIndex(TX_NEAR)).toBe(false)
+  })
+})
+
+describe('isInstrumentId', () => {
+  it('accepts well-formed ids of every venue and rejects the rest', () => {
+    expect(['tse:2330', TAIEX, TX_NEAR, 'us:^IXIC'].every(isInstrumentId)).toBe(true)
+    expect(['2330', 'nyse:AAPL', 'tse:', 'fut:WTX&&'].some(isInstrumentId)).toBe(false)
   })
 })

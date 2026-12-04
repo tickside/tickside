@@ -63,6 +63,12 @@ export function parseInstrumentId(id: string): { venue: Venue; code: string } {
   return { venue, code }
 }
 
+export function isInstrumentId(value: string): value is InstrumentId {
+  const separator = value.indexOf(':')
+  const venue = value.slice(0, separator)
+  return separator > 0 && isVenue(venue) && CODE_PATTERN[venue].test(value.slice(separator + 1))
+}
+
 export function venueOf(id: InstrumentId): Venue {
   return parseInstrumentId(id).venue
 }

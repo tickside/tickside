@@ -63,7 +63,7 @@
 分層由下而上：
 
 ```
-domain → data / compute → platform → queries → ui / features → app
+domain → data / compute → platform → queries / stores → ui / features → app
 ```
 
 - 每一層只能 import 比自己下層的模組。

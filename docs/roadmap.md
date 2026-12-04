@@ -9,8 +9,8 @@
 ## 目前狀態
 
 - **M0 基礎建設：完成**（2026-12-03）。
-- **M1 進行中**：多市場識別碼、市場資料表、Yahoo 報價來源已完成。
-- **下一步：使用者資料儲存**（自選、分組、持股、設定的資料結構，要寫 ADR）。
+- **M1 進行中**：多市場識別碼、市場資料表、Yahoo 報價來源、使用者資料儲存已完成。
+- **下一步：股票清單與搜尋。**
 
 ### 已完成
 
@@ -32,10 +32,7 @@
 - [x] **多市場識別碼與市場資料表**（[ADR 0006](decisions/0006-multi-market-from-m1.md)）：`InstrumentId` 支援 `tse`、`otc`、`fut`、`us`；`MARKETS` 記錄時段（含夜盤、夏令時間）、幣別、量的單位、輪詢延伸。
 - [x] **Yahoo `stockList` 報價來源**：期貨、美股的主來源；報價 query 依 venue 分流，各市場只在自己的時段輪詢。
 - [x] **dev 防暴量**：報價 `staleTime`、Yahoo 限流器、dev 請求記錄、固定的 dev 瀏覽器 profile。
-- [ ] **使用者資料儲存**：決定自選、分組、持股、設定的資料結構與 storage 分配。
-  - 要考慮 `chrome.storage.sync` 的容量限制（單一 key 8 KB、總量 100 KB）與版本遷移。
-  - 可以考慮 WXT 的 `wxt/utils/storage`（`defineItem` 支援版本與遷移）。
-  - 做出決定後寫成 ADR。
+- [x] **使用者資料儲存**（[ADR 0007](decisions/0007-user-data-storage.md)）：一個群組一個 sync item、只寫差異、版本號與驗證；`stores/` 層的持久化狀態（樂觀更新、合併寫入、外部變更合併）；設定（主題、漲跌配色）已接到 `<html>`。持股與提醒的儲存沿用同一模式，屆時再實作。
 - [ ] **股票清單與搜尋**：
   - 台股清單來自證交所 `STOCK_DAY_ALL` 與櫃買 `tpex_mainboard_quotes`，每日快取。
   - 期貨與美股用 Yahoo `AutocompleteService`。
@@ -91,7 +88,6 @@
 | 事項 | 類型 | 所在文件 |
 |---|---|---|
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
-| 使用者資料的儲存結構 | 技術 | [architecture/overview.md](architecture/overview.md) |
 | 需要 cookie 的端點能否在擴充功能內使用 | 技術（未驗證） | [architecture/data-layer.md](architecture/data-layer.md) |
 | MIS `pz`、`ps` 等欄位的確切含意 | 外部事實（未驗證） | [research/data-sources.md](research/data-sources.md) §1.1 |
 | 交易所休市日 | 技術 | [architecture/overview.md](architecture/overview.md) |

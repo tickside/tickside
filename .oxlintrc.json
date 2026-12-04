@@ -57,7 +57,9 @@
                   "@/app/**",
                   "**/app/**",
                   "@/compute/**",
-                  "**/compute/**"
+                  "**/compute/**",
+                  "@/stores/**",
+                  "**/stores/**"
                 ],
                 "message": "domain/ is the bottom layer and imports nothing from other layers."
               }
@@ -90,7 +92,9 @@
                   "**/queries/**",
                   "**/ui/**",
                   "**/features/**",
-                  "**/app/**"
+                  "**/app/**",
+                  "@/stores/**",
+                  "**/stores/**"
                 ],
                 "message": "compute/ may import only domain/. Fetching belongs to data/, wiring to queries/."
               }
@@ -123,7 +127,9 @@
                   "@/app/**",
                   "**/app/**",
                   "@/compute/**",
-                  "**/compute/**"
+                  "**/compute/**",
+                  "@/stores/**",
+                  "**/stores/**"
                 ],
                 "message": "data/ may import only domain/."
               }
@@ -154,7 +160,9 @@
                   "@/app/**",
                   "**/app/**",
                   "@/compute/**",
-                  "**/compute/**"
+                  "**/compute/**",
+                  "@/stores/**",
+                  "**/stores/**"
                 ],
                 "message": "platform/ may import only domain/ and data/."
               }
@@ -181,9 +189,42 @@
                   "@/features/**",
                   "**/features/**",
                   "@/app/**",
-                  "**/app/**"
+                  "**/app/**",
+                  "@/stores/**",
+                  "**/stores/**"
                 ],
                 "message": "queries/ sits below ui/, features/ and app/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/stores/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["wxt/browser"],
+                "message": "Browser APIs go through platform/."
+              },
+              {
+                "group": ["@/data/**", "**/data/**"],
+                "message": "stores/ hold user state; upstream data goes through queries/."
+              },
+              {
+                "group": [
+                  "@/ui/**",
+                  "@/features/**",
+                  "@/app/**",
+                  "**/ui/**",
+                  "**/features/**",
+                  "**/app/**"
+                ],
+                "message": "stores/ sits below ui/, features/ and app/."
               }
             ]
           }
@@ -214,7 +255,9 @@
                   "@/app/**",
                   "**/app/**",
                   "@/compute/**",
-                  "**/compute/**"
+                  "**/compute/**",
+                  "@/stores/**",
+                  "**/stores/**"
                 ],
                 "message": "ui/ is presentational: props in, events out, no data access."
               }

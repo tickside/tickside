@@ -1,3 +1,3 @@
 import { mountApp } from '@/app/mount'
 
-mountApp('sidepanel')
+void mountApp('sidepanel')
