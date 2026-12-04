@@ -12,6 +12,7 @@ import { useQuotes } from '@/queries/quotes'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 import ValuationSection from './ValuationSection.vue'
+import BreadthSection from './BreadthSection.vue'
 import NewsSection from './NewsSection.vue'
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
@@ -83,6 +84,7 @@ const exRights = useExRights(() => props.instrumentId)
           :extras="extras.data.value"
         />
       </section>
+      <BreadthSection v-if="extras.data.value?.breadth" :breadth="extras.data.value.breadth" />
       <ValuationSection
         :instrument-id="instrumentId"
         :valuation="valuation"

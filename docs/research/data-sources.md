@@ -266,6 +266,9 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;sy
 
 收盤後實測值：加權 1124 家上漲、47 家漲停、168 家下跌；櫃買 910 家上漲、189 家下跌。
 
+- [已驗證 2026-12-04] 盤中也有值（加權 273 漲、1007 跌）。同一個回應的 `turnoverM` 是指數的成交值（百萬元），`bidVolumeK` 等的單位是張。
+- tickside 用法：`fetchYahooQuoteExtras` 的 `breadth`，在加權、櫃買指數的詳情頁顯示。
+
 ### 8.2 類股指數：Yahoo 類股代號加上 `stockList`
 
 - 類股清單：[已驗證] `https://tw.stock.yahoo.com/class` 頁面 HTML 中 `root.App.main` 的 `StockClassesStore`。

@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 
 import { venueOf, yahooLookup, type InstrumentId } from '@/domain/instrument'
-import type { QuoteExtras } from '@/domain/fundamentals'
+import type { MarketBreadth, QuoteExtras } from '@/domain/fundamentals'
 import type { PriceLevel, Quote } from '@/domain/quote'
 
 import { requestJson } from '../../http/request'
@@ -112,6 +112,19 @@ const extrasSchema = z.array(
     marketCap: plain,
     fiftyTwoWeekHigh: plain,
     fiftyTwoWeekLow: plain,
+    // Headline indices only (§8.1); values are `{ raw, fmt }` like the quote fields.
+    indexMeta: z.optional(
+      z.nullable(
+        z.object({
+          upCount: yahooNumber,
+          limitUpCount: yahooNumber,
+          downCount: yahooNumber,
+          limitDownCount: yahooNumber,
+          unchangeCount: yahooNumber,
+          noDealCount: yahooNumber,
+        }),
+      ),
+    ),
   }),
 )
 export { extrasSchema as stockListExtrasSchema }
@@ -123,6 +136,21 @@ function scaled(value: string | number | null | undefined): number | null {
   if (typeof value !== 'string') return rawNumber(value ?? null)
   const match = /^([\d.]+)([KMBT])?$/.exec(value.trim())
   return match ? Number(match[1]) * (SUFFIX[match[2] ?? ''] ?? 1) : null
+}
+
+function breadthOf(meta: z.infer<typeof extrasSchema>[number]['indexMeta']): MarketBreadth | null {
+  if (!meta) return null
+  const up = rawNumber(meta.upCount)
+  const down = rawNumber(meta.downCount)
+  if (up === null || down === null) return null
+  return {
+    up,
+    limitUp: rawNumber(meta.limitUpCount) ?? 0,
+    down,
+    limitDown: rawNumber(meta.limitDownCount) ?? 0,
+    unchanged: rawNumber(meta.unchangeCount) ?? 0,
+    noTrade: rawNumber(meta.noDealCount) ?? 0,
+  }
 }
 
 export function normalizeQuoteExtras(
@@ -152,6 +180,7 @@ export function normalizeQuoteExtras(
       marketCap: scaled(row.marketCap),
       high52: rawNumber(row.fiftyTwoWeekHigh ?? null),
       low52: rawNumber(row.fiftyTwoWeekLow ?? null),
+      breadth: breadthOf(row.indexMeta),
     }
   }
   return result

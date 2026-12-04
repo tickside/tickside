@@ -22,6 +22,18 @@ export interface QuoteExtras {
   marketCap: number | null
   high52: number | null
   low52: number | null
+  /** Headline indices: how many stocks are up, down… (漲跌家數). */
+  breadth: MarketBreadth | null
+}
+
+export interface MarketBreadth {
+  up: number
+  limitUp: number
+  down: number
+  limitDown: number
+  unchanged: number
+  /** Stocks without a trade yet today. */
+  noTrade: number
 }
 
 /** Exchange-published valuation, computed on the previous close (`date`, `YYYY-MM-DD`). */

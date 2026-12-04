@@ -30,7 +30,9 @@ const stats = computed(() => {
   if (x?.avgPrice != null) {
     rows.push({ label: '均價', value: price(x.avgPrice), tone: trendClass(move(x.avgPrice)) })
   }
-  rows.push({ label: '成交量', value: `${formatCompact(q.volume)} ${unit.value}` })
+  // Indices from MIS carry no volume; turnover (成交值) describes them instead.
+  if (q.volume !== null)
+    rows.push({ label: '成交量', value: `${formatCompact(q.volume)} ${unit.value}` })
   if (x?.turnover != null) rows.push({ label: '成交值', value: `${formatCompact(x.turnover)}元` })
   rows.push({ label: '振幅', value: formatMagnitude(amplitude(q)) })
   if (x?.openInterest != null) {

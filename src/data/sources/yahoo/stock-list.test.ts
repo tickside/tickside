@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { SP500, TAIEX, TX_NEAR, yahooLookup } from '@/domain/instrument'
+import { SP500, TAIEX, TPEX_INDEX, TX_NEAR, yahooLookup } from '@/domain/instrument'
 
 import extrasFixture from '../../../../tests/fixtures/yahoo/stock-list-extras.json'
+import indicesFixture from '../../../../tests/fixtures/yahoo/stock-list-indices.json'
 import fixture from '../../../../tests/fixtures/yahoo/stock-list.json'
 import {
   fetchYahooQuotes,
@@ -96,5 +97,36 @@ describe('normalizeQuoteExtras (recorded 2026-12-04 ~13:00 Taipei: TW session, U
       inside: null,
       avgPrice: null,
     })
+  })
+})
+
+describe('normalizeQuoteExtras for indices (recorded 2026-12-04 13:20 Taipei, in session)', () => {
+  const extras = normalizeQuoteExtras(
+    stockListExtrasSchema.parse(indicesFixture),
+    yahooLookup([TAIEX, TPEX_INDEX]),
+  )
+
+  it('reads market breadth from indexMeta', () => {
+    expect(extras[TAIEX]!.breadth).toEqual({
+      up: 273,
+      limitUp: 17,
+      down: 1007,
+      limitDown: 1,
+      unchanged: 81,
+      noTrade: 22,
+    })
+    expect(extras[TPEX_INDEX]!.breadth?.up).toBe(386)
+  })
+
+  it('reads index turnover in TWD', () => {
+    expect(extras[TAIEX]!.turnover).toBe(791_001e6)
+  })
+
+  it('has no breadth for a stock', () => {
+    const stocks = normalizeQuoteExtras(
+      stockListExtrasSchema.parse(extrasFixture),
+      yahooLookup(['tse:2330']),
+    )
+    expect(stocks['tse:2330']!.breadth).toBeNull()
   })
 })
