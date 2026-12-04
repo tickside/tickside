@@ -11,7 +11,8 @@ import { attempt, deleteGroupWithUndo } from './actions'
 
 /**
  * All watchlist groups in one place: open, rename, reorder (drag, or Alt+↑/↓ on a focused row)
- * and delete. Deleting is immediate with an undo toast instead of a confirmation step.
+ * and delete. Deleting is immediate with an undo toast instead of a confirmation step. On a
+ * focused row: Enter opens, F2 renames, Delete removes.
  */
 const emit = defineEmits<{ back: []; open: [groupId: string] }>()
 
@@ -82,7 +83,9 @@ function edgeOf(index: number) {
 <template>
   <article>
     <PageHeader title="管理自選群組" @back="emit('back')">
-      <template #subtitle>{{ groups.length }} / {{ MAX_GROUPS }} 個群組 · 拖曳調整順序</template>
+      <template #subtitle>
+        {{ groups.length }} / {{ MAX_GROUPS }} 個群組 · 拖曳或 Alt+↑↓ 排序 · F2 改名 · Delete 刪除
+      </template>
     </PageHeader>
     <ul class="border-t">
       <li
@@ -101,6 +104,8 @@ function edgeOf(index: number) {
         @keydown.enter.self="open(group.id)"
         @keydown.alt.up.prevent="moveByKey($event, index, -1)"
         @keydown.alt.down.prevent="moveByKey($event, index, 1)"
+        @keydown.f2.self.prevent="startRename(group)"
+        @keydown.delete.self.prevent="canDelete && deleteGroupWithUndo(group.id)"
         @dragstart="dragFrom = index"
         @dragover.prevent="dragFrom !== null && (dropAt = index)"
         @drop="onDrop"

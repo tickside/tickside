@@ -11,6 +11,8 @@ import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
 
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import { describeFailure } from '@/queries/errors'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
@@ -63,12 +65,12 @@ const rows = computed<QuoteRow[]>(() =>
       extra-label="成交量"
       @open="emit('open', $event)"
     />
-    <p
+    <ErrorState
       v-else-if="constituents.isError.value"
-      class="px-3 py-10 text-center text-xs text-muted-foreground"
-    >
-      無法取得成分股
-    </p>
+      title="無法取得成分股"
+      :detail="describeFailure(constituents.error.value, constituents.dataUpdatedAt.value)"
+      @retry="constituents.refetch()"
+    />
     <RowsSkeleton v-else />
   </article>
 </template>

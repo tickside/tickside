@@ -11,6 +11,8 @@ import { formatCompact, formatMagnitude } from '@/ui/format'
 import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
 
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
+import { describeFailure } from '@/queries/errors'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
@@ -191,12 +193,12 @@ const tab = (active: boolean) =>
       numbered
       @open="emit('open', $event)"
     />
-    <p
+    <ErrorState
       v-else-if="ranking.isError.value"
-      class="px-3 py-10 text-center text-xs text-muted-foreground"
-    >
-      無法取得排行
-    </p>
+      title="無法取得排行"
+      :detail="describeFailure(ranking.error.value, ranking.dataUpdatedAt.value)"
+      @retry="ranking.refetch()"
+    />
     <RowsSkeleton v-else />
   </section>
 </template>

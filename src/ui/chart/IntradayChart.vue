@@ -91,7 +91,13 @@ onMounted(() => {
       handleScale: false,
       handleScroll: false,
       localization: { priceFormatter: props.formatPrice, timeFormatter: time.timeFormatter },
-      timeScale: { ...themed.timeScale, tickMarkFormatter: time.tickMarkFormatter },
+      // The futures night session is 840 one-minute slots: at the default 0.5 px minimum it
+      // needs 420 px, wider than the popup's chart, and the first hours fell off the left edge.
+      timeScale: {
+        ...themed.timeScale,
+        tickMarkFormatter: time.tickMarkFormatter,
+        minBarSpacing: 0.05,
+      },
     }),
   )
   price = chart.addSeries(BaselineSeries, {

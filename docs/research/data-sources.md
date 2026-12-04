@@ -127,6 +127,10 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
   - 有完整 OHLC，可以畫 K 棒、算技術指標；盯盤只用 `close` 畫折線。
   - 日線最長只有約 1.5 年，長週期指標（例如 240 日均線）的資料仍夠用；要更長的日線得另找來源。
 
+- [已驗證 2026-12-04 16:07，週五夜盤] **期貨夜盤的分 K 時間戳記被標成「下一個交易日的前一個日曆日」**：週五 15:01 的 `WTX&` 1 分 K 回傳成 12/6（週日）15:01；`meta.tradingPeriods` 也從週日 15:00 開始。
+  - [推論，未在平日夜盤實測] 週一到週四的夜盤，前一個日曆日就是實際日期，所以不受影響；週五與假日前的夜盤才會被標到非交易日。
+  - tickside 的處理：`compute/futures-night.ts` 的 `realignNightBars` 把起始日不是交易日的夜盤 K 棒移回前一個交易日（`queries/candles.ts` 的 `select`，只用在期貨的分鐘週期）。錄製的回應在 `tests/fixtures/yahoo/chart-1m-fut-friday-night.json`。
+
 ### 2.2 Yahoo 股市：搜尋 `AutocompleteService`
 
 ```

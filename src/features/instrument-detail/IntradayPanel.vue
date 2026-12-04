@@ -16,6 +16,8 @@ import {
   trendClass,
 } from '@/ui/format'
 import Spinner from '@/ui/loading/Spinner.vue'
+import { describeFailure } from '@/queries/errors'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 
 /** Today's session as a line against the previous close, with a crosshair legend. */
 const props = defineProps<{ instrumentId: InstrumentId; quote?: Quote }>()
@@ -80,13 +82,16 @@ const legend = computed(() => {
         :format-price="priceFormatter"
         @hover="hoveredTime = $event"
       />
-      <p
-        v-else-if="!candles.isFetching.value"
-        class="flex h-full items-center justify-center text-xs text-muted-foreground"
-      >
-        {{ candles.isError.value ? '無法取得走勢' : '尚無走勢資料' }}
+      <Spinner v-else-if="candles.isFetching.value" />
+      <ErrorState
+        v-else-if="candles.isError.value"
+        title="無法取得走勢"
+        :detail="describeFailure(candles.error.value, candles.dataUpdatedAt.value)"
+        @retry="candles.refetch()"
+      />
+      <p v-else class="flex h-full items-center justify-center text-xs text-muted-foreground">
+        本盤尚無成交
       </p>
-      <Spinner v-else />
     </div>
   </section>
 </template>

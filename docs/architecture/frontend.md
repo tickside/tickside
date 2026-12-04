@@ -32,7 +32,7 @@
   - `colors.ts`：`resolveColor('--token', alpha)` 把 oklch / color-mix token 轉成函式庫能解析的 rgba；`onThemeChange` 監看 `<html>` 的 class 與 `data-trend`。
   - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
   - `base-options.ts`：所有圖表共用的外觀。圖上不顯示 TradingView 標誌：授權要求的聲明與連結放在「關於」頁（`features/about/AboutPage.vue`，README 授權段落允許放在使用者看得到的任一頁）。
-  - `IntradayChart.vue`：分時圖。資料後方補 whitespace 到收盤時間，再用 `setVisibleLogicalRange` 固定整個時段（`fitContent` 會忽略尾端的 whitespace）。
+  - `IntradayChart.vue`：分時圖。資料後方補 whitespace 到收盤時間，再用 `setVisibleLogicalRange` 固定整個時段（`fitContent` 會忽略尾端的 whitespace）。`minBarSpacing` 調到 0.05：期貨夜盤有 840 個一分鐘格，預設 0.5 px 需要 420 px，popup 放不下時前幾個小時會被切掉（2026-12-04 實測）。
   - `CandleChart.vue`：K 棒、主圖疊加線（`overlays`）與任意數量的副圖（`panes`，用 lightweight-charts v5 的 pane；[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）。線條是 `ChartLine`（顏色用 token；`kind: 'histogram'` 依正負上漲跌色，`'volume'` 依 K 棒方向上色）；副圖可指定固定刻度（`range`）、參考線（`levels`）與高度比例（`weight`，即 stretch factor）。
     - 事件：`hover`（十字線所在的 K 棒索引）、`layout`（各 pane 在容器內的位置，給疊在圖上的圖例用）、`resize`（使用者拖曳分隔線後的新高度比例，由 feature 存檔）。
     - `topInset`：主圖上方要留給圖例的 px 高度；會換算成 K 棒價格座標的 `scaleMargins`（以主 pane 的高度為基準）。
@@ -42,7 +42,8 @@
     - 給圖表的回呼（例如 `autoscaleInfoProvider`）要在建立當下捕捉值，不要在回呼裡讀 props：圖表可能在 props 已經換掉之後才呼叫它。
   - 切換週期時，`keepPreviousData` 的舊資料屬於前一個週期，畫面要用 `isPlaceholderData` 擋掉，否則新圖會先畫舊資料。
   - 圖表元件只接收資料 props，不取資料；畫面由 feature 組合（`features/instrument-detail/IntradayPanel.vue`、`TechnicalPanel.vue`）。
-- `ui/loading/`：`Skeleton`（版面固定的內容）與 `Spinner`（版面不固定的內容，例如圖表）。兩者在 `prefers-reduced-motion` 時都不動。
+- `ui/loading/`：`Skeleton`（版面固定的內容）與 `Spinner`（版面不固定的內容，例如圖表）。兩者在 `prefers-reduced-motion` 時都不動。`ErrorState` 是載入失敗：標題、一行原因（`queries/errors.ts` 的 `describeFailure`，寫出來源與畫面資料的時間）與「重試」。
+- `features/watchlist/CurrentGroupPicker.vue`：在看不到自選清單的地方（排行、類股成分股）顯示並切換目前群組。
 - `ui/page/PageHeader.vue`：疊在區塊上的頁面共用的標題列。App 在疊加頁面上收起頂部搜尋列，透過 `OPEN_SEARCH`（provide／inject）讓標題列顯示搜尋按鈕；`/` 在任何頁面都會開啟並聚焦搜尋。收起狀態下搜尋框失焦就再收起，所以結果清單要擋掉 `mousedown`，避免點選結果時輸入框先失焦、清單先被卸載。
 - **popup ⇄ 側欄交接**：切換時把頁面堆疊與捲動位置寫進 local `navigation.handoff`（不 await，`sidePanel.open` 必須在點擊的 user gesture 內呼叫），另一邊啟動時還原。交接內容帶寄件方（`from`），寄件方自己的監聽要忽略，否則會在對方讀到之前就把它取走。[已驗證 2026-12-04，真實 Chrome] popup 開著台積電切到側欄，側欄直接開在台積電。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。

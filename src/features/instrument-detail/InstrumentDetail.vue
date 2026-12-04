@@ -9,10 +9,12 @@ import { hasNewsFeed } from '@/domain/news'
 import { change, changeRatio } from '@/domain/quote'
 import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
+import { describeFailure } from '@/queries/errors'
 import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
 import { useUi } from '@/stores/ui'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import Spinner from '@/ui/loading/Spinner.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
@@ -90,6 +92,22 @@ watch(maximized, (on) =>
 )
 onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 
+// Shown only while there is no quote at all; a stale quote stays on screen instead.
+const quoteError = computed(() =>
+  quote.value ? null : (quotes.errors.value.mis ?? quotes.errors.value.yahoo ?? null),
+)
+
+const summary = computed(() => {
+  const q = quote.value
+  if (!q) return undefined
+  return {
+    name: `${label.value.name} ${label.value.code}`,
+    price: formatPriceOf(props.instrumentId, q.price),
+    change: formatPercent(changeRatio(q)),
+    tone: trendClass(change(q)),
+  }
+})
+
 const ui = useUi()
 const tab = computed({
   get: () => tabs.value.find((t) => t.id === ui.state.value.detailTab)?.id ?? 'intraday',
@@ -139,12 +157,13 @@ const tab = computed({
       </TabsList>
     </div>
 
-    <p
-      v-if="!quote && (quotes.errors.value.mis || quotes.errors.value.yahoo)"
-      class="px-3 py-10 text-center text-xs text-muted-foreground"
-    >
-      無法取得報價
-    </p>
+    <ErrorState
+      v-if="quoteError"
+      class="h-auto"
+      title="無法取得報價"
+      :detail="describeFailure(quoteError)"
+      @retry="quotes.refetch()"
+    />
 
     <TabsContent value="intraday" class="pb-3">
       <IntradayPanel :instrument-id="instrumentId" :quote="quote" />
@@ -190,7 +209,11 @@ const tab = computed({
     </TabsContent>
 
     <TabsContent value="technical" class="flex flex-1 flex-col">
-      <TechnicalPanel v-model:maximized="maximized" :instrument-id="instrumentId" />
+      <TechnicalPanel
+        v-model:maximized="maximized"
+        :instrument-id="instrumentId"
+        :summary="summary"
+      />
     </TabsContent>
 
     <TabsContent value="fundamentals">
@@ -214,7 +237,7 @@ const tab = computed({
 
     <TabsContent value="alerts">
       <AlertsSection v-if="quote" :instrument-id="instrumentId" :quote="quote" />
-      <Spinner v-else class="py-10" />
+      <Spinner v-else-if="!quoteError" class="py-10" />
     </TabsContent>
   </TabsRoot>
 </template>

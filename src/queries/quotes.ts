@@ -78,5 +78,6 @@ export function useQuotes(ids: MaybeRefOrGetter<readonly InstrumentId[]>) {
     errors: computed(() => ({ mis: mis.error.value, yahoo: yahoo.error.value })),
     /** First load in progress (disabled queries do not count). */
     isLoading: computed(() => mis.isLoading.value || yahoo.isLoading.value),
+    refetch: () => Promise.all([mis.refetch(), yahoo.refetch()]),
   }
 }

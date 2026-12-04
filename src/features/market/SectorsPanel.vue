@@ -8,6 +8,8 @@ import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
 import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
+import { describeFailure } from '@/queries/errors'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 
 const emit = defineEmits<{ select: [sector: Sector] }>()
 
@@ -98,12 +100,12 @@ const tab = (active: boolean) =>
         </button>
       </li>
     </ul>
-    <p
+    <ErrorState
       v-else-if="quotes.isError.value"
-      class="px-3 py-10 text-center text-xs text-muted-foreground"
-    >
-      無法取得類股
-    </p>
+      title="無法取得類股"
+      :detail="describeFailure(quotes.error.value, quotes.dataUpdatedAt.value)"
+      @retry="quotes.refetch()"
+    />
     <RowsSkeleton v-else :rows="10" />
   </section>
 </template>

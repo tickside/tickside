@@ -5,6 +5,8 @@ import { computed } from 'vue'
 import { parseInstrumentId, type InstrumentId } from '@/domain/instrument'
 import { useNews } from '@/queries/news'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import { describeFailure } from '@/queries/errors'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 
 /** Headlines of a Taiwan security; mounted (and fetched) only while its tab is open. */
 const props = defineProps<{ instrumentId: InstrumentId }>()
@@ -68,8 +70,12 @@ function when(at: number): string {
         <Skeleton class="h-2.5 w-12" />
       </li>
     </ul>
-    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
-      {{ news.isError.value ? '無法取得新聞' : '目前沒有新聞' }}
-    </p>
+    <ErrorState
+      v-else-if="news.isError.value"
+      title="無法取得新聞"
+      :detail="describeFailure(news.error.value)"
+      @retry="news.refetch()"
+    />
+    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">目前沒有新聞</p>
   </section>
 </template>

@@ -81,6 +81,14 @@ defineExpose({
   focus: () => (input.value?.$el as HTMLInputElement | undefined)?.focus(),
 })
 
+/** Alt+↑ / Alt+↓: the keyboard way to switch the current group from inside the box. */
+function cycleGroup(step: -1 | 1) {
+  const list = groups.value
+  const index = list.findIndex((group) => group.id === target.value?.id)
+  const next = list[(index + step + list.length) % list.length]
+  if (next) watchlist.setActiveGroup(next.id)
+}
+
 const highlighted = ref<InstrumentId | null>(null)
 function onHighlight(payload: { value: unknown } | undefined) {
   highlighted.value = (payload?.value as InstrumentId | undefined) ?? null
@@ -120,6 +128,8 @@ function onEscape(event: KeyboardEvent) {
     <ComboboxAnchor
       class="flex h-8 items-center gap-2 rounded-md border border-transparent bg-surface-sunken px-2.5 transition-colors focus-within:border-ring focus-within:bg-surface"
       @keydown.capture.shift.enter.exact.prevent.stop="addHighlighted"
+      @keydown.capture.alt.up.prevent.stop="cycleGroup(-1)"
+      @keydown.capture.alt.down.prevent.stop="cycleGroup(1)"
     >
       <Search class="size-4 shrink-0 text-subtle-foreground" />
       <ComboboxInput
@@ -194,7 +204,7 @@ function onEscape(event: KeyboardEvent) {
         class="flex h-9 items-center gap-1 border-t px-2 text-2xs text-subtle-foreground"
         @mousedown.prevent
       >
-        <span class="shrink-0 pr-1">目前群組</span>
+        <span class="shrink-0 pr-1" title="Alt+↑↓ 切換">目前群組</span>
         <div class="flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto">
           <button
             v-for="group in groups"
@@ -216,6 +226,14 @@ function onEscape(event: KeyboardEvent) {
           </button>
         </div>
       </div>
+      <p
+        class="flex h-6 items-center gap-3 border-t px-2 text-2xs text-subtle-foreground"
+        @mousedown.prevent
+      >
+        <span><kbd class="font-sans">Enter</kbd> 開啟</span>
+        <span><kbd class="font-sans">Shift+Enter</kbd> 加入</span>
+        <span><kbd class="font-sans">Alt+↑↓</kbd> 換群組</span>
+      </p>
     </ComboboxContent>
   </ComboboxRoot>
 </template>

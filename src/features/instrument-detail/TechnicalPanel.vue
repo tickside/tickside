@@ -14,6 +14,8 @@ import { marketTimeFormat } from '@/ui/chart/time'
 import { cn } from '@/ui/cn'
 import { formatPriceOf, priceFormatterOf, trendClass } from '@/ui/format'
 import Spinner from '@/ui/loading/Spinner.vue'
+import { describeFailure } from '@/queries/errors'
+import ErrorState from '@/ui/loading/ErrorState.vue'
 
 import IndicatorMenu from './IndicatorMenu.vue'
 import {
@@ -31,7 +33,11 @@ import PaneMenu from './PaneMenu.vue'
  * resizes (dragging a divider); the layout is synced in settings. Legends sit over each pane.
  * The panel fills the height it is given.
  */
-const props = defineProps<{ instrumentId: InstrumentId }>()
+const props = defineProps<{
+  instrumentId: InstrumentId
+  /** Name and price, shown over the chart while maximized (the header is hidden then). */
+  summary?: { name: string; price: string; change: string; tone: string }
+}>()
 /** Maximized: the detail page hides its header and tabs so the chart takes the height. */
 const maximized = defineModel<boolean>('maximized', { default: false })
 
@@ -133,7 +139,7 @@ let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {
     const height = Math.ceil(entry?.contentRect.height ?? 0)
-    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${overlays.value.map((l) => l.id).join()}`
+    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${maximized.value}|${overlays.value.map((l) => l.id).join()}`
     legendHeight.value = key === reservedFor ? Math.max(legendHeight.value, height) : height
     reservedFor = key
   })
@@ -197,11 +203,18 @@ const tab = (active: boolean) =>
         @resize="onResize"
       />
       <Spinner v-else-if="candles.isFetching.value" class="absolute inset-0" />
+      <ErrorState
+        v-else-if="candles.isError.value"
+        class="absolute inset-0"
+        title="無法取得 K 線"
+        :detail="describeFailure(candles.error.value, candles.dataUpdatedAt.value)"
+        @retry="candles.refetch()"
+      />
       <p
         v-else
         class="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground"
       >
-        {{ candles.isError.value ? '無法取得 K 線' : '尚無 K 線資料' }}
+        尚無 K 線資料
       </p>
 
       <!-- Legends over the panes; only the pane menus take pointer events. -->
@@ -210,6 +223,11 @@ const tab = (active: boolean) =>
         ref="mainLegend"
         class="pointer-events-none absolute inset-x-0 top-0 z-[3] pt-1 pr-14 pl-3 text-2xs"
       >
+        <div v-if="maximized && summary" class="flex items-baseline gap-2 pb-0.5 text-xs">
+          <span class="font-medium text-foreground">{{ summary.name }}</span>
+          <span class="font-semibold" :class="summary.tone">{{ summary.price }}</span>
+          <span :class="summary.tone">{{ summary.change }}</span>
+        </div>
         <div class="flex flex-wrap gap-x-2 whitespace-nowrap">
           <span class="text-subtle-foreground">{{ legendTime }}</span>
           <span v-for="field in legendFields" :key="field.label" class="inline-flex gap-1">
@@ -218,10 +236,16 @@ const tab = (active: boolean) =>
           </span>
         </div>
         <div class="flex flex-wrap gap-x-3 whitespace-nowrap">
-          <span v-for="line in overlays" :key="line.id" class="inline-flex gap-1">
-            <span :style="{ color: `var(${line.color})` }">
-              {{ line.label }} {{ price(valueAt(line.values)) }}
-            </span>
+          <!-- Series colour on a line swatch, text in neutrals: series colours as 11 px text fall
+               to 2.7:1 in the light theme (design review F12). -->
+          <span v-for="line in overlays" :key="line.id" class="inline-flex items-center gap-1">
+            <span
+              class="h-0.5 w-2.5 shrink-0 rounded-full"
+              :style="{ background: `var(${line.color})` }"
+              aria-hidden="true"
+            />
+            <span class="text-muted-foreground">{{ line.label }}</span>
+            <span>{{ price(valueAt(line.values)) }}</span>
             <span
               v-if="line.deduction != null && latestClose !== null"
               :class="showDeduction ? trendClass(latestClose - line.deduction) : 'invisible'"
@@ -245,18 +269,19 @@ const tab = (active: boolean) =>
             @move="savePanes(paneLayout.move(paneDefs, index, $event))"
             @remove="savePanes(paneLayout.remove(paneDefs, index))"
           />
-          <span
-            v-for="line in pane.lines"
-            :key="line.id"
-            :style="
-              line.kind === 'histogram' || line.kind === 'volume'
-                ? undefined
-                : { color: `var(${line.color})` }
-            "
-            :class="line.kind === 'histogram' ? trendClass(valueAt(line.values)) : undefined"
-          >
-            {{ line.kind === 'volume' ? '' : `${line.label} `
-            }}{{ formatPaneValue(pane.resolved, valueAt(line.values)) }}
+          <span v-for="line in pane.lines" :key="line.id" class="inline-flex items-center gap-1">
+            <span
+              v-if="line.kind !== 'histogram' && line.kind !== 'volume'"
+              class="h-0.5 w-2.5 shrink-0 rounded-full"
+              :style="{ background: `var(${line.color})` }"
+              aria-hidden="true"
+            />
+            <span v-if="line.kind !== 'volume'" class="text-muted-foreground">{{
+              line.label
+            }}</span>
+            <span :class="line.kind === 'histogram' ? trendClass(valueAt(line.values)) : undefined">
+              {{ formatPaneValue(pane.resolved, valueAt(line.values)) }}
+            </span>
           </span>
         </div>
       </template>
