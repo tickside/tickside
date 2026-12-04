@@ -30,7 +30,17 @@ describe('normalizeStockInfo (recorded response 2026-12-03, after close)', () =>
 describe('normalizeStockInfo edge cases', () => {
   const row = { ex: 'tse', ch: '2330.tw', n: '台積電', y: '100', tlong: '1' }
 
-  it('treats "-" as no trade and falls back to the previous trade price', () => {
+  it('takes the last trade from `trade.z` when `z` is "-" (normal during the continuous session)', () => {
+    const [quote] = Object.values(
+      normalizeStockInfo({
+        rtcode: '0000',
+        msgArray: [{ ...row, z: '-', pz: '-', trade: { z: '2315.0000' } }],
+      }),
+    )
+    expect(quote?.price).toBe(2315)
+  })
+
+  it('falls back to `pz` when there is no trade object', () => {
     const [quote] = Object.values(
       normalizeStockInfo({ rtcode: '0000', msgArray: [{ ...row, z: '-', pz: '99.5' }] }),
     )

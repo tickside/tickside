@@ -28,6 +28,8 @@
 - `ui/` **不取資料、不碰瀏覽器 API**：只接收 props、送出 events。
 - 需要 Dialog、Popover、Tooltip、Tabs、Select 等互動元件時，**先找 reka-ui 有沒有對應元件**，不要自己寫。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
+- **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
+- **使用者可見的限制錯誤**（`WatchlistError`）由 feature 元件以 `error` 事件往上送，`App.vue` 用頁面底部的提示列顯示 3 秒。之後需要更完整的通知系統時再抽成元件。
 
 ## 樣式與設計 token
 

@@ -6,9 +6,9 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 | 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 56.8 KB | `pnpm check:bundle`，已包含在 `verify` |
+| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 68.4 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
 | 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次 MIS 請求 | `pnpm smoke` 的輸出 |
-| 首次載入 bundle 的組成 | — | zod/mini 與 Vue 執行時期最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
+| 首次載入 bundle 的組成 | — | Vue 執行時期、TanStack Query、tailwind-merge、reka-ui（基礎元件）最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
 
 - 超過預算時，優先把新程式碼改成延遲載入。
 - 真的要調高預算，要在本表寫下理由。
@@ -37,6 +37,8 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 - **不在執行時下載字型。** 只用系統字型（`styles/main.css` 的 `--font-sans`）。盯盤從 jsDelivr 載入思源黑體，在公司網路擋 CDN 時會出問題。
 - 依賴套件要算 gzip 成本：
   - zod 用 `zod/mini`，原本整包 76 KB，改用後首次載入從 224 KB 降到 159 KB（未壓縮）。
+  - 搜尋框的 reka Combobox 與 floating-ui 拆成延遲載入的 chunk，首次載入因此從 99.9 KB 降到 68.4 KB（gzip）。
+  - 證券清單（上游合計約 680 KB）只在第一次輸入搜尋時才抓。
   - 引入大型套件前先跑 `pnpm analyze` 確認影響。
 
 ## 網路與輪詢

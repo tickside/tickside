@@ -1,0 +1,87 @@
+{
+    "ResultSet": {
+        "Query": "nvid",
+        "Result": [
+            {
+                "symbol": "NVDA",
+                "name": "NVIDIA Corporation",
+                "exch": "NMS",
+                "type": "S",
+                "exchDisp": "NASDAQ",
+                "typeDisp": "\u6b0a\u76ca"
+            },
+            {
+                "symbol": "SNVDA=F",
+                "name": "NVIDIA Corp Single Stock futures",
+                "exch": "CME",
+                "type": "F",
+                "exchDisp": "\u829d\u52a0\u54e5\u5546\u54c1\u4ea4\u6613\u6240",
+                "typeDisp": "\u671f\u8ca8"
+            },
+            {
+                "symbol": "XNVDA=F",
+                "name": "Micro NVIDIA Corp Stock Futures",
+                "exch": "CME",
+                "type": "F",
+                "exchDisp": "\u829d\u52a0\u54e5\u5546\u54c1\u4ea4\u6613\u6240",
+                "typeDisp": "\u671f\u8ca8"
+            },
+            {
+                "symbol": "NVDX",
+                "name": "T-Rex 2X Long NVIDIA Daily Targ",
+                "exch": "BTS",
+                "type": "E",
+                "exchDisp": "BATS \u4ea4\u6613\u6240",
+                "typeDisp": "ETF"
+            },
+            {
+                "symbol": "NVDA.TO",
+                "name": "NVIDIA Corporation",
+                "exch": "TOR",
+                "type": "S",
+                "exchDisp": "\u591a\u502b\u591a",
+                "typeDisp": "\u6b0a\u76ca"
+            },
+            {
+                "symbol": "NVD.F",
+                "name": "NVIDIA Corporation",
+                "exch": "FRA",
+                "type": "S",
+                "exchDisp": "\u6cd5\u862d\u514b\u798f",
+                "typeDisp": "\u6b0a\u76ca"
+            },
+            {
+                "symbol": "NVDQ",
+                "name": "T-Rex 2X Inverse NVIDIA Daily T",
+                "exch": "BTS",
+                "type": "E",
+                "exchDisp": "BATS \u4ea4\u6613\u6240",
+                "typeDisp": "ETF"
+            },
+            {
+                "symbol": "NVD.DE",
+                "name": "NVIDIA Corporation",
+                "exch": "GER",
+                "type": "S",
+                "exchDisp": "XETRA",
+                "typeDisp": "\u6b0a\u76ca"
+            },
+            {
+                "symbol": "YNVD.NE",
+                "name": "NVIDIA (NVDA) Yield Shares Purpose ETF",
+                "exch": "NEO",
+                "type": "E",
+                "exchDisp": "NEO",
+                "typeDisp": "ETF"
+            },
+            {
+                "symbol": "NVDH.TO",
+                "name": "Harvest NVIDIA High Income Shares ETF - Class A Units",
+                "exch": "TOR",
+                "type": "E",
+                "exchDisp": "\u591a\u502b\u591a",
+                "typeDisp": "ETF"
+            }
+        ]
+    }
+}

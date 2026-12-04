@@ -87,7 +87,7 @@ domain → data / compute → platform → queries / stores → ui / features �
 | `pnpm build` | 產出 `.output/chrome-mv3/` |
 | `pnpm verify` | **交付前必跑**：typecheck、lint、format 檢查、單元測試、build、bundle 預算 |
 | `pnpm test:live` | 打真實端點的契約測試（修改資料來源時要跑） |
-| `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖） |
+| `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖）。每次執行的檔名都不同，因為讀圖工具可能依路徑快取，**不要重複讀同一路徑的舊截圖** |
 | `pnpm analyze` | 分析 bundle 組成 |
 | `pnpm format` | 用 oxfmt 格式化 |
 

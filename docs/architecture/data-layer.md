@@ -13,7 +13,10 @@ src/data/
   sources/
     mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts（台股報價）
     yahoo/           Yahoo 股市：client.ts（yahooLimiter、{raw} 數字解析）、
-                     stock-list.ts（期貨、美股報價）、chart.ts（各市場 K 線）
+                     stock-list.ts（期貨、美股報價）、chart.ts（各市場 K 線）、
+                     autocomplete.ts（美股搜尋）
+    twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）
+    tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）
 ```
 
 ## 一個來源模組的寫法
@@ -58,9 +61,10 @@ src/data/
 
 ## 錄製 fixture
 
-用 curl 抓真實回應，存成 JSON。注意兩點：
+用 curl 抓真實回應，存成 JSON。注意三點：
 
-- 不要手動修改內容。需要邊界案例時，在測試裡另外寫合成資料。
+- 不要修改欄位值。需要邊界案例時，在測試裡另外寫合成資料。
+- 大型清單（例如全市場證券）可以只截取部分列，以縮小檔案；describe 標題要註明是部分資料。
 - 檔名表達內容，例如 `chart-d.json`。測試的 describe 標題要寫錄製日期與市場狀態（盤中或盤後）。
 
 ## 開放問題

@@ -25,6 +25,7 @@ const misQuoteSchema = z.object({
   f: z.optional(z.string()),
   g: z.optional(z.string()),
   pz: z.optional(z.string()),
+  trade: z.optional(z.object({ z: z.optional(z.string()) })),
   tlong: z.optional(z.string()),
 })
 
@@ -61,9 +62,9 @@ export function normalizeStockInfo(response: StockInfoResponse): Record<Instrume
     quotes[id] = {
       id,
       name: row.n,
-      // `z` can be "-" in a snapshot without a fresh trade; `pz` appears to carry the previous
-      // trade price (same fallback 盯盤 uses). Unverified — see data-sources.md §1.1.
-      price: positive(row.z) ?? positive(row.pz),
+      // In the continuous session `z` is usually "-"; the last trade sits in `trade.z`
+      // (data-sources.md §1.1). No trade yet today → null, never a bid or the previous close.
+      price: positive(row.z) ?? positive(row.trade?.z) ?? positive(row.pz),
       prevClose,
       open: positive(row.o),
       high: positive(row.h),

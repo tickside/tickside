@@ -3,7 +3,7 @@
 //
 //   pnpm smoke              # popup + sidepanel at their native sizes
 //   pnpm smoke --dark       # same, with prefers-color-scheme: dark
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -17,7 +17,10 @@ const PAGES = [
   { name: 'sidepanel', viewport: { width: 380, height: 800 } },
 ]
 
+// Fresh folder and per-run file names: image viewers (and agents' readers) may cache by path.
+rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
+const RUN = Date.now().toString(36)
 const context = await chromium.launchPersistentContext(
   join(tmpdir(), `tickside-smoke-${Date.now()}`),
   {
@@ -54,7 +57,7 @@ for (const { name, viewport } of PAGES) {
   await page.goto(`chrome-extension://${extensionId}/${name}.html`)
   await page.waitForLoadState('networkidle')
   const loadMs = Date.now() - started
-  const file = join(OUT, `${name}${dark ? '-dark' : ''}.png`)
+  const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: name, loadMs, screenshot: file, errors })
   await page.close()

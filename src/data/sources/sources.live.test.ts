@@ -9,6 +9,9 @@ import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '@/domain/instrument'
 
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchYahooCandles } from './yahoo/chart'
+import { fetchTpexDirectory } from './tpex/mainboard-quotes'
+import { fetchTwseDirectory } from './twse/stock-day-all'
+import { searchYahooUs } from './yahoo/autocomplete'
 import { fetchYahooQuotes } from './yahoo/stock-list'
 
 describe('MIS getStockInfo', () => {
@@ -39,5 +42,23 @@ describe('Yahoo ApacLibraCharts across venues', () => {
     const charts = await fetchYahooCandles([TX_NEAR, 'us:AAPL'], 'd')
     expect(charts[TX_NEAR]?.length).toBeGreaterThan(20)
     expect(charts['us:AAPL']?.length).toBeGreaterThan(100)
+  })
+})
+
+describe('Search directory sources', () => {
+  it('TWSE STOCK_DAY_ALL lists over a thousand securities including 2330', async () => {
+    const entries = await fetchTwseDirectory()
+    expect(entries.length).toBeGreaterThan(1000)
+    expect(entries.some((entry) => entry.id === 'tse:2330')).toBe(true)
+  })
+
+  it('TPEx mainboard quotes lists OTC securities', async () => {
+    const entries = await fetchTpexDirectory()
+    expect(entries.length).toBeGreaterThan(500)
+  })
+
+  it('Yahoo autocomplete finds US tickers', async () => {
+    const entries = await searchYahooUs('nvda')
+    expect(entries[0]?.id).toBe('us:NVDA')
   })
 })
