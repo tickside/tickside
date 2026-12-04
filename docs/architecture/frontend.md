@@ -28,6 +28,12 @@
 - `ui/` **不取資料、不碰瀏覽器 API**：只接收 props、送出 events。
 - 需要 Dialog、Popover、Tooltip、Tabs、Select 等互動元件時，**先找 reka-ui 有沒有對應元件**，不要自己寫。
 - `ui/sparkline/`：清單用的迷你走勢，純 SVG，不依賴圖表庫。x 軸是時間區間，所以盤中只畫到現在的位置；顏色由 `trend`（即時漲跌）決定，與價格欄一致。
+- `ui/chart/`：lightweight-charts 的共用基礎。
+  - `colors.ts`：`resolveColor('--token', alpha)` 把 oklch / color-mix token 轉成函式庫能解析的 rgba；`onThemeChange` 監看 `<html>` 的 class 與 `data-trend`。
+  - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
+  - `base-options.ts`：所有圖表共用的外觀。
+  - `IntradayChart.vue`：分時圖。資料後方補 whitespace 到收盤時間，再用 `setVisibleLogicalRange` 固定整個時段（`fitContent` 會忽略尾端的 whitespace）。
+  - 圖表元件只接收資料 props，不取資料；畫面由 feature（例如 `features/instrument-detail/ChartPanel.vue`）組合。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
 - **選單內的危險動作**（例如刪除群組）用「再按一次確認」，不開 modal dialog。

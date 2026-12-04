@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, h } from 'vue'
 
 import { parseInstrumentId, type InstrumentId } from '@/domain/instrument'
 import { activeSession, marketOf } from '@/domain/market'
@@ -12,6 +12,13 @@ import { formatPercent, formatPrice, formatSigned, trendClass } from '@/ui/forma
 
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
+
+// lightweight-charts (~55 KB gzip) loads after the header and stats are on screen.
+const ChartPanel = defineAsyncComponent({
+  loader: () => import('./ChartPanel.vue'),
+  loadingComponent: () => h('div', { class: 'h-56 rounded-md border bg-surface' }),
+  delay: 0,
+})
 
 const props = defineProps<{ instrumentId: InstrumentId }>()
 const emit = defineEmits<{ back: [] }>()
@@ -54,6 +61,8 @@ const session = computed(
         </div>
       </div>
     </header>
+
+    <ChartPanel :instrument-id="instrumentId" :quote="quote" />
 
     <template v-if="quote">
       <section class="rounded-md border bg-surface p-3">

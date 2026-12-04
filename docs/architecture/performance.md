@@ -29,7 +29,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 - **首屏以外的東西一律延遲載入。** 用 `defineAsyncComponent` 或動態 `import()`，例如：
   - 個股詳情頁
-  - K 線圖：lightweight-charts v5 本身約 55 KB gzip，一定要延遲載入
+  - K 線圖：lightweight-charts v5 本身約 55 KB gzip，一定要延遲載入（目前在詳情頁的 `ChartPanel` chunk 裡，標題與報價統計會先出現）
   - 設定頁
 - 擴充功能的延遲載入 chunk 是從本機讀取，沒有網路成本，主要成本是解析與執行。
 - **先顯示快取。** popup 開啟時立即顯示上次的資料，再由正常輪詢更新（`queries/persistence.ts`）。
@@ -80,7 +80,7 @@ lightweight-charts 用 canvas 繪製，選型理由見 [ADR 0004](../decisions/0
 - **資料量很小。** Yahoo 每個週期最多約 361 根。畫圖本身不會是瓶頸，瓶頸通常在使用方式。
 - **使用規則：**
   1. 一個詳情畫面只建立一個 chart 實例。實例用 `markRaw` 包起來，不要讓 Vue 追蹤。
-  2. 第一次載入用 `series.setData()`；之後輪詢只用 `series.update(lastBar)` 更新最後一根，不要每次重設全部資料。
+  2. 第一次載入用 `series.setData()`。資料每分鐘整批重抓、只有數百點時（例如分時圖），整批 `setData` 的成本可以接受，目前就是這樣做；之後若要每 5 秒用即時報價推動最後一根，改用 `series.update(lastBar)`，不要每次重設全部資料。
   3. 元件 unmount 時呼叫 `chart.remove()` 釋放資源，否則 popup 和 side panel 反覆開關會累積記憶體。
   4. 尺寸用 `autoSize: true`，交給內建的 ResizeObserver 處理。
 - **技術指標**寫成 `domain/` 的純函式，接收 `Candle[]` 回傳數值陣列，時間複雜度 O(n)。
