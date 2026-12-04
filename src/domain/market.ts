@@ -4,10 +4,9 @@ import { venueOf, type InstrumentId, type Venue } from './instrument'
  * Per-venue trading facts. Everything that differs between Taiwan stocks, TAIEX futures and US
  * stocks is looked up here instead of being assumed elsewhere.
  *
- * Exchange holidays are not modelled yet: on a weekday holiday a venue reports an open session
- * that has no trades. Polling then returns unchanged snapshots — wasteful, not wrong.
- * Session times are the commonly published schedules; verify against exchange notices when the
- * holiday calendar is added.
+ * Holidays are passed in as a {@link HolidayCalendar} (TWSE schedule for tse/otc/fut, NYSE rules
+ * for us — see queries/calendars.ts). Without one, every weekday counts as a trading day.
+ * Session times are the commonly published schedules.
  */
 export interface TradingSession {
   name: string
@@ -111,6 +110,17 @@ export function zonedClock(at: Date, timeZone: string): ZonedClock {
 
 const isWeekday = (day: number) => day >= 1 && day <= 5
 
+/** Local dates (`YYYY-MM-DD`, in the market's time zone) on which the market does not trade. */
+export type HolidayCalendar = ReadonlySet<string>
+
+const NO_PADDING = { before: 0, after: 0 }
+
+function previousDate(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - 1)
+  return d.toISOString().slice(0, 10)
+}
+
 interface SessionHit {
   session: TradingSession
   /** Minutes since the session opened (may be negative inside the `before` padding). */
@@ -121,8 +131,12 @@ function locateSession(
   market: Market,
   at: Date,
   padding: { before: number; after: number },
+  holidays?: HolidayCalendar,
 ): SessionHit | null {
-  const { weekday, minutes } = zonedClock(at, market.timeZone)
+  const { weekday, minutes, date } = zonedClock(at, market.timeZone)
+  const isTradingDay = (daysAgo: number) =>
+    isWeekday((weekday - daysAgo + 7) % 7) &&
+    !holidays?.has(daysAgo === 0 ? date : previousDate(date))
   for (const session of market.sessions) {
     const start = session.open - padding.before
     const end =
@@ -130,7 +144,7 @@ function locateSession(
     // daysAgo = 0: a session that opened today; 1: one that opened yesterday and runs past midnight.
     for (const daysAgo of [0, 1]) {
       const t = minutes + daysAgo * 1440
-      if (t >= start && t < end && isWeekday((weekday - daysAgo + 7) % 7)) {
+      if (t >= start && t < end && isTradingDay(daysAgo)) {
         return { session, elapsed: t - session.open }
       }
     }
@@ -145,9 +159,9 @@ function locateSession(
 export function activeSession(
   market: Market,
   at: Date,
-  padding: { before: number; after: number } = { before: 0, after: 0 },
+  options: { padding?: { before: number; after: number }; holidays?: HolidayCalendar } = {},
 ): TradingSession | null {
-  return locateSession(market, at, padding)?.session ?? null
+  return locateSession(market, at, options.padding ?? NO_PADDING, options.holidays)?.session ?? null
 }
 
 const sessionLength = (session: TradingSession) =>
@@ -166,9 +180,9 @@ export function sessionBounds(market: Market, at: Date): { start: Date; end: Dat
 }
 
 /** Whether quotes for this venue can still change, i.e. whether polling is worthwhile. */
-export function isQuoteWindow(venue: Venue, at: Date): boolean {
+export function isQuoteWindow(venue: Venue, at: Date, holidays?: HolidayCalendar): boolean {
   const market = MARKETS[venue]
-  return activeSession(market, at, market.quotePadding) !== null
+  return activeSession(market, at, { padding: market.quotePadding, holidays }) !== null
 }
 
 /** Taipei calendar date as `YYYY-MM-DD`. */

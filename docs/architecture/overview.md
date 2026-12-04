@@ -168,7 +168,11 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 | `fut` | Asia/Taipei | TWD | 口 | 日盤 08:45–13:45、夜盤 15:00–05:00 | 前 15 分、後 5 分 |
 | `us` | America/New_York | USD | 股 | 09:30–16:00 | 前 5 分、後 20 分（Yahoo 美股延遲 15 分） |
 
-- 時段數字是一般公開的時刻表，加入休市日時要再對照交易所公告核對。
+- 時段數字是一般公開的時刻表。
+- **休市日**：`HolidayCalendar`（市場時區的日期集合）由 `queries/calendars.ts` 的 `useMarketCalendars()` 提供，傳給 `activeSession` / `isQuoteWindow`。
+  - 台股與期貨使用證交所的休市日清單（今年加明年，快取 7 天）。
+  - 美股依 NYSE 規則在本機計算（`domain/us-holidays.ts`），半日市不建模。
+  - 夜盤屬於開盤那一天：休市日當晚沒有夜盤，休市日前一晚的夜盤照常跨過午夜。
 - `activeSession` 處理跨夜時段：夜盤屬於開盤那一天，所以週六 02:00 仍算週五的夜盤。
 - `zonedClock` 用 `Intl` 計算當地時間，夏令時間由瀏覽器處理。
 - `Quote.volume` 與五檔的數量都使用該市場的單位。Yahoo 回傳的台股量是「股」，normalize 時會換算成「張」。
@@ -176,5 +180,4 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 ## 開放問題
 
 - **期貨指定月份合約**（例如 `WTXU6`）的代號格式已支援，但還沒有換月與到期資料。
-- **交易所休市日**尚未建模。休市日仍會照常輪詢，浪費請求但結果不會錯。資料來源候選見 data-sources §10。
 - **background service worker** 尚未建立。預計放入提醒（`chrome.alarms`）、工具列 badge、每週抓 TDCC。

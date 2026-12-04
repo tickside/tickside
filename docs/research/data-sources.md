@@ -163,6 +163,18 @@ GET https://www.twse.com.tw/rwd/zh/fund/T86?date=20261202&selectType=ALLBUT0999&
   - 帶前一交易日 `20261202` 時回傳 `stat: "OK"` 與資料。
   - 當日 15:00 左右查詢回「沒有符合條件的資料」，[推論] 資料在收盤後稍晚才公布。
 
+### 4.2 證交所休市日：RWD JSON
+
+```
+GET https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=20260101&response=json
+```
+
+- [已驗證 2026-12-04] 依年份查詢，回傳 `{ stat: "ok", fields: [日期, 名稱, 說明], data: [[ISO 日期, 名稱, 說明], ...] }`。
+- 清單同時列出長假前後的「最後交易日」「開始交易日」，**這兩種是交易日**，要排除；名稱含「市場無交易，僅辦理結算交割作業」的日子不交易。
+- 尚未公布的年份回傳 `stat: "ok"`、空的 `data`（實測 2028）。12 月時已可查到次年（2027）。
+- OpenAPI 版 `openapi.twse.com.tw/v1/holidaySchedule/holidaySchedule` 只回傳單一年份（2026-12 時已是 2027 年），而且不能指定年份，所以不用。
+- tickside 用法：查今年與明年，期貨與台股共用（[推論] 期交所休市日與證交所一致，尚未逐日核對）。美股休市日依 NYSE 規則在本機計算（`domain/us-holidays.ts`）。
+
 ## 5. 櫃買中心 OpenAPI
 
 主機：`https://www.tpex.org.tw/openapi/v1/`
@@ -316,7 +328,6 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 - 期交所開放資料：三大法人期貨未平倉、Put/Call 比。
 - 公開資訊觀測站：月營收、重大訊息。
 - 注意股、處置股公告。
-- 交易所休市日（證交所 OpenAPI `holidaySchedule`，需要給 `domain/market.ts` 用）。
 
 ## 風險整理
 

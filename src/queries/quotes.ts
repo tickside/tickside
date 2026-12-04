@@ -7,6 +7,8 @@ import { venueOf, type InstrumentId } from '@/domain/instrument'
 import { isQuoteWindow } from '@/domain/market'
 import { mergeNewer, type Quote } from '@/domain/quote'
 
+import { useMarketCalendars, type MarketCalendars } from './calendars'
+
 export const QUOTE_POLL_MS = 5_000
 
 type QuoteSource = 'mis' | 'yahoo'
@@ -32,7 +34,11 @@ export const quoteKeys = {
     ['quotes', source, ids.toSorted().join('|')] as const,
 }
 
-function useSourceQuotes(source: QuoteSource, ids: ComputedRef<InstrumentId[]>) {
+function useSourceQuotes(
+  source: QuoteSource,
+  ids: ComputedRef<InstrumentId[]>,
+  calendars: ComputedRef<MarketCalendars>,
+) {
   const queryClient = useQueryClient()
   const key = computed(() => quoteKeys.list(source, ids.value))
 
@@ -48,7 +54,11 @@ function useSourceQuotes(source: QuoteSource, ids: ComputedRef<InstrumentId[]>) 
     staleTime: QUOTE_POLL_MS,
     refetchInterval: () => {
       const now = new Date()
-      return ids.value.some((id) => isQuoteWindow(venueOf(id), now)) ? QUOTE_POLL_MS : false
+      const inWindow = ids.value.some((id) => {
+        const venue = venueOf(id)
+        return isQuoteWindow(venue, now, calendars.value[venue])
+      })
+      return inWindow ? QUOTE_POLL_MS : false
     },
     placeholderData: keepPreviousData,
   })
@@ -64,13 +74,16 @@ export function useQuotes(ids: MaybeRefOrGetter<readonly InstrumentId[]>) {
     for (const id of toValue(ids)) groups[quoteSourceOf(id)].push(id)
     return groups
   })
+  const calendars = useMarketCalendars()
   const mis = useSourceQuotes(
     'mis',
     computed(() => bySource.value.mis),
+    calendars,
   )
   const yahoo = useSourceQuotes(
     'yahoo',
     computed(() => bySource.value.yahoo),
+    calendars,
   )
 
   return {

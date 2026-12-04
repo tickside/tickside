@@ -3,8 +3,9 @@ import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR, type InstrumentId } from '@/domain/instrument'
-import { activeSession, marketOf } from '@/domain/market'
+import { activeSession, marketOf, zonedClock } from '@/domain/market'
 import { change, changeRatio } from '@/domain/quote'
+import { useMarketCalendars } from '@/queries/calendars'
 import { quoteSourceOf, useQuotes } from '@/queries/quotes'
 import { formatPercent, formatPrice, formatSigned, trendClass } from '@/ui/format'
 
@@ -16,7 +17,15 @@ const TILES: { id: InstrumentId; label: string }[] = [
 ]
 
 const { data, errors } = useQuotes(TILES.map((tile) => tile.id))
+const calendars = useMarketCalendars()
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+
+function sessionLabel(id: InstrumentId): string {
+  const market = marketOf(id)
+  const holidays = calendars.value[market.venue]
+  if (holidays.has(zonedClock(now.value, market.timeZone).date)) return '休市'
+  return activeSession(market, now.value, { holidays })?.name ?? '收盤'
+}
 
 const tiles = computed(() =>
   TILES.map(({ id, label }) => {
@@ -25,7 +34,7 @@ const tiles = computed(() =>
       id,
       label,
       quote,
-      session: activeSession(marketOf(id), now.value)?.name ?? '收盤',
+      session: sessionLabel(id),
       failed: !quote && errors.value[quoteSourceOf(id)] != null,
     }
   }),

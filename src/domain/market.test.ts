@@ -120,3 +120,36 @@ describe('sessionBounds', () => {
     expect(sessionBounds(MARKETS.tse, taipei('2026-12-03T14:00'))).toBeNull()
   })
 })
+
+describe('holidays', () => {
+  const twHolidays = new Set(['2026-12-25'])
+
+  it('has no session on a holiday', () => {
+    expect(
+      activeSession(MARKETS.tse, taipei('2026-12-25T10:00'), { holidays: twHolidays }),
+    ).toBeNull()
+    expect(isQuoteWindow('tse', taipei('2026-12-25T10:00'), twHolidays)).toBe(false)
+    expect(isQuoteWindow('tse', taipei('2026-12-24T10:00'), twHolidays)).toBe(true)
+  })
+
+  it('assigns a night session to the day it opened', () => {
+    // Evening of the holiday: no night session; early morning after the holiday likewise.
+    expect(
+      activeSession(MARKETS.fut, taipei('2026-12-25T20:00'), { holidays: twHolidays }),
+    ).toBeNull()
+    expect(
+      activeSession(MARKETS.fut, taipei('2026-12-26T02:00'), { holidays: twHolidays }),
+    ).toBeNull()
+    // The night session that opened the evening before the holiday still runs past midnight.
+    expect(
+      activeSession(MARKETS.fut, taipei('2026-12-25T02:00'), { holidays: twHolidays })?.name,
+    ).toBe('夜盤')
+  })
+
+  it('checks holidays in the market time zone', () => {
+    // 2026-11-26 is Thanksgiving in New York; 22:30 Taipei that day is 09:30 New York.
+    const us = new Set(['2026-11-26'])
+    expect(isQuoteWindow('us', newYork('2026-11-26T10:00', '-05:00'), us)).toBe(false)
+    expect(isQuoteWindow('us', newYork('2026-11-27T10:00', '-05:00'), us)).toBe(true)
+  })
+})

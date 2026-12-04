@@ -5,6 +5,8 @@ import { fetchYahooCandles } from '@/data/sources/yahoo/chart'
 import { venueOf, type InstrumentId } from '@/domain/instrument'
 import { isQuoteWindow } from '@/domain/market'
 
+import { useMarketCalendars } from './calendars'
+
 export const INTRADAY_POLL_MS = 60_000
 
 export const candleKeys = {
@@ -19,6 +21,7 @@ export function useIntradayCandles(
   ids: MaybeRefOrGetter<readonly InstrumentId[]>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
+  const calendars = useMarketCalendars()
   return useQuery({
     queryKey: computed(() => candleKeys.intraday(toValue(ids))),
     queryFn: ({ signal }) => fetchYahooCandles(toValue(ids), '1m', signal),
@@ -27,7 +30,11 @@ export function useIntradayCandles(
     placeholderData: keepPreviousData,
     refetchInterval: () => {
       const now = new Date()
-      return toValue(ids).some((id) => isQuoteWindow(venueOf(id), now)) ? INTRADAY_POLL_MS : false
+      const inWindow = toValue(ids).some((id) => {
+        const venue = venueOf(id)
+        return isQuoteWindow(venue, now, calendars.value[venue])
+      })
+      return inWindow ? INTRADAY_POLL_MS : false
     },
   })
 }

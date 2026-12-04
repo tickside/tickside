@@ -10,6 +10,7 @@ import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '@/domain/instrument'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchYahooCandles } from './yahoo/chart'
 import { fetchTpexDirectory } from './tpex/mainboard-quotes'
+import { fetchTwseHolidays } from './twse/holiday-schedule'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
 import { fetchYahooQuotes } from './yahoo/stock-list'
@@ -60,5 +61,13 @@ describe('Search directory sources', () => {
   it('Yahoo autocomplete finds US tickers', async () => {
     const entries = await searchYahooUs('nvda')
     expect(entries[0]?.id).toBe('us:NVDA')
+  })
+})
+
+describe('TWSE holiday schedule', () => {
+  it('lists the current year holidays', async () => {
+    const year = new Date().getFullYear()
+    const holidays = await fetchTwseHolidays(year)
+    expect(holidays.some((date) => date === `${year}-01-01`)).toBe(true)
   })
 })

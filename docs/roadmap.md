@@ -10,7 +10,7 @@
 
 - **M0 基礎建設：完成**（2026-12-03）。
 - **M1 進行中**：多市場識別碼、市場資料表、Yahoo 報價來源、使用者資料儲存、搜尋、自選清單（含欄位登錄表與迷你走勢）已完成。
-- **下一步：交易所休市日**，接著是版面規則（popup 與 side panel 的資訊密度），然後 M1 收尾、進入 M2。
+- **下一步：版面規則**（popup 與 side panel 的資訊密度），然後 M1 收尾、進入 M2。
 
 ### 已完成
 
@@ -45,7 +45,7 @@
 - [x] **欄位登錄表**（`features/watchlist/columns.ts`）：每個欄位宣告依賴的資料（`quote`、`intraday`），清單只為勾選的欄位抓資料。預設顯示走勢、成交、漲跌；可加成交量、開高低、昨收、振幅。選擇存在 `settings.watchlistColumns`（同步）。
 - [x] **開啟時先顯示快取**：報價、1 分 K、證券清單的快照存在 `storage.local`，開啟時先還原；斷網時約 100 ms 顯示上次資料。footer 顯示更新時間與連線失敗狀態。
 - [ ] **版面**：popup 與 side panel 的資訊密度與寬度規則。
-- [ ] **交易所休市日**：讀取證交所 `holidaySchedule`，接進交易時段。
+- [x] **交易所休市日**：台股與期貨用證交所休市日清單，美股依 NYSE 規則計算；休市日不輪詢，指數卡片顯示「休市」。
 
 ### M2 個股詳情與計算層
 
@@ -94,5 +94,4 @@
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
 | 需要 cookie 的端點能否在擴充功能內使用 | 技術（未驗證） | [architecture/data-layer.md](architecture/data-layer.md) |
 | MIS `pz`、`ps` 等欄位的確切含意 | 外部事實（未驗證） | [research/data-sources.md](research/data-sources.md) §1.1 |
-| 交易所休市日 | 技術 | [architecture/overview.md](architecture/overview.md) |
 | lightweight-charts 能否解析 oklch 顏色 | 技術（未驗證） | [architecture/frontend.md](architecture/frontend.md) |
