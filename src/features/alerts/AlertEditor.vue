@@ -175,6 +175,11 @@ onMounted(() => {
   }
 })
 
+// Bound by hand rather than `v-model`: on a `type="number"` input Vue's v-model hands back a
+// number (or '' when empty), so the field's text would stop being a string.
+function onValueInput(event: Event) {
+  if (event.target instanceof HTMLInputElement) input.value = event.target.value
+}
 const number = computed(() => (input.value.trim() === '' ? null : Number(input.value)))
 const condition = computed<AlertCondition>(() =>
   buildCondition(template.value, number.value, param.value),
@@ -344,7 +349,7 @@ const segment = (active: boolean) =>
             <label v-if="template.input" :class="[field, 'w-24 shrink-0']">
               <input
                 ref="valueInput"
-                v-model="input"
+                :value="input"
                 type="number"
                 inputmode="decimal"
                 :min="template.input.unit === 'percent' ? undefined : 0"
@@ -352,6 +357,7 @@ const segment = (active: boolean) =>
                 required
                 class="h-full min-w-0 flex-1 bg-transparent text-right text-sm outline-none"
                 :aria-label="`${template.label} 的數值`"
+                @input="onValueInput"
               />
               <span v-if="suffix" class="text-xs text-muted-foreground">{{ suffix }}</span>
             </label>

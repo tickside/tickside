@@ -97,5 +97,6 @@
 ## 元件測試
 
 - 純邏輯優先抽到 `domain/` 或 `queries/`，用單元測試。
-- 真的需要測元件時，在檔案開頭加 `// @vitest-environment happy-dom`，搭配 `@vue/test-utils`。
+- 真的需要測元件時，在檔案開頭加 `// @vitest-environment happy-dom`，搭配 `@vue/test-utils`（`vitest.config.ts` 掛了 `@vitejs/plugin-vue`）。會打網路的 `queries/` 用 `vi.mock` 換成固定資料，storage 用 WXT 的 fake browser。範例：`features/alerts/AlertEditor.test.ts`。
+- **`type="number"` 的輸入框不要用 `v-model` 綁字串**：Vue 會自動轉成 number（空白時是 `''`），之後當字串處理就會出錯。用 `:value` 加 `@input` 自己綁（2026-12-04 的提醒編輯頁 bug）。
 - 視覺檢查以 `pnpm smoke` 的截圖為準。

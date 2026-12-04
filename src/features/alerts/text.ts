@@ -5,6 +5,7 @@ import type { Alert, AlertCondition, AlertTarget, GroupMembers } from '@/domain/
 import { displayLabel } from '@/domain/directory'
 import { isIndex, type InstrumentId } from '@/domain/instrument'
 import { marketOf } from '@/domain/market'
+import { priceDecimals } from '@/domain/tick'
 import { change, changeRatio, type Quote } from '@/domain/quote'
 import { formatChangeOf, formatPercent, formatPrice, formatPriceOf } from '@/ui/format'
 
@@ -13,14 +14,18 @@ import { formatChangeOf, formatPercent, formatPrice, formatPriceOf } from '@/ui/
  * background imports this file directly, without Vue).
  */
 
-const counts = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 })
+const counts = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
+/** Decimals the user actually typed (up to 4), so a threshold is never shown rounded. */
+const typedDecimals = (value: number) => Math.min(4, (String(value).split('.')[1] ?? '').length)
 const percentOf = (ratio: number) => `${Number((Math.abs(ratio) * 100).toFixed(2))}%`
 
 /** Number formats for one instrument; without one, plain numbers and no volume unit. */
 export function conditionFormat(id?: InstrumentId): ConditionFormat {
   const unit = id ? marketOf(id).volumeUnit : ''
   return {
-    price: (value) => (id ? formatPriceOf(id, value) : formatPrice(value)),
+    // The instrument's usual decimals, or more when the threshold has them (123.45 on a 0.5 tick).
+    price: (value) =>
+      formatPrice(value, Math.max(id ? priceDecimals(id, value) : 2, typedDecimals(value))),
     percent: percentOf,
     volume: (value) => `${counts.format(value)}${unit ? ` ${unit}` : ''}`,
   }
