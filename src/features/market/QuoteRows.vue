@@ -3,7 +3,7 @@ import { Check, Plus } from '@lucide/vue'
 import { computed } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
-import { WatchlistError } from '@/domain/watchlist'
+import { addToGroup, removeFromGroup } from '@/features/watchlist/actions'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
@@ -30,18 +30,18 @@ const props = defineProps<{
   extraLabel?: string
   numbered?: boolean
 }>()
-const emit = defineEmits<{ open: [id: InstrumentId]; error: [message: string] }>()
+const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
 const watchlist = useWatchlist()
 const inGroup = computed(() => new Set(watchlist.activeGroup.value?.items ?? []))
 
-function add(id: InstrumentId) {
-  try {
-    watchlist.add(id)
-  } catch (error) {
-    if (error instanceof WatchlistError) emit('error', error.message)
-    else throw error
-  }
+const activeId = computed(() => watchlist.activeGroup.value?.id)
+const groupName = computed(() => watchlist.activeGroup.value?.name ?? '自選')
+function toggle(row: QuoteRow) {
+  const groupId = activeId.value
+  if (!groupId) return
+  if (inGroup.value.has(row.id)) removeFromGroup(row.id, groupId, row.name)
+  else addToGroup(row.id, groupId, row.name)
 }
 
 const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
@@ -87,10 +87,14 @@ const previousClose = (row: QuoteRow) =>
           <button
             type="button"
             tabindex="-1"
-            :aria-label="inGroup.has(row.id) ? `${row.name} 已在自選` : `把 ${row.name} 加入自選`"
-            :disabled="inGroup.has(row.id)"
-            class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground disabled:hover:bg-accent disabled:hover:text-subtle-foreground"
-            @click.stop="add(row.id)"
+            :aria-label="
+              inGroup.has(row.id)
+                ? `把 ${row.name} 移出「${groupName}」`
+                : `把 ${row.name} 加入「${groupName}」`
+            "
+            :title="inGroup.has(row.id) ? `移出「${groupName}」` : `加入「${groupName}」`"
+            class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
+            @click.stop="toggle(row)"
           >
             <Check v-if="inGroup.has(row.id)" class="size-3.5" />
             <Plus v-else class="size-3.5" />

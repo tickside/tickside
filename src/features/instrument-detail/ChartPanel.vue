@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { UTCTimestamp } from 'lightweight-charts'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { CandlePeriod } from '@/domain/candle'
 import type { InstrumentId } from '@/domain/instrument'
@@ -36,7 +36,8 @@ const RANGES: { label: string; period: CandlePeriod }[] = [
   { label: '月', period: 'm' },
 ]
 
-const range = ref(RANGES[0]!)
+// shallowRef: a deep ref would wrap the option in a proxy, and `===` against RANGES would fail.
+const range = shallowRef(RANGES[0]!)
 const isIntraday = computed(() => range.value.period === '1m')
 
 const candles = useCandles(
@@ -242,14 +243,5 @@ const formatIndicator = (value: number | null) => (value === null ? '—' : valu
         {{ line.label }} {{ formatIndicator(valueAt(line.values)) }}
       </span>
     </div>
-    <p class="flex h-7 items-center justify-end px-3 text-2xs text-subtle-foreground">
-      圖表：<a
-        href="https://www.tradingview.com/"
-        target="_blank"
-        rel="noopener"
-        class="underline underline-offset-2 hover:text-foreground"
-        >TradingView Lightweight Charts</a
-      >
-    </p>
   </section>
 </template>

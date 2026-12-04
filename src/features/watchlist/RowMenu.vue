@@ -15,6 +15,8 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@/domain/instrument'
 import { useWatchlist } from '@/stores/watchlist'
 
+import { attempt, removeFromGroup } from './actions'
+
 /**
  * One menu instance for every row, anchored to whatever opened it: the row's ⋯ button or the
  * pointer position of a right-click. Rendered only while open (and loaded on first use).
@@ -28,8 +30,6 @@ const props = defineProps<{
   align: 'start' | 'end'
   /** Where focus returns when the menu closes (the ⋯ button), if anywhere. */
   returnFocus?: HTMLElement | null
-  /** Store mutations throw WatchlistError for user-facing limits; the parent shows them. */
-  attempt: (action: () => void) => void
 }>()
 const emit = defineEmits<{ close: [] }>()
 
@@ -105,7 +105,7 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuItem
           :class="[item, 'text-danger data-highlighted:bg-danger-soft']"
-          @select="watchlist.remove(instrumentId)"
+          @select="activeId && removeFromGroup(instrumentId, activeId, name)"
         >
           <Trash2 class="size-3.5" />從群組移除
         </DropdownMenuItem>

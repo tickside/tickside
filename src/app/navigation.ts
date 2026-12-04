@@ -1,0 +1,119 @@
+import { computed, shallowRef } from 'vue'
+
+import type { InstrumentId } from '@/domain/instrument'
+import type { Sector } from '@/domain/sectors'
+
+/** Pages stacked over the current section (ADR 0008). */
+export type Page =
+  | { kind: 'instrument'; id: InstrumentId }
+  | { kind: 'sector'; sector: Sector }
+  | { kind: 'groups' }
+  | { kind: 'about' }
+
+const samePage = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * A page stack with browser-like back and forward. Pushing a new page drops the forward
+ * history; pushing the page already on top is a no-op (e.g. clicking the same row twice).
+ */
+export function createNavigation() {
+  const stack = shallowRef<Page[]>([])
+  const ahead = shallowRef<Page[]>([])
+
+  return {
+    stack,
+    top: computed(() => stack.value.at(-1)),
+    canGoForward: computed(() => ahead.value.length > 0),
+    push(page: Page) {
+      if (samePage(stack.value.at(-1), page)) return
+      stack.value = [...stack.value, page]
+      ahead.value = []
+    },
+    /** Returns false when already at the section (nothing to go back to). */
+    back(): boolean {
+      const top = stack.value.at(-1)
+      if (!top) return false
+      stack.value = stack.value.slice(0, -1)
+      ahead.value = [top, ...ahead.value]
+      return true
+    },
+    forward(): boolean {
+      const [next, ...rest] = ahead.value
+      if (!next) return false
+      stack.value = [...stack.value, next]
+      ahead.value = rest
+      return true
+    },
+    /** Back to the bare section, forgetting both directions (switching sections). */
+    reset() {
+      stack.value = []
+      ahead.value = []
+    },
+  }
+}
+
+export type Navigation = ReturnType<typeof createNavigation>
+
+const isTextField = (target: EventTarget | null): target is HTMLElement =>
+  target instanceof HTMLElement &&
+  (target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target.isContentEditable)
+
+/**
+ * Keyboard and mouse bindings for `nav`. Returns a cleanup function.
+ *
+ * - Mouse back / forward buttons (3 / 4), Alt+← / Alt+→ and ⌘[ / ⌘] move through the history.
+ *   Extension pages have no browser history of their own, so these are handled directly.
+ * - Esc: the innermost thing first. Whatever consumes it calls `preventDefault`, because Chrome
+ *   closes the popup on an Esc the page did not handle (verified 2026-12-04). reka closes its
+ *   menus and dropdowns from its own `window` listener and skips that when the event is already
+ *   prevented, so the decision is made at the end of the dispatch, after reka has run.
+ */
+export function bindNavigationInputs(nav: Navigation): () => void {
+  const onMouse = (event: MouseEvent) => {
+    if (event.button !== 3 && event.button !== 4) return
+    event.preventDefault()
+    if (event.type !== 'mouseup') return
+    if (event.button === 3) nav.back()
+    else nav.forward()
+  }
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') return onEscapeCapture(event)
+    if (isTextField(event.target)) return
+    const backKey =
+      (event.altKey && event.key === 'ArrowLeft') || (event.metaKey && event.key === '[')
+    const forwardKey =
+      (event.altKey && event.key === 'ArrowRight') || (event.metaKey && event.key === ']')
+    if (backKey && nav.back()) event.preventDefault()
+    if (forwardKey && nav.forward()) event.preventDefault()
+  }
+
+  const onEscapeCapture = (event: KeyboardEvent) => {
+    const layerOpen = document.querySelector('[data-dismissable-layer]') !== null
+    // A listener added to the window during capture runs in its bubble phase, after reka's.
+    const afterOthers = (later: Event) => {
+      window.removeEventListener('keydown', afterOthers)
+      // Propagation was stopped: this is already a later keystroke, not ours.
+      if (later !== event || event.defaultPrevented) return
+      if (layerOpen) return event.preventDefault()
+      // An unhandled Esc in a text field leaves the field; it never navigates.
+      if (isTextField(event.target)) {
+        event.preventDefault()
+        return event.target.blur()
+      }
+      if (nav.back()) event.preventDefault()
+    }
+    window.addEventListener('keydown', afterOthers)
+  }
+
+  window.addEventListener('mousedown', onMouse)
+  window.addEventListener('mouseup', onMouse)
+  window.addEventListener('keydown', onKey, { capture: true })
+  return () => {
+    window.removeEventListener('mousedown', onMouse)
+    window.removeEventListener('mouseup', onMouse)
+    window.removeEventListener('keydown', onKey, { capture: true })
+  }
+}

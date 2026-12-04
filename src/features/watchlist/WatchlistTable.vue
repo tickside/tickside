@@ -28,7 +28,6 @@ const props = defineProps<{
   technical?: Partial<Record<InstrumentId, TechnicalSnapshot>>
   /** Active header sort; while set, `items` is in display order and dragging is off. */
   sort: WatchlistSort | null
-  attempt: (action: () => void) => void
 }>()
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
@@ -258,7 +257,6 @@ const indicator = computed(() => {
       :reference="menu.reference"
       :align="menu.align"
       :return-focus="menu.returnFocus"
-      :attempt="attempt"
       @close="menu = null"
     />
   </div>

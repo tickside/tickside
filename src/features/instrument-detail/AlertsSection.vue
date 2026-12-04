@@ -7,6 +7,7 @@ import type { InstrumentId } from '@/domain/instrument'
 import type { Quote } from '@/domain/quote'
 import { useAlerts } from '@/stores/alerts'
 import { cn } from '@/ui/cn'
+import { toast } from '@/ui/toast/toast'
 import { formatPercent, formatPriceOf } from '@/ui/format'
 
 /**
@@ -14,7 +15,6 @@ import { formatPercent, formatPriceOf } from '@/ui/format'
  * and notifies once. Limit conditions are offered only where the market has price limits.
  */
 const props = defineProps<{ instrumentId: InstrumentId; quote: Quote }>()
-const emit = defineEmits<{ error: [message: string] }>()
 
 const store = useAlerts()
 const alerts = computed(() => store.forInstrument(props.instrumentId))
@@ -75,7 +75,7 @@ function add() {
     store.add(props.instrumentId, conditionOf(kind.value, Number(value.value)))
     editing.value = false
   } catch (error) {
-    if (error instanceof AlertError) emit('error', error.message)
+    if (error instanceof AlertError) toast(error.message, { tone: 'warning' })
     else throw error
   }
 }

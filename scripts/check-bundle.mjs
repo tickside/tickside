@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
 const OUT = '.output/chrome-mv3'
-const BUDGET_KB = { popup: 90, sidepanel: 90 }
+// A tripwire for accidental heavy imports (e.g. the chart library), not a target: docs/architecture/performance.md.
+const BUDGET_KB = { popup: 150, sidepanel: 150 }
 
 let failed = false
 for (const [page, budget] of Object.entries(BUDGET_KB)) {

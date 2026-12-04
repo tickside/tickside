@@ -6,12 +6,13 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 | 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 84.6 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
+| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 150 KB（防呆門檻） | 86.1 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
 | 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次 MIS 請求 | `pnpm smoke` 的輸出 |
 | 首次載入 bundle 的組成 | — | Vue 執行時期、TanStack Query、tailwind-merge、reka-ui（基礎元件）最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
 
 - 超過預算時，優先把新程式碼改成延遲載入。
 - 真的要調高預算，要在本表寫下理由。
+- **2026-12-04 使用者裁決**：首次載入不必卡在一個緊的上限，實際使用沒有感到卡頓，重點是持續延遲載入。所以門檻從 90 KB 放寬到 150 KB，改為**防呆用途**：用來攔下誤把大型套件（例如圖表庫，約 55 KB）打進首頁 chunk 的情況，而不是逐 KB 斤斤計較的目標。
 
 ## 按需取得、按需計算
 

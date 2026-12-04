@@ -99,6 +99,52 @@ export function canDeleteGroup(groups: readonly Pick<WatchlistGroup, 'id'>[]): b
   return groups.length > 1
 }
 
+/** A deleted group and where it was, enough to undo the deletion. */
+export interface RemovedGroup {
+  group: WatchlistGroup
+  index: number
+}
+
+export function deleteGroup(
+  groups: readonly WatchlistGroup[],
+  id: string,
+): { groups: WatchlistGroup[]; removed: RemovedGroup } {
+  const index = groups.findIndex((group) => group.id === id)
+  if (index < 0) throw new WatchlistError('找不到群組')
+  if (!canDeleteGroup(groups)) throw new WatchlistError('至少要保留一個群組')
+  return {
+    groups: groups.filter((group) => group.id !== id),
+    removed: { group: groups[index]!, index },
+  }
+}
+
+/** Puts a deleted group back at its old position (or the end, if the list got shorter). */
+export function restoreGroup(
+  groups: readonly WatchlistGroup[],
+  { group, index }: RemovedGroup,
+): WatchlistGroup[] {
+  if (groups.some((existing) => existing.id === group.id)) return [...groups]
+  if (groups.length >= MAX_GROUPS) throw new WatchlistError(`最多 ${MAX_GROUPS} 個群組`)
+  const next = [...groups]
+  next.splice(Math.min(index, next.length), 0, group)
+  return next
+}
+
+/** Moves the group at `from` to `to`; out-of-range indices leave the order unchanged. */
+export function moveGroup(
+  groups: readonly WatchlistGroup[],
+  from: number,
+  to: number,
+): WatchlistGroup[] {
+  if (from === to || from < 0 || to < 0 || from >= groups.length || to >= groups.length) {
+    return [...groups]
+  }
+  const next = [...groups]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved!)
+  return next
+}
+
 export const DEFAULT_GROUPS: readonly WatchlistGroup[] = [
   {
     id: 'default',

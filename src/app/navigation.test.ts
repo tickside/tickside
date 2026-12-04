@@ -1,0 +1,112 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { bindNavigationInputs, createNavigation } from './navigation'
+
+const stock = (id: `tse:${string}`) => ({ kind: 'instrument', id }) as const
+
+describe('createNavigation', () => {
+  it('goes back and forward through pushed pages', () => {
+    const nav = createNavigation()
+    nav.push(stock('tse:2330'))
+    nav.push(stock('tse:2317'))
+    expect(nav.back()).toBe(true)
+    expect(nav.top.value).toEqual(stock('tse:2330'))
+    expect(nav.forward()).toBe(true)
+    expect(nav.top.value).toEqual(stock('tse:2317'))
+    expect(nav.forward()).toBe(false)
+  })
+
+  it('drops the forward history on a new push and ignores a duplicate of the top page', () => {
+    const nav = createNavigation()
+    nav.push(stock('tse:2330'))
+    nav.push(stock('tse:2330'))
+    expect(nav.stack.value).toHaveLength(1)
+    nav.back()
+    expect(nav.canGoForward.value).toBe(true)
+    nav.push({ kind: 'about' })
+    expect(nav.canGoForward.value).toBe(false)
+  })
+
+  it('reports when there is nothing to go back to', () => {
+    const nav = createNavigation()
+    expect(nav.back()).toBe(false)
+    nav.push({ kind: 'groups' })
+    nav.reset()
+    expect(nav.back()).toBe(false)
+    expect(nav.forward()).toBe(false)
+  })
+})
+
+function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = document.body) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  target.dispatchEvent(event)
+  return event
+}
+
+function mouse(button: number) {
+  const event = new MouseEvent('mouseup', { button, bubbles: true, cancelable: true })
+  document.body.dispatchEvent(event)
+  return event
+}
+
+describe('bindNavigationInputs', () => {
+  let unbind: (() => void) | undefined
+  afterEach(() => {
+    unbind?.()
+    document.body.innerHTML = ''
+  })
+
+  it('Esc goes back a level and is consumed; at the section it is left to the browser', () => {
+    const nav = createNavigation()
+    unbind = bindNavigationInputs(nav)
+    nav.push(stock('tse:2330'))
+    expect(press('Escape').defaultPrevented).toBe(true)
+    expect(nav.top.value).toBeUndefined()
+    // Unconsumed: Chrome may close the popup, which is what Esc at the top level should do.
+    expect(press('Escape').defaultPrevented).toBe(false)
+  })
+
+  it('Esc closes an open menu first: consumed, without navigating', () => {
+    const nav = createNavigation()
+    unbind = bindNavigationInputs(nav)
+    nav.push(stock('tse:2330'))
+    const layer = document.createElement('div')
+    layer.setAttribute('data-dismissable-layer', '')
+    document.body.append(layer)
+    // A reka-like listener registered after ours still sees an unprevented event.
+    let sawPrevented: boolean | null = null
+    const reka = (event: KeyboardEvent) => (sawPrevented = event.defaultPrevented)
+    window.addEventListener('keydown', reka)
+    expect(press('Escape').defaultPrevented).toBe(true)
+    window.removeEventListener('keydown', reka)
+    expect(sawPrevented).toBe(false)
+    expect(nav.top.value).toEqual(stock('tse:2330'))
+  })
+
+  it('Esc in a text field leaves the field instead of navigating', () => {
+    const nav = createNavigation()
+    unbind = bindNavigationInputs(nav)
+    nav.push(stock('tse:2330'))
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    expect(press('Escape', {}, input).defaultPrevented).toBe(true)
+    expect(document.activeElement).not.toBe(input)
+    expect(nav.top.value).toEqual(stock('tse:2330'))
+  })
+
+  it('handles the mouse back / forward buttons and Alt+arrows', () => {
+    const nav = createNavigation()
+    unbind = bindNavigationInputs(nav)
+    nav.push(stock('tse:2330'))
+    expect(mouse(3).defaultPrevented).toBe(true)
+    expect(nav.top.value).toBeUndefined()
+    mouse(4)
+    expect(nav.top.value).toEqual(stock('tse:2330'))
+    press('ArrowLeft', { altKey: true })
+    expect(nav.top.value).toBeUndefined()
+    press(']', { metaKey: true })
+    expect(nav.top.value).toEqual(stock('tse:2330'))
+  })
+})

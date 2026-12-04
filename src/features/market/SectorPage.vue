@@ -12,7 +12,7 @@ import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
 /** A sector's index and its constituents, best performers first. */
 const props = defineProps<{ sector: Sector }>()
-const emit = defineEmits<{ back: []; open: [id: InstrumentId]; error: [message: string] }>()
+const emit = defineEmits<{ back: []; open: [id: InstrumentId] }>()
 
 const index = useSectorQuotes(() => props.sector.market)
 const quote = computed(() => index.data.value?.[props.sector.symbol])
@@ -64,7 +64,6 @@ const rows = computed<QuoteRow[]>(() =>
       :rows="rows"
       extra-label="成交量"
       @open="emit('open', $event)"
-      @error="emit('error', $event)"
     />
     <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
       {{ constituents.isError.value ? '無法取得成分股' : '載入中…' }}

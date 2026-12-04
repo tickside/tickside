@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { GripVertical, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { computed, nextTick, ref } from 'vue'
+
+import { canDeleteGroup, MAX_GROUP_NAME_LENGTH, MAX_GROUPS } from '@/domain/watchlist'
+import { useWatchlist } from '@/stores/watchlist'
+import { cn } from '@/ui/cn'
+import PageHeader from '@/ui/page/PageHeader.vue'
+
+import { attempt, deleteGroupWithUndo } from './actions'
+
+/**
+ * All watchlist groups in one place: open, rename, reorder (drag, or Alt+↑/↓ on a focused row)
+ * and delete. Deleting is immediate with an undo toast instead of a confirmation step.
+ */
+const emit = defineEmits<{ back: []; open: [groupId: string] }>()
+
+const watchlist = useWatchlist()
+const groups = computed(() => watchlist.groups.value ?? [])
+const activeId = computed(() => watchlist.activeGroup.value?.id)
+const canDelete = computed(() => canDeleteGroup(groups.value))
+
+const editingId = ref<string | null>(null)
+const draft = ref('')
+const input = ref<HTMLInputElement[]>()
+
+async function startRename(group: { id: string; name: string }) {
+  editingId.value = group.id
+  draft.value = group.name
+  await nextTick()
+  input.value?.[0]?.select()
+}
+
+function commitRename() {
+  const id = editingId.value
+  editingId.value = null
+  if (id && draft.value.trim()) attempt(() => watchlist.renameGroup(id, draft.value))
+}
+
+function addGroup() {
+  attempt(() => {
+    const id = watchlist.createGroup(`群組${groups.value.length + 1}`)
+    const created = watchlist.groups.value?.find((group) => group.id === id)
+    if (created) void startRename(created)
+  })
+}
+
+function open(groupId: string) {
+  watchlist.setActiveGroup(groupId)
+  emit('open', groupId)
+}
+
+// Native drag and drop, as in the watchlist table.
+const dragFrom = ref<number | null>(null)
+const dropAt = ref<number | null>(null)
+
+function onDrop() {
+  if (dragFrom.value !== null && dropAt.value !== null) {
+    watchlist.moveGroup(dragFrom.value, dropAt.value)
+  }
+  dragFrom.value = dropAt.value = null
+}
+
+async function moveByKey(event: KeyboardEvent, index: number, step: -1 | 1) {
+  const to = index + step
+  if (to < 0 || to >= groups.value.length) return
+  watchlist.moveGroup(index, to)
+  const list = (event.currentTarget as HTMLElement).parentElement
+  await nextTick()
+  ;(list?.children[to] as HTMLElement | undefined)?.focus()
+}
+
+function edgeOf(index: number) {
+  const from = dragFrom.value
+  const to = dropAt.value
+  if (from === null || to !== index || from === to) return null
+  return to > from ? 'bottom' : 'top'
+}
+</script>
+
+<template>
+  <article>
+    <PageHeader title="管理自選群組" @back="emit('back')">
+      <template #subtitle>{{ groups.length }} / {{ MAX_GROUPS }} 個群組 · 拖曳調整順序</template>
+    </PageHeader>
+    <ul class="border-t">
+      <li
+        v-for="(group, index) in groups"
+        :key="group.id"
+        tabindex="0"
+        :draggable="editingId === null"
+        :aria-label="`${group.name}，${group.items.length} 檔`"
+        :class="
+          cn(
+            'group relative flex h-11 cursor-default items-center gap-2 border-b pr-2 pl-1 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+            dragFrom === index && 'opacity-50',
+          )
+        "
+        @click="editingId !== group.id && open(group.id)"
+        @keydown.enter.self="open(group.id)"
+        @keydown.alt.up.prevent="moveByKey($event, index, -1)"
+        @keydown.alt.down.prevent="moveByKey($event, index, 1)"
+        @dragstart="dragFrom = index"
+        @dragover.prevent="dragFrom !== null && (dropAt = index)"
+        @drop="onDrop"
+        @dragend="dragFrom = dropAt = null"
+      >
+        <span
+          v-if="edgeOf(index)"
+          class="absolute inset-x-0 h-0.5 bg-primary"
+          :class="edgeOf(index) === 'top' ? '-top-px' : '-bottom-px'"
+        />
+        <GripVertical
+          class="size-4 shrink-0 cursor-grab text-subtle-foreground"
+          aria-hidden="true"
+        />
+        <div class="min-w-0 flex-1">
+          <input
+            v-if="editingId === group.id"
+            ref="input"
+            v-model="draft"
+            :maxlength="MAX_GROUP_NAME_LENGTH"
+            aria-label="群組名稱"
+            class="h-7 w-full max-w-48 rounded-md border border-ring bg-surface px-2 text-sm outline-none"
+            @click.stop
+            @keydown.enter.stop="commitRename"
+            @keydown.esc.prevent="editingId = null"
+            @blur="commitRename"
+          />
+          <template v-else>
+            <div class="truncate text-sm font-medium">{{ group.name }}</div>
+            <div class="text-2xs text-subtle-foreground">
+              {{ group.items.length }} 檔<template v-if="group.id === activeId">
+                · 目前群組</template
+              >
+            </div>
+          </template>
+        </div>
+        <button
+          type="button"
+          tabindex="-1"
+          :aria-label="`重新命名「${group.name}」`"
+          title="重新命名"
+          class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-background hover:text-foreground"
+          @click.stop="startRename(group)"
+        >
+          <Pencil class="size-3.5" />
+        </button>
+        <button
+          type="button"
+          tabindex="-1"
+          :disabled="!canDelete"
+          :aria-label="`刪除「${group.name}」`"
+          :title="canDelete ? '刪除' : '至少要保留一個群組'"
+          class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle-foreground"
+          @click.stop="deleteGroupWithUndo(group.id)"
+        >
+          <Trash2 class="size-3.5" />
+        </button>
+      </li>
+    </ul>
+    <button
+      type="button"
+      :disabled="groups.length >= MAX_GROUPS"
+      class="flex h-11 w-full items-center gap-2 px-3 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+      @click="addGroup"
+    >
+      <Plus class="size-4" />新增群組
+    </button>
+  </article>
+</template>

@@ -4,13 +4,16 @@ import {
   addItem,
   canDeleteGroup,
   createGroup,
+  deleteGroup,
   MAX_GROUP_NAME_LENGTH,
   MAX_GROUPS,
   MAX_ITEMS_PER_GROUP,
+  moveGroup,
   moveItem,
   pinItem,
   removeItem,
   renameGroup,
+  restoreGroup,
   transferItem,
   type WatchlistGroup,
 } from './watchlist'
@@ -122,5 +125,38 @@ describe('transferItem', () => {
       (_, i) => `tse:${1000 + i}` as const,
     )
     expect(() => transferItem(start, 'tse:1', 'a', 'b', { move: true })).toThrow(/最多/)
+  })
+})
+
+const groupList = (): WatchlistGroup[] => [
+  { id: 'a', name: 'A', items: ['tse:1'] },
+  { id: 'b', name: 'B', items: [] },
+  { id: 'c', name: 'C', items: [] },
+]
+const ids = (list: readonly WatchlistGroup[]) => list.map((g) => g.id)
+
+describe('group list operations', () => {
+  it('deletes a group and restores it at the same position', () => {
+    const { groups: rest, removed } = deleteGroup(groupList(), 'b')
+    expect(ids(rest)).toEqual(['a', 'c'])
+    expect(removed).toEqual({ group: { id: 'b', name: 'B', items: [] }, index: 1 })
+    expect(ids(restoreGroup(rest, removed))).toEqual(['a', 'b', 'c'])
+    // Restoring twice does not duplicate it.
+    expect(ids(restoreGroup(restoreGroup(rest, removed), removed))).toEqual(['a', 'b', 'c'])
+  })
+
+  it('restores at the end when the list got shorter meanwhile', () => {
+    const { removed } = deleteGroup(groupList(), 'c')
+    expect(ids(restoreGroup([groupList()[0]!], removed))).toEqual(['a', 'c'])
+  })
+
+  it('never deletes the last group', () => {
+    expect(() => deleteGroup([groupList()[0]!], 'a')).toThrow('至少要保留一個群組')
+  })
+
+  it('reorders groups', () => {
+    expect(ids(moveGroup(groupList(), 0, 2))).toEqual(['b', 'c', 'a'])
+    expect(ids(moveGroup(groupList(), 2, 0))).toEqual(['c', 'a', 'b'])
+    expect(ids(moveGroup(groupList(), 0, 5))).toEqual(['a', 'b', 'c'])
   })
 })

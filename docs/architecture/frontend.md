@@ -41,12 +41,13 @@
   - 圖表元件只接收資料 props，不取資料；畫面由 feature（例如 `features/instrument-detail/ChartPanel.vue`）組合。
 - 圖示用 `@lucide/vue`，個別 import（`import { PanelRight } from '@lucide/vue'`），不要整包引入。
 - **較重的 reka-ui 元件**，例如 Combobox（連同 floating-ui 約 35 KB gzip），如果出現在首屏，要用 `defineAsyncComponent` 拆成獨立 chunk，並提供外觀相同的 placeholder。範例：`features/search/index.ts`。
-- **Esc 的優先順序**：先關最內層的東西。`App.vue` 的 Esc（關閉詳情頁）遇到輸入框或任何開著的 reka 浮層（`[data-dismissable-layer]`）時不動作；reka 是在 window 上自己處理 Esc，而且不會 `preventDefault`，所以不能靠 `defaultPrevented` 判斷。
-- **選單內的危險動作**（例如刪除群組）用「再按一次確認」，不開 modal dialog。
+- **Esc**：規則見 [ADR 0008](../decisions/0008-state-navigation.md)，實作在 `app/navigation.ts`。元件自己處理 Esc 時（例如關閉搜尋下拉、取消改名），一定要 `preventDefault`，否則 Chrome 會把整個 popup 關掉。沒被處理的 Esc 落在輸入框時，只會讓輸入框失焦。
+- **破壞性動作立即執行，用 toast 提供「復原」**（例如刪除群組、從群組移除），不再用「再按一次確認」，也不開 modal dialog。
 - **從選單觸發需要輸入焦點的動作**（例如改名）時，要在選單關閉、`close-auto-focus` 時 `preventDefault` 後才觸發，否則焦點回到 trigger 會讓輸入框立刻失焦。範例：`GroupMenu.vue`。
 - **清單列的選單**只建立一個實例（`RowMenu.vue`，第一次使用才載入），用 reka `DropdownMenuContent` 的 `reference` 錨定在 ⋯ 按鈕，或右鍵時錨定在游標位置的虛擬元素。不要每列各放一個選單元件。
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
-- **使用者可見的限制錯誤**（`WatchlistError`）由 feature 元件以 `error` 事件往上送，`App.vue` 用頁面底部的提示列顯示 3 秒。之後需要更完整的通知系統時再抽成元件。
+- **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
+- **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 
 ## 樣式與設計 token
 

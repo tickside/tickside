@@ -27,7 +27,7 @@ const ChartPanel = defineAsyncComponent({
 })
 
 const props = defineProps<{ instrumentId: InstrumentId }>()
-const emit = defineEmits<{ back: []; error: [message: string] }>()
+const emit = defineEmits<{ back: [] }>()
 
 const quotes = useQuotes(() => [props.instrumentId])
 const quote = computed(() => quotes.data.value[props.instrumentId])
@@ -85,7 +85,7 @@ const exRights = useExRights(() => props.instrumentId)
           :extras="extras.data.value"
         />
       </section>
-      <AlertsSection :instrument-id="instrumentId" :quote="quote" @error="emit('error', $event)" />
+      <AlertsSection :instrument-id="instrumentId" :quote="quote" />
       <BreadthSection v-if="extras.data.value?.breadth" :breadth="extras.data.value.breadth" />
       <ValuationSection
         :instrument-id="instrumentId"

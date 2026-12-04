@@ -10,7 +10,7 @@ import { formatCompact, formatMagnitude } from '@/ui/format'
 
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 
-const emit = defineEmits<{ open: [id: InstrumentId]; error: [message: string] }>()
+const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
 const KINDS: { id: RankingKind; label: string; extra: string; value: (e: RankEntry) => string }[] =
   [
@@ -108,7 +108,6 @@ const tab = (active: boolean) =>
       :extra-label="kind.extra"
       numbered
       @open="emit('open', $event)"
-      @error="emit('error', $event)"
     />
     <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
       {{ ranking.isError.value ? '無法取得排行' : '載入中…' }}

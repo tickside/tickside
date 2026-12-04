@@ -3,14 +3,17 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@/domain/instrument'
 import {
   addItem,
-  canDeleteGroup,
   createGroup,
+  deleteGroup,
+  moveGroup,
   moveItem,
   pinItem,
   removeItem,
   renameGroup,
+  restoreGroup,
   transferItem,
   WatchlistError,
+  type RemovedGroup,
   type WatchlistGroup,
 } from '@/domain/watchlist'
 import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
@@ -92,11 +95,23 @@ export function createWatchlistStore(ui: UiStore = createUiStore()) {
     renameGroup(groupId: string, name: string) {
       updateGroup(groupId, (group) => renameGroup(group, name))
     },
-    deleteGroup(groupId: string) {
+    /** Deletes immediately; the returned record undoes it with `restoreGroup`. */
+    deleteGroup(groupId: string): RemovedGroup & { wasActive: boolean } {
+      const wasActive = activeGroup.value?.id === groupId
+      let removed: RemovedGroup | undefined
       groups.update((list) => {
-        if (!canDeleteGroup(list)) throw new WatchlistError('至少要保留一個群組')
-        return list.filter((group) => group.id !== groupId)
+        const result = deleteGroup(list, groupId)
+        removed = result.removed
+        return result.groups
       })
+      return { ...removed!, wasActive }
+    },
+    restoreGroup(removed: RemovedGroup & { wasActive?: boolean }) {
+      groups.update((list) => restoreGroup(list, removed))
+      if (removed.wasActive) ui.set('activeGroupId', removed.group.id)
+    },
+    moveGroup(from: number, to: number) {
+      groups.update((list) => moveGroup(list, from, to))
     },
   }
 }

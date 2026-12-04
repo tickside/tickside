@@ -1,20 +1,33 @@
 <script setup lang="ts">
-import { PanelRight, PanelTop } from '@lucide/vue'
-import { onKeyStroke, useTimeoutFn } from '@vueuse/core'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { Ellipsis, PanelRight, PanelTop } from '@lucide/vue'
+import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted } from 'vue'
 
+import { AboutPage } from '@/features/about'
 import IndexStrip from '@/features/market-overview/IndexStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
 import { RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
+import { GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@/domain/instrument'
-import type { Sector } from '@/domain/sectors'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import { watchPendingInstrument } from '@/platform/user-data/navigation-storage'
 import { useDataStatus } from '@/queries/status'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
+import ToastHost from '@/ui/toast/ToastHost.vue'
+
+import { bindNavigationInputs, createNavigation } from './navigation'
+
+// reka's menu stays out of the first load; the placeholder has the trigger's footprint.
+const FooterMenu = defineAsyncComponent({
+  loader: () => import('./FooterMenu.vue'),
+  loadingComponent: () =>
+    h('span', { class: 'grid size-6 place-items-center text-subtle-foreground' }, [
+      h(Ellipsis, { class: 'size-3.5' }),
+    ]),
+  delay: 0,
+})
 
 const props = defineProps<{ surface: Surface }>()
 
@@ -25,42 +38,24 @@ const SECTIONS = [
   { id: 'rankings', label: '排行' },
 ] as const
 type SectionId = (typeof SECTIONS)[number]['id']
-type Page = { kind: 'instrument'; id: InstrumentId } | { kind: 'sector'; sector: Sector }
 
 const ui = useUi()
 const section = computed<SectionId>(
   () => SECTIONS.find((s) => s.id === ui.state.value.section)?.id ?? 'watchlist',
 )
-const stack = ref<Page[]>([])
-const top = computed(() => stack.value.at(-1))
+const nav = createNavigation()
+const top = nav.top
 
-function push(page: Page) {
-  stack.value = [...stack.value, page]
-}
-function pop() {
-  stack.value = stack.value.slice(0, -1)
-}
-const openInstrument = (id: InstrumentId) => push({ kind: 'instrument', id })
-
-// A clicked alert notification asks the next (or already open) page to show its instrument.
-onBeforeUnmount(watchPendingInstrument(openInstrument))
+const openInstrument = (id: InstrumentId) => nav.push({ kind: 'instrument', id })
 function selectSection(id: SectionId) {
-  stack.value = []
+  nav.reset()
   ui.set('section', id)
 }
 
-// Esc belongs to the innermost thing first: an open menu (reka marks it data-dismissable-layer
-// and closes it from its own window listener) or the search box. Only a bare Esc goes back.
-onKeyStroke('Escape', (event) => {
-  if (event.target instanceof HTMLInputElement) return
-  if (document.querySelector('[data-dismissable-layer]')) return
-  if (stack.value.length > 0) pop()
-})
+onMounted(() => onBeforeUnmount(bindNavigationInputs(nav)))
+// A clicked alert notification asks the next (or already open) page to show its instrument.
+onBeforeUnmount(watchPendingInstrument(openInstrument))
 
-const notice = ref<string | null>(null)
-const { start: hideNoticeLater } = useTimeoutFn(() => (notice.value = null), 3000, {
-  immediate: false,
-})
 const status = useDataStatus()
 const timeFormat = new Intl.DateTimeFormat('zh-TW', {
   hour: '2-digit',
@@ -74,11 +69,6 @@ const statusText = computed(() => {
   const time = timeFormat.format(updatedAt)
   return failing ? `連線失敗 ${time}` : `${time} 更新`
 })
-
-function showNotice(message: string) {
-  notice.value = message
-  hideNoticeLater()
-}
 </script>
 
 <template>
@@ -87,40 +77,44 @@ function showNotice(message: string) {
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
     <header class="shrink-0 px-3 pt-3 pb-2">
-      <InstrumentSearch @error="showNotice" />
+      <InstrumentSearch @open="openInstrument" />
     </header>
-    <main class="flex-1 overflow-y-auto">
-      <InstrumentDetail
-        v-if="top?.kind === 'instrument'"
-        :key="top.id"
-        :instrument-id="top.id"
-        @back="pop"
-        @error="showNotice"
-      />
-      <SectorPage
-        v-else-if="top?.kind === 'sector'"
-        :key="top.sector.id"
-        :sector="top.sector"
-        @back="pop"
-        @error="showNotice"
-        @open="openInstrument"
-      />
-      <template v-else>
-        <IndexStrip @open="openInstrument" />
-        <WatchlistPanel v-if="section === 'watchlist'" @error="showNotice" @open="openInstrument" />
-        <SectorsPanel
-          v-else-if="section === 'sectors'"
-          @select="push({ kind: 'sector', sector: $event })"
+    <div class="relative min-h-0 flex-1">
+      <main class="h-full overflow-y-auto">
+        <InstrumentDetail
+          v-if="top?.kind === 'instrument'"
+          :key="top.id"
+          :instrument-id="top.id"
+          @back="nav.back()"
         />
-        <RankingsPanel v-else @error="showNotice" @open="openInstrument" />
-      </template>
-    </main>
-    <div
-      v-if="notice"
-      role="status"
-      class="mx-3 mb-2 rounded-md bg-warning-soft px-3 py-1.5 text-xs text-foreground"
-    >
-      {{ notice }}
+        <SectorPage
+          v-else-if="top?.kind === 'sector'"
+          :key="top.sector.id"
+          :sector="top.sector"
+          @back="nav.back()"
+          @open="openInstrument"
+        />
+        <GroupsPage
+          v-else-if="top?.kind === 'groups'"
+          @back="nav.back()"
+          @open="selectSection('watchlist')"
+        />
+        <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
+        <template v-else>
+          <IndexStrip @open="openInstrument" />
+          <WatchlistPanel
+            v-if="section === 'watchlist'"
+            @open="openInstrument"
+            @manage="nav.push({ kind: 'groups' })"
+          />
+          <SectorsPanel
+            v-else-if="section === 'sectors'"
+            @select="nav.push({ kind: 'sector', sector: $event })"
+          />
+          <RankingsPanel v-else @open="openInstrument" />
+        </template>
+      </main>
+      <ToastHost />
     </div>
     <footer class="flex h-9 shrink-0 items-center gap-2 border-t px-1.5 text-2xs">
       <nav class="flex items-center gap-0.5" aria-label="區塊">
@@ -150,6 +144,7 @@ function showNotice(message: string) {
       >
         {{ statusText }}
       </span>
+      <FooterMenu @groups="nav.push({ kind: 'groups' })" @about="nav.push({ kind: 'about' })" />
       <button
         type="button"
         :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"

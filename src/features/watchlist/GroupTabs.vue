@@ -6,6 +6,8 @@ import { canDeleteGroup, MAX_GROUP_NAME_LENGTH } from '@/domain/watchlist'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 
+import { attempt, deleteGroupWithUndo } from './actions'
+
 // Menus pull in reka's DropdownMenu; load them after first paint.
 const iconPlaceholder = (icon: typeof Ellipsis) => () =>
   h(
@@ -29,8 +31,8 @@ const GroupMenu = defineAsyncComponent({
   delay: 0,
 })
 
-/** Store mutations throw WatchlistError for user-facing limits; the parent shows them. */
-const props = defineProps<{ attempt: (action: () => void) => void; viewLabel: string }>()
+const props = defineProps<{ viewLabel: string }>()
+const emit = defineEmits<{ manage: [] }>()
 
 const watchlist = useWatchlist()
 const activeId = computed(() => watchlist.activeGroup.value?.id)
@@ -52,16 +54,16 @@ async function startRename() {
 function commitRename() {
   const id = editingId.value
   editingId.value = null
-  if (id && draft.value.trim()) props.attempt(() => watchlist.renameGroup(id, draft.value))
+  if (id && draft.value.trim()) attempt(() => watchlist.renameGroup(id, draft.value))
 }
 
 function addGroup() {
-  props.attempt(() => watchlist.createGroup(`群組${(watchlist.groups.value?.length ?? 0) + 1}`))
+  attempt(() => watchlist.createGroup(`群組${(watchlist.groups.value?.length ?? 0) + 1}`))
 }
 
 function deleteActive() {
   const id = activeId.value
-  if (id) props.attempt(() => watchlist.deleteGroup(id))
+  if (id) deleteGroupWithUndo(id)
 }
 </script>
 
@@ -77,7 +79,7 @@ function deleteActive() {
           aria-label="群組名稱"
           class="h-6 w-24 shrink-0 rounded-md border border-ring bg-surface px-2 text-xs outline-none"
           @keydown.enter="commitRename"
-          @keydown.esc="editingId = null"
+          @keydown.esc.prevent="editingId = null"
           @blur="commitRename"
         />
         <button
@@ -107,6 +109,11 @@ function deleteActive() {
       </button>
     </div>
     <ViewMenu />
-    <GroupMenu :can-delete="canDelete" @rename="startRename" @delete="deleteActive" />
+    <GroupMenu
+      :can-delete="canDelete"
+      @rename="startRename"
+      @delete="deleteActive"
+      @manage="emit('manage')"
+    />
   </nav>
 </template>
