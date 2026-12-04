@@ -122,7 +122,23 @@ describe('normalizeQuoteExtras for indices (recorded 2026-12-04 13:20 Taipei, in
     expect(extras[TAIEX]!.turnover).toBe(791_001e6)
   })
 
-  it('has no breadth for a stock', () => {
+  it('has no breadth for a stock, nor for a future whose indexMeta is all zeros', () => {
+    const zeros = Object.fromEntries(
+      [
+        'upCount',
+        'limitUpCount',
+        'downCount',
+        'limitDownCount',
+        'unchangeCount',
+        'noDealCount',
+      ].map((key) => [key, { raw: '0' }]),
+    )
+    const future = normalizeQuoteExtras(
+      stockListExtrasSchema.parse([{ symbol: 'WTX&', indexMeta: zeros }]),
+      yahooLookup([TX_NEAR]),
+    )
+    expect(future[TX_NEAR]!.breadth).toBeNull()
+
     const stocks = normalizeQuoteExtras(
       stockListExtrasSchema.parse(extrasFixture),
       yahooLookup(['tse:2330']),

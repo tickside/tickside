@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { PanelRight, PanelTop } from '@lucide/vue'
 import { onKeyStroke, useTimeoutFn } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 
 import IndexStrip from '@/features/market-overview/IndexStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
@@ -11,6 +11,7 @@ import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@/domain/instrument'
 import type { Sector } from '@/domain/sectors'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
+import { watchPendingInstrument } from '@/platform/user-data/navigation-storage'
 import { useDataStatus } from '@/queries/status'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
@@ -40,6 +41,9 @@ function pop() {
   stack.value = stack.value.slice(0, -1)
 }
 const openInstrument = (id: InstrumentId) => push({ kind: 'instrument', id })
+
+// A clicked alert notification asks the next (or already open) page to show its instrument.
+onBeforeUnmount(watchPendingInstrument(openInstrument))
 function selectSection(id: SectionId) {
   stack.value = []
   ui.set('section', id)
@@ -91,6 +95,7 @@ function showNotice(message: string) {
         :key="top.id"
         :instrument-id="top.id"
         @back="pop"
+        @error="showNotice"
       />
       <SectorPage
         v-else-if="top?.kind === 'sector'"

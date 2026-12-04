@@ -10,7 +10,7 @@
 |---|---|---|---|
 | popup | `src/entrypoints/popup/` | 開啟時才存在，點旁邊就銷毀 | 隨點隨看 |
 | side panel | `src/entrypoints/sidepanel/` | 側邊欄開著就一直存在 | 常駐看盤 |
-| background（service worker） | `src/entrypoints/background.ts`（**尚未建立**） | 閒置約 30 秒就會被瀏覽器終止 | 提醒、badge、定期抓大型資料 |
+| background（service worker） | `src/entrypoints/background/` | 閒置約 30 秒就會被瀏覽器終止 | 每 30 秒的 tick：提醒、badge（[ADR 0009](../decisions/0009-background-alerts.md)） |
 
 - popup 與 side panel 掛載**同一個 Vue app**（`src/app/mount.ts`），只差 `surface` 參數，版面依寬度調整。
 - 切換方式在 `platform/surface-switch.ts`。
@@ -90,7 +90,7 @@
 
 ```
 src/
-  entrypoints/        WXT 入口（popup、sidepanel；之後加 background）
+  entrypoints/        WXT 入口（popup、sidepanel、background/：tick 流程與 badge）
   app/                App.vue、mount.ts
   features/           每個功能一個資料夾，例如 market-overview/
   queries/            query-client.ts、各資料的 useXxx()
@@ -185,7 +185,13 @@ IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 - `zonedClock` 用 `Intl` 計算當地時間，夏令時間由瀏覽器處理。
 - `Quote.volume` 與五檔的數量都使用該市場的單位。Yahoo 回傳的台股量是「股」，normalize 時會換算成「張」。
 
+## 背景（service worker）
+
+- 規則與取捨見 [ADR 0009](../decisions/0009-background-alerts.md)。流程在 `entrypoints/background/tick.ts` 的 `runTick`，所有外部依賴（storage、抓資料、通知、badge、時間）都用參數注入，測試不需要瀏覽器。
+- 背景直接組合 `data/`（`data/sources/quotes.ts` 的 `fetchQuotes` 依市場分流，與頁面共用來源與限流器）與 `compute/`（`compute/alerts.ts` 的 `dueAlerts`）。
+- 瀏覽器 API 包在 `platform/background-apis.ts`（鬧鐘、通知、badge、打開 side panel）。
+- 頁面與背景之間只透過 storage 溝通：提醒（sync `alerts`）、背景暫存（local `background`）、通知點擊後要開啟的商品（local `navigation.pending`，App 用 `watchPendingInstrument` 監看）。
+
 ## 開放問題
 
 - **期貨指定月份合約**（例如 `WTXU6`）的代號格式已支援，但還沒有換月與到期資料。
-- **background service worker** 尚未建立。預計放入提醒（`chrome.alarms`）、工具列 badge、每週抓 TDCC。

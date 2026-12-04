@@ -1,8 +1,7 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 
-import { fetchMisQuotes } from '@/data/sources/mis/stock-info'
-import { fetchYahooQuotes } from '@/data/sources/yahoo/stock-list'
+import { QUOTE_FETCHERS, quoteSourceOf, type QuoteSource } from '@/data/sources/quotes'
 import { venueOf, type InstrumentId } from '@/domain/instrument'
 import { isQuoteWindow } from '@/domain/market'
 import { mergeNewer, type Quote } from '@/domain/quote'
@@ -11,22 +10,9 @@ import { useMarketCalendars, type MarketCalendars } from './calendars'
 
 export const QUOTE_POLL_MS = 5_000
 
-type QuoteSource = 'mis' | 'yahoo'
 type QuoteMap = Record<InstrumentId, Quote>
 
-/** TWSE/TPEx come from MIS (closest to real time); futures and US stocks from Yahoo. */
-export function quoteSourceOf(id: InstrumentId): QuoteSource {
-  const venue = venueOf(id)
-  return venue === 'tse' || venue === 'otc' ? 'mis' : 'yahoo'
-}
-
-const FETCHERS: Record<
-  QuoteSource,
-  (ids: InstrumentId[], signal: AbortSignal) => Promise<QuoteMap>
-> = {
-  mis: fetchMisQuotes,
-  yahoo: fetchYahooQuotes,
-}
+export { quoteSourceOf }
 
 export const quoteKeys = {
   all: ['quotes'] as const,
@@ -45,7 +31,7 @@ function useSourceQuotes(
   return useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
-      const next = await FETCHERS[source](ids.value, signal)
+      const next = await QUOTE_FETCHERS[source](ids.value, signal)
       return mergeNewer(queryClient.getQueryData<QuoteMap>(key.value), next)
     },
     enabled: computed(() => ids.value.length > 0),

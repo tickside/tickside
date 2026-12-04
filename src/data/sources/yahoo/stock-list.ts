@@ -143,7 +143,7 @@ function breadthOf(meta: z.infer<typeof extrasSchema>[number]['indexMeta']): Mar
   const up = rawNumber(meta.upCount)
   const down = rawNumber(meta.downCount)
   if (up === null || down === null) return null
-  return {
+  const breadth = {
     up,
     limitUp: rawNumber(meta.limitUpCount) ?? 0,
     down,
@@ -151,6 +151,8 @@ function breadthOf(meta: z.infer<typeof extrasSchema>[number]['indexMeta']): Mar
     unchanged: rawNumber(meta.unchangeCount) ?? 0,
     noTrade: rawNumber(meta.noDealCount) ?? 0,
   }
+  // Futures carry an indexMeta of zeros (verified 2026-12-04 on WTX&): no breadth to show.
+  return breadth.up + breadth.down + breadth.unchanged + breadth.noTrade > 0 ? breadth : null
 }
 
 export function normalizeQuoteExtras(

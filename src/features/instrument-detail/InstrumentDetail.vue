@@ -12,6 +12,7 @@ import { useQuotes } from '@/queries/quotes'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 import ValuationSection from './ValuationSection.vue'
+import AlertsSection from './AlertsSection.vue'
 import BreadthSection from './BreadthSection.vue'
 import NewsSection from './NewsSection.vue'
 import OrderBook from './OrderBook.vue'
@@ -26,7 +27,7 @@ const ChartPanel = defineAsyncComponent({
 })
 
 const props = defineProps<{ instrumentId: InstrumentId }>()
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; error: [message: string] }>()
 
 const quotes = useQuotes(() => [props.instrumentId])
 const quote = computed(() => quotes.data.value[props.instrumentId])
@@ -84,6 +85,7 @@ const exRights = useExRights(() => props.instrumentId)
           :extras="extras.data.value"
         />
       </section>
+      <AlertsSection :instrument-id="instrumentId" :quote="quote" @error="emit('error', $event)" />
       <BreadthSection v-if="extras.data.value?.breadth" :breadth="extras.data.value.breadth" />
       <ValuationSection
         :instrument-id="instrumentId"

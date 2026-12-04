@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Ellipsis } from '@lucide/vue'
+import { ArrowDown, ArrowUp, Bell, Ellipsis } from '@lucide/vue'
 import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
 
 import type { TechnicalSnapshot } from '@/compute/technical'
@@ -9,6 +9,7 @@ import type { InstrumentId } from '@/domain/instrument'
 import type { Quote } from '@/domain/quote'
 import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
 import { useMarketPhases } from '@/queries/market-phase'
+import { useAlerts } from '@/stores/alerts'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 
@@ -33,6 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
 const watchlist = useWatchlist()
+const alerts = useAlerts()
 const phaseOf = useMarketPhases()
 
 const rows = computed(() =>
@@ -213,6 +215,11 @@ const indicator = computed(() => {
             <div class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
               <span>{{ row.code }}</span>
               <span v-if="row.status">{{ row.status }}</span>
+              <Bell
+                v-if="alerts.watched.value.has(row.id)"
+                class="size-3 self-center text-primary"
+                aria-label="有提醒"
+              />
             </div>
           </div>
           <button

@@ -273,6 +273,17 @@
     outline-offset: 1px;
   }
 
+  /* Number fields are typed into, never nudged: the native spinner is unthemed browser chrome. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--color-border-strong) transparent;
