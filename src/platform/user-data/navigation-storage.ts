@@ -3,27 +3,31 @@ import { isInstrumentId, type InstrumentId } from '@/domain/instrument'
 import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
 
 /**
- * An instrument a page should open on start, set by the background when a notification is clicked
- * (ADR 0009). Read once and cleared.
+ * Where a page should open on start, set by the background when a notification is clicked
+ * (ADR 0009): an instrument, or the alerts page for a notification about several instruments.
+ * Read once and cleared.
  */
+export type PendingTarget = InstrumentId | 'alerts'
+
 const KEY = 'navigation.pending'
 
-export async function setPendingInstrument(id: InstrumentId): Promise<void> {
-  await writeKeys('local', { [KEY]: id })
+export async function setPendingTarget(target: PendingTarget): Promise<void> {
+  await writeKeys('local', { [KEY]: target })
 }
 
-export async function takePendingInstrument(): Promise<InstrumentId | null> {
+export async function takePendingTarget(): Promise<PendingTarget | null> {
   const value = (await readKeys('local', [KEY]))[KEY]
   if (value === undefined) return null
   await removeKeys('local', [KEY])
+  if (value === 'alerts') return value
   return typeof value === 'string' && isInstrumentId(value) ? value : null
 }
 
-/** Calls `open` with a pending instrument now and whenever one is set later (e.g. the panel is open). */
-export function watchPendingInstrument(open: (id: InstrumentId) => void): () => void {
+/** Calls `open` with a pending target now and whenever one is set later (e.g. the panel is open). */
+export function watchPendingTarget(open: (target: PendingTarget) => void): () => void {
   const take = () =>
-    void takePendingInstrument().then((id) => {
-      if (id) open(id)
+    void takePendingTarget().then((target) => {
+      if (target) open(target)
     })
   take()
   return onKeysChanged('local', (keys) => {

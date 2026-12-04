@@ -47,7 +47,7 @@ const TechnicalPanel = defineAsyncComponent({
  * fetches nothing.
  */
 const props = defineProps<{ instrumentId: InstrumentId }>()
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; editAlert: [alertId?: string]; allAlerts: [] }>()
 
 const quotes = useQuotes(() => [props.instrumentId])
 const quote = computed(() => quotes.data.value[props.instrumentId])
@@ -58,9 +58,7 @@ const extras = useQuoteExtras(() => props.instrumentId)
 const valuation = useValuation(() => props.instrumentId)
 const exRights = useExRights(() => props.instrumentId)
 const alerts = useAlerts()
-const armedAlerts = computed(
-  () => alerts.forInstrument(props.instrumentId).filter((alert) => alert.firedAt === null).length,
-)
+const armedAlerts = computed(() => alerts.activeCount(props.instrumentId))
 
 const isStock = computed(() => {
   const venue = venueOf(props.instrumentId)
@@ -237,8 +235,12 @@ const tab = computed({
     </TabsContent>
 
     <TabsContent value="alerts">
-      <AlertsSection v-if="quote" :instrument-id="instrumentId" :quote="quote" />
-      <Spinner v-else-if="!quoteError" class="py-10" />
+      <AlertsSection
+        :instrument-id="instrumentId"
+        :name="label.name"
+        @edit="emit('editAlert', $event)"
+        @all="emit('allAlerts')"
+      />
     </TabsContent>
   </TabsRoot>
 </template>

@@ -22,10 +22,11 @@
 | sync | `watchlist.index` | `{ v: 1, order: string[] }`：群組顯示順序 |
 | sync | `watchlist.group.<id>` | `{ v: 1, name, items: InstrumentId[] }`：**一個群組一個 item** |
 | sync | `settings` | `{ v: 1, theme, trend, watchlistView, watchlistColumns, chartOverlays, chartPane }`：檢視模式、自訂欄位與圖表指標跨電腦同步 |
-| sync | `alerts` | `{ v: 1, items: Alert[] }`：所有提醒，最多 50 個（[ADR 0009](0009-background-alerts.md)） |
-| local | `background` | `{ v: 1, previous, holidays, badge }`：背景的暫存狀態（上次的漲停狀態、休市日快取、最後的 badge） |
-| local | `navigation.pending` | `InstrumentId`：通知被點擊後要打開的商品，App 讀取後刪除 |
-| local | `ui` | `{ v: 1, activeGroupId, watchlistSort, section, rankingKind, twMarket }`：目前群組、表頭排序、區塊、排行種類、上市／上櫃（各裝置各自記住；`stores/ui.ts`） |
+| sync | `alert.<id>` | `{ v: 2, ...Alert }`：一個提醒一個 item，最多 100 個（[ADR 0011](0011-alerts-v2.md)；v1 的 `alerts` 會自動轉換） |
+| local | `background` | `{ v: 1, samples, held, holidays, badge }`：背景的暫存狀態（提醒用的近期樣本與成立狀態、休市日快取、最後的 badge） |
+| local | `alerts.log` | `{ v: 1, entries }`：提醒的觸發紀錄，只有背景寫入（ADR 0011） |
+| local | `navigation.pending` | `InstrumentId` 或 `alerts`：通知被點擊後要打開的商品或提醒總覽，App 讀取後刪除 |
+| local | `ui` | `{ v: 1, activeGroupId, watchlistSort, section, rankingKind, twMarket, detailTab, chartPeriod, alertsSeenAt }`：目前群組、表頭排序、區塊、排行種類、上市／上櫃、詳情分頁、K 線週期、提醒紀錄的已讀時間點（各裝置各自記住；`stores/ui.ts`） |
 | local | `query-cache` | `{ v, entries: [{ key, data, updatedAt }] }`：TanStack Query 快照（報價、1 分 K、證券清單），約 140 KB |
 | local | （之後）集保等參考資料 | 可以很大，不同步 |
 

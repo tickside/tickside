@@ -1,76 +1,99 @@
-import type { Alert, AlertCondition } from '@/domain/alerts'
+import type { Alert } from '@/domain/alerts'
 import type { InstrumentId } from '@/domain/instrument'
-import { changeRatio, type Quote } from '@/domain/quote'
+import { marketOf, zonedClock } from '@/domain/market'
+import type { Quote } from '@/domain/quote'
 
-/** What the previous check saw for an instrument; needed for "limit up opened". */
-export interface PreviousState {
-  atLimitUp: boolean
-}
+import {
+  conditionHolds,
+  historyFor,
+  metricValue,
+  type MetricValue,
+  type Sample,
+} from './alert-metrics'
 
-export function atLimitUp(quote: Quote): boolean {
-  return quote.price !== null && quote.limitUp !== null && quote.price >= quote.limitUp
-}
+/** Key of an (alert, instrument) pair in per-target state. */
+export const pairKey = (alertId: string, id: InstrumentId) => `${alertId}|${id}`
 
-export function atLimitDown(quote: Quote): boolean {
-  return quote.price !== null && quote.limitDown !== null && quote.price <= quote.limitDown
-}
-
-/** Whether `condition` holds for `quote` now. A quote without a trade yet satisfies nothing. */
-export function conditionHolds(
-  condition: AlertCondition,
-  quote: Quote,
-  previous: PreviousState | undefined,
+/**
+ * Whether a target whose conditions hold now should notify, by the alert's repeat mode
+ * (domain/alerts.ts `AlertRepeat`). `wasHeld` is whether they held on the previous check.
+ */
+export function shouldNotify(
+  alert: Pick<Alert, 'repeat' | 'cooldownMinutes' | 'fired'>,
+  id: InstrumentId,
+  wasHeld: boolean,
+  now: number,
 ): boolean {
-  if (quote.price === null) return false
-  switch (condition.kind) {
-    case 'price-above':
-      return quote.price >= condition.price
-    case 'price-below':
-      return quote.price <= condition.price
-    case 'change-above': {
-      const ratio = changeRatio(quote)
-      return ratio !== null && ratio >= condition.ratio
+  const last = alert.fired[id]
+  switch (alert.repeat) {
+    case 'once':
+      return last === undefined
+    case 'daily': {
+      if (last === undefined) return true
+      const { timeZone } = marketOf(id)
+      return zonedClock(new Date(last), timeZone).date !== zonedClock(new Date(now), timeZone).date
     }
-    case 'change-below': {
-      const ratio = changeRatio(quote)
-      return ratio !== null && ratio <= condition.ratio
-    }
-    case 'limit-up':
-      return atLimitUp(quote)
-    case 'limit-down':
-      return atLimitDown(quote)
-    case 'limit-up-opened':
-      return previous?.atLimitUp === true && !atLimitUp(quote)
+    case 'rearm':
+      return !wasHeld && (last === undefined || now - last >= alert.cooldownMinutes * 60_000)
     default:
       return false
   }
 }
 
-/**
- * Alerts that fire on this check: not fired yet, quoted now, and their condition holds
- * (ADR 0009: single-shot, and an alert that already holds when created fires on the next check).
- */
-export function dueAlerts(
-  alerts: readonly Alert[],
-  quotes: Partial<Record<InstrumentId, Quote>>,
-  previous: Partial<Record<InstrumentId, PreviousState>>,
-): Alert[] {
-  return alerts.filter((alert) => {
-    if (alert.firedAt !== null) return false
-    const quote = quotes[alert.instrumentId]
-    return (
-      quote !== undefined && conditionHolds(alert.condition, quote, previous[alert.instrumentId])
-    )
-  })
+export interface Firing {
+  alert: Alert
+  instrumentId: InstrumentId
+  quote: Quote
+  /** Each condition's value at the time, in order. */
+  values: MetricValue[]
 }
 
-/** The state to remember for the next check. */
-export function nextPreviousState(
-  quotes: Partial<Record<InstrumentId, Quote>>,
-): Partial<Record<InstrumentId, PreviousState>> {
-  const result: Partial<Record<InstrumentId, PreviousState>> = {}
-  for (const quote of Object.values(quotes)) {
-    if (quote) result[quote.id] = { atLimitUp: atLimitUp(quote) }
+export interface EvaluationInput {
+  alerts: readonly Alert[]
+  /** Instruments each alert checks now (`activeMembers`), by alert id. */
+  members: ReadonlyMap<string, readonly InstrumentId[]>
+  quotes: Partial<Record<InstrumentId, Quote>>
+  /** Samples from earlier checks, by instrument. */
+  samples: Partial<Record<InstrumentId, readonly Sample[]>>
+  /** Pairs (`pairKey`) whose conditions held on their last check. */
+  held: ReadonlySet<string>
+  now: number
+}
+
+/**
+ * One check over every alert and target with a quote. Returns what notifies now and the pairs
+ * that hold, to remember for `rearm`. Pairs not checked this time (no quote, market closed) keep
+ * their previous state.
+ */
+export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; held: Set<string> } {
+  const { alerts, members, quotes, samples, now } = input
+  const firings: Firing[] = []
+  const held = new Set<string>()
+  const live = new Set<string>(alerts.map((alert) => alert.id))
+  const checked = new Set<string>()
+
+  for (const alert of alerts) {
+    for (const id of members.get(alert.id) ?? []) {
+      const quote = quotes[id]
+      if (!quote) continue
+      const key = pairKey(alert.id, id)
+      checked.add(key)
+      const context = { quote, history: historyFor(id, samples[id] ?? [], now), now }
+      const holds = alert.conditions.every((condition) => conditionHolds(condition, context))
+      if (!holds) continue
+      held.add(key)
+      if (shouldNotify(alert, id, input.held.has(key), now)) {
+        firings.push({
+          alert,
+          instrumentId: id,
+          quote,
+          values: alert.conditions.map((condition) => metricValue(condition, context)),
+        })
+      }
+    }
   }
-  return result
+  for (const key of input.held) {
+    if (!checked.has(key) && live.has(key.split('|')[0]!)) held.add(key)
+  }
+  return { firings, held }
 }

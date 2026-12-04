@@ -24,12 +24,23 @@ const groupSchema = z.object({ v: z.literal(1), name: z.string(), items: z.array
 /** Reads all groups in display order; seeds the defaults on first run. Corrupt groups are skipped. */
 export async function loadWatchlist(): Promise<WatchlistGroup[]> {
   const stored = await readKeys('sync', null)
-  const index = indexSchema.safeParse(stored[INDEX_KEY])
-  if (!index.success) {
+  const groups = parseGroups(stored)
+  if (!groups) {
     const defaults = DEFAULT_GROUPS.map((group) => ({ ...group, items: [...group.items] }))
     await saveWatchlist(defaults, [])
     return defaults
   }
+  return groups
+}
+
+/** Reads the groups without seeding defaults (the background must not write user data). */
+export async function peekWatchlist(): Promise<WatchlistGroup[]> {
+  return parseGroups(await readKeys('sync', null)) ?? []
+}
+
+function parseGroups(stored: Record<string, unknown>): WatchlistGroup[] | null {
+  const index = indexSchema.safeParse(stored[INDEX_KEY])
+  if (!index.success) return null
   return index.data.order.flatMap((id) => {
     const group = groupSchema.safeParse(stored[groupKey(id)])
     if (!group.success) {

@@ -1,36 +1,56 @@
-import { dueAlerts, nextPreviousState } from '@/compute/alerts'
-import { describeCondition, markFired, type Alert } from '@/domain/alerts'
-import { displayLabel } from '@/domain/directory'
+import { appendSample, conditionsApply, sampleOf } from '@/compute/alert-metrics'
+import { evaluateAlerts, type Firing } from '@/compute/alerts'
+import { activeMembers, recordFirings, type Alert, type GroupMembers } from '@/domain/alerts'
 import { isInstrumentId, venueOf, type InstrumentId } from '@/domain/instrument'
 import { isQuoteWindow, taipeiDate, type HolidayCalendar } from '@/domain/market'
 import type { Quote } from '@/domain/quote'
 import { nyseHolidays } from '@/domain/us-holidays'
+import {
+  describeConditions,
+  firingDetail,
+  formatTargetOf,
+  instrumentName,
+  targetLabel,
+} from '@/features/alerts/text'
 import type { Badge } from '@/platform/background-apis'
+import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import type { BackgroundState } from '@/platform/user-data/background-state'
-import { formatChangeOf, formatPercent, formatPriceOf } from '@/ui/format'
+import type { PendingTarget } from '@/platform/user-data/navigation-storage'
 
 import { BADGE_IDS, buildBadge } from './badge'
 
 export interface TickDeps {
   now: () => Date
   loadAlerts: () => Promise<Alert[]>
-  saveAlerts: (alerts: Alert[]) => Promise<void>
+  saveAlerts: (next: Alert[], previous: Alert[]) => Promise<void>
+  /** Watchlist groups, read only when a group-wide alert needs them. */
+  loadGroups: () => Promise<GroupMembers[]>
   loadState: () => Promise<BackgroundState>
   saveState: (state: BackgroundState) => Promise<void>
   loadTrend: () => Promise<'red-up' | 'green-up'>
   fetchQuotes: (ids: InstrumentId[]) => Promise<Partial<Record<InstrumentId, Quote>>>
   fetchTwHolidays: (year: number) => Promise<string[]>
   notify: (id: string, title: string, message: string) => Promise<void>
+  appendLog: (entries: AlertLogEntry[], now: number) => Promise<void>
   setBadge: (badge: Badge) => Promise<void>
 }
 
 const HOLIDAY_MAX_AGE_MS = 7 * 24 * 60 * 60_000
+/** Instruments listed by name in a notification about several; the rest are counted. */
+const NAMES_IN_NOTIFICATION = 4
 
-/** Notification ids carry the instrument so a click can open it without another lookup. */
-export const notificationId = (alert: Alert) => `alert|${alert.id}|${alert.instrumentId}`
-export function instrumentOfNotification(id: string): InstrumentId | null {
-  const [prefix, , instrument] = id.split('|')
-  return prefix === 'alert' && instrument && isInstrumentId(instrument) ? instrument : null
+/**
+ * Notification ids carry where a click should go: `alert|<alert>|<instrument>` for one
+ * instrument, `alert|<alert>|*` for several (opens the alerts page).
+ */
+export const notificationId = (alertId: string, instrument: InstrumentId | null) =>
+  `alert|${alertId}|${instrument ?? '*'}`
+
+export function targetOfNotification(id: string): PendingTarget | null {
+  const [prefix, , target] = id.split('|')
+  if (prefix !== 'alert' || !target) return null
+  if (target === '*') return 'alerts'
+  return isInstrumentId(target) ? target : null
 }
 
 async function holidayCalendar(deps: TickDeps, state: BackgroundState, now: Date) {
@@ -50,15 +70,30 @@ async function holidayCalendar(deps: TickDeps, state: BackgroundState, now: Date
   return holidays
 }
 
+/** Instruments each alert checks now: active members its conditions apply to. */
+function membersByAlert(alerts: readonly Alert[], groups: readonly GroupMembers[]) {
+  return new Map(
+    alerts.map((alert) => [
+      alert.id,
+      activeMembers(alert, groups).filter((id) => conditionsApply(alert.conditions, id)),
+    ]),
+  )
+}
+
 /**
- * One background check (ADR 0009): quotes for armed alerts and the badge, but only for
- * instruments whose market can move right now; fires due alerts once; refreshes the badge.
- * Returns early, without network, when nothing is in session.
+ * One background check (ADR 0009, docs/plans/alerts-v2.md): quotes for what active alerts watch
+ * and for the badge, but only for markets that can move right now; evaluates every alert ×
+ * instrument; notifies (one notification per alert per check), logs and records what fired;
+ * refreshes the badge. Returns early, without network, when nothing is in session.
  */
 export async function runTick(deps: TickDeps): Promise<void> {
   const now = deps.now()
+  const at = now.getTime()
   const [alerts, state] = await Promise.all([deps.loadAlerts(), deps.loadState()])
-  const armed = alerts.filter((alert) => alert.firedAt === null)
+  const needsGroups = alerts.some((alert) => alert.enabled && alert.target.kind === 'group')
+  const groups = needsGroups ? await deps.loadGroups() : []
+  const members = membersByAlert(alerts, groups)
+  const watched = new Set([...members.values()].flat())
 
   const holidays = await holidayCalendar(deps, state, now)
   const tw: HolidayCalendar = new Set(holidays?.dates ?? [])
@@ -70,7 +105,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     us: new Set([...nyseHolidays(year), ...nyseHolidays(year + 1)]),
   }
 
-  const wanted = new Set<InstrumentId>([...armed.map((alert) => alert.instrumentId), ...BADGE_IDS])
+  const wanted = new Set<InstrumentId>([...watched, ...BADGE_IDS])
   const live = [...wanted].filter((id) => isQuoteWindow(venueOf(id), now, calendars[venueOf(id)]))
   // Never shown a badge yet (fresh install after the close): fetch its quotes once anyway.
   if (state.badge === null) live.push(...BADGE_IDS.filter((id) => !live.includes(id)))
@@ -80,37 +115,74 @@ export async function runTick(deps: TickDeps): Promise<void> {
   }
 
   const quotes = await deps.fetchQuotes(live)
-  const due = dueAlerts(armed, quotes, state.previous)
+  const { firings, held } = evaluateAlerts({
+    alerts,
+    members,
+    quotes,
+    samples: state.samples,
+    held: new Set(state.held),
+    now: at,
+  })
 
-  for (const alert of due) {
-    const quote = quotes[alert.instrumentId]!
-    const label = displayLabel(alert.instrumentId, quote.name)
-    const id = alert.instrumentId
-    const condition = describeCondition(alert.condition, {
-      price: (value) => formatPriceOf(id, value),
-      percent: formatPercent,
-    })
-    const ratio = quote.price === null ? null : quote.price / quote.prevClose - 1
-    await deps.notify(
-      notificationId(alert),
-      `${label.name} ${label.code}`,
-      `${condition}：現價 ${formatPriceOf(id, quote.price)}（${formatChangeOf(id, quote.price === null ? null : quote.price - quote.prevClose, quote.prevClose)}，${formatPercent(ratio)}）`,
+  if (firings.length > 0) {
+    await notifyFirings(deps, firings, groups)
+    await deps.appendLog(
+      firings.map((firing, i) => ({
+        id: `${at.toString(36)}-${i}`,
+        alertId: firing.alert.id,
+        instrumentId: firing.instrumentId,
+        at,
+        name: instrumentName(firing.instrumentId, firing.quote.name),
+        condition: describeConditions(firing.alert.conditions, firing.instrumentId),
+        detail: firingDetail(firing),
+      })),
+      at,
     )
-  }
-  if (due.length > 0) {
     // Re-read so an alert edited in a page since the start of this tick is not overwritten.
     const latest = await deps.loadAlerts()
-    await deps.saveAlerts(markFired(latest, new Set(due.map((alert) => alert.id)), now.getTime()))
+    const fired = firings.map((firing) => ({
+      alertId: firing.alert.id,
+      instrumentId: firing.instrumentId,
+    }))
+    await deps.saveAlerts(recordFirings(latest, fired, at), latest)
   }
 
-  // Remember limit-up state only for instruments an alert still watches.
-  const watched = new Set<string>(armed.map((alert) => alert.instrumentId))
-  const previous = Object.fromEntries(
-    Object.entries({ ...state.previous, ...nextPreviousState(quotes) }).filter(([id]) =>
-      watched.has(id),
-    ),
-  )
+  // Samples only for instruments an alert still watches.
+  const samples: BackgroundState['samples'] = {}
+  for (const id of watched) {
+    const quote = quotes[id]
+    const history = state.samples[id] ?? []
+    const next = quote ? appendSample(id, history, sampleOf(quote, at)) : history
+    if (next.length > 0) samples[id] = next
+  }
+
   const badge = buildBadge(quotes, await deps.loadTrend())
   if (badge) await deps.setBadge(badge)
-  await deps.saveState({ previous, holidays, badge: badge ?? state.badge })
+  await deps.saveState({ samples, held: [...held], holidays, badge: badge ?? state.badge })
+}
+
+async function notifyFirings(deps: TickDeps, firings: readonly Firing[], groups: GroupMembers[]) {
+  const byAlert = Map.groupBy(firings, (firing) => firing.alert.id)
+  for (const [alertId, mine] of byAlert) {
+    const alert = mine[0]!.alert
+    if (mine.length === 1) {
+      const firing = mine[0]!
+      await deps.notify(
+        notificationId(alertId, firing.instrumentId),
+        instrumentName(firing.instrumentId, firing.quote.name),
+        `${describeConditions(alert.conditions, firing.instrumentId)}：${firingDetail(firing)}`,
+      )
+      continue
+    }
+    const ids = mine.map((firing) => firing.instrumentId)
+    const names = new Map(mine.map((firing) => [firing.instrumentId, firing.quote.name]))
+    const nameOf = (id: InstrumentId) => instrumentName(id, names.get(id))
+    const listed = ids.slice(0, NAMES_IN_NOTIFICATION).map(nameOf).join('、')
+    const more = ids.length > NAMES_IN_NOTIFICATION ? ` 等 ${ids.length} 檔` : ''
+    await deps.notify(
+      notificationId(alertId, null),
+      `${targetLabel(alert, groups, nameOf)}：${ids.length} 檔符合`,
+      `${describeConditions(alert.conditions, formatTargetOf(alert, ids))}：${listed}${more}`,
+    )
+  }
 }

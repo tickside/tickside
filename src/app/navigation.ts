@@ -9,6 +9,9 @@ export type Page =
   | { kind: 'sector'; sector: Sector }
   | { kind: 'groups' }
   | { kind: 'about' }
+  | { kind: 'alerts' }
+  /** Edits `alertId`, or creates an alert (for `instrumentId` when given). */
+  | { kind: 'alert-editor'; alertId?: string; instrumentId?: InstrumentId }
 
 /**
  * Pages read back from storage (a popup ⇄ side panel handoff). Anything unrecognised is dropped;
@@ -18,7 +21,17 @@ export function parsePages(value: unknown): Page[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((item: unknown): Page[] => {
     if (typeof item !== 'object' || item === null || !('kind' in item)) return []
-    if (item.kind === 'groups' || item.kind === 'about') return [{ kind: item.kind }]
+    if (item.kind === 'groups' || item.kind === 'about' || item.kind === 'alerts') {
+      return [{ kind: item.kind }]
+    }
+    if (item.kind === 'alert-editor') {
+      const alertId =
+        'alertId' in item && typeof item.alertId === 'string' ? item.alertId : undefined
+      const instrument = 'instrumentId' in item ? item.instrumentId : undefined
+      const instrumentId =
+        typeof instrument === 'string' && isInstrumentId(instrument) ? instrument : undefined
+      return [{ kind: 'alert-editor', alertId, instrumentId }]
+    }
     if (item.kind === 'instrument' && 'id' in item && typeof item.id === 'string') {
       return isInstrumentId(item.id) ? [{ kind: 'instrument', id: item.id }] : []
     }

@@ -1,0 +1,156 @@
+import { describe, expect, it } from 'vitest'
+
+import type { AlertCondition } from '@/domain/alerts'
+import type { InstrumentId } from '@/domain/instrument'
+import type { Quote } from '@/domain/quote'
+
+import {
+  appendSample,
+  conditionHolds,
+  conditionsApply,
+  historyFor,
+  metricValue,
+  sampleOf,
+  SAMPLE_WINDOW_MS,
+  type Sample,
+} from './alert-metrics'
+
+const quote = (price: number | null, extra: Partial<Quote> = {}): Quote => ({
+  id: 'tse:2330',
+  name: '台積電',
+  price,
+  prevClose: 100,
+  open: null,
+  high: null,
+  low: null,
+  volume: null,
+  limitUp: 110,
+  limitDown: 90,
+  bids: [],
+  asks: [],
+  time: 0,
+  ...extra,
+})
+
+const NOW = new Date('2026-12-03T10:00:00+08:00').getTime()
+const MIN = 60_000
+const sample = (minutesAgo: number, price: number | null, extra: Partial<Sample> = {}): Sample => ({
+  t: NOW - minutesAgo * MIN,
+  price,
+  high: price,
+  low: price,
+  atLimitUp: false,
+  ...extra,
+})
+
+const holds = (condition: AlertCondition, q: Quote, history: Sample[] = []) =>
+  conditionHolds(condition, { quote: q, history, now: NOW })
+const value = (condition: AlertCondition, q: Quote, history: Sample[] = []) =>
+  metricValue(condition, { quote: q, history, now: NOW })
+
+const move = (minutes: number): AlertCondition => ({
+  metric: 'move',
+  op: 'gte',
+  value: 0.02,
+  params: { minutes },
+})
+
+describe('price and change', () => {
+  it('compares thresholds inclusively', () => {
+    expect(holds({ metric: 'price', op: 'gte', value: 105 }, quote(105))).toBe(true)
+    expect(holds({ metric: 'price', op: 'gte', value: 105 }, quote(104.5))).toBe(false)
+    expect(holds({ metric: 'price', op: 'lte', value: 95 }, quote(95))).toBe(true)
+    expect(holds({ metric: 'change', op: 'gte', value: 0.05 }, quote(105))).toBe(true)
+    expect(holds({ metric: 'change', op: 'lte', value: -0.03 }, quote(97))).toBe(true)
+    expect(holds({ metric: 'change', op: 'lte', value: -0.03 }, quote(98))).toBe(false)
+  })
+
+  it('never holds before the first trade, or for an unknown metric', () => {
+    expect(holds({ metric: 'price', op: 'lte', value: 95 }, quote(null))).toBe(false)
+    expect(holds({ metric: 'from-the-future', op: 'gte', value: 0 }, quote(100))).toBe(false)
+  })
+})
+
+describe('intraday metrics', () => {
+  it('measures the open gap, drawdown from the high, rebound from the low and amplitude', () => {
+    const q = quote(97, { open: 103, high: 104, low: 96 })
+    expect(value({ metric: 'gap', op: 'gte', value: 0 }, q)).toBeCloseTo(0.03)
+    expect(value({ metric: 'drawdown', op: 'gte', value: 0 }, q)).toBeCloseTo(1 - 97 / 104)
+    expect(value({ metric: 'rebound', op: 'gte', value: 0 }, q)).toBeCloseTo(97 / 96 - 1)
+    expect(value({ metric: 'amplitude', op: 'gte', value: 0 }, q)).toBeCloseTo(0.08)
+  })
+
+  it('compares against the sample from N minutes ago', () => {
+    const history = [sample(6, 100), sample(5, 101), sample(1, 102.5)]
+    // 5 minutes ago the price was 101: +2.97 %.
+    expect(value(move(5), quote(104), history)).toBeCloseTo(104 / 101 - 1)
+    expect(holds(move(5), quote(104), history)).toBe(true)
+    // Within the last minute: +1.5 %, not enough.
+    expect(holds(move(1), quote(104), history)).toBe(false)
+    // Not watched long enough for a 10-minute window: unknown, never holds.
+    expect(value(move(10), quote(104), history)).toBeNull()
+  })
+
+  it('reports a new high or low only against an earlier check of the day', () => {
+    const newHigh: AlertCondition = { metric: 'new-high', op: 'true' }
+    const newLow: AlertCondition = { metric: 'new-low', op: 'true' }
+    const before = [sample(1, 101, { high: 102, low: 99 })]
+    expect(holds(newHigh, quote(103, { high: 103, low: 99 }), before)).toBe(true)
+    expect(holds(newHigh, quote(101, { high: 102, low: 99 }), before)).toBe(false)
+    expect(holds(newLow, quote(98, { high: 102, low: 98 }), before)).toBe(true)
+    // The first check of the day has nothing to compare with.
+    expect(holds(newHigh, quote(103, { high: 103, low: 99 }), [])).toBe(false)
+  })
+})
+
+describe('price limits', () => {
+  it('detects limit up / down and an opening after a check at the limit', () => {
+    expect(holds({ metric: 'at-limit-up', op: 'true' }, quote(110))).toBe(true)
+    expect(holds({ metric: 'at-limit-down', op: 'true' }, quote(90))).toBe(true)
+    const opened: AlertCondition = { metric: 'limit-up-opened', op: 'true' }
+    expect(holds(opened, quote(109.5), [sample(0.5, 110, { atLimitUp: true })])).toBe(true)
+    expect(holds(opened, quote(110), [sample(0.5, 110, { atLimitUp: true })])).toBe(false)
+    expect(holds(opened, quote(109.5), [sample(0.5, 109, { atLimitUp: false })])).toBe(false)
+    expect(holds(opened, quote(109.5), [])).toBe(false)
+  })
+
+  it('reads the queue bid at the limit-up price only while locked there', () => {
+    const thin: AlertCondition = { metric: 'limit-up-bid', op: 'lte', value: 500 }
+    const locked = quote(110, { bids: [{ price: 110, size: 320 }] })
+    expect(value(thin, locked)).toBe(320)
+    expect(holds(thin, locked)).toBe(true)
+    expect(holds(thin, quote(109.5, { bids: [{ price: 109.5, size: 10 }] }))).toBe(false)
+  })
+
+  it('does not apply to instruments without limits or comparable volume', () => {
+    const limitUp = [{ metric: 'at-limit-up', op: 'true' }] as const
+    expect(conditionsApply(limitUp, 'tse:2330')).toBe(true)
+    expect(conditionsApply(limitUp, 'fut:WTX&')).toBe(true)
+    expect(conditionsApply(limitUp, 'tse:t00')).toBe(false)
+    expect(conditionsApply(limitUp, 'us:AAPL')).toBe(false)
+    expect(conditionsApply([{ metric: 'volume', op: 'gte', value: 1 }], 'tse:t00')).toBe(false)
+    expect(conditionsApply([{ metric: 'nope', op: 'gte', value: 1 }], 'tse:2330')).toBe(false)
+  })
+})
+
+describe('samples', () => {
+  const id: InstrumentId = 'tse:2330'
+
+  it('keeps today within the window and starts empty on a new day', () => {
+    const old = sample(SAMPLE_WINDOW_MS / MIN + 1, 99)
+    const recent = sample(1, 100)
+    const yesterday = { ...sample(0, 98), t: NOW - 24 * 60 * MIN }
+    const next = appendSample(id, [yesterday, old, recent], sampleOf(quote(101), NOW))
+    expect(next.map((s) => s.price)).toEqual([100, 101])
+    expect(historyFor(id, [yesterday, recent], NOW)).toEqual([recent])
+  })
+
+  it('uses the market time zone for the day (a US session spans two Taipei dates)', () => {
+    const us: InstrumentId = 'us:AAPL'
+    // 2026-12-03 23:00 and 2026-12-04 01:00 Taipei are the same New York trading day.
+    const evening = new Date('2026-12-03T23:00:00+08:00').getTime()
+    const night = new Date('2026-12-04T01:00:00+08:00').getTime()
+    const before = { ...sample(0, 1), t: evening }
+    expect(historyFor(us, [before], night)).toEqual([before])
+  })
+})

@@ -25,6 +25,16 @@ export interface Quote {
   time: number
 }
 
+/** What one background check saw for an instrument (kept a few minutes for alert metrics). */
+export interface QuoteSample {
+  /** Check time (epoch ms). */
+  t: number
+  price: number | null
+  high: number | null
+  low: number | null
+  atLimitUp: boolean
+}
+
 export function change(quote: Quote): number | null {
   return quote.price === null ? null : quote.price - quote.prevClose
 }

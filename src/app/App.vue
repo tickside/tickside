@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, PanelRight, PanelTop, TriangleAlert } from '@lucide/vue'
+import { Bell, Ellipsis, PanelRight, PanelTop, TriangleAlert } from '@lucide/vue'
 import {
   computed,
   defineAsyncComponent,
@@ -13,6 +13,7 @@ import {
 } from 'vue'
 
 import { AboutPage } from '@/features/about'
+import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
 import { RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
@@ -23,13 +24,15 @@ import type { InstrumentId } from '@/domain/instrument'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import {
   watchHandoff,
-  watchPendingInstrument,
+  watchPendingTarget,
   writeHandoff,
 } from '@/platform/user-data/navigation-storage'
 import { useDataStatus } from '@/queries/status'
+import { useAlertLog } from '@/stores/alert-log'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import { PAGE_SEARCH } from '@/ui/page/search-key'
+import { toast } from '@/ui/toast/toast'
 import ToastHost from '@/ui/toast/ToastHost.vue'
 
 import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
@@ -68,8 +71,30 @@ function selectSection(id: SectionId) {
 }
 
 onMounted(() => onBeforeUnmount(bindNavigationInputs(nav)))
-// A clicked alert notification asks the next (or already open) page to show its instrument.
-onBeforeUnmount(watchPendingInstrument(openInstrument))
+const openAlerts = () => nav.push({ kind: 'alerts' })
+const editAlert = (alertId?: string, instrumentId?: InstrumentId) =>
+  nav.push({ kind: 'alert-editor', alertId, instrumentId })
+// A clicked alert notification asks the next (or already open) page to show its instrument, or
+// the alerts page when it was about several.
+onBeforeUnmount(
+  watchPendingTarget((target) => (target === 'alerts' ? openAlerts() : openInstrument(target))),
+)
+
+// Alerts that fire while a page is open also show here (the history is the source).
+const alertLog = useAlertLog()
+onBeforeUnmount(
+  alertLog.onArrival((added) => {
+    if (top.value?.kind === 'alerts') return
+    const [first] = added
+    if (added.length === 1 && first) {
+      toast(`${first.name}：${first.condition}`, {
+        action: { label: '查看', run: () => openInstrument(first.instrumentId) },
+      })
+    } else {
+      toast(`${added.length} 則提醒通知`, { action: { label: '查看', run: openAlerts } })
+    }
+  }),
+)
 
 // Search: always shown over a section; on a pushed page it is folded into the header's button
 // (or `/`) to give the page the height, and folds away again when it loses focus.
@@ -147,6 +172,8 @@ const statusText = computed(() => {
           :key="top.id"
           :instrument-id="top.id"
           @back="nav.back()"
+          @edit-alert="editAlert($event, $event ? undefined : top.id)"
+          @all-alerts="openAlerts"
         />
         <SectorPage
           v-else-if="top?.kind === 'sector'"
@@ -161,6 +188,19 @@ const statusText = computed(() => {
           @open="selectSection('watchlist')"
         />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
+        <AlertsPage
+          v-else-if="top?.kind === 'alerts'"
+          @back="nav.back()"
+          @edit="editAlert($event)"
+          @open="openInstrument"
+        />
+        <AlertEditor
+          v-else-if="top?.kind === 'alert-editor'"
+          :key="`${top.alertId ?? ''}|${top.instrumentId ?? ''}`"
+          :alert-id="top.alertId"
+          :instrument-id="top.instrumentId"
+          @back="nav.back()"
+        />
         <template v-else>
           <PinnedStrip @open="openInstrument" />
           <WatchlistPanel
@@ -211,6 +251,21 @@ const statusText = computed(() => {
         />
         <span class="truncate">{{ statusText }}</span>
       </span>
+      <button
+        type="button"
+        :aria-label="alertLog.unread.value > 0 ? `提醒，${alertLog.unread.value} 則未讀` : '提醒'"
+        title="提醒"
+        :aria-current="top?.kind === 'alerts' ? 'page' : undefined"
+        class="relative grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+        @click="openAlerts"
+      >
+        <Bell class="size-3.5" />
+        <span
+          v-if="alertLog.unread.value > 0"
+          class="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
+          aria-hidden="true"
+        />
+      </button>
       <FooterMenu @groups="nav.push({ kind: 'groups' })" @about="nav.push({ kind: 'about' })" />
       <button
         type="button"

@@ -11,12 +11,14 @@ import {
   openSidePanel,
   setBadge,
 } from '@/platform/background-apis'
+import { appendAlertLog } from '@/platform/user-data/alert-log-storage'
 import { loadAlerts, saveAlerts } from '@/platform/user-data/alerts-storage'
 import { loadBackgroundState, saveBackgroundState } from '@/platform/user-data/background-state'
-import { setPendingInstrument } from '@/platform/user-data/navigation-storage'
+import { setPendingTarget } from '@/platform/user-data/navigation-storage'
 import { loadSettings } from '@/platform/user-data/settings-storage'
+import { peekWatchlist } from '@/platform/user-data/watchlist-storage'
 
-import { instrumentOfNotification, runTick } from './tick'
+import { runTick, targetOfNotification } from './tick'
 
 const TICK = 'tick'
 /** Chrome's minimum alarm period (ADR 0009). */
@@ -30,12 +32,14 @@ function tick() {
     now: () => new Date(),
     loadAlerts,
     saveAlerts,
+    loadGroups: peekWatchlist,
     loadState: loadBackgroundState,
     saveState: saveBackgroundState,
     loadTrend: async () => (await loadSettings()).trend,
     fetchQuotes: (ids) => fetchQuotes(ids),
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
     notify,
+    appendLog: appendAlertLog,
     setBadge,
   })
     .catch((error: unknown) => console.error('[tickside] background tick failed', error))
@@ -49,10 +53,10 @@ export default defineBackground(() => {
   onAlarm(TICK, tick)
 
   onNotificationClicked((id) => {
-    const instrument = instrumentOfNotification(id)
+    const target = targetOfNotification(id)
     void (async () => {
-      if (instrument) {
-        await setPendingInstrument(instrument)
+      if (target) {
+        await setPendingTarget(target)
         await openSidePanel()
       }
       await clearNotification(id)

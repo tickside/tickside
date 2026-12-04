@@ -92,11 +92,11 @@
 src/
   entrypoints/        WXT 入口（popup、sidepanel、background/：tick 流程與 badge）
   app/                App.vue、mount.ts
-  features/           每個功能一個資料夾，例如 market-overview/
+  features/           每個功能一個資料夾，例如 market-overview/、alerts/（總覽、編輯頁、提醒文字）
   queries/            query-client.ts、各資料的 useXxx()
-  stores/             persisted-state.ts、watchlist.ts、settings.ts
-  compute/            衍生計算的純函式：series.ts（降採樣）、quote-metrics.ts（振幅、漲跌停）
-  ui/                 cn.ts、format.ts、button/…（shadcn-vue 風格：一個元件一個資料夾）
+  stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts
+  compute/            衍生計算的純函式：series.ts（降採樣）、quote-metrics.ts（振幅、漲跌停）、alert-*.ts 與 alerts.ts（提醒）
+  ui/                 cn.ts、format.ts、button/、menu/…（shadcn-vue 風格：一個元件一個資料夾）
   platform/           storage.ts、surface-switch.ts、user-data/（各類使用者資料的儲存格式）
   data/
     http/             request.ts、rate-limiter.ts、errors.ts
@@ -187,10 +187,17 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 
 ## 背景（service worker）
 
-- 規則與取捨見 [ADR 0009](../decisions/0009-background-alerts.md)。流程在 `entrypoints/background/tick.ts` 的 `runTick`，所有外部依賴（storage、抓資料、通知、badge、時間）都用參數注入，測試不需要瀏覽器。
-- 背景直接組合 `data/`（`data/sources/quotes.ts` 的 `fetchQuotes` 依市場分流，與頁面共用來源與限流器）與 `compute/`（`compute/alerts.ts` 的 `dueAlerts`）。
+- 排程、badge、通知點擊見 [ADR 0009](../decisions/0009-background-alerts.md)；提醒的模型、頻率、儲存見 [ADR 0011](../decisions/0011-alerts-v2.md)。流程在 `entrypoints/background/tick.ts` 的 `runTick`，所有外部依賴（storage、自選群組、抓資料、通知、紀錄、badge、時間）都用參數注入，測試不需要瀏覽器。
+- 背景直接組合 `data/`（`data/sources/quotes.ts` 的 `fetchQuotes` 依市場分流，與頁面共用來源與限流器）與 `compute/`：
+  - `compute/alert-metrics.ts`：指標登錄表（每個指標宣告適用對象與算法）與樣本。
+  - `compute/alert-templates.ts`：編輯頁的條件樣板、條件的文字描述。
+  - `compute/alerts.ts`：`evaluateAlerts`（每個「提醒 × 商品」是否成立）與 `shouldNotify`（頻率模式）。
+- 通知與紀錄的文字由 `features/alerts/text.ts` 組出（純 TS，頁面與背景共用）。
 - 瀏覽器 API 包在 `platform/background-apis.ts`（鬧鐘、通知、badge、打開 side panel）。
-- 頁面與背景之間只透過 storage 溝通：提醒（sync `alerts`）、背景暫存（local `background`）、通知點擊後要開啟的商品（local `navigation.pending`，App 用 `watchPendingInstrument` 監看）。
+- 頁面與背景之間只透過 storage 溝通：
+  - 提醒（sync `alert.<id>`）：頁面新增、編輯、暫停；背景只寫各商品的通知時間。
+  - 背景暫存（local `background`）、觸發紀錄（local `alerts.log`，只有背景寫）。
+  - 通知點擊後要開啟的商品或提醒總覽（local `navigation.pending`，App 用 `watchPendingTarget` 監看）。
 
 ## 開放問題
 

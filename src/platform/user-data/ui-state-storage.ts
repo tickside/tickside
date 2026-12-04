@@ -25,6 +25,8 @@ export interface UiState {
   detailTab: string | null
   /** Last candle period of the technical chart. */
   chartPeriod: string | null
+  /** Alert history entries up to this time (epoch ms) have been seen on this device. */
+  alertsSeenAt: number | null
 }
 
 export const DEFAULT_UI_STATE: UiState = {
@@ -35,6 +37,7 @@ export const DEFAULT_UI_STATE: UiState = {
   twMarket: null,
   detailTab: null,
   chartPeriod: null,
+  alertsSeenAt: null,
 }
 
 const KEY = 'ui'
@@ -51,6 +54,7 @@ const uiSchema = z.object({
   twMarket: text,
   detailTab: text,
   chartPeriod: text,
+  alertsSeenAt: z.optional(z.nullable(z.number())),
 })
 
 export async function loadUiState(): Promise<UiState> {
@@ -65,6 +69,7 @@ export async function loadUiState(): Promise<UiState> {
     twMarket: stored.twMarket ?? null,
     detailTab: stored.detailTab ?? null,
     chartPeriod: stored.chartPeriod ?? null,
+    alertsSeenAt: stored.alertsSeenAt ?? null,
   }
 }
 
