@@ -1,0 +1,80 @@
+import type { QueryClient } from '@tanstack/vue-query'
+
+import {
+  loadQueryCache,
+  saveQueryCache,
+  type CachedQuery,
+} from '@/platform/user-data/query-cache-storage'
+
+/**
+ * Which queries survive a closed popup, by the first segment of their key, and for how long.
+ * Live data (quotes, intraday bars) is shown at once and refreshed by the normal polling; the
+ * directory saves a ~680 KB download per open.
+ */
+const PERSISTED: Record<string, number> = {
+  quotes: 24 * 60 * 60_000,
+  candles: 24 * 60 * 60_000,
+  directory: 12 * 60 * 60_000,
+}
+
+const SAVE_DELAY_MS = 2_000
+
+const maxAgeOf = (key: readonly unknown[]) =>
+  typeof key[0] === 'string' ? PERSISTED[key[0]] : undefined
+
+/**
+ * Seeds the client with the last snapshot. `updatedAt` is preserved, so staleness rules still
+ * apply: data older than its `staleTime` is displayed and refetched immediately.
+ */
+export async function restoreQueryCache(client: QueryClient, now = Date.now()): Promise<void> {
+  for (const { key, data, updatedAt } of await loadQueryCache()) {
+    const maxAge = maxAgeOf(key)
+    if (maxAge !== undefined && now - updatedAt < maxAge) {
+      client.setQueryData(key, data, { updatedAt })
+    }
+  }
+}
+
+/** Collects the persistable, successfully fetched queries. Exported for tests. */
+export function snapshotQueries(client: QueryClient, now = Date.now()): CachedQuery[] {
+  return client
+    .getQueryCache()
+    .getAll()
+    .flatMap((query) => {
+      const maxAge = maxAgeOf(query.queryKey)
+      const { data, dataUpdatedAt, status } = query.state
+      if (maxAge === undefined || status !== 'success' || data === undefined) return []
+      if (now - dataUpdatedAt >= maxAge) return []
+      return [{ key: [...query.queryKey], data, updatedAt: dataUpdatedAt }]
+    })
+}
+
+/** Writes a snapshot a moment after persistable queries change (and when the page hides). */
+export function persistQueryCache(client: QueryClient): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const save = () => {
+    clearTimeout(timer)
+    timer = undefined
+    void saveQueryCache(snapshotQueries(client)).catch((error: unknown) => {
+      console.error('[tickside] failed to save query cache', error)
+    })
+  }
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (
+      event.type === 'updated' &&
+      event.action.type === 'success' &&
+      maxAgeOf(event.query.queryKey)
+    ) {
+      timer ??= setTimeout(save, SAVE_DELAY_MS)
+    }
+  })
+  const onHide = () => {
+    if (document.visibilityState === 'hidden' && timer !== undefined) save()
+  }
+  document.addEventListener('visibilitychange', onHide)
+  return () => {
+    unsubscribe()
+    clearTimeout(timer)
+    document.removeEventListener('visibilitychange', onHide)
+  }
+}

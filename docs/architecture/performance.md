@@ -6,7 +6,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 | 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 74.5 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
+| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 75.3 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
 | 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次 MIS 請求 | `pnpm smoke` 的輸出 |
 | 首次載入 bundle 的組成 | — | Vue 執行時期、TanStack Query、tailwind-merge、reka-ui（基礎元件）最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
 
@@ -32,8 +32,12 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
   - K 線圖：lightweight-charts v5 本身約 55 KB gzip，一定要延遲載入
   - 設定頁
 - 擴充功能的延遲載入 chunk 是從本機讀取，沒有網路成本，主要成本是解析與執行。
-- **先顯示快取。** popup 開啟時應立即顯示上次的報價，再於背景更新。
-  - 尚未實作，見 roadmap M1：把 TanStack Query 快取寫入 `chrome.storage.local`，開啟時先還原。
+- **先顯示快取。** popup 開啟時立即顯示上次的資料，再由正常輪詢更新（`queries/persistence.ts`）。
+  - 哪些 query 會保存，由 key 的第一段決定：`quotes`、`candles` 最多 24 小時，`directory` 12 小時。新增需要保存的 query 時，加進 `PERSISTED`。
+  - 資料更新後 2 秒寫入一次，頁面隱藏時立即寫入；mount 前先還原，並保留原本的 `updatedAt`，所以過期的資料會先顯示、再立刻重抓。
+  - 被保存的資料形狀改變時，要調高 `CACHE_VERSION`，舊快照就會被忽略。
+  - 實測（2026-12-04）：斷網狀態下第二次開啟 popup，約 100 ms 就顯示完整清單與走勢。
+- **資料狀態**：footer 顯示報價最後更新時間；任一報價來源失敗時，改成警告色的「連線失敗，顯示 HH:mm:ss 的資料」（`queries/status.ts`）。
 - **不在執行時下載字型。** 只用系統字型（`styles/main.css` 的 `--font-sans`）。盯盤從 jsDelivr 載入思源黑體，在公司網路擋 CDN 時會出問題。
 - 依賴套件要算 gzip 成本：
   - zod 用 `zod/mini`，原本整包 76 KB，改用後首次載入從 224 KB 降到 159 KB（未壓縮）。

@@ -23,7 +23,8 @@
 | sync | `watchlist.group.<id>` | `{ v: 1, name, items: InstrumentId[] }`：**一個群組一個 item** |
 | sync | `settings` | `{ v: 1, theme, trend }` |
 | local | `ui` | `{ v: 1, activeGroupId }`：每台電腦各自的 UI 狀態 |
-| local | （之後）查詢快取、股票清單、集保等參考資料 | 可以很大，不同步 |
+| local | `query-cache` | `{ v, entries: [{ key, data, updatedAt }] }`：TanStack Query 快照（報價、1 分 K、證券清單），約 140 KB |
+| local | （之後）集保等參考資料 | 可以很大，不同步 |
 
 - **上限**：每群組最多 200 檔（約 2.4 KB，遠低於 8 KB）、最多 20 個群組、群組名稱最多 12 字。限制寫在 `domain/watchlist.ts`。
 - **每筆資料都帶版本號 `v`**，讀取時用 zod 驗證。無法解析的群組會被略過，不會讓整個清單失敗；欄位可選，新版本寫入的資料舊版也讀得懂。

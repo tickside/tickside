@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { PanelRight, PanelTop } from '@lucide/vue'
 import { useTimeoutFn } from '@vueuse/core'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import IndexStrip from '@/features/market-overview/IndexStrip.vue'
 import { InstrumentSearch } from '@/features/search'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
+import { useDataStatus } from '@/queries/status'
 import { Button } from '@/ui/button'
 
 const props = defineProps<{ surface: Surface }>()
@@ -15,6 +16,20 @@ const notice = ref<string | null>(null)
 const { start: hideNoticeLater } = useTimeoutFn(() => (notice.value = null), 3000, {
   immediate: false,
 })
+const status = useDataStatus()
+const timeFormat = new Intl.DateTimeFormat('zh-TW', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+})
+const statusText = computed(() => {
+  const { updatedAt, failing } = status.value
+  if (!updatedAt) return failing ? '無法取得報價' : ''
+  const time = timeFormat.format(updatedAt)
+  return failing ? `連線失敗，顯示 ${time} 的資料` : `${time} 更新`
+})
+
 function showNotice(message: string) {
   notice.value = message
   hideNoticeLater()
@@ -43,7 +58,7 @@ function showNotice(message: string) {
     <footer
       class="flex items-center justify-between border-t px-2 py-1 text-xs text-muted-foreground"
     >
-      <span>tickside</span>
+      <span :class="status.failing ? 'text-warning' : ''" role="status">{{ statusText }}</span>
       <Button
         v-if="props.surface === 'popup'"
         variant="ghost"
