@@ -6,7 +6,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 | 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 72.3 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
+| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 90 KB | 74.5 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
 | 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次 MIS 請求 | `pnpm smoke` 的輸出 |
 | 首次載入 bundle 的組成 | — | Vue 執行時期、TanStack Query、tailwind-merge、reka-ui（基礎元件）最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
 

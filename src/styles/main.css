@@ -207,6 +207,34 @@
     'Noto Sans TC', sans-serif;
 }
 
+/* Price-change flash (features/watchlist/use-price-flash.ts). */
+@keyframes flash-up {
+  from {
+    background-color: var(--up-soft);
+  }
+}
+
+@keyframes flash-down {
+  from {
+    background-color: var(--down-soft);
+  }
+}
+
+@utility animate-flash-up {
+  animation: flash-up 0.8s ease-out;
+}
+
+@utility animate-flash-down {
+  animation: flash-down 0.8s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-flash-up,
+  .animate-flash-down {
+    animation: none;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

@@ -66,7 +66,7 @@ export function createGroup(
 }
 
 /** The last group cannot be deleted: the app always has somewhere to add an instrument. */
-export function canDeleteGroup(groups: readonly WatchlistGroup[]): boolean {
+export function canDeleteGroup(groups: readonly Pick<WatchlistGroup, 'id'>[]): boolean {
   return groups.length > 1
 }
 

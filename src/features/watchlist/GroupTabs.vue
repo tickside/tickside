@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { Columns3, Ellipsis, Plus } from '@lucide/vue'
+import { computed, defineAsyncComponent, h, nextTick, ref } from 'vue'
+
+import { canDeleteGroup, MAX_GROUP_NAME_LENGTH } from '@/domain/watchlist'
+import { useWatchlist } from '@/stores/watchlist'
+import { cn } from '@/ui/cn'
+
+// Menus pull in reka's DropdownMenu; load them after first paint.
+const iconPlaceholder = (icon: typeof Columns3) => () =>
+  h('span', { class: 'p-1 text-subtle-foreground' }, h(icon, { class: 'size-3.5' }))
+const ColumnMenu = defineAsyncComponent({
+  loader: () => import('./ColumnMenu.vue'),
+  loadingComponent: iconPlaceholder(Columns3),
+  delay: 0,
+})
+const GroupMenu = defineAsyncComponent({
+  loader: () => import('./GroupMenu.vue'),
+  loadingComponent: iconPlaceholder(Ellipsis),
+  delay: 0,
+})
+
+/** Store mutations throw WatchlistError for user-facing limits; the parent shows them. */
+const props = defineProps<{ attempt: (action: () => void) => void }>()
+
+const watchlist = useWatchlist()
+const activeId = computed(() => watchlist.activeGroup.value?.id)
+const canDelete = computed(() => canDeleteGroup(watchlist.groups.value ?? []))
+
+const editingId = ref<string | null>(null)
+const draft = ref('')
+const input = ref<HTMLInputElement[]>()
+
+async function startRename() {
+  const group = watchlist.activeGroup.value
+  if (!group) return
+  editingId.value = group.id
+  draft.value = group.name
+  await nextTick()
+  input.value?.[0]?.select()
+}
+
+function commitRename() {
+  const id = editingId.value
+  editingId.value = null
+  if (id && draft.value.trim()) props.attempt(() => watchlist.renameGroup(id, draft.value))
+}
+
+function addGroup() {
+  props.attempt(() => watchlist.createGroup(`群組${(watchlist.groups.value?.length ?? 0) + 1}`))
+}
+
+function deleteActive() {
+  const id = activeId.value
+  if (id) props.attempt(() => watchlist.deleteGroup(id))
+}
+</script>
+
+<template>
+  <nav class="flex items-center gap-1 pb-2">
+    <div class="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto">
+      <template v-for="group in watchlist.groups.value" :key="group.id">
+        <input
+          v-if="editingId === group.id"
+          ref="input"
+          v-model="draft"
+          :maxlength="MAX_GROUP_NAME_LENGTH"
+          aria-label="群組名稱"
+          class="w-24 shrink-0 rounded border border-input bg-surface px-2 py-0.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+          @keydown.enter="commitRename"
+          @keydown.esc="editingId = null"
+          @blur="commitRename"
+        />
+        <button
+          v-else
+          type="button"
+          :class="
+            cn(
+              'shrink-0 rounded px-2 py-0.5 text-xs',
+              group.id === activeId
+                ? 'bg-primary text-primary-foreground'
+                : 'text-muted-foreground hover:bg-accent',
+            )
+          "
+          @click="watchlist.setActiveGroup(group.id)"
+          @dblclick="group.id === activeId && startRename()"
+        >
+          {{ group.name }}
+        </button>
+      </template>
+      <button
+        type="button"
+        aria-label="新增群組"
+        class="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent"
+        @click="addGroup"
+      >
+        <Plus class="size-3.5" />
+      </button>
+    </div>
+    <GroupMenu :can-delete="canDelete" @rename="startRename" @delete="deleteActive" />
+    <ColumnMenu />
+  </nav>
+</template>

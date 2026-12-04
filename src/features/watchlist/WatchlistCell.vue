@@ -19,6 +19,7 @@ import {
 import { Sparkline } from '@/ui/sparkline'
 
 import type { ColumnDef } from './columns'
+import { usePriceFlash } from './use-price-flash'
 
 const props = defineProps<{
   column: ColumnDef
@@ -47,6 +48,10 @@ const sparkline = computed(() => {
 })
 
 const limit = computed(() => (props.quote ? limitState(props.quote) : null))
+const volumeUnit = computed(() => marketOf(props.instrumentId).volumeUnit)
+const { flash, tick } = usePriceFlash(() =>
+  props.column.id === 'price' ? props.quote?.price : null,
+)
 </script>
 
 <template>
@@ -66,9 +71,12 @@ const limit = computed(() => (props.quote ? limitState(props.quote) : null))
     <span v-else-if="!quote" class="text-subtle-foreground">—</span>
     <span
       v-else-if="column.id === 'price'"
+      :key="tick"
       :class="
         cn(
           'rounded-sm px-1 text-sm font-medium',
+          flash === 'up' && 'animate-flash-up',
+          flash === 'down' && 'animate-flash-down',
           limit === 'limit-up' && 'bg-limit-up text-limit-up-foreground',
           limit === 'limit-down' && 'bg-limit-down text-limit-down-foreground',
         )
@@ -80,9 +88,10 @@ const limit = computed(() => (props.quote ? limitState(props.quote) : null))
       <div>{{ formatSigned(change(quote)) }}</div>
       <div>{{ formatPercent(changeRatio(quote)) }}</div>
     </div>
-    <span v-else-if="column.id === 'volume'" class="text-xs">{{
-      formatCompact(quote.volume)
-    }}</span>
+    <span v-else-if="column.id === 'volume'" class="text-xs"
+      >{{ formatCompact(quote.volume)
+      }}<span class="ml-0.5 text-2xs text-subtle-foreground">{{ volumeUnit }}</span></span
+    >
     <span v-else-if="column.id === 'open'" class="text-xs">{{ formatPrice(quote.open) }}</span>
     <span v-else-if="column.id === 'high'" class="text-xs">{{ formatPrice(quote.high) }}</span>
     <span v-else-if="column.id === 'low'" class="text-xs">{{ formatPrice(quote.low) }}</span>
