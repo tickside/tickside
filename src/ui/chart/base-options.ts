@@ -10,10 +10,14 @@ export function themedChartOptions(): DeepPartial<ChartOptions> {
     layout: {
       background: { color: 'transparent' },
       textColor: resolveColor('--chart-axis'),
-      fontSize: 10,
+      fontSize: 11,
       fontFamily: getComputedStyle(document.body).fontFamily,
       // Attribution is given on the detail page instead (lightweight-charts is Apache-2.0).
       attributionLogo: false,
+      panes: {
+        separatorColor: resolveColor('--border'),
+        separatorHoverColor: resolveColor('--border-strong'),
+      },
     },
     grid: { vertLines: { visible: false }, horzLines: { color: grid } },
     crosshair: {

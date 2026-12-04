@@ -1,22 +1,23 @@
 <script setup lang="ts">
 import { ArrowLeft } from '@lucide/vue'
-import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, defineAsyncComponent, h } from 'vue'
 
-import { parseInstrumentId, type InstrumentId } from '@/domain/instrument'
-import { activeSession, marketOf } from '@/domain/market'
+import { displayLabel } from '@/domain/directory'
+import type { InstrumentId } from '@/domain/instrument'
+import { marketOf } from '@/domain/market'
 import { change, changeRatio } from '@/domain/quote'
-import { useMarketCalendars } from '@/queries/calendars'
+import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 import OrderBook from './OrderBook.vue'
 import QuoteStats from './QuoteStats.vue'
 
-// lightweight-charts (~55 KB gzip) loads after the header and stats are on screen.
+// lightweight-charts (~55 KB gzip) loads after the header and stats are on screen. The
+// placeholder has the panel's height so nothing below jumps when it arrives.
 const ChartPanel = defineAsyncComponent({
   loader: () => import('./ChartPanel.vue'),
-  loadingComponent: () => h('div', { class: 'h-56 rounded-md border bg-surface' }),
+  loadingComponent: () => h('div', { class: 'h-[19.5rem] border-y' }),
   delay: 0,
 })
 
@@ -25,41 +26,35 @@ const emit = defineEmits<{ back: [] }>()
 
 const quotes = useQuotes(() => [props.instrumentId])
 const quote = computed(() => quotes.data.value[props.instrumentId])
+const label = computed(() => displayLabel(props.instrumentId, quote.value?.name))
 const market = computed(() => marketOf(props.instrumentId))
-const calendars = useMarketCalendars()
-const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
-const session = computed(
-  () =>
-    activeSession(market.value, now.value, { holidays: calendars.value[market.value.venue] })
-      ?.name ?? '收盤',
-)
+const phaseOf = useMarketPhases()
 </script>
 
 <template>
-  <article class="space-y-3">
-    <header class="flex items-start gap-2">
+  <article>
+    <header class="flex items-center gap-2 px-3 py-2">
       <button
         type="button"
         aria-label="返回"
-        class="mt-0.5 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
         @click="emit('back')"
       >
         <ArrowLeft class="size-4" />
       </button>
       <div class="min-w-0 flex-1">
-        <h1 class="truncate text-base font-semibold">{{ quote?.name ?? instrumentId }}</h1>
-        <p class="text-2xs text-subtle-foreground">
-          {{ parseInstrumentId(instrumentId).code }} · {{ market.label }} · {{ session }}
+        <h1 class="truncate text-base font-semibold">{{ label.name }}</h1>
+        <p class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
+          <span>{{ label.code }}</span>
+          <span>{{ market.label }}</span>
+          <span>{{ phaseOf(instrumentId).label }}</span>
         </p>
       </div>
-      <div v-if="quote" class="text-right tabular-nums">
-        <div class="text-xl font-semibold" :class="trendClass(change(quote))">
-          {{ formatPriceOf(instrumentId, quote.price) }}
-        </div>
-        <div class="text-xs" :class="trendClass(change(quote))">
-          {{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }} ({{
-            formatPercent(changeRatio(quote))
-          }})
+      <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
+        <div class="text-xl font-semibold">{{ formatPriceOf(instrumentId, quote.price) }}</div>
+        <div class="text-xs font-medium">
+          {{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }}
+          {{ formatPercent(changeRatio(quote)) }}
         </div>
       </div>
     </header>
@@ -67,18 +62,30 @@ const session = computed(
     <ChartPanel :instrument-id="instrumentId" :quote="quote" />
 
     <template v-if="quote">
-      <section class="rounded-md border bg-surface p-3">
-        <QuoteStats :instrument-id="instrumentId" :quote="quote" />
+      <section aria-labelledby="detail-stats">
+        <h2
+          id="detail-stats"
+          class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
+        >
+          報價
+        </h2>
+        <QuoteStats class="px-3 pb-3" :instrument-id="instrumentId" :quote="quote" />
       </section>
       <section
         v-if="quote.bids.length > 0 || quote.asks.length > 0"
-        class="rounded-md border bg-surface p-3"
+        aria-labelledby="detail-depth"
+        class="border-t"
       >
-        <h2 class="mb-1 text-xs font-medium text-muted-foreground">最佳五檔</h2>
-        <OrderBook :instrument-id="instrumentId" :quote="quote" />
+        <h2
+          id="detail-depth"
+          class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
+        >
+          最佳五檔
+        </h2>
+        <OrderBook class="px-3 pb-3" :instrument-id="instrumentId" :quote="quote" />
       </section>
     </template>
-    <p v-else class="py-8 text-center text-xs text-muted-foreground">
+    <p v-else class="px-3 py-10 text-center text-xs text-muted-foreground">
       {{ quotes.errors.value.mis || quotes.errors.value.yahoo ? '無法取得報價' : '載入中…' }}
     </p>
   </article>

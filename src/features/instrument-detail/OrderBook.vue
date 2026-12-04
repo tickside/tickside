@@ -28,13 +28,13 @@ const totals = computed(() => ({
 </script>
 
 <template>
-  <div class="text-xs tabular-nums">
+  <div class="text-xs">
     <div class="mb-1 flex justify-between text-2xs text-subtle-foreground">
       <span>委買 {{ formatCompact(totals.bid) }}</span>
       <span>委賣 {{ formatCompact(totals.ask) }}</span>
     </div>
     <div v-for="(row, i) in rows" :key="i" class="grid grid-cols-2 gap-1">
-      <div class="relative flex justify-between px-1 py-0.5">
+      <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 right-0 bg-up-soft" :style="{ width: row.bidWidth }" />
         <span class="relative text-muted-foreground">{{
           row.bid ? formatCompact(row.bid.size) : ''
@@ -43,7 +43,7 @@ const totals = computed(() => ({
           row.bid ? formatPriceOf(instrumentId, row.bid.price) : ''
         }}</span>
       </div>
-      <div class="relative flex justify-between px-1 py-0.5">
+      <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 left-0 bg-down-soft" :style="{ width: row.askWidth }" />
         <span class="relative" :class="row.askTone">{{
           row.ask ? formatPriceOf(instrumentId, row.ask.price) : ''

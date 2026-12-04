@@ -23,6 +23,8 @@ describe('settings store', () => {
       trend: 'green-up',
       watchlistView: null,
       watchlistColumns: null,
+      chartOverlays: null,
+      chartPane: null,
     })
   })
 
@@ -37,6 +39,8 @@ describe('settings store', () => {
       trend: 'red-up',
       watchlistView: null,
       watchlistColumns: null,
+      chartOverlays: null,
+      chartPane: null,
     })
   })
 })

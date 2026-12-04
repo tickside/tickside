@@ -34,10 +34,12 @@ const stats = computed(() => {
 </script>
 
 <template>
-  <dl class="@container grid grid-cols-2 gap-x-4 gap-y-1 text-xs @[24rem]:grid-cols-4">
-    <div v-for="stat in stats" :key="stat.label" class="flex justify-between gap-2">
-      <dt class="text-muted-foreground">{{ stat.label }}</dt>
-      <dd class="tabular-nums" :class="stat.tone">{{ stat.value }}</dd>
-    </div>
-  </dl>
+  <div class="@container">
+    <dl class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4">
+      <div v-for="stat in stats" :key="stat.label" class="flex justify-between gap-2">
+        <dt class="text-muted-foreground">{{ stat.label }}</dt>
+        <dd :class="stat.tone">{{ stat.value }}</dd>
+      </div>
+    </dl>
+  </div>
 </template>

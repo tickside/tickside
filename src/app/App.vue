@@ -16,8 +16,12 @@ const props = defineProps<{ surface: Surface }>()
 
 // Stack navigation without a router: the home view, or one instrument's detail on top.
 const opened = ref<InstrumentId | null>(null)
+// Esc belongs to the innermost thing first: an open menu (reka marks it data-dismissable-layer
+// and closes it from its own window listener) or the search box. Only a bare Esc goes back.
 onKeyStroke('Escape', (event) => {
-  if (opened.value && !(event.target instanceof HTMLInputElement)) opened.value = null
+  if (event.target instanceof HTMLInputElement) return
+  if (document.querySelector('[data-dismissable-layer]')) return
+  if (opened.value) opened.value = null
 })
 
 const notice = ref<string | null>(null)
@@ -53,12 +57,7 @@ function showNotice(message: string) {
       <InstrumentSearch @error="showNotice" />
     </header>
     <main class="flex-1 overflow-y-auto">
-      <InstrumentDetail
-        v-if="opened"
-        class="px-3 pb-3"
-        :instrument-id="opened"
-        @back="opened = null"
-      />
+      <InstrumentDetail v-if="opened" :instrument-id="opened" @back="opened = null" />
       <template v-else>
         <IndexStrip @open="opened = $event" />
         <WatchlistPanel @error="showNotice" @open="opened = $event" />

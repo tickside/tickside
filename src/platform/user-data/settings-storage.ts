@@ -11,6 +11,10 @@ export interface Settings {
   watchlistView: string | null
   /** Columns of the custom view; `null` = the app's default set. Ids are validated by the feature. */
   watchlistColumns: string[] | null
+  /** Indicators drawn on the candles (ids validated by the feature); `null` = default set. */
+  chartOverlays: string[] | null
+  /** Indicator in the pane under the candles; `null` = none. */
+  chartPane: string | null
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -18,6 +22,8 @@ export const DEFAULT_SETTINGS: Settings = {
   trend: 'red-up',
   watchlistView: null,
   watchlistColumns: null,
+  chartOverlays: null,
+  chartPane: null,
 }
 
 const KEY = 'settings'
@@ -29,6 +35,8 @@ const settingsSchema = z.object({
   trend: z.optional(z.enum(['red-up', 'green-up'])),
   watchlistView: z.optional(z.nullable(z.string())),
   watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
+  chartOverlays: z.optional(z.nullable(z.array(z.string()))),
+  chartPane: z.optional(z.nullable(z.string())),
 })
 
 export async function loadSettings(): Promise<Settings> {
@@ -39,6 +47,8 @@ export async function loadSettings(): Promise<Settings> {
     trend: parsed.data.trend ?? DEFAULT_SETTINGS.trend,
     watchlistView: parsed.data.watchlistView ?? null,
     watchlistColumns: parsed.data.watchlistColumns ?? null,
+    chartOverlays: parsed.data.chartOverlays ?? null,
+    chartPane: parsed.data.chartPane ?? null,
   }
 }
 

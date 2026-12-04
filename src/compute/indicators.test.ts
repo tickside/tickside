@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ema, maDeduction, sma } from './indicators'
+import { bollinger, ema, kd, macd, maDeduction, rsi, sma } from './indicators'
 
 describe('sma', () => {
   it('averages the trailing window and is null before it fills', () => {
@@ -38,5 +38,80 @@ describe('maDeduction', () => {
     const before = sma(closes, 3).at(-1)!
     expect(sma([...closes, deduction + 1], 3).at(-1)!).toBeGreaterThan(before)
     expect(sma([...closes, deduction - 1], 3).at(-1)!).toBeLessThan(before)
+  })
+})
+
+describe('kd', () => {
+  it('smooths RSV from 50 with ⅔ / ⅓ weights', () => {
+    // Window of 3; each close is the window high → RSV 100.
+    const highs = [10, 11, 12, 13]
+    const lows = [9, 10, 11, 12]
+    const closes = [10, 11, 12, 13]
+    const { k, d } = kd(highs, lows, closes, 3)
+    expect(k.slice(0, 2)).toEqual([null, null])
+    expect(k[2]).toBeCloseTo(50 * (2 / 3) + 100 / 3, 10) // 66.67
+    expect(d[2]).toBeCloseTo(50 * (2 / 3) + k[2]! / 3, 10) // 55.56
+    expect(k[3]).toBeCloseTo(k[2]! * (2 / 3) + 100 / 3, 10)
+  })
+
+  it('treats a flat window as RSV 50 and stays within 0–100', () => {
+    const flat = kd([5, 5, 5], [5, 5, 5], [5, 5, 5], 3)
+    expect(flat.k[2]).toBeCloseTo(50, 10)
+    const swings = kd([10, 12, 9, 15, 8], [8, 9, 7, 9, 6], [9, 11, 8, 14, 6], 3)
+    const values = [...swings.k, ...swings.d].filter((value) => value !== null)
+    expect(values).toHaveLength(6)
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...values)).toBeLessThanOrEqual(100)
+  })
+})
+
+describe('macd', () => {
+  it('is zero for a flat series', () => {
+    const closes = Array.from({ length: 40 }, () => 100)
+    const { dif, macd: signal, osc } = macd(closes)
+    expect(dif.at(-1)).toBeCloseTo(0, 10)
+    expect(signal.at(-1)).toBeCloseTo(0, 10)
+    expect(osc.at(-1)).toBeCloseTo(0, 10)
+  })
+
+  it('builds DIF from the two EMAs and MACD as the EMA of DIF', () => {
+    const closes = Array.from({ length: 60 }, (_, i) => 100 + Math.sin(i / 3) * 5 + i * 0.2)
+    const { dif, macd: signal, osc } = macd(closes, 12, 26, 9)
+    expect(dif[24]).toBeNull()
+    expect(dif[25]).toBeCloseTo(ema(closes, 12)[25]! - ema(closes, 26)[25]!, 10)
+    const difTail = dif.slice(25).map((value) => value!)
+    expect(signal[25 + 8]).toBeCloseTo(ema(difTail, 9)[8]!, 10)
+    expect(signal[25 + 7]).toBeNull()
+    expect(osc.at(-1)).toBeCloseTo(dif.at(-1)! - signal.at(-1)!, 10)
+    // A rising trend keeps the fast average above the slow one.
+    expect(dif.at(-1)!).toBeGreaterThan(0)
+  })
+})
+
+describe('rsi', () => {
+  it('matches a hand-computed Wilder RSI', () => {
+    // Changes: +2, −1, +1, −2 with period 2.
+    const out = rsi([10, 12, 11, 12, 10], 2)
+    expect(out.slice(0, 2)).toEqual([null, null])
+    // First: avg gain 1, avg loss 0.5 → RS 2 → 66.67
+    expect(out[2]).toBeCloseTo(100 - 100 / 3, 10)
+    // Then gain (1·1 + 1)/2 = 1, loss (0.5·1 + 0)/2 = 0.25 → RS 4 → 80
+    expect(out[3]).toBeCloseTo(80, 10)
+    // Then gain 0.5, loss (0.25 + 2)/2 = 1.125 → RS 0.444 → 30.77
+    expect(out[4]).toBeCloseTo(100 - 100 / (1 + 0.5 / 1.125), 10)
+  })
+
+  it('is 100 without losses', () => {
+    expect(rsi([1, 2, 3, 4], 3).at(-1)).toBe(100)
+  })
+})
+
+describe('bollinger', () => {
+  it('spans two population standard deviations around the SMA', () => {
+    const { mid, upper, lower } = bollinger([1, 2, 3, 4, 5], 5, 2)
+    expect(mid[4]).toBe(3)
+    expect(upper[4]).toBeCloseTo(3 + 2 * Math.SQRT2, 10)
+    expect(lower[4]).toBeCloseTo(3 - 2 * Math.SQRT2, 10)
+    expect(upper[3]).toBeNull()
   })
 })

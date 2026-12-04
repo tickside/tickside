@@ -4,8 +4,10 @@ import {
   createChart,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   type IChartApi,
   type ISeriesApi,
+  type MouseEventParams,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import { markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -14,18 +16,29 @@ import { themedChartOptions } from './base-options'
 import { onThemeChange, resolveColor } from './colors'
 import { marketTimeFormat } from './time'
 
-export interface ChartOverlay {
+/** One plotted series, aligned with `bars` (`null` where the indicator has no value yet). */
+export interface ChartLine {
   id: string
-  /** Design token for the line colour, e.g. `--series-1`. */
+  /** Design token for the colour, e.g. `--series-1`. Histograms colour by sign instead. */
   color: `--${string}`
-  /** Aligned with `bars`; `null` where the indicator has no value yet. */
   values: readonly (number | null)[]
+  kind?: 'line' | 'histogram'
+}
+
+/** A sub-chart under the candles (KD, MACD…). */
+export interface ChartPane {
+  lines: readonly ChartLine[]
+  /** Fixed scale, e.g. 0–100 for oscillators; otherwise the pane autoscales. */
+  range?: { min: number; max: number }
+  /** Dashed reference levels, e.g. 20 and 80. */
+  levels?: readonly number[]
 }
 
 /**
- * Candlesticks with volume and line overlays (moving averages…). Scroll and zoom are enabled;
- * the visible range resets only when `viewKey` changes (another instrument or period), not on
- * every data refresh, so polling never yanks the user's zoom.
+ * Candlesticks with volume, line overlays (moving averages, bands) and an optional indicator pane.
+ * Scroll and zoom are enabled; the visible range resets only when `viewKey` changes (another
+ * instrument or period), not on every data refresh, so polling never yanks the user's zoom.
+ * Emits the bar index under the crosshair (`null` when the pointer leaves) for the legend.
  */
 const props = defineProps<{
   bars: readonly {
@@ -36,7 +49,8 @@ const props = defineProps<{
     close: number
     volume: number
   }[]
-  overlays: readonly ChartOverlay[]
+  overlays: readonly ChartLine[]
+  pane?: ChartPane | null
   timeZone: string
   /** Minute bars show times on the axis; daily and longer show dates. */
   intraday: boolean
@@ -46,13 +60,88 @@ const props = defineProps<{
   initialBars?: number
 }>()
 
+const emit = defineEmits<{ hover: [index: number | null] }>()
+
 const container = ref<HTMLDivElement>()
 let chart: IChartApi | null = null
 let candles: ISeriesApi<'Candlestick'> | null = null
 let volume: ISeriesApi<'Histogram'> | null = null
-const lines = new Map<string, ISeriesApi<'Line'>>()
+/** Plotted indicator series by `${pane}:${line id}`; rebuilt when the set of lines changes. */
+const plotted = new Map<string, ISeriesApi<'Line'> | ISeriesApi<'Histogram'>>()
+let plottedShape = ''
 let stopThemeWatch: (() => void) | null = null
 let shownKey = ''
+
+const time = (seconds: number) => seconds as UTCTimestamp
+
+function lineSet() {
+  const main = props.overlays.map((line) => ({ pane: 0, line }))
+  const sub = (props.pane?.lines ?? []).map((line) => ({ pane: 1, line }))
+  return [...main, ...sub]
+}
+
+/** Creates or removes series (and the second pane) when the chosen indicators change. */
+function syncSeries() {
+  if (!chart) return
+  const shape = JSON.stringify([
+    lineSet().map(({ pane, line }) => `${pane}:${line.id}:${line.kind ?? 'line'}`),
+    props.pane?.levels,
+    props.pane?.range,
+  ])
+  if (shape === plottedShape) return
+  plottedShape = shape
+  for (const series of plotted.values()) chart.removeSeries(series)
+  plotted.clear()
+  if (chart.panes().length > 1) chart.removePane(1)
+
+  // Captured now: the chart may call the autoscale provider after the props have moved on.
+  const range = props.pane?.range
+  for (const { pane, line } of lineSet()) {
+    const common = {
+      priceLineVisible: false,
+      lastValueVisible: false,
+      // Price-pane lines use the instrument's price format; oscillators their own scale.
+      priceFormat:
+        pane === 0
+          ? { type: 'custom' as const, formatter: props.formatPrice, minMove: 0.01 }
+          : {
+              type: 'custom' as const,
+              formatter: (value: number) => value.toFixed(range ? 0 : 2),
+              minMove: 0.01,
+            },
+      ...(pane === 1 && range
+        ? {
+            autoscaleInfoProvider: () => ({
+              priceRange: { minValue: range.min, maxValue: range.max },
+            }),
+          }
+        : {}),
+    }
+    const series =
+      line.kind === 'histogram'
+        ? chart.addSeries(HistogramSeries, common, pane)
+        : chart.addSeries(
+            LineSeries,
+            { ...common, lineWidth: 1, crosshairMarkerVisible: false },
+            pane,
+          )
+    plotted.set(`${pane}:${line.id}`, series)
+  }
+
+  const first = props.pane?.lines[0] && plotted.get(`1:${props.pane.lines[0].id}`)
+  for (const level of props.pane?.levels ?? []) {
+    first?.createPriceLine({
+      price: level,
+      color: resolveColor('--border-strong'),
+      lineWidth: 1,
+      lineStyle: LineStyle.Dashed,
+      axisLabelVisible: false,
+    })
+  }
+  const panes = chart.panes()
+  panes[0]?.setStretchFactor(3)
+  panes[1]?.setStretchFactor(1)
+}
 
 function applyTheme() {
   if (!chart || !candles) return
@@ -67,33 +156,9 @@ function applyTheme() {
     wickUpColor: up,
     wickDownColor: down,
   })
-  for (const overlay of props.overlays)
-    lines.get(overlay.id)?.applyOptions({ color: resolveColor(overlay.color) })
+  // Level lines carry resolved colours too: rebuild everything on a theme change.
+  plottedShape = ''
   render()
-}
-
-function syncLines() {
-  if (!chart) return
-  const wanted = new Set(props.overlays.map((o) => o.id))
-  for (const [id, series] of lines) {
-    if (!wanted.has(id)) {
-      chart.removeSeries(series)
-      lines.delete(id)
-    }
-  }
-  for (const overlay of props.overlays) {
-    if (lines.has(overlay.id)) continue
-    lines.set(
-      overlay.id,
-      chart.addSeries(LineSeries, {
-        color: resolveColor(overlay.color),
-        lineWidth: 1,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-      }),
-    )
-  }
 }
 
 function render() {
@@ -101,7 +166,7 @@ function render() {
   const bars = props.bars
   candles.setData(
     bars.map((bar) => ({
-      time: bar.time as UTCTimestamp,
+      time: time(bar.time),
       open: bar.open,
       high: bar.high,
       low: bar.low,
@@ -112,20 +177,30 @@ function render() {
   const down = resolveColor('--volume-down')
   volume.setData(
     bars.map((bar) => ({
-      time: bar.time as UTCTimestamp,
+      time: time(bar.time),
       value: bar.volume,
       color: bar.close >= bar.open ? up : down,
     })),
   )
-  syncLines()
-  for (const overlay of props.overlays) {
-    lines.get(overlay.id)?.setData(
+
+  syncSeries()
+  const histogramUp = resolveColor('--up', 0.55)
+  const histogramDown = resolveColor('--down', 0.55)
+  for (const { pane, line } of lineSet()) {
+    const series = plotted.get(`${pane}:${line.id}`)
+    if (!series) continue
+    const color = resolveColor(line.color)
+    series.applyOptions({ color })
+    series.setData(
       bars.flatMap((bar, i) => {
-        const value = overlay.values[i]
-        return value == null ? [] : [{ time: bar.time as UTCTimestamp, value }]
+        const value = line.values[i]
+        if (value == null) return [{ time: time(bar.time) }]
+        if (line.kind !== 'histogram') return [{ time: time(bar.time), value }]
+        return [{ time: time(bar.time), value, color: value >= 0 ? histogramUp : histogramDown }]
       }),
     )
   }
+
   if (shownKey !== props.viewKey && bars.length > 0) {
     shownKey = props.viewKey
     const count = props.initialBars ?? 90
@@ -133,22 +208,32 @@ function render() {
   }
 }
 
+function onCrosshairMove(param: MouseEventParams) {
+  if (!param.point || param.logical === undefined) return emit('hover', null)
+  const index = Math.round(param.logical)
+  emit('hover', index >= 0 && index < props.bars.length ? index : null)
+}
+
 onMounted(() => {
-  const time = marketTimeFormat(props.timeZone, props.intraday)
+  const format = marketTimeFormat(props.timeZone, props.intraday)
   const themed = themedChartOptions()
   chart = markRaw(
     createChart(container.value!, {
       ...themed,
       autoSize: true,
-      localization: { priceFormatter: props.formatPrice, timeFormatter: time.timeFormatter },
+      // No global priceFormatter: it would also format the indicator pane's axis as a price.
+      localization: { timeFormatter: format.timeFormatter },
       timeScale: {
         ...themed.timeScale,
         timeVisible: props.intraday,
-        tickMarkFormatter: time.tickMarkFormatter,
+        tickMarkFormatter: format.tickMarkFormatter,
       },
     }),
   )
-  candles = chart.addSeries(CandlestickSeries, { priceLineVisible: false })
+  candles = chart.addSeries(CandlestickSeries, {
+    priceLineVisible: false,
+    priceFormat: { type: 'custom', formatter: props.formatPrice, minMove: 0.01 },
+  })
   volume = chart.addSeries(HistogramSeries, {
     priceScaleId: 'volume',
     priceFormat: { type: 'volume' },
@@ -157,17 +242,19 @@ onMounted(() => {
   })
   chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
   candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.25 } })
+  chart.subscribeCrosshairMove(onCrosshairMove)
   stopThemeWatch = onThemeChange(applyTheme)
   applyTheme()
 })
 
-watch(() => [props.bars, props.overlays, props.viewKey], render)
+watch(() => [props.bars, props.overlays, props.pane, props.viewKey], render)
 
 onBeforeUnmount(() => {
   stopThemeWatch?.()
+  chart?.unsubscribeCrosshairMove(onCrosshairMove)
   chart?.remove()
   chart = candles = volume = null
-  lines.clear()
+  plotted.clear()
 })
 </script>
 
