@@ -276,6 +276,21 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;sy
   - 上櫃類股只有部分有代號（例如 `IX0044.TWO`），其餘欄位是空的。
 - 報價：把類股代號放進 `stockList` 批次查詢即可 [已驗證 `^TCMI`]。
 - [推論] 類股代號清單很少變動，可以寫死在程式裡，定期跟頁面比對。
+- [已驗證 2026-12-04] **要用 `canonicalId` 查，不是 `symbolId`**：例如半導體的 `symbolId` 是 `^NTSEMI`，但 `stockList` 只回應 `SEC.TW`（`canonicalId`），用 `symbolId` 查就會漏掉。上櫃類股的 `canonicalId` 是 `^NOSEMI`、`^OTII` 這類代號。53 個有代號的類股一次批次查詢都有回應。
+- tickside 寫死在 `src/domain/sectors.ts`（`id` 是 Yahoo 類股 id，`symbol` 是 `canonicalId`）。
+- [已驗證 2026-12-04] Python `urllib` 預設的 User-Agent 會被 Yahoo 回 404，curl 與瀏覽器正常；用腳本實測時要注意。
+
+### 8.2.1 類股成分股：Yahoo `StockServices.getClassQuotes`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.getClassQuotes;sectorId=40;exchange=TAI;offset=0
+```
+
+- [已驗證 2026-12-04] 回傳 `{ list, pagination: { resultsTotal, nextOffset } }`，`list` 的每一筆與 `stockList` 的欄位相同（價格、漲跌停、五檔、內外盤等）。
+  - 每頁固定 30 筆，`limit` 參數無效；`nextOffset` 為 `null` 表示最後一頁。上市半導體 96 檔要 4 個請求。
+  - `exchange` 為 `TAI`（上市）或 `TWO`（上櫃），`sectorId` 是類股頁的 `id`（例如上櫃半導體 `153`）。
+  - 這個資源名稱沒有出現在 Yahoo 的前端程式碼中，是依命名規則猜測後實測確認的，可能隨時失效；契約測試會偵測。
+- tickside 用法：`fetchYahooSectorConstituents`，類股成分股頁每 30 秒（盤中）。
 
 ### 8.3 委託與成交統計：MIS `getStatis.jsp`
 

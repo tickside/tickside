@@ -9,3 +9,15 @@ export const RankingsPanel = defineAsyncComponent({
   loadingComponent: loading,
   delay: 100,
 })
+
+export const SectorsPanel = defineAsyncComponent({
+  loader: () => import('./SectorsPanel.vue'),
+  loadingComponent: loading,
+  delay: 100,
+})
+
+export const SectorPage = defineAsyncComponent({
+  loader: () => import('./SectorPage.vue'),
+  loadingComponent: loading,
+  delay: 100,
+})

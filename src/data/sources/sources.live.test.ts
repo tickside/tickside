@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '@/domain/instrument'
+import { SECTORS } from '@/domain/sectors'
 
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchYahooCandles } from './yahoo/chart'
@@ -16,6 +17,8 @@ import { fetchTwseHolidays } from './twse/holiday-schedule'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
 import { fetchYahooNews } from './yahoo/news'
+import { fetchYahooRanking } from './yahoo/rank'
+import { fetchYahooSectorConstituents, fetchYahooSectorQuotes } from './yahoo/sectors'
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
 
 describe('MIS getStockInfo', () => {
@@ -103,5 +106,30 @@ describe('Yahoo news RSS', () => {
     const items = await fetchYahooNews('tse:2330')
     expect(items.length).toBeGreaterThan(0)
     expect(items[0]!.url).toMatch(/^https:\/\//)
+  })
+})
+
+describe('Yahoo sectors', () => {
+  it('quotes every sector index in the table', async () => {
+    const quotes = await fetchYahooSectorQuotes(SECTORS)
+    expect(SECTORS.filter((sector) => !quotes[sector.symbol]).map((s) => s.name)).toEqual([])
+  })
+
+  it('lists sector constituents across pages', async () => {
+    const semis = SECTORS.find((s) => s.market === 'tse' && s.name === '半導體')!
+    const quotes = await fetchYahooSectorConstituents(semis)
+    expect(quotes.length).toBeGreaterThan(30)
+    expect(quotes.some((q) => q.id === 'tse:2330')).toBe(true)
+  })
+})
+
+describe('Yahoo rankings', () => {
+  it('returns live and institutional rankings', async () => {
+    const [gainers, foreign] = await Promise.all([
+      fetchYahooRanking('gainers', 'tse'),
+      fetchYahooRanking('foreign', 'otc'),
+    ])
+    expect(gainers.entries.length).toBe(30)
+    expect(foreign.entries[0]?.netBuy).toEqual(expect.any(Number))
   })
 })

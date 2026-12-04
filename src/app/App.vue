@@ -5,10 +5,11 @@ import { computed, ref } from 'vue'
 
 import IndexStrip from '@/features/market-overview/IndexStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
-import { RankingsPanel } from '@/features/market'
+import { RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@/domain/instrument'
+import type { Sector } from '@/domain/sectors'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import { useDataStatus } from '@/queries/status'
 import { useUi } from '@/stores/ui'
@@ -19,10 +20,11 @@ const props = defineProps<{ surface: Surface }>()
 // Navigation (ADR 0008): a section chosen in the footer, plus a stack of pages on top of it.
 const SECTIONS = [
   { id: 'watchlist', label: '自選' },
+  { id: 'sectors', label: '類股' },
   { id: 'rankings', label: '排行' },
 ] as const
 type SectionId = (typeof SECTIONS)[number]['id']
-type Page = { kind: 'instrument'; id: InstrumentId }
+type Page = { kind: 'instrument'; id: InstrumentId } | { kind: 'sector'; sector: Sector }
 
 const ui = useUi()
 const section = computed<SectionId>(
@@ -90,9 +92,21 @@ function showNotice(message: string) {
         :instrument-id="top.id"
         @back="pop"
       />
+      <SectorPage
+        v-else-if="top?.kind === 'sector'"
+        :key="top.sector.id"
+        :sector="top.sector"
+        @back="pop"
+        @error="showNotice"
+        @open="openInstrument"
+      />
       <template v-else>
         <IndexStrip @open="openInstrument" />
         <WatchlistPanel v-if="section === 'watchlist'" @error="showNotice" @open="openInstrument" />
+        <SectorsPanel
+          v-else-if="section === 'sectors'"
+          @select="push({ kind: 'sector', sector: $event })"
+        />
         <RankingsPanel v-else @error="showNotice" @open="openInstrument" />
       </template>
     </main>
