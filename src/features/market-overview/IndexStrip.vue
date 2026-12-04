@@ -68,8 +68,12 @@ const tiles = computed(() =>
           無法取得
         </div>
         <div v-else class="mt-1.5 space-y-2" aria-label="載入中">
-          <div class="h-3.5 w-16 animate-pulse rounded-sm bg-surface-sunken" />
-          <div class="h-2.5 w-10 animate-pulse rounded-sm bg-surface-sunken" />
+          <div
+            class="h-3.5 w-16 animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none"
+          />
+          <div
+            class="h-2.5 w-10 animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none"
+          />
         </div>
       </button>
     </div>

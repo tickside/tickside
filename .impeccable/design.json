@@ -1,0 +1,251 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T12:45:00+08:00",
+  "title": "Design System: tickside",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "冷紙白 Cool Paper",
+        "canonical": "oklch(0.993 0.001 260)",
+        "dark": "oklch(0.175 0.004 260)",
+        "tonalRamp": ["oklch(0.15 0.004 260)", "oklch(0.25 0.006 260)", "oklch(0.35 0.008 260)", "oklch(0.45 0.01 260)", "oklch(0.55 0.01 260)", "oklch(0.7 0.008 260)", "oklch(0.86 0.005 260)", "oklch(0.96 0.003 260)"]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "炭墨 Graphite Ink",
+        "canonical": "oklch(0.23 0.008 260)",
+        "dark": "oklch(0.95 0.003 260)",
+        "tonalRamp": ["oklch(0.15 0.004 260)", "oklch(0.25 0.006 260)", "oklch(0.35 0.008 260)", "oklch(0.45 0.01 260)", "oklch(0.55 0.01 260)", "oklch(0.7 0.008 260)", "oklch(0.86 0.005 260)", "oklch(0.96 0.003 260)"]
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "凹陷灰 Sunken Grey",
+        "canonical": "oklch(0.962 0.003 260)",
+        "dark": "oklch(0.225 0.005 260)"
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "浮起面 Raised Surface",
+        "canonical": "oklch(1 0 0)",
+        "dark": "oklch(0.235 0.005 260)"
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "次要文字 Muted Ink",
+        "canonical": "oklch(0.47 0.01 260)",
+        "dark": "oklch(0.72 0.008 260)"
+      },
+      "subtle-foreground": {
+        "role": "neutral",
+        "displayName": "極次要文字 Subtle Ink",
+        "canonical": "oklch(0.51 0.008 260)",
+        "dark": "oklch(0.64 0.008 260)"
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "髮絲線 Hairline",
+        "canonical": "oklch(0.925 0.003 260)",
+        "dark": "oklch(0.27 0.005 260)"
+      },
+      "accent": {
+        "role": "neutral",
+        "displayName": "懸停底色 Hover Wash",
+        "canonical": "oklch(0.955 0.004 260)",
+        "dark": "oklch(0.235 0.005 260)"
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "克制藍 Restrained Blue",
+        "canonical": "oklch(0.55 0.15 255)",
+        "dark": "oklch(0.66 0.14 255)",
+        "tonalRamp": ["oklch(0.15 0.05 255)", "oklch(0.25 0.08 255)", "oklch(0.35 0.11 255)", "oklch(0.45 0.14 255)", "oklch(0.55 0.15 255)", "oklch(0.65 0.13 255)", "oklch(0.8 0.08 255)", "oklch(0.95 0.025 255)"]
+      },
+      "ring": {
+        "role": "primary",
+        "displayName": "焦點藍 Focus Blue",
+        "canonical": "oklch(0.58 0.15 255)",
+        "dark": "oklch(0.68 0.13 255)"
+      },
+      "up": {
+        "role": "market",
+        "displayName": "漲 Up (Taiwan red)",
+        "canonical": "oklch(0.55 0.21 27)",
+        "dark": "oklch(0.7 0.18 25)",
+        "tonalRamp": ["oklch(0.15 0.06 27)", "oklch(0.25 0.1 27)", "oklch(0.35 0.14 27)", "oklch(0.45 0.18 27)", "oklch(0.55 0.21 27)", "oklch(0.65 0.18 27)", "oklch(0.8 0.1 27)", "oklch(0.95 0.03 27)"]
+      },
+      "down": {
+        "role": "market",
+        "displayName": "跌 Down (Taiwan green)",
+        "canonical": "oklch(0.52 0.14 150)",
+        "dark": "oklch(0.72 0.15 150)",
+        "tonalRamp": ["oklch(0.15 0.04 150)", "oklch(0.25 0.07 150)", "oklch(0.35 0.1 150)", "oklch(0.45 0.13 150)", "oklch(0.55 0.14 150)", "oklch(0.65 0.14 150)", "oklch(0.8 0.09 150)", "oklch(0.95 0.03 150)"]
+      },
+      "flat": {
+        "role": "market",
+        "displayName": "平 Flat",
+        "canonical": "oklch(0.52 0 0)",
+        "dark": "oklch(0.7 0 0)"
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "危險 Danger",
+        "canonical": "oklch(0.55 0.2 15)",
+        "dark": "oklch(0.68 0.18 15)",
+        "tonalRamp": ["oklch(0.15 0.05 15)", "oklch(0.25 0.09 15)", "oklch(0.35 0.13 15)", "oklch(0.45 0.17 15)", "oklch(0.55 0.2 15)", "oklch(0.65 0.17 15)", "oklch(0.8 0.09 15)", "oklch(0.95 0.03 15)"]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "警告 Warning",
+        "canonical": "oklch(0.7 0.15 70)",
+        "dark": "oklch(0.78 0.14 75)",
+        "tonalRamp": ["oklch(0.15 0.03 70)", "oklch(0.25 0.06 70)", "oklch(0.35 0.08 70)", "oklch(0.45 0.11 70)", "oklch(0.55 0.13 70)", "oklch(0.7 0.15 70)", "oklch(0.82 0.11 75)", "oklch(0.96 0.05 85)"]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline · 20 px / 600", "purpose": "詳情頁的大字價格。" },
+      "title": { "displayName": "Title · 14 px / 600", "purpose": "價格：清單成交欄與指數格的指數。層級靠字重而非字級。" },
+      "body": { "displayName": "Body · 13 px", "purpose": "內文預設；名稱用 500；搜尋輸入、選單項、按鈕。" },
+      "label": { "displayName": "Label · 12 px", "purpose": "群組分頁、檢視模式、漲跌幅（500）、次要數字欄、提示列。" },
+      "caption": { "displayName": "Caption · 11 px", "purpose": "代號與狀態行、欄位標題、狀態列、漲跌點數、單位。最小字級。" }
+    },
+    "shadows": [
+      { "name": "floating", "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)", "purpose": "只給浮動層：下拉選單、子選單、搜尋結果。搭配 1px border 與 surface-raised。" },
+      { "name": "drop-indicator", "value": "inset 0 2px 0 var(--ring) | inset 0 -2px 0 var(--ring)", "purpose": "拖曳排序的落點線（列上緣或下緣），不是高度。" }
+    ],
+    "motion": [
+      { "name": "price-flash", "value": "0.8s ease-out，從 up-soft / down-soft 淡回透明", "purpose": "成交價改變時的價格儲存格閃爍；prefers-reduced-motion: reduce 時關閉。" },
+      { "name": "color-transition", "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)（Tailwind transition-colors）", "purpose": "hover 與聚焦時的底色、文字色轉換。" }
+    ],
+    "breakpoints": [
+      { "name": "@[21rem]", "value": "336px (container)", "purpose": "指數列 2×2 → 4 欄。" },
+      { "name": "@[22rem]", "value": "352px (container)", "purpose": "走勢欄 48→64px、成交欄 64→80px，顯示成交量與 52 週欄。" },
+      { "name": "@[32rem]", "value": "512px (container)", "purpose": "走勢欄 128px、成交欄 96px、漲跌欄 80px。" },
+      { "name": "@[36rem]", "value": "576px (container)", "purpose": "指數格加上漲跌點數。" }
+    ],
+    "focus": { "value": "outline: 2px solid var(--ring); outline-offset: 1px", "purpose": "全域 :focus-visible；清單列改為內縮 2px。" }
+  },
+  "components": [
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "頂部的凹陷搜尋框：靜止時是 sunken 底色，聚焦時換成 surface 底與藍色框線。",
+      "html": "<label class=\"ds-search\"><svg class=\"ds-search-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-search-input\" placeholder=\"代號、名稱或美股 ticker\"></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent; background: var(--surface-sunken); color: var(--foreground); transition: background-color 150ms, border-color 150ms; } .ds-search:focus-within { border-color: var(--ring); background: var(--surface); } .ds-search-icon { flex-shrink: 0; color: var(--subtle-foreground); } .ds-search-input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; line-height: 18px; outline: none; } .ds-search-input::placeholder { color: var(--subtle-foreground); }"
+    },
+    {
+      "name": "Index Tile",
+      "kind": "custom",
+      "refersTo": "index-tile",
+      "description": "指數列的一格：11px 名稱與市場狀態、14px/600 指數、12px 漲跌幅；格與格之間是 1px gap 透出的髮絲線。",
+      "html": "<div class=\"ds-index-strip\"><button class=\"ds-index-tile\"><span class=\"ds-index-head\"><span class=\"ds-index-label\">加權</span><span class=\"ds-index-phase\">盤中</span></span><span class=\"ds-index-value\">41,388.53</span><span class=\"ds-index-change ds-down\">−1.56%</span></button><button class=\"ds-index-tile\"><span class=\"ds-index-head\"><span class=\"ds-index-label\">那斯達克</span><span class=\"ds-index-phase\">收盤</span></span><span class=\"ds-index-value\">24,773.02</span><span class=\"ds-index-change ds-up\">+0.34%</span></button></div>",
+      "css": ".ds-index-strip { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; } .ds-index-tile { display: flex; flex-direction: column; min-width: 0; padding: 8px 12px; border: 0; background: var(--background); color: var(--foreground); text-align: left; font: inherit; cursor: pointer; transition: background-color 150ms; } .ds-index-tile:hover { background: var(--accent); } .ds-index-tile:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; } .ds-index-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 11px; line-height: 14px; } .ds-index-label { font-weight: 500; color: var(--muted-foreground); } .ds-index-phase { color: var(--subtle-foreground); } .ds-index-value { margin-top: 2px; font-size: 14px; line-height: 20px; font-weight: 600; } .ds-index-change { font-size: 12px; line-height: 16px; } .ds-up { color: var(--up); } .ds-down { color: var(--down); }"
+    },
+    {
+      "name": "Group Tabs",
+      "kind": "nav",
+      "refersTo": "group-tab",
+      "description": "群組分頁：24px 高、12px 字；選中用中性 accent 底與 500 字重，不用藍。",
+      "html": "<nav class=\"ds-tabs\"><button class=\"ds-tab ds-tab-active\">自選</button><button class=\"ds-tab\">群組2</button><button class=\"ds-tab-icon\" aria-label=\"新增群組\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg></button></nav>",
+      "css": ".ds-tabs { display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px; } .ds-tab { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-tab:hover { background: var(--accent); color: var(--foreground); } .ds-tab-active { background: var(--accent); color: var(--foreground); font-weight: 500; } .ds-tab:focus-visible, .ds-tab-icon:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; } .ds-tab-icon { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle-foreground); cursor: pointer; } .ds-tab-icon:hover { background: var(--accent); color: var(--foreground); }"
+    },
+    {
+      "name": "View Menu Trigger",
+      "kind": "button",
+      "refersTo": "view-menu-trigger",
+      "description": "檢視模式觸發鈕：目前檢視名稱加 14px 向下箭頭。",
+      "html": "<button class=\"ds-view-trigger\">走勢<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m6 9 6 6 6-6\"/></svg></button>",
+      "css": ".ds-view-trigger { display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-view-trigger:hover { background: var(--accent); color: var(--foreground); } .ds-view-trigger:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }"
+    },
+    {
+      "name": "Watchlist Header and Row",
+      "kind": "custom",
+      "refersTo": "watchlist-row",
+      "description": "自選清單：24px 黏頂表頭（排序中的欄位 500 字重加箭頭），44px 列；名稱與代號行在左，數字右對齊；⋯ 只在 hover / 焦點時疊在名稱右端。",
+      "html": "<div class=\"ds-wl\"><div class=\"ds-wl-head\"><span class=\"ds-wl-name\">名稱</span><button class=\"ds-wl-sort ds-wl-sorted ds-w-price\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/></svg>成交</button><button class=\"ds-wl-sort ds-w-change\">漲跌</button></div><div class=\"ds-wl-row\" tabindex=\"0\"><div class=\"ds-wl-name\"><div class=\"ds-wl-title\">台積電</div><div class=\"ds-wl-code\"><span>2330</span></div><button class=\"ds-wl-more\" aria-label=\"台積電 的選項\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"5\" cy=\"12\" r=\"1.6\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\"/><circle cx=\"19\" cy=\"12\" r=\"1.6\"/></svg></button></div><span class=\"ds-wl-price ds-w-price\">2,285</span><div class=\"ds-wl-change ds-w-change\"><div class=\"ds-wl-pct\">−1.30%</div><div class=\"ds-wl-pts\">−30</div></div></div><div class=\"ds-wl-row\" tabindex=\"0\"><div class=\"ds-wl-name\"><div class=\"ds-wl-title\">NVIDIA Corporation</div><div class=\"ds-wl-code\"><span>NVDA</span><span>收盤</span></div></div><span class=\"ds-wl-price ds-w-price\">150.57</span><div class=\"ds-wl-change ds-w-change ds-wl-upc\"><div class=\"ds-wl-pct\">+0.76%</div><div class=\"ds-wl-pts\">+1.15</div></div></div></div>",
+      "css": ".ds-wl { font-variant-numeric: tabular-nums; color: var(--foreground); } .ds-wl-head { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 12px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--background); color: var(--subtle-foreground); font-size: 11px; line-height: 14px; } .ds-wl-sort { display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; flex-shrink: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; cursor: pointer; } .ds-wl-sort:hover { color: var(--foreground); } .ds-wl-sorted { color: var(--foreground); font-weight: 500; } .ds-w-price { width: 64px; text-align: right; flex-shrink: 0; } .ds-w-change { width: 64px; text-align: right; flex-shrink: 0; } .ds-wl-row { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--background); transition: background-color 150ms; } .ds-wl-row:hover, .ds-wl-row:focus-visible { background: var(--accent); } .ds-wl-row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; } .ds-wl-name { position: relative; flex: 1; min-width: 0; } .ds-wl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; font-weight: 500; } .ds-wl-code { display: flex; gap: 6px; white-space: nowrap; font-size: 11px; line-height: 14px; color: var(--subtle-foreground); } .ds-wl-more { position: absolute; top: 50%; right: 0; transform: translateY(-50%); display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: var(--accent); color: var(--subtle-foreground); opacity: 0; cursor: pointer; } .ds-wl-row:hover .ds-wl-more, .ds-wl-row:focus-visible .ds-wl-more { opacity: 1; } .ds-wl-more:hover { background: var(--background); color: var(--foreground); } .ds-wl-price { margin-right: -4px; padding: 0 4px; border-radius: 4px; font-size: 14px; line-height: 20px; font-weight: 600; } .ds-wl-change { color: var(--down); } .ds-wl-upc { color: var(--up); } .ds-wl-pct { font-size: 12px; line-height: 16px; font-weight: 500; } .ds-wl-pts { font-size: 11px; line-height: 14px; }"
+    },
+    {
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "menu",
+      "description": "選單、子選單、右鍵選單的共用樣式：唯一帶陰影的層。28px 選項、破壞性選項用 danger。",
+      "html": "<div class=\"ds-menu\" role=\"menu\"><div class=\"ds-menu-label\">聯發科</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 3h14\"/><path d=\"m18 13-6-6-6 6\"/><path d=\"M12 7v14\"/></svg>移到最上方</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/></svg>複製到群組</div><div class=\"ds-menu-sep\"></div><div class=\"ds-menu-item ds-menu-danger\" role=\"menuitem\" tabindex=\"0\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/></svg>從群組移除</div></div>",
+      "css": ".ds-menu { min-width: 160px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-raised); color: var(--foreground); font-size: 13px; line-height: 18px; box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1); } .ds-menu-label { padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; color: var(--subtle-foreground); } .ds-menu-item { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; outline: none; } .ds-menu-item:hover, .ds-menu-item:focus-visible { background: var(--accent); } .ds-menu-danger { color: var(--danger); } .ds-menu-danger:hover, .ds-menu-danger:focus-visible { background: var(--danger-soft); } .ds-menu-sep { height: 1px; margin: 4px 0; background: var(--border); }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "主要按鈕：藍色只在這裡作為填色。首頁目前未使用。",
+      "html": "<button class=\"ds-btn-primary\">加入自選</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--primary); color: var(--primary-foreground); font: inherit; font-size: 13px; line-height: 18px; white-space: nowrap; cursor: pointer; transition: background-color 150ms; } .ds-btn-primary:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Ghost Button (sm)",
+      "kind": "button",
+      "refersTo": "button-ghost-sm",
+      "description": "靜止時無底，hover 出現 accent 底；狀態列的介面切換鈕即此尺寸。",
+      "html": "<button class=\"ds-btn-ghost\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M15 3v18\"/></svg>側邊欄</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--muted-foreground); font: inherit; font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; transition: background-color 150ms, color 150ms; } .ds-btn-ghost:hover { background: var(--accent); color: var(--accent-foreground); } .ds-btn-ghost:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }"
+    },
+    {
+      "name": "Status Bar",
+      "kind": "custom",
+      "refersTo": "status-bar",
+      "description": "底部 32px 狀態列：更新時間；連線失敗時改用 warning 色。",
+      "html": "<footer class=\"ds-status\"><span>12:33:35 更新</span><span class=\"ds-status-warn\">連線失敗，顯示 12:30:05 的資料</span></footer>",
+      "css": ".ds-status { display: flex; align-items: center; justify-content: space-between; height: 32px; padding: 0 6px 0 12px; border-top: 1px solid var(--border); background: var(--background); color: var(--subtle-foreground); font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; } .ds-status-warn { color: var(--warning); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "安靜的行情表（The Quiet Tape）",
+    "overview": "tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏覽器側邊：一張高密度、對齊精準、幾乎不出聲的行情表。辨識度來自排版、資訊組織與操作手感，不來自主題。介面上唯一大聲的東西是價格變動的紅與綠；其他一切（灰階、線條、藍色焦點）都退到它們後面。\n\n結構是平面的。區塊之間用髮絲線與底色深淺區分，沒有卡片、沒有陰影卡片牆；只有浮在內容上方的選單與搜尋結果才有陰影。中性色帶極輕的冷調（hue 260、彩度 ≤ 0.01），讓所有灰色讀起來是同一家族；淺色與深色兩套主題同等完整，預設跟隨系統。\n\n密度是刻意的：16 px 根字級、13 px 內文、44 px 列高，在 400 px 寬的 popup 裡放得下名稱與三個數字欄，在 640 px 的 side panel 裡則展開更多欄位，靠 container query 而不是視窗斷點。所有數字等寬、右對齊，每 5 秒更新時版面不跳動。\n\n拒絕的方向（使用者確認）：紙質感、復古或報刊裝飾、卡片牆、裝飾性色彩、過度留白，以及任何和紅綠漲跌語意競爭注意力的顏色。",
+    "keyCharacteristics": [
+      "微冷調中性灰，淺色與深色兩套；唯一的 UI 強調色是克制的藍，只用在焦點、選取與目前狀態。",
+      "紅綠只代表價格變動，預設台灣慣例紅漲綠跌，可切換。",
+      "平面結構：髮絲線與底色深淺，陰影只給浮動層。",
+      "數字一律等寬（tabular figures）、右對齊；價格 600 字重。",
+      "13 px 內文、11 px 最小字級，對比下限 4.5:1。",
+      "以 container query 依面板寬度增減欄位。",
+      "動態只表達狀態（價格閃爍），尊重 `prefers-reduced-motion`。"
+    ],
+    "rules": [
+      { "name": "The Semantic-Only Rule", "body": "元件只寫語意 token（`bg-surface`、`text-up`），不寫調色盤原色（`bg-red-500`、`text-zinc-400`）。現有 token 不夠時，先在 `main.css` 新增並更新本檔的 Token 目錄，再使用。", "section": "colors" },
+      { "name": "The Price-Only Red/Green Rule", "body": "紅與綠（`up`、`down` 及其衍生色）只代表價格變動，永遠不用在 app 狀態。錯誤用 `danger`，資料過期與連線失敗用 `warning`。", "section": "colors" },
+      { "name": "The Blue-Means-Focus Rule", "body": "藍色（`primary`、`ring`、`selection`）只用在焦點、選取與目前狀態的指示。不用藍色做裝飾、標題、連結點綴或分類標記。", "section": "colors" },
+      { "name": "The Oklab Mix Rule", "body": "由 `up` / `down` 衍生的顏色一律用 `color-mix(in oklab, …)`。不要用 `in oklch`：和無彩度的表面色混合時，oklch 的色相內插會讓綠色偏向黃色。", "section": "colors" },
+      { "name": "The Tabular Figures Rule", "body": "`body` 設 `font-variant-numeric: tabular-nums`，所有數字都等寬；價格每 5 秒更新，欄位絕不能因數字寬度改變而晃動。不要在任何地方關掉它。", "section": "typography" },
+      { "name": "The Weight-Before-Size Rule", "body": "價格的份量來自 600 字重，而不是放大字級。清單中最大的字是 14 px；要更強調時先調字重。", "section": "typography" },
+      { "name": "The 11 px Floor Rule", "body": "`text-2xs`（11 px）是最小字級。不寫 `text-[10px]` 這類更小的任意值。", "section": "typography" },
+      { "name": "The One Gutter Rule", "body": "水平內距一律 12 px。新區塊不另開邊距系統，否則左緣對齊會斷掉。", "section": "layout" },
+      { "name": "The Container-First Rule", "body": "響應式一律用 `@container` 與 rem 門檻，不用 `sm:`、`md:` 這類視窗斷點。", "section": "layout" },
+      { "name": "The Flat-By-Default Rule", "body": "靜止的內容沒有陰影。只有浮在內容上方、會關閉的層才有陰影；其他層次一律用髮絲線與底色。", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** 只用語意 token；需要新顏色時先加進 `main.css` 與本檔的 Token 目錄。",
+      "**Do** 讓所有數字等寬、右對齊；價格用 14 px、600。",
+      "**Do** 漲跌同時帶正負號（U+2212 減號）或箭頭，不只靠紅綠。",
+      "**Do** 用 `color-mix(in oklab, …)` 從 `up` / `down` 衍生行情色。",
+      "**Do** 把 `.dark` 與 `data-trend` 設在 `<html>` 上。",
+      "**Do** 以 12 px 水平邊距、4 px 格線與 24 / 28 / 32 / 44 px 的元件高度排版。",
+      "**Do** 用 `@container` 與 rem 門檻（`@[21rem]`、`@[22rem]`、`@[32rem]`、`@[36rem]`）增減欄位。",
+      "**Do** 用髮絲線與底色深淺區分區塊；陰影只給選單與搜尋結果這類浮動層。",
+      "**Do** 確認 11–12 px 的文字在 `background` 與 hover 列（`accent`）上都有至少 4.5:1 的對比，淺色與深色兩套都要檢查。",
+      "**Do** 讓動態只表達狀態，並在 `prefers-reduced-motion: reduce` 時關閉。"
+    ],
+    "donts": [
+      "**Don't** 寫調色盤原色類別（`bg-red-500`、`text-gray-400`）或任意色值。",
+      "**Don't** 用 `up` / `down` 的紅綠表示錯誤、成功或任何 app 狀態；錯誤用 `danger`，過期用 `warning`。",
+      "**Don't** 用藍色（`primary`、`ring`）做焦點、選取與目前狀態以外的事，例如裝飾、分類或標題點綴。",
+      "**Don't** 用 `color-mix(in oklch, …)` 混合行情色；綠色會偏黃。",
+      "**Don't** 在子元素上設定 `.dark` 或 `data-trend`。",
+      "**Don't** 用卡片包住清單或指數，也不要給靜止內容加陰影。",
+      "**Don't** 用 `sm:`、`md:` 這類視窗斷點做面板寬度的響應。",
+      "**Don't** 使用小於 11 px 的字級，或下載網路字體。",
+      "**Don't** 加紙質感、復古、報刊裝飾，或任何會和紅綠漲跌搶注意力的裝飾色。",
+      "**Don't** 做進場動畫或裝飾性動畫。"
+    ]
+  }
+}

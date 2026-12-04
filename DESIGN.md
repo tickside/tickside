@@ -1,0 +1,538 @@
+---
+name: tickside
+description: 台股看盤瀏覽器擴充功能：原生桌面金融工具的精緻度，裝在 popup 與 side panel 裡的行情表。
+colors:
+  background: "oklch(0.993 0.001 260)"
+  surface: "oklch(1 0 0)"
+  surface-sunken: "oklch(0.962 0.003 260)"
+  surface-raised: "oklch(1 0 0)"
+  overlay: "oklch(0.2 0.01 260 / 0.4)"
+  foreground: "oklch(0.23 0.008 260)"
+  muted-foreground: "oklch(0.47 0.01 260)"
+  subtle-foreground: "oklch(0.51 0.008 260)"
+  border: "oklch(0.925 0.003 260)"
+  border-strong: "oklch(0.86 0.005 260)"
+  input: "oklch(0.88 0.004 260)"
+  ring: "oklch(0.58 0.15 255)"
+  primary: "oklch(0.55 0.15 255)"
+  primary-foreground: "oklch(0.99 0 0)"
+  accent: "oklch(0.955 0.004 260)"
+  accent-foreground: "oklch(0.23 0.008 260)"
+  selection: "oklch(0.89 0.05 255)"
+  danger: "oklch(0.55 0.2 15)"
+  danger-soft: "oklch(0.95 0.03 15)"
+  warning: "oklch(0.7 0.15 70)"
+  warning-soft: "oklch(0.96 0.05 85)"
+  info: "oklch(0.58 0.14 250)"
+  info-soft: "oklch(0.95 0.03 250)"
+  up: "oklch(0.55 0.21 27)"
+  down: "oklch(0.52 0.14 150)"
+  flat: "oklch(0.52 0 0)"
+  up-soft: "color-mix(in oklab, oklch(0.55 0.21 27) 14%, oklch(1 0 0))"
+  down-soft: "color-mix(in oklab, oklch(0.52 0.14 150) 14%, oklch(1 0 0))"
+  limit-up: "oklch(0.55 0.21 27)"
+  limit-up-foreground: "oklch(1 0 0)"
+  limit-down: "oklch(0.52 0.14 150)"
+  limit-down-foreground: "oklch(1 0 0)"
+  heat-up-1: "color-mix(in oklab, oklch(0.55 0.21 27) 18%, oklch(1 0 0))"
+  heat-up-2: "color-mix(in oklab, oklch(0.55 0.21 27) 40%, oklch(1 0 0))"
+  heat-up-3: "color-mix(in oklab, oklch(0.55 0.21 27) 65%, oklch(1 0 0))"
+  heat-up-4: "oklch(0.55 0.21 27)"
+  heat-down-1: "color-mix(in oklab, oklch(0.52 0.14 150) 18%, oklch(1 0 0))"
+  heat-down-2: "color-mix(in oklab, oklch(0.52 0.14 150) 40%, oklch(1 0 0))"
+  heat-down-3: "color-mix(in oklab, oklch(0.52 0.14 150) 65%, oklch(1 0 0))"
+  heat-down-4: "oklch(0.52 0.14 150)"
+  chart-grid: "oklch(0.945 0.003 260)"
+  chart-axis: "oklch(0.47 0.01 260)"
+  chart-crosshair: "oklch(0.6 0 0)"
+  candle-up: "oklch(0.55 0.21 27)"
+  candle-down: "oklch(0.52 0.14 150)"
+  volume-up: "color-mix(in oklab, oklch(0.55 0.21 27) 45%, transparent)"
+  volume-down: "color-mix(in oklab, oklch(0.52 0.14 150) 45%, transparent)"
+  series-1: "oklch(0.7 0.15 75)"
+  series-2: "oklch(0.6 0.15 250)"
+  series-3: "oklch(0.6 0.2 320)"
+  series-4: "oklch(0.65 0.12 200)"
+  series-5: "oklch(0.55 0.12 50)"
+  series-6: "oklch(0.55 0.02 270)"
+typography:
+  headline:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif"
+    fontSize: "1.25rem"
+    fontWeight: 600
+    lineHeight: "1.625rem"
+    fontFeature: "tnum"
+  title:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 600
+    lineHeight: "1.25rem"
+    fontFeature: "tnum"
+  body:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: "1.125rem"
+    fontFeature: "tnum"
+  label:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: "1rem"
+    fontFeature: "tnum"
+  caption:
+    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 400
+    lineHeight: "0.875rem"
+    fontFeature: "tnum"
+rounded:
+  sm: "4px"
+  md: "6px"
+  lg: "8px"
+spacing:
+  "0.5": "2px"
+  "1": "4px"
+  "1.5": "6px"
+  "2": "8px"
+  "2.5": "10px"
+  "3": "12px"
+components:
+  search-field:
+    backgroundColor: "{colors.surface-sunken}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 10px"
+    height: "32px"
+  search-field-focus:
+    backgroundColor: "{colors.surface}"
+  index-tile:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.title}"
+    padding: "8px 12px"
+  index-tile-hover:
+    backgroundColor: "{colors.accent}"
+  group-tab:
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 8px"
+    height: "24px"
+  group-tab-active:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.foreground}"
+  view-menu-trigger:
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 4px 0 8px"
+    height: "24px"
+  column-header:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.subtle-foreground}"
+    typography: "{typography.caption}"
+    padding: "0 12px"
+    height: "24px"
+  watchlist-row:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body}"
+    padding: "0 12px"
+    height: "44px"
+  watchlist-row-hover:
+    backgroundColor: "{colors.accent}"
+  price-cell:
+    textColor: "{colors.foreground}"
+    typography: "{typography.title}"
+    rounded: "{rounded.sm}"
+    padding: "0 4px"
+  price-cell-limit-up:
+    backgroundColor: "{colors.limit-up}"
+    textColor: "{colors.limit-up-foreground}"
+  price-cell-limit-down:
+    backgroundColor: "{colors.limit-down}"
+    textColor: "{colors.limit-down-foreground}"
+  row-more-button:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.subtle-foreground}"
+    rounded: "{rounded.md}"
+    size: "24px"
+  row-more-button-hover:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+  menu:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "4px"
+  menu-item:
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 8px"
+    height: "28px"
+  menu-item-highlighted:
+    backgroundColor: "{colors.accent}"
+  menu-item-danger:
+    textColor: "{colors.danger}"
+  menu-item-danger-highlighted:
+    backgroundColor: "{colors.danger-soft}"
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.primary-foreground}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
+  button-ghost:
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
+  button-ghost-hover:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-foreground}"
+  button-ghost-sm:
+    textColor: "{colors.muted-foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 8px"
+    height: "24px"
+  status-bar:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.subtle-foreground}"
+    typography: "{typography.caption}"
+    padding: "0 6px 0 12px"
+    height: "32px"
+  notice:
+    backgroundColor: "{colors.warning-soft}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "6px 12px"
+---
+
+# Design System: tickside
+
+本檔是 tickside 視覺系統的唯一來源：色彩、字級、間距、圓角、元件樣式與完整的 token 目錄。實作在 `src/styles/main.css`；兩者不一致時，以實際 build 為準並修正本檔。frontmatter 是淺色主題的正規值，深色值列在下方「Token 目錄」。
+
+## Overview
+
+**Creative North Star: "安靜的行情表（The Quiet Tape）"**
+
+tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏覽器側邊：一張高密度、對齊精準、幾乎不出聲的行情表。辨識度來自排版、資訊組織與操作手感，不來自主題。介面上唯一大聲的東西是價格變動的紅與綠；其他一切（灰階、線條、藍色焦點）都退到它們後面。
+
+結構是平面的。區塊之間用髮絲線與底色深淺區分，沒有卡片、沒有陰影卡片牆；只有浮在內容上方的選單與搜尋結果才有陰影。中性色帶極輕的冷調（hue 260、彩度 ≤ 0.01），讓所有灰色讀起來是同一家族；淺色與深色兩套主題同等完整，預設跟隨系統。
+
+密度是刻意的：16 px 根字級、13 px 內文、44 px 列高，在 400 px 寬的 popup 裡放得下名稱與三個數字欄，在 640 px 的 side panel 裡則展開更多欄位，靠 container query 而不是視窗斷點。所有數字等寬、右對齊，每 5 秒更新時版面不跳動。
+
+拒絕的方向（使用者確認）：紙質感、復古或報刊裝飾、卡片牆、裝飾性色彩、過度留白，以及任何和紅綠漲跌語意競爭注意力的顏色。
+
+**Key Characteristics:**
+
+- 微冷調中性灰，淺色與深色兩套；唯一的 UI 強調色是克制的藍，只用在焦點、選取與目前狀態。
+- 紅綠只代表價格變動，預設台灣慣例紅漲綠跌，可切換。
+- 平面結構：髮絲線與底色深淺，陰影只給浮動層。
+- 數字一律等寬（tabular figures）、右對齊；價格 600 字重。
+- 13 px 內文、11 px 最小字級，對比下限 4.5:1。
+- 以 container query 依面板寬度增減欄位。
+- 動態只表達狀態（價格閃爍），尊重 `prefers-reduced-motion`。
+
+## Colors
+
+一套近乎無彩的冷灰，加上一個只管焦點的藍，以及只管價格的紅與綠。
+
+元件只使用語意 token（Tailwind 類別如 `bg-surface`、`text-up`、`border-border`），每個 token 在 `@theme inline` 對應一組 `--color-*`，所以主題與漲跌慣例只在 `main.css` 一處切換。
+
+### Primary
+
+- **克制藍（Restrained Blue）** (`primary`；焦點色 `ring` 是同色相略亮的版本)：系統裡唯一有彩度的 UI 顏色。用在鍵盤焦點外框、輸入框聚焦邊框、群組改名輸入框的邊框、拖曳排序的落點指示線、文字選取底色（`selection`），以及主要按鈕。首頁目前沒有主要按鈕；「目前狀態」（例如選中的群組分頁）用中性的 `accent` 底色表示，不用藍。
+
+### Neutral
+
+- **冷紙白 / 炭墨（Cool Paper / Graphite Ink）** (`background`、`foreground`)：頁面底色與主要文字。清單列直接坐在 `background` 上，沒有另一層卡片底。
+- **凹陷灰（Sunken Grey）** (`surface-sunken`)：凹進去的區塊，目前是搜尋框靜止時的底色與載入骨架。
+- **白紙面 / 浮起面** (`surface`、`surface-raised`)：`surface` 是聚焦中的輸入框與改名輸入框；`surface-raised` 是選單、搜尋結果等浮動層（深色主題下它比 `background` 亮一階，是深色模式裡唯一的「高度」線索）。
+- **次要 / 極次要文字** (`muted-foreground`、`subtle-foreground`)：`muted` 給標籤、未選取的分頁、指數名稱；`subtle` 給代號行、欄位標題、狀態列、placeholder、圖示。
+- **髮絲線** (`border`、`border-strong`、`input`)：`border` 是所有分隔線的預設（base layer 把 `*` 的 border-color 設為它）；`border-strong` 給走勢圖的昨收虛線與捲軸；`input` 給 outline 按鈕框線。
+- **懸停底色** (`accent`、`accent-foreground`)：hover、鍵盤焦點列、選單高亮項、選中的群組分頁。
+
+### Market（行情色）
+
+- **漲 / 跌 / 平** (`up`、`down`、`flat`)：價格、漲跌幅、漲跌點數、走勢線的顏色，由 `trendClass()`（`src/ui/format.ts`）依數值正負決定。漲跌一律同時帶正負號（使用 U+2212 減號），不只靠顏色。
+- **淡漲 / 淡跌** (`up-soft`、`down-soft`)：價格閃爍的起始底色、五檔等漲跌背景條。
+- **漲停 / 跌停** (`limit-up`、`limit-down`，各有 `-foreground`)：漲跌停時價格反白，底色等於 `up` / `down`，文字淺色主題為白、深色主題為近黑。
+- **熱力階** (`heat-up-1…4`、`heat-down-1…4`)：熱力圖色階，1 最淡、4 等於 `up` / `down`。已定義，目前沒有畫面使用。
+
+### Status
+
+- **危險 / 警告 / 資訊** (`danger`、`warning`、`info`，各有 `-soft` 背景)：只表示 app 狀態。`danger` 給刪除類選單項；`warning` 給連線失敗的狀態列文字，`warning-soft` 給頁面底部的提示列；`info` 已定義，目前未使用。`danger` 的色相（15）刻意和 `up` 的紅（27）分開，但兩者仍同屬紅色系，所以 `danger` 只出現在破壞性動作的文字上，不出現在數字旁。
+
+### Chart
+
+- **圖表結構** (`chart-grid`、`chart-axis`、`chart-crosshair`)：格線、座標軸文字（等於 `muted-foreground`）、十字線。
+- **K 棒與量** (`candle-up` / `candle-down` 等於 `up` / `down`；`volume-up` / `volume-down` 是 45% 透明的漲跌色)。
+- **疊加線** (`series-1…6`)：均線、比較線。刻意避開純紅、純綠，避免和漲跌混淆。
+- 圖表畫在 canvas 上，透過 `src/ui/chart/colors.ts` 讀 CSS 變數並在主題切換時重新套用（細節見 `docs/architecture/frontend.md`）。
+
+### Token 目錄
+
+淺色值即 frontmatter；深色值套用在 `<html class="dark">`。`color-mix` 衍生 token 在深色主題沿用同一公式，只是代入深色的 `up` / `down` / `surface`。
+
+| 群組 | Token | 淺色 | 深色 | 用途 |
+|---|---|---|---|---|
+| 表面 | `background` | `oklch(0.993 0.001 260)` | `oklch(0.175 0.004 260)` | 頁面底色、清單列、指數格 |
+| | `surface` | `oklch(1 0 0)` | `oklch(0.195 0.004 260)` | 聚焦中的輸入框 |
+| | `surface-sunken` | `oklch(0.962 0.003 260)` | `oklch(0.225 0.005 260)` | 搜尋框靜止底色、載入骨架 |
+| | `surface-raised` | `oklch(1 0 0)` | `oklch(0.235 0.005 260)` | 選單、搜尋結果等浮動層 |
+| | `overlay` | `oklch(0.2 0.01 260 / 0.4)` | `oklch(0 0 0 / 0.6)` | Dialog 背後的遮罩（目前未使用） |
+| 文字 | `foreground` | `oklch(0.23 0.008 260)` | `oklch(0.95 0.003 260)` | 主要文字、價格 |
+| | `muted-foreground` | `oklch(0.47 0.01 260)` | `oklch(0.72 0.008 260)` | 標籤、未選取分頁、指數名稱 |
+| | `subtle-foreground` | `oklch(0.51 0.008 260)` | `oklch(0.64 0.008 260)` | 代號行、欄位標題、狀態列、placeholder、圖示 |
+| 線條與焦點 | `border` | `oklch(0.925 0.003 260)` | `oklch(0.27 0.005 260)` | 所有髮絲線（`*` 預設） |
+| | `border-strong` | `oklch(0.86 0.005 260)` | `oklch(0.36 0.006 260)` | 走勢圖昨收虛線、捲軸 |
+| | `input` | `oklch(0.88 0.004 260)` | `oklch(0.32 0.006 260)` | outline 按鈕框線 |
+| | `ring` | `oklch(0.58 0.15 255)` | `oklch(0.68 0.13 255)` | 焦點外框、聚焦邊框、拖曳落點線 |
+| 互動 | `primary` / `primary-foreground` | `oklch(0.55 0.15 255)` / `oklch(0.99 0 0)` | `oklch(0.66 0.14 255)` / `oklch(0.16 0.01 260)` | 主要按鈕 |
+| | `accent` / `accent-foreground` | `oklch(0.955 0.004 260)` / `oklch(0.23 0.008 260)` | `oklch(0.235 0.005 260)` / `oklch(0.95 0.003 260)` | hover、焦點列、選單高亮、選中分頁 |
+| | `selection` | `oklch(0.89 0.05 255)` | `oklch(0.38 0.08 255)` | 文字選取（`::selection`） |
+| 狀態 | `danger` / `danger-soft` | `oklch(0.55 0.2 15)` / `oklch(0.95 0.03 15)` | `oklch(0.68 0.18 15)` / `oklch(0.3 0.07 15)` | 破壞性動作文字與其高亮底 |
+| | `warning` / `warning-soft` | `oklch(0.7 0.15 70)` / `oklch(0.96 0.05 85)` | `oklch(0.78 0.14 75)` / `oklch(0.32 0.06 75)` | 連線失敗、資料過期、提示列 |
+| | `info` / `info-soft` | `oklch(0.58 0.14 250)` / `oklch(0.95 0.03 250)` | `oklch(0.7 0.12 250)` / `oklch(0.3 0.06 250)` | 一般提示（目前未使用） |
+| 行情 | `up` | `oklch(0.55 0.21 27)` | `oklch(0.7 0.18 25)` | 漲（`green-up` 時與 `down` 互換） |
+| | `down` | `oklch(0.52 0.14 150)` | `oklch(0.72 0.15 150)` | 跌 |
+| | `flat` | `oklch(0.52 0 0)` | `oklch(0.7 0 0)` | 平盤、無值 |
+| | `up-soft` / `down-soft` | `up` / `down` 14% 混入 `surface`（oklab） | 同公式 | 價格閃爍、漲跌背景條 |
+| | `limit-up` / `limit-down` | 等於 `up` / `down` | 等於 `up` / `down` | 漲跌停反白底 |
+| | `limit-*-foreground` | `oklch(1 0 0)` | `oklch(0.16 0 0)` | 漲跌停反白文字 |
+| | `heat-up-1…4` / `heat-down-1…4` | 18% / 40% / 65% 混入 `surface`、4 = 原色 | 同公式 | 熱力圖色階（未使用） |
+| 圖表 | `chart-grid` | `oklch(0.945 0.003 260)` | `oklch(0.24 0.004 260)` | 格線 |
+| | `chart-axis` | 等於 `muted-foreground` | 等於 `muted-foreground` | 座標軸文字 |
+| | `chart-crosshair` | `oklch(0.6 0 0)` | `oklch(0.55 0 0)` | 十字線 |
+| | `candle-up` / `candle-down` | 等於 `up` / `down` | 同左 | K 棒 |
+| | `volume-up` / `volume-down` | `up` / `down` 45% 混入 transparent | 同公式 | 成交量柱 |
+| | `series-1…6` | `oklch(0.7 0.15 75)`、`oklch(0.6 0.15 250)`、`oklch(0.6 0.2 320)`、`oklch(0.65 0.12 200)`、`oklch(0.55 0.12 50)`、`oklch(0.55 0.02 270)` | `oklch(0.8 0.14 80)`、`oklch(0.72 0.13 250)`、`oklch(0.72 0.17 320)`、`oklch(0.76 0.11 200)`、`oklch(0.7 0.12 55)`、`oklch(0.7 0.02 270)` | 均線、比較線 |
+
+字級與圓角 token 見「Typography」與「Shapes」。
+
+### 主題與漲跌慣例的切換
+
+- `.dark` 與 `data-trend="green-up"` **只設定在 `<html>` 上**。衍生 token（`*-soft`、`heat-*`、`volume-*`）是在宣告它們的根元素上計算的，設在子元素上不會重新計算。
+- `data-trend="green-up"` 只互換 `up` 與 `down` 兩個值，所有衍生色自動跟著改。
+
+### 對比
+
+11–12 px 的數字與文字，對比下限是 4.5:1，包括在 hover 列（`accent` 底）上。已驗證（2026-12-04，以 OKLCH → sRGB 換算相對亮度）：
+
+| 文字 | 在 `background` | 在 `accent`（hover 列） |
+|---|---|---|
+| 淺色 `up` `oklch(0.55 0.21 27)` | 5.3:1 | 4.7:1 |
+| 淺色 `down` `oklch(0.52 0.14 150)` | 5.1:1 | 4.5:1 |
+| 淺色 `subtle-foreground` `oklch(0.51 0.008 260)` | 5.6:1 | 5.0:1 |
+| 深色 `up` / `down` | 6.6:1 / 8.1:1 | 5.8:1 / 7.1:1 |
+| 深色 `subtle-foreground` `oklch(0.64 0.008 260)` | 5.6:1 | 5.0:1 |
+
+### Named Rules
+
+**The Semantic-Only Rule.** 元件只寫語意 token（`bg-surface`、`text-up`），不寫調色盤原色（`bg-red-500`、`text-zinc-400`）。現有 token 不夠時，先在 `main.css` 新增並更新本檔的 Token 目錄，再使用。
+
+**The Price-Only Red/Green Rule.** 紅與綠（`up`、`down` 及其衍生色）只代表價格變動，永遠不用在 app 狀態。錯誤用 `danger`，資料過期與連線失敗用 `warning`。
+
+**The Blue-Means-Focus Rule.** 藍色（`primary`、`ring`、`selection`）只用在焦點、選取與目前狀態的指示。不用藍色做裝飾、標題、連結點綴或分類標記。
+
+**The Oklab Mix Rule.** 由 `up` / `down` 衍生的顏色一律用 `color-mix(in oklab, …)`。不要用 `in oklch`：和無彩度的表面色混合時，oklch 的色相內插會讓綠色偏向黃色。
+
+## Typography
+
+**Body Font:** 系統字體堆疊 `ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', sans-serif`
+**Display / Mono Font:** 無；全系統只用一組無襯線系統字，數字靠 tabular figures 對齊，不另用等寬字體。
+
+**Character:** 原生、中性、零下載：在 macOS 上是 SF + 蘋方，在 Windows 上是 Segoe UI + 微軟正黑體，看起來就像作業系統自己的工具。不下載網路字體，離線也一致、沒有 CDN 依賴。
+
+### Hierarchy
+
+根字級維持瀏覽器的 16 px，所以 rem 間距落在 4 px 格線上；內文 13 px 設在 `body`。Tailwind 預設字級在 `@theme inline` 重新定義如下：
+
+| Token | 大小 / 行高 | 角色 | 用在哪裡 |
+|---|---|---|---|
+| `text-2xs` | 11 px / 14 px | Caption | 代號與市場狀態行、欄位標題、狀態列、指數格標題行、漲跌點數、量的單位、選單標題、搜尋結果的市場標籤 |
+| `text-xs` | 12 px / 16 px | Label | 群組分頁、檢視模式、漲跌幅（500）、次要數字欄（量、開高低、技術欄）、提示列、空狀態文字 |
+| `text-sm` | 13 px / 18 px | Body | 內文預設、名稱（500）、搜尋輸入、選單項、按鈕 |
+| `text-base` | 14 px / 20 px | Title | 價格（600），清單的成交欄與指數格的指數 |
+| `text-lg` | 16 px / 22 px | — | 已定義，目前未使用 |
+| `text-xl` | 20 px / 26 px | Headline | 詳情頁的大字價格（600） |
+| `text-2xl` | 24 px / 30 px | — | 已定義，目前未使用 |
+
+- **字重只用三階**：400 一般、500（`font-medium`）給名稱、選中的分頁與排序中的欄位標題、漲跌幅、600（`font-semibold`）只給價格。
+- 價格和內文只差 1 px 字級，層級主要靠字重拉開。
+
+### Named Rules
+
+**The Tabular Figures Rule.** `body` 設 `font-variant-numeric: tabular-nums`，所有數字都等寬；價格每 5 秒更新，欄位絕不能因數字寬度改變而晃動。不要在任何地方關掉它。
+
+**The Weight-Before-Size Rule.** 價格的份量來自 600 字重，而不是放大字級。清單中最大的字是 14 px；要更強調時先調字重。
+
+**The 11 px Floor Rule.** `text-2xs`（11 px）是最小字級。不寫 `text-[10px]` 這類更小的任意值。
+
+## Layout
+
+- **兩種外殼，一套版面**：popup 固定 400 × 560 px；side panel 寬度由使用者拖曳（約 320–640 px），高度等於視窗。結構相同：頂部搜尋、可捲動的主體（指數列、群組分頁、自選清單）、底部 32 px 狀態列。只有主體捲動，搜尋與狀態列固定。
+- **單一水平邊距**：所有區塊左右內距都是 12 px（`px-3`），讓搜尋框、指數格文字、分頁、清單名稱與欄位標題對齊在同一條左緣。
+- **4 px 格線**：實際用到的間距是 2、4、6、8、10、12 px。元件高度也落在格線上：24 px（分頁、小按鈕、圖示按鈕、欄位標題列）、28 px（選單項、走勢圖）、32 px（搜尋框、搜尋結果項、預設按鈕、狀態列）、40 px（分頁列）、44 px（清單列）。
+- **Container query，不用視窗斷點**：寬度變化來自 side panel 被拖曳，不是視窗，所以用 `@container`。目前的門檻：
+  - `@[21rem]`（336 px）：指數列由 2 × 2 變成 4 欄。
+  - `@[22rem]`（352 px）：走勢欄 48 → 64 px、成交欄 64 → 80 px，並顯示成交量與 52 週欄。
+  - `@[32rem]`（512 px）：走勢欄 128 px、成交欄 96 px、漲跌欄 80 px。
+  - `@[36rem]`（576 px）：指數格在漲跌幅後加上漲跌點數。
+- **欄寬**定義在 `src/features/watchlist/columns.ts`，表頭與儲存格共用同一組寬度類別，確保對齊。名稱欄吃掉剩餘寬度（`flex-1`、超出截斷），數字欄固定寬度、右對齊，欄距 8 px。
+- **檢視模式**：預設欄位組（走勢、報價、技術）都控制在 400 px popup 裡名稱旁放得下的數量；更多欄位由「自訂」開啟。
+
+### Named Rules
+
+**The One Gutter Rule.** 水平內距一律 12 px。新區塊不另開邊距系統，否則左緣對齊會斷掉。
+
+**The Container-First Rule.** 響應式一律用 `@container` 與 rem 門檻，不用 `sm:`、`md:` 這類視窗斷點。
+
+## Elevation & Depth
+
+系統是平面的。區塊之間的層次用三種方式表達：髮絲線（1 px `border`）、底色深淺（`background` → `surface-sunken` → `accent`），以及深色主題下 `surface-raised` 比底色亮一階。指數列的直向分隔線來自格線容器上 1 px 的 gap 透出 `border` 底色，不是邊框。清單沒有卡片、沒有圓角容器，列與列之間只有髮絲線。
+
+陰影只屬於浮在內容上方的層：下拉選單、子選單、搜尋結果。
+
+### Shadow Vocabulary
+
+- **浮動層**（`box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)`，Tailwind `shadow-lg`）：選單與搜尋結果，搭配 1 px `border` 與 `surface-raised`。
+- **拖曳落點線**（`box-shadow: inset 0 2px 0 var(--ring)` 或 `inset 0 -2px 0 var(--ring)`）：不是高度，是用 inset 陰影畫的 2 px 藍線，標示放開後的位置。
+
+### Named Rules
+
+**The Flat-By-Default Rule.** 靜止的內容沒有陰影。只有浮在內容上方、會關閉的層才有陰影；其他層次一律用髮絲線與底色。
+
+## Shapes
+
+圓角小而一致，像原生控制項而不是網頁卡片：
+
+- `radius-sm`（4 px）：價格儲存格的閃爍與漲跌停反白底、欄位標題的排序按鈕、載入骨架。
+- `radius-md`（6 px）：所有互動控制項：搜尋框、分頁、按鈕、圖示按鈕、選單項、搜尋結果項、提示列。
+- `radius-lg`（8 px）：浮動層（選單、搜尋結果）。
+
+清單列、指數格、表頭都是直角滿版，用髮絲線分隔；沒有 pill 形狀、沒有全圓角。圖示一律用 Lucide 線條圖示，控制項內 14 px（`size-3.5`），搜尋框內 16 px，排序箭頭 12 px。
+
+## Components
+
+元件的手感是「精確、安靜、立即」：靜止時幾乎沒有框線與底色，hover 時才出現 `accent` 底，焦點時出現藍色外框。
+
+### Buttons
+
+- **Shape:** 柔和小圓角（6 px），內容間距 4 px，`transition-colors`。
+- **Primary:** `primary` 底、`primary-foreground` 字，高 32 px、左右 12 px、13 px 字；hover 時底色 90% 不透明度。首頁目前沒有使用。
+- **Ghost:** `muted-foreground` 字、無底；hover 時 `accent` 底與 `accent-foreground` 字。狀態列右側的「側邊欄 / 彈出視窗」切換是 `sm` 尺寸（高 24 px、左右 8 px、12 px 字、14 px 圖示）。
+- **Outline:** 1 px `input` 框線，hover 同 ghost。
+- **Icon:** 24 × 24 px。
+- **Focus / Disabled:** `focus-visible` 時 2 px `ring`；停用時 50% 不透明度並取消指標事件。
+
+### Inputs / Fields
+
+**搜尋框**（`InstrumentSearch.vue`）
+
+- **Style:** 高 32 px、6 px 圓角、左右 10 px、內容間距 8 px；靜止時 `surface-sunken` 底、透明框線，看起來是凹進去的一塊而不是框起來的欄位。左側 16 px 搜尋圖示（`subtle-foreground`），輸入文字 13 px，placeholder 用 `subtle-foreground`；有輸入時右側出現 14 px 清除鈕。
+- **Focus:** 框線變 `ring`、底色變 `surface`，底色轉換有 `transition-colors`。
+- **結果層:** 在搜尋框下方 36 px 處展開，最大高度 320 px，8 px 圓角、1 px 框線、`surface-raised`、浮動層陰影、內距 4 px。每列高 32 px、左右 8 px、6 px 圓角，依序是 64 px 寬的代號（500）、名稱（截斷）、11 px 市場標籤、14 px 的 ＋ 或 ✓；高亮列為 `accent` 底。空狀態置中、12 px、`muted-foreground`。
+
+**群組改名輸入框**：雙擊選中的分頁原地變成輸入框，高 24 px、寬 96 px、1 px `ring` 框線、`surface` 底、12 px 字。
+
+### Navigation
+
+**群組分頁列**（`GroupTabs.vue`）
+
+- 列高 40 px、左右 12 px、分頁間距 4 px；分頁區可水平捲動且隱藏捲軸，右側固定放檢視模式與群組選單。
+- **分頁:** 高 24 px、左右 8 px、6 px 圓角、12 px 字。未選取為 `muted-foreground`，hover 時 `accent` 底與 `foreground` 字；選中為 `accent` 底、`foreground` 字、500 字重（目前狀態用中性底色，不用藍）。
+- **新增分頁 ＋ / 群組選單 ⋯:** 24 × 24 px 圖示按鈕、14 px 圖示、`subtle-foreground`，hover 同分頁；選單打開時保持 `accent` 底。
+
+**檢視模式觸發鈕**（`ViewMenu.vue`）
+
+- 高 24 px、左 8 px 右 4 px、6 px 圓角、12 px `muted-foreground` 字，文字是目前的檢視名稱，後接 14 px 向下箭頭，間距 2 px；hover 與打開時 `accent` 底。
+- 選單延遲載入時，佔位元素和觸發鈕同尺寸、同文字，載入完成不位移。
+
+### Menus
+
+選單、子選單、右鍵選單共用同一組樣式（`ViewMenu.vue`、`GroupMenu.vue`、`RowMenu.vue`）：
+
+- **容器:** `surface-raised` 底、1 px `border`、8 px 圓角、內距 4 px、浮動層陰影、13 px 字；最小寬度 144 px（檢視模式）或 160 px（群組與列選單）；與觸發點距離 4 px（右鍵時 2 px），離視窗邊緣至少 8 px。
+- **選項:** 高 28 px、左右 8 px、圖示與文字間距 8 px、6 px 圓角；鍵盤或滑鼠高亮時 `accent` 底。單選與勾選項左內距 28 px，✓ 放在左側 8 px 處。子選單入口右側放 14 px 的 `subtle-foreground` 向右箭頭。
+- **分隔線:** 1 px `border`，上下各 4 px。
+- **破壞性選項:** `danger` 字，高亮時 `danger-soft` 底；刪除群組要在同一選單內點第二次確認，不另開對話框。
+- **停用:** 50% 不透明度、預設游標。
+- **列選單標題:** 第一行是該商品名稱，11 px `subtle-foreground`、左右 8 px、上下 4 px，說明這個選單作用在哪一列。
+
+### Signature: 指數列（`IndexStrip.vue`）
+
+- 四個市場（加權、櫃買、台指期、那斯達克）的平面格線，底部 1 px 髮絲線；336 px 以下排成 2 × 2，以上排成 4 欄。分隔線是 1 px 的格線 gap 透出 `border`。
+- **指數格:** `background` 底、左右 12 px、上下 8 px、靠左對齊；hover 時 `accent` 底。整格是按鈕，點擊進入詳情。
+  - 第一行 11 px：左側指數名稱（500、`muted-foreground`、可截斷），右側市場狀態（盤中為 `muted-foreground`，收盤等非交易狀態為 `subtle-foreground`）。
+  - 第二行：指數，14 px、600，上方間距 2 px。
+  - 第三行：12 px 漲跌幅，帶漲跌色；576 px 以上再接漲跌點數。
+  - 載入中是兩條 `surface-sunken` 骨架（64 × 14 px 與 40 × 10 px，4 px 圓角）；取不到資料時顯示 13 px「無法取得」（`subtle-foreground`）。
+
+### Signature: 自選清單（`WatchlistTable.vue`、`WatchlistCell.vue`）
+
+**欄位標題列**
+
+- 高 24 px、上下各一條髮絲線、`background` 底、左右 12 px、欄距 8 px、11 px `subtle-foreground`；捲動時黏在頂部。
+- 名稱欄靠左，數字欄右對齊。可排序的欄位標題是按鈕：hover 時變 `foreground`；排序中變 500 字重的 `foreground`，文字前加 12 px 的上或下箭頭（升冪 / 降冪）。不排序時沒有箭頭，不佔位置。
+
+**清單列**
+
+- 高 44 px、左右 12 px、欄距 8 px，列與列之間一條髮絲線，直接坐在 `background` 上。hover 與鍵盤焦點時 `accent` 底；焦點外框內縮 2 px，不會被相鄰列遮住。
+- **名稱儲存格:** 第一行名稱 13 px、500、超出截斷；第二行 11 px `subtle-foreground`，依序是代號與市場狀態（只有非交易時段才顯示，如「收盤」），間距 6 px、不換行。
+- **數字儲存格:** 一律右對齊、等寬數字。
+  - 成交價：14 px、600，左右各有 4 px 內距與 4 px 圓角（右側以負邊距抵銷，數字仍對齊欄緣），作為閃爍與漲跌停反白的底；漲跌停時 `limit-*` 反白。
+  - 漲跌：兩行，上行漲跌幅 12 px、500，下行漲跌點數 11 px，都帶漲跌色。
+  - 其他數字欄（量、開高低、昨收、振幅、技術欄）：12 px；成交量後接 11 px `subtle-foreground` 的單位。
+  - 沒有值時顯示 `subtle-foreground` 的「—」。
+- **走勢欄:** 高 28 px 的 SVG 折線，線寬 1.25 px（不隨縮放變粗），顏色依漲跌；昨收以 `border-strong` 的 2-2 虛線標示。x 軸是該時段的真實時間範圍，盤中只畫到目前時間。
+- **⋯ 覆蓋按鈕:** 疊在名稱儲存格的右端，靜止時完全透明、不佔寬度，也不會蓋到數字欄。列 hover 或鍵盤焦點時出現：24 × 24 px、6 px 圓角、`accent` 底、14 px `subtle-foreground` 圖示（與 hover 列同色，看起來像嵌在列裡）；指向它時變 `background` 底與 `foreground` 字；選單打開時保持顯示。右鍵或選單鍵也開同一個選單。
+- **拖曳排序:** 被拖的列 40% 不透明度；落點以列上緣或下緣 2 px 的 `ring` 線標示。排序中的清單不能拖曳。
+
+### 狀態列與提示列（`App.vue`）
+
+- **狀態列:** 高 32 px、上方一條髮絲線、左 12 px 右 6 px、11 px `subtle-foreground`；左側「HH:MM:SS 更新」，連線失敗時改為 `warning` 色的說明文字；右側是 ghost `sm` 的介面切換按鈕。
+- **提示列:** 出現在狀態列上方、左右縮排 12 px，`warning-soft` 底、`foreground` 字、12 px、6 px 圓角、內距 6 × 12 px，3 秒後消失。
+
+### 動態
+
+- **價格閃爍:** 成交價改變時，價格儲存格以 `up-soft` / `down-soft` 為起點，0.8 秒 ease-out 淡回透明。`prefers-reduced-motion: reduce` 時關閉。
+- **載入骨架:** `animate-pulse`，同樣在 `prefers-reduced-motion: reduce` 時停止（`motion-reduce:animate-none`）。
+- **底色轉換:** hover 與聚焦的底色、文字色使用 Tailwind `transition-colors`（150 ms）。
+- 動態只表達狀態變化，不做進場動畫、不做裝飾性動畫。
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** 只用語意 token；需要新顏色時先加進 `main.css` 與本檔的 Token 目錄。
+- **Do** 讓所有數字等寬、右對齊；價格用 14 px、600。
+- **Do** 漲跌同時帶正負號（U+2212 減號）或箭頭，不只靠紅綠。
+- **Do** 用 `color-mix(in oklab, …)` 從 `up` / `down` 衍生行情色。
+- **Do** 把 `.dark` 與 `data-trend` 設在 `<html>` 上。
+- **Do** 以 12 px 水平邊距、4 px 格線與 24 / 28 / 32 / 44 px 的元件高度排版。
+- **Do** 用 `@container` 與 rem 門檻（`@[21rem]`、`@[22rem]`、`@[32rem]`、`@[36rem]`）增減欄位。
+- **Do** 用髮絲線與底色深淺區分區塊；陰影只給選單與搜尋結果這類浮動層。
+- **Do** 確認 11–12 px 的文字在 `background` 與 hover 列（`accent`）上都有至少 4.5:1 的對比，淺色與深色兩套都要檢查。
+- **Do** 讓動態只表達狀態，並在 `prefers-reduced-motion: reduce` 時關閉。
+
+### Don't:
+
+- **Don't** 寫調色盤原色類別（`bg-red-500`、`text-gray-400`）或任意色值。
+- **Don't** 用 `up` / `down` 的紅綠表示錯誤、成功或任何 app 狀態；錯誤用 `danger`，過期用 `warning`。
+- **Don't** 用藍色（`primary`、`ring`）做焦點、選取與目前狀態以外的事，例如裝飾、分類或標題點綴。
+- **Don't** 用 `color-mix(in oklch, …)` 混合行情色；綠色會偏黃。
+- **Don't** 在子元素上設定 `.dark` 或 `data-trend`。
+- **Don't** 用卡片包住清單或指數，也不要給靜止內容加陰影。
+- **Don't** 用 `sm:`、`md:` 這類視窗斷點做面板寬度的響應。
+- **Don't** 使用小於 11 px 的字級，或下載網路字體。
+- **Don't** 加紙質感、復古、報刊裝飾，或任何會和紅綠漲跌搶注意力的裝飾色。
+- **Don't** 做進場動畫或裝飾性動畫。

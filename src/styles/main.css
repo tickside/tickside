@@ -97,7 +97,7 @@
 
   --foreground: oklch(0.95 0.003 260);
   --muted-foreground: oklch(0.72 0.008 260);
-  --subtle-foreground: oklch(0.6 0.008 260);
+  --subtle-foreground: oklch(0.64 0.008 260);
 
   --border: oklch(0.27 0.005 260);
   --border-strong: oklch(0.36 0.006 260);
