@@ -1,0 +1,22 @@
+import { computed } from 'vue'
+
+import type { InstrumentId } from '@/domain/instrument'
+import { pin, resolvePinned, shiftPinned, unpin } from '@/domain/pinned'
+
+import { useSettings } from './settings'
+
+/** The pinned strip (synced settings). `pin` throws PinnedError when the strip is full. */
+export function usePinned() {
+  const settings = useSettings()
+  const list = computed(() => resolvePinned(settings.settings.value?.pinned ?? null))
+  const save = (next: InstrumentId[]) => settings.set('pinned', next)
+  return {
+    list,
+    has: (id: InstrumentId) => list.value.includes(id),
+    pin: (id: InstrumentId) => save(pin(list.value, id)),
+    unpin: (id: InstrumentId) => save(unpin(list.value, id)),
+    shift: (id: InstrumentId, step: -1 | 1) => save(shiftPinned(list.value, id, step)),
+    /** Restores an earlier list (undo). */
+    replace: (next: readonly InstrumentId[]) => save([...next]),
+  }
+}

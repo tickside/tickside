@@ -7,8 +7,10 @@ import {
   normalizeQuery,
   searchDirectory,
   STATIC_ENTRIES,
+  tileLabel,
   type DirectoryEntry,
 } from './directory'
+import { TAIEX } from './instrument'
 
 const ENTRIES: DirectoryEntry[] = [
   { id: 'tse:2330', code: '2330', name: '台積電' },
@@ -96,5 +98,16 @@ describe('displayLabel', () => {
     expect(displayLabel('tse:t00', 'x')).toEqual({ name: '加權指數', code: '指數' })
     expect(displayLabel('tse:2330', '台積電')).toEqual({ name: '台積電', code: '2330' })
     expect(displayLabel('us:NVDA')).toEqual({ name: 'NVDA', code: 'NVDA' })
+  })
+})
+
+describe('tileLabel', () => {
+  it('uses short names for headline indices, product names for futures, names for stocks', () => {
+    expect(tileLabel(TAIEX)).toBe('加權')
+    expect(tileLabel('us:^SOX')).toBe('費半')
+    expect(tileLabel('fut:WTX&')).toBe('台指期')
+    expect(tileLabel('fut:WTX@')).toBe('台指期次月')
+    expect(tileLabel('tse:2330', '台積電')).toBe('台積電')
+    expect(tileLabel('us:NVDA', 'NVIDIA Corporation')).toBe('NVDA')
   })
 })

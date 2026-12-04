@@ -69,6 +69,28 @@ export function displayLabel(
   return { name: sourceName ?? code, code }
 }
 
+const TILE_LABELS: ReadonlyMap<InstrumentId, string> = new Map([
+  [TAIEX, '加權'],
+  [TPEX_INDEX, '櫃買'],
+  [SP500, '標普'],
+  [NASDAQ, '那指'],
+  ['us:^DJI', '道瓊'],
+  [SOX, '費半'],
+])
+
+/**
+ * The shortest name that still reads unambiguously, for narrow tiles: `加權`, `台指期`, `台積電`,
+ * `NVDA`.
+ */
+export function tileLabel(id: InstrumentId, sourceName?: string): string {
+  const fixed = TILE_LABELS.get(id)
+  if (fixed) return fixed
+  const { name, code } = displayLabel(id, sourceName)
+  // US company names run long ("NVIDIA Corporation"); the ticker is what people say.
+  if (venueOf(id) === 'us') return code
+  return venueOf(id) === 'fut' && code === '次月' ? `${name}次月` : name
+}
+
 /** Extra keywords for entries whose names users rarely type verbatim. */
 const ALIASES: ReadonlyMap<InstrumentId, string> = new Map([
   [TAIEX, '大盤 加權 TAIEX'],

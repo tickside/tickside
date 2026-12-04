@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUpToLine, Check, Copy, FolderInput, Trash2 } from '@lucide/vue'
+import { ArrowUpToLine, Check, Copy, FolderInput, Pin, PinOff, Trash2 } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -13,6 +13,8 @@ import {
 import { computed } from 'vue'
 
 import type { InstrumentId } from '@/domain/instrument'
+import { togglePinned } from '@/features/market-overview/pinned-actions'
+import { usePinned } from '@/stores/pinned'
 import { useWatchlist } from '@/stores/watchlist'
 
 import { attempt, removeFromGroup } from './actions'
@@ -34,6 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>()
 
 const watchlist = useWatchlist()
+const pinned = usePinned()
 const activeId = computed(() => watchlist.activeGroup.value?.id)
 const others = computed(() =>
   (watchlist.groups.value ?? [])
@@ -102,6 +105,10 @@ const content = 'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm s
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>
+        <DropdownMenuItem :class="item" @select="togglePinned(instrumentId, name)">
+          <template v-if="pinned.has(instrumentId)"><PinOff class="size-3.5" />取消置頂</template>
+          <template v-else><Pin class="size-3.5" />置頂</template>
+        </DropdownMenuItem>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuItem
           :class="[item, 'text-danger data-highlighted:bg-danger-soft']"

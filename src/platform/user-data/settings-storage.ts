@@ -15,6 +15,8 @@ export interface Settings {
   chartOverlays: string[] | null
   /** Indicator in the pane under the candles; `null` = none. */
   chartPane: string | null
+  /** Pinned strip (ids validated by domain/pinned); `null` = the default four. */
+  pinned: string[] | null
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   watchlistColumns: null,
   chartOverlays: null,
   chartPane: null,
+  pinned: null,
 }
 
 const KEY = 'settings'
@@ -37,6 +40,7 @@ const settingsSchema = z.object({
   watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
   chartOverlays: z.optional(z.nullable(z.array(z.string()))),
   chartPane: z.optional(z.nullable(z.string())),
+  pinned: z.optional(z.nullable(z.array(z.string()))),
 })
 
 export async function loadSettings(): Promise<Settings> {
@@ -49,6 +53,7 @@ export async function loadSettings(): Promise<Settings> {
     watchlistColumns: parsed.data.watchlistColumns ?? null,
     chartOverlays: parsed.data.chartOverlays ?? null,
     chartPane: parsed.data.chartPane ?? null,
+    pinned: parsed.data.pinned ?? null,
   }
 }
 

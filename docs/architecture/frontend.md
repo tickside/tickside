@@ -7,7 +7,7 @@
 - 一律使用 `<script setup lang="ts">` 加 Composition API。
 - props 用 TypeScript 型別宣告（`defineProps<Props>()`），可選的 prop 不必給預設值。
 - 元件命名：
-  - `features/` 裡用多個單字的 PascalCase，例如 `IndexStrip.vue`。
+  - `features/` 裡用多個單字的 PascalCase，例如 `PinnedStrip.vue`。
   - `ui/` 的基礎元件以它包裝的元素命名，例如 `Button.vue`。
 - **WXT 的自動 import 已關閉**（`imports: false`），所有東西都要明確 import，方便 lint、型別檢查與閱讀。
 - 路徑別名：`@/` 指向 `src/`。
@@ -80,7 +80,7 @@
 
 - **共用同一個 App**：popup 與 side panel 的差異只靠寬度，不寫兩套畫面。
 - **元件依容器寬度調整**：用 Tailwind 4 的 container query（`@container`、`@[26rem]:…`），不要用視窗寬度（`sm:`、`md:`）。原因是同一個元件可能放在寬度不同的區塊裡。
-  - 範例：`IndexStrip.vue` 在 21rem（336 px）以上一列四格，以下 2 × 2；36rem 以上多顯示漲跌點數。自選清單在 22rem 以下隱藏走勢欄（`columns.ts` 的 `width`）。
+  - 範例：`PinnedStrip.vue` 依格數與容器寬度決定欄數（21rem 以上最多一列四格，五、六格時兩列三格；36rem 以上一列放完），36rem 以上多顯示漲跌點數。自選清單在 22rem 以下隱藏走勢欄（`columns.ts` 的 `width`）。
 - **捲動**：只有 `main` 捲動，搜尋列與 footer 固定。
 - **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。
 

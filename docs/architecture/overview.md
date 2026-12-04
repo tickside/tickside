@@ -111,7 +111,7 @@ design/icon.svg       圖示原稿
 ## 資料流（以報價為例）
 
 ```
-IndexStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
+PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
                                      │  依 venue 分成兩組（quoteSourceOf）：
                                      │    tse / otc → MIS；fut / us → Yahoo stockList
                                      │  每組一個 query：key ['quotes', source, 排序後的 ids]

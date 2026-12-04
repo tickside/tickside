@@ -3,7 +3,7 @@ import { Ellipsis, PanelRight, PanelTop } from '@lucide/vue'
 import { computed, defineAsyncComponent, h, onBeforeUnmount, onMounted } from 'vue'
 
 import { AboutPage } from '@/features/about'
-import IndexStrip from '@/features/market-overview/IndexStrip.vue'
+import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
 import { RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
@@ -101,7 +101,7 @@ const statusText = computed(() => {
         />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
         <template v-else>
-          <IndexStrip @open="openInstrument" />
+          <PinnedStrip @open="openInstrument" />
           <WatchlistPanel
             v-if="section === 'watchlist'"
             @open="openInstrument"

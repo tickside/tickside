@@ -25,6 +25,7 @@ describe('settings store', () => {
       watchlistColumns: null,
       chartOverlays: null,
       chartPane: null,
+      pinned: null,
     })
   })
 
@@ -41,6 +42,7 @@ describe('settings store', () => {
       watchlistColumns: null,
       chartOverlays: null,
       chartPane: null,
+      pinned: null,
     })
   })
 })
