@@ -31,7 +31,7 @@
 - `ui/chart/`：lightweight-charts 的共用基礎。
   - `colors.ts`：`resolveColor('--token', alpha)` 把 oklch / color-mix token 轉成函式庫能解析的 rgba；`onThemeChange` 監看 `<html>` 的 class 與 `data-trend`。
   - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
-  - `base-options.ts`：所有圖表共用的外觀。
+  - `base-options.ts`：所有圖表共用的外觀。圖上不顯示 TradingView 標誌：授權要求的聲明與連結放在「關於」頁（`features/about/AboutPage.vue`，README 授權段落允許放在使用者看得到的任一頁）。
   - `IntradayChart.vue`：分時圖。資料後方補 whitespace 到收盤時間，再用 `setVisibleLogicalRange` 固定整個時段（`fitContent` 會忽略尾端的 whitespace）。
   - `CandleChart.vue`：K 棒、主圖疊加線（`overlays`）與任意數量的副圖（`panes`，用 lightweight-charts v5 的 pane；[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）。線條是 `ChartLine`（顏色用 token；`kind: 'histogram'` 依正負上漲跌色，`'volume'` 依 K 棒方向上色）；副圖可指定固定刻度（`range`）、參考線（`levels`）與高度比例（`weight`，即 stretch factor）。
     - 事件：`hover`（十字線所在的 K 棒索引）、`layout`（各 pane 在容器內的位置，給疊在圖上的圖例用）、`resize`（使用者拖曳分隔線後的新高度比例，由 feature 存檔）。

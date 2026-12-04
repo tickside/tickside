@@ -12,7 +12,7 @@ export function themedChartOptions(): DeepPartial<ChartOptions> {
       textColor: resolveColor('--chart-axis'),
       fontSize: 11,
       fontFamily: getComputedStyle(document.body).fontFamily,
-      // Attribution is given on the detail page instead (lightweight-charts is Apache-2.0).
+      // The license's attribution (NOTICE + link) is on the about page (features/about).
       attributionLogo: false,
       panes: {
         separatorColor: resolveColor('--border'),
