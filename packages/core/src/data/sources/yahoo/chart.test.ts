@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { TAIEX, yahooLookup } from '../../../domain/instrument'
+import { TAIEX, TX_NEAR, yahooLookup } from '../../../domain/instrument'
 
+import futuresNight from '../../../../tests/fixtures/yahoo/chart-1m-fut-friday-night.json'
 import fixture from '../../../../tests/fixtures/yahoo/chart-d.json'
 import { chartResponseSchema, normalizeCharts } from './chart'
 
@@ -59,5 +60,13 @@ describe('normalizeCharts gaps', () => {
       { time: 1, open: 10, high: 11, low: 9, close: 10.5, volume: 100 },
       { time: 3, open: 12, high: 13, low: 11, close: 12.5, volume: 0 },
     ])
+  })
+})
+
+describe('normalizeCharts futures volume (recorded 1m night bars)', () => {
+  it('converts Yahoo’s thousands of contracts to contracts (口), the unit quotes use', () => {
+    // Verified 2026-12-07 11:37: WTX& daily volume 99.44 while the quote's volume was 99,442 口.
+    const series = normalizeCharts(chartResponseSchema.parse(futuresNight), yahooLookup([TX_NEAR]))
+    expect(series[TX_NEAR]!.slice(0, 3).map((bar) => bar.volume)).toEqual([412, 147, 95])
   })
 })

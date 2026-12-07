@@ -7,5 +7,6 @@ export interface Candle {
   high: number
   low: number
   close: number
+  /** In the market's `volumeUnit` (張, 口, 股); indices in the source's own unit. */
   volume: number
 }

@@ -13,14 +13,15 @@
     "lint": "oxlint --type-aware --deny-warnings && eslint --max-warnings 0 \"apps/extension/src/**/*.vue\"",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "test": "vitest run --project core --project extension",
-    "test:watch": "vitest --project core --project extension",
+    "test": "vitest run --project core --project extension --project mcp",
+    "test:watch": "vitest --project core --project extension --project mcp",
     "test:live": "vitest run --project core-live",
     "check:bundle": "pnpm --filter @tickside/extension check:bundle",
     "smoke": "pnpm --filter @tickside/extension smoke",
     "smoke:dark": "pnpm --filter @tickside/extension smoke:dark",
     "analyze": "pnpm --filter @tickside/extension analyze",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm check:bundle"
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm check:bundle",
+    "mcp": "pnpm --filter @tickside/mcp build && node apps/mcp/dist/server.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

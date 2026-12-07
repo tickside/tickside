@@ -1,0 +1,23 @@
+{
+  "name": "@tickside/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "tickside 的 MCP server：台股、台指期、美股的報價、K 線、指標、排行（ADR 0012）",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@tickside/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

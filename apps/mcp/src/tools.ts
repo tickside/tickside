@@ -1,0 +1,218 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+
+import {
+  looksLikeTicker,
+  mergeSearchResults,
+  normalizeQuery,
+  type DirectoryEntry,
+} from '@tickside/core/domain/directory'
+import {
+  isInstrumentId,
+  venueOf,
+  type InstrumentId,
+  type Venue,
+} from '@tickside/core/domain/instrument'
+import { MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
+
+import { describeError, type MarketData } from './market-data'
+import { dateInZone, isoInZone } from './time'
+import {
+  candlesView,
+  INDICATORS,
+  instrumentView,
+  marketStatusView,
+  quoteView,
+  rankingView,
+} from './views'
+
+const PERIODS = ['1m', '5m', '15m', '30m', '60m', 'd', 'w', 'm'] as const
+const RANKINGS = [
+  'gainers',
+  'losers',
+  'volume',
+  'turnover',
+  'amplitude',
+  'foreign',
+  'trust',
+  'dealer',
+] as const
+const VENUES: readonly Venue[] = ['tse', 'otc', 'fut', 'us']
+
+const ID_HELP =
+  '商品代號格式為 `venue:code`：上市 `tse:2330`、上櫃 `otc:6488`、加權指數 `tse:t00`、櫃買指數 `otc:o00`、台指期近月 `fut:WTX&`、美股 `us:AAPL`。也接受單純的台股代號（例如 `2330`）。不確定時先用 search_instruments。'
+
+const READ_ONLY = { readOnlyHint: true, openWorldHint: true } as const
+
+type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
+
+const ok = (value: unknown): ToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+})
+const fail = (message: string): ToolResult => ({
+  content: [{ type: 'text', text: message }],
+  isError: true,
+})
+
+/** Upstream failures become tool errors the model can read, not protocol errors. */
+async function run(task: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await task()
+  } catch (error) {
+    return fail(`資料來源失敗：${describeError(error)}`)
+  }
+}
+
+/** `tse:2330` as is; a bare code (`2330`, `WTX&`) by exact code match in the directory. */
+export async function resolveIds(
+  inputs: readonly string[],
+  data: MarketData,
+): Promise<{ ids: InstrumentId[]; unknown: string[] }> {
+  const ids: InstrumentId[] = []
+  const unknown: string[] = []
+  let entries: readonly DirectoryEntry[] | null = null
+  for (const raw of inputs) {
+    const input = raw.trim()
+    if (isInstrumentId(input)) {
+      ids.push(input)
+      continue
+    }
+    entries ??= await data.directory()
+    const q = normalizeQuery(input)
+    const match = entries.find((entry) => normalizeQuery(entry.code) === q)
+    if (match) ids.push(match.id)
+    else unknown.push(raw)
+  }
+  return { ids: [...new Set(ids)], unknown }
+}
+
+async function holidaysFor(data: MarketData, venue: Venue, now: Date): Promise<HolidayCalendar> {
+  const year = Number(dateInZone(now.getTime(), MARKETS[venue].timeZone).slice(0, 4))
+  return data.holidays(venue, year)
+}
+
+export function registerTools(server: McpServer, data: MarketData, now: () => Date): void {
+  server.registerTool(
+    'search_instruments',
+    {
+      title: '搜尋商品',
+      description:
+        '用代號或名稱搜尋台股（上市、上櫃、ETF、指數）、台指期與美股，回傳可以給其他工具用的 id。名稱可用中文（例如「台積電」）。美股代號會查 Yahoo。',
+      inputSchema: {
+        query: z.string().min(1).max(40).describe('代號或名稱，例如 2330、台積電、台指期、AAPL'),
+        limit: z.number().int().min(1).max(20).default(10),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ query, limit }) =>
+      run(async () => {
+        const entries = await data.directory()
+        const remote = looksLikeTicker(query) ? await data.searchUs(query).catch(() => []) : []
+        const results = mergeSearchResults(entries, remote, query, limit)
+        return ok({ query, results: results.map(instrumentView) })
+      }),
+  )
+
+  server.registerTool(
+    'get_quotes',
+    {
+      title: '即時報價',
+      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、收盤、休市）。台股來自證交所 MIS（盤中近即時），期貨與美股來自 Yahoo（美股延遲約 15 分鐘）。${ID_HELP}`,
+      inputSchema: {
+        ids: z.array(z.string()).min(1).max(50).describe('商品 id 或台股代號'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ ids: inputs }) =>
+      run(async () => {
+        const at = now()
+        const { ids, unknown } = await resolveIds(inputs, data)
+        const batch = ids.length > 0 ? await data.quotes(ids) : { quotes: {}, failed: [] }
+        const calendars = new Map<Venue, HolidayCalendar>()
+        for (const venue of new Set(ids.map(venueOf))) {
+          calendars.set(venue, await holidaysFor(data, venue, at))
+        }
+        const failedIds = new Set(batch.failed.flatMap((f) => f.ids))
+        const quotes = ids.flatMap((id) => {
+          const quote = batch.quotes[id]
+          return quote ? [quoteView(quote, at, calendars.get(venueOf(id)))] : []
+        })
+        const missing = ids.filter((id) => !batch.quotes[id] && !failedIds.has(id))
+        return ok({
+          asOf: isoInZone(at.getTime(), 'Asia/Taipei'),
+          quotes,
+          ...(unknown.length > 0 ? { unknownInputs: unknown } : {}),
+          ...(missing.length > 0
+            ? {
+                noQuote: missing,
+                noQuoteNote: '來源沒有回傳這些 id 的報價：代號可能不存在，或尚無資料。',
+              }
+            : {}),
+          ...(batch.failed.length > 0 ? { failedSources: batch.failed } : {}),
+        })
+      }),
+  )
+
+  server.registerTool(
+    'get_candles',
+    {
+      title: 'K 線與技術指標',
+      description: `一檔商品的 K 線（1、5、15、30、60 分，日、週、月），可附上技術指標：均線 ma5–ma240、布林、KD、MACD、RSI。指標用來源提供的全部 K 棒計算後才截取最後 limit 根。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('商品 id 或台股代號'),
+        period: z
+          .enum(PERIODS)
+          .default('d')
+          .describe('1m、5m、15m、30m、60m、d（日）、w（週）、m（月）'),
+        limit: z.number().int().min(1).max(300).default(60).describe('回傳最後幾根'),
+        indicators: z.array(z.enum(INDICATORS)).default([]),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input, period, limit, indicators }) =>
+      run(async () => {
+        const { ids, unknown } = await resolveIds([input], data)
+        const id = ids[0]
+        if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
+        const bars = await data.candles(id, period)
+        if (bars.length === 0) return fail(`來源沒有 ${id} 的 ${period} K 線。`)
+        return ok(candlesView(id, period, bars, indicators, limit))
+      }),
+  )
+
+  server.registerTool(
+    'get_ranking',
+    {
+      title: '台股排行',
+      description:
+        '上市或上櫃股票的前 30 名：漲幅 gainers、跌幅 losers、成交量 volume、成交值 turnover、振幅 amplitude，以及外資 foreign、投信 trust、自營商 dealer 買超（法人是前一交易日盤後資料）。',
+      inputSchema: {
+        kind: z.enum(RANKINGS),
+        market: z.enum(['tse', 'otc']).default('tse').describe('tse 上市、otc 上櫃'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ kind, market }) =>
+      run(async () => ok(rankingView(kind, market, await data.ranking(kind, market)))),
+  )
+
+  server.registerTool(
+    'get_market_status',
+    {
+      title: '市場狀態',
+      description:
+        '台股上市、上櫃、台指期、美股現在是否在交易（盤中、日盤、夜盤、未開盤、收盤、休市），附各市場的當地時間與交易時段。休市日：台灣依證交所行事曆，美股依 NYSE 規則。',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    () =>
+      run(async () => {
+        const at = now()
+        const markets = []
+        for (const venue of VENUES) {
+          markets.push(marketStatusView(venue, at, await holidaysFor(data, venue, at)))
+        }
+        return ok({ markets })
+      }),
+  )
+}

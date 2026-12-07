@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 
 import type { Candle, CandlePeriod } from '../../../domain/candle'
-import { yahooLookup, type InstrumentId } from '../../../domain/instrument'
+import { venueOf, yahooLookup, type InstrumentId } from '../../../domain/instrument'
 
 import { requestJson } from '../../http/request'
 import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
@@ -43,6 +43,9 @@ export function normalizeCharts(
     const id = lookup.get(symbol)
     if (!id) continue
     const quote = chart.indicators.quote[0]
+    // Futures bars count thousands of contracts; quotes and the market table use 口
+    // (data-sources.md §2.1, verified 2026-12-07). Other venues already match their unit.
+    const toUnit = venueOf(id) === 'fut' ? (v: number) => Math.round(v * 1000) : (v: number) => v
     const candles: Candle[] = []
     ;(chart.timestamp ?? []).forEach((time, i) => {
       const open = quote?.open[i]
@@ -50,7 +53,7 @@ export function normalizeCharts(
       const low = quote?.low[i]
       const close = quote?.close[i]
       if (open == null || high == null || low == null || close == null) return
-      candles.push({ time, open, high, low, close, volume: quote?.volume[i] ?? 0 })
+      candles.push({ time, open, high, low, close, volume: toUnit(quote?.volume[i] ?? 0) })
     })
     result[id] = candles
   }

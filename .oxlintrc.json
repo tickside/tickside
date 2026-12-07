@@ -418,6 +418,38 @@
           }
         ]
       }
+    },
+    {
+      "files": ["apps/mcp/src/**"],
+      "rules": {
+        "no-console": [
+          "error",
+          {
+            "allow": ["error"]
+          }
+        ],
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/**",
+                  "~/**",
+                  "@tickside/extension",
+                  "@tickside/extension/**",
+                  "vue",
+                  "@tanstack/*",
+                  "reka-ui",
+                  "wxt",
+                  "wxt/*"
+                ],
+                "message": "apps/mcp uses @tickside/core only; extension code and UI frameworks stay out (ADR 0012)."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

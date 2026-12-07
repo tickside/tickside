@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config'
 
-// One test run over the workspace (ADR 0012). `pnpm test` runs core + extension;
+// One test run over the workspace (ADR 0012). `pnpm test` runs core, extension and mcp;
 // `pnpm test:live` runs core-live, which hits real upstreams to detect contract drift.
 export default defineConfig({
   test: {
@@ -24,6 +24,14 @@ export default defineConfig({
         },
       },
       './apps/extension',
+      {
+        test: {
+          name: 'mcp',
+          root: './apps/mcp',
+          include: ['src/**/*.test.ts'],
+          environment: 'node',
+        },
+      },
     ],
   },
 })
