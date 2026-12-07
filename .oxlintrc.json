@@ -87,6 +87,10 @@
                   "wxt/*"
                 ],
                 "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "services/ composes the layers below it; nothing below may import it (ADR 0013)."
               }
             ]
           }
@@ -124,6 +128,10 @@
                   "**/stores/**"
                 ],
                 "message": "domain/ is the bottom layer and imports nothing from other layers."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "services/ composes the layers below it; nothing below may import it (ADR 0013)."
               }
             ]
           }
@@ -175,6 +183,10 @@
                   "wxt/*"
                 ],
                 "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "services/ composes the layers below it; nothing below may import it (ADR 0013)."
               }
             ]
           }
@@ -210,6 +222,10 @@
                   "**/stores/**"
                 ],
                 "message": "compute/ may import only domain/. Fetching belongs to data/, wiring to queries/."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "services/ composes the layers below it; nothing below may import it (ADR 0013)."
               }
             ]
           }
@@ -261,6 +277,55 @@
                   "wxt/*"
                 ],
                 "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "services/ composes the layers below it; nothing below may import it (ADR 0013)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/core/src/services/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/platform/**",
+                  "**/platform/**",
+                  "@/queries/**",
+                  "**/queries/**",
+                  "@/ui/**",
+                  "**/ui/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**",
+                  "@/stores/**",
+                  "**/stores/**"
+                ],
+                "message": "services/ may import only domain/, data/ and compute/ (ADR 0013)."
+              },
+              {
+                "group": [
+                  "@/**",
+                  "~/**",
+                  "@tickside/extension",
+                  "@tickside/extension/**",
+                  "@tickside/mcp",
+                  "@tickside/mcp/**",
+                  "vue",
+                  "@tanstack/*",
+                  "reka-ui",
+                  "wxt",
+                  "wxt/*"
+                ],
+                "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
               }
             ]
           }
@@ -294,6 +359,10 @@
                   "**/stores/**"
                 ],
                 "message": "platform/ may import only domain/ and data/."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "Upstream data reaches the UI through queries/ (ADR 0013)."
               }
             ]
           }
@@ -354,6 +423,10 @@
                   "**/app/**"
                 ],
                 "message": "stores/ sits below ui/, features/ and app/."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "Upstream data reaches the UI through queries/ (ADR 0013)."
               }
             ]
           }
@@ -389,6 +462,10 @@
                   "**/stores/**"
                 ],
                 "message": "ui/ is presentational: props in, events out, no data access."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "Upstream data reaches the UI through queries/ (ADR 0013)."
               }
             ]
           }
@@ -413,6 +490,10 @@
               {
                 "group": ["@/app/**", "**/app/**"],
                 "message": "app/ composes features, not the other way round."
+              },
+              {
+                "group": ["@tickside/core/services/**", "**/services/**"],
+                "message": "Upstream data reaches the UI through queries/ (ADR 0013)."
               }
             ]
           }

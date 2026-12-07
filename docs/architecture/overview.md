@@ -14,7 +14,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 | `@tickside/extension` | `apps/extension/` | 瀏覽器擴充功能（WXT + Vue），本文其餘段落主要描述它 |
 | `@tickside/mcp` | `apps/mcp/` | stdio MCP server，見 [mcp.md](mcp.md) |
 
-- 使用端用子路徑 import core，一個檔一個入口，例如 `@tickside/core/data/sources/quotes`、`@tickside/core/domain/market`。
+- 使用端用子路徑 import core，一個檔一個入口，例如 `@tickside/core/services/quotes`、`@tickside/core/domain/market`。
 - **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、置頂、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`。
 - core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架；也不能用 `import.meta.env` 這類只有特定環境才有的東西。dev 下印請求是由擴充功能透過 `setRequestObserver()` 掛上的。
 - 擴充功能的 build 產物在根目錄的 `.output/`，不在 `apps/extension/` 底下：Chrome 用資料夾路徑算未封裝擴充功能的 ID，而 `storage.sync` 以 ID 區分，資料夾一搬，自選與提醒就看不到了。
@@ -49,6 +49,9 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
             platform/
             瀏覽器 API 包裝（side panel、storage、alarms…）
                 │
+            services/（core）
+            跨來源的路由與備援、多來源組合、資料接上計算（ADR 0013）
+                │
       data/（core）                  compute/（core ＋ 擴充功能的提醒引擎）
       取得基本資料：                  衍生計算：
       http/ + sources/<source>/       K 線聚合、技術指標、相對強弱、
@@ -63,6 +66,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 
 - `data/` 只負責把**基本資料**（報價、K 線、法人、融資券、集保…）可靠地取回來，並轉成 `domain/` 型別。
 - `compute/` 是一組**純函式**，把基本資料轉成衍生資訊，不知道資料從哪裡來。
+- `services/` 組合多個來源與計算，例如報價的備援、大盤快照。只碰一個端點的放 `data/`；碰兩個以上來源，或把資料接上計算的，放 `services/`。services 不快取、不輪詢，這些由使用端負責（[ADR 0013](../decisions/0013-core-services.md)）。
 - `features/` 透過 `queries/` 取得資料，自己不直接抓資料。
   - 多個畫面共用、或成本較高的計算放在 `queries/`，用 `select` 或 `computed` 快取。
   - 只在單一畫面用到的輕量計算，可以在 feature 內直接呼叫 `compute/`。
@@ -73,15 +77,16 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 | `domain/` | 無 | 任何框架、zod、其他層 |
 | `compute/` | `domain/` | 任何框架、zod、`data/` 與其上各層 |
 | `data/` | `domain/`、zod | Vue、TanStack、`wxt/*`、`compute/` |
-| `platform/` | `domain/`、`data/`、`wxt/browser` | Vue、TanStack、`compute/` |
+| `services/`（core） | `domain/`、`data/`、`compute/` | 任何框架、任何 app |
+| `platform/` | `domain/`、`data/`、`wxt/browser` | Vue、TanStack、`compute/`、`services/` |
 | `queries/` | 下層全部、Vue、TanStack | `stores/`、`ui/`、`features/`、`app/`、`wxt/browser` |
-| `stores/` | `domain/`、`compute/`、`platform/`、Vue | `data/`、`ui/`、`features/`、`app/`、`wxt/browser` |
-| `ui/` | `domain/`（型別）、reka-ui、Vue | `data/`、`compute/`、`platform/`、`queries/` |
-| `features/` | `queries/`、`stores/`、`compute/`、`ui/`、`domain/`、`platform/` | `data/`（必須經由 `queries/`）、`app/` |
+| `stores/` | `domain/`、`compute/`、`platform/`、Vue | `data/`、`services/`、`ui/`、`features/`、`app/`、`wxt/browser` |
+| `ui/` | `domain/`（型別）、reka-ui、Vue | `data/`、`services/`、`compute/`、`platform/`、`queries/` |
+| `features/` | `queries/`、`stores/`、`compute/`、`ui/`、`domain/`、`platform/` | `data/`、`services/`（必須經由 `queries/`）、`app/` |
 | `app/` | 全部 | — |
-| `entrypoints/` | 全部（background 會直接組合 `data/` 與 `compute/`） | — |
+| `entrypoints/` | 全部（background 直接使用 `services/`、`data/` 與 `compute/`） | — |
 
-- 以上規則由 `.oxlintrc.json` 的 `no-restricted-imports` 強制執行，違反時 `pnpm lint` 會失敗。core 與擴充功能的 `domain/`、`compute/` 各有一組規則，`@tickside/core/data/…` 這類路徑同樣受「不可以」欄限制。
+- 以上規則由 `.oxlintrc.json` 的 `no-restricted-imports` 強制執行，違反時 `pnpm lint` 會失敗。core 與擴充功能的 `domain/`、`compute/` 各有一組規則；`@tickside/core/data/…`、`@tickside/core/services/…` 這類路徑同樣受「不可以」欄限制。core 的 `domain/`、`data/`、`compute/` 不能 import `services/`。
   - oxlint 的同一條規則在多個 override 同時符合時，後面的會整個蓋掉前面的，所以 core 的各層 override 都各自帶上 core 共通的限制。
 - `domain/`、`compute/`、`data/`、`platform/` 都不依賴框架，background service worker 可以直接重用。
 
@@ -113,6 +118,7 @@ packages/core/
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
+  src/services/       quotes.ts（依市場分流、MIS 失敗改用 Yahoo）、directory.ts、calendars.ts、market-overview.ts
   tests/fixtures/     錄製的上游回應（單元測試用）
 apps/mcp/             src/tools.ts（工具定義）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
 apps/extension/src/
@@ -134,11 +140,13 @@ apps/extension/design/     icon.svg（圖示原稿）
 
 ```
 PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
-                                     │  依 venue 分成兩組（quoteSourceOf）：
+                                     │  依 venue 分成兩組（services/quotes 的 quoteSourceOf）：
                                      │    tse / otc → MIS；fut / us → Yahoo stockList
                                      │  每組一個 query：key ['quotes', source, 排序後的 ids]
                                      │  refetchInterval：組內任一市場在輪詢時段內才每 5 秒輪詢（domain/market）
                                      │  staleTime 5 秒：重新掛載（含 dev HMR）不會多發請求
+                                     ▼
+                         services/quotes.ts 的 fetchQuoteGroup：MIS 失敗時改用 Yahoo
                                      ▼
                  data/sources/mis/stock-info.ts      data/sources/yahoo/stock-list.ts
                                      │  各自的限流器（popup 與 side panel 共用額度）
@@ -210,7 +218,7 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 ## 背景（service worker）
 
 - 排程、badge、通知點擊見 [ADR 0009](../decisions/0009-background-alerts.md)；提醒的模型、頻率、儲存見 [ADR 0011](../decisions/0011-alerts-v2.md)。流程在 `entrypoints/background/tick.ts` 的 `runTick`，所有外部依賴（storage、自選群組、抓資料、通知、紀錄、badge、時間）都用參數注入，測試不需要瀏覽器。
-- 背景直接組合 `data/`（`data/sources/quotes.ts` 的 `fetchQuotes` 依市場分流，與頁面共用來源與限流器）與 `compute/`：
+- 背景直接使用 core：`services/quotes.ts` 的 `fetchQuoteBatch` 依市場分流並有備援，與頁面共用來源與限流器；計算則用 `compute/`：
   - `compute/alert-metrics.ts`：指標登錄表（每個指標宣告適用對象與算法）與樣本。
   - `compute/alert-templates.ts`：編輯頁的條件樣板、條件的文字描述。
   - `compute/alerts.ts`：`evaluateAlerts`（每個「提醒 × 商品」是否成立）與 `shouldNotify`（頻率模式）。

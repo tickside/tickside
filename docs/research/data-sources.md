@@ -193,7 +193,10 @@ GET https://www.twse.com.tw/rwd/zh/fund/BFI82U?type=day&dayDate=20261204&respons
 ```
 
 - 三大法人買賣金額的全市場合計（上市）。
+- tickside 用法：`packages/core/src/data/sources/twse/institutional-totals.ts`（大盤總覽）。
 - [已驗證 2026-12-07]
+  - **不帶 `dayDate` 時回傳最新一個已發布的交易日**，`date` 欄位是 `20261204` 這種格式。
+  - 帶上還沒發布的日期（12/7 12:25 查當天）或休市日（12/6），都回傳 `stat: "很抱歉，沒有符合條件的資料!"`，沒有 `data`。tickside 把這種情況當成「沒有資料」，不當成錯誤。
   - 欄位：`單位名稱`、`買進金額`、`賣出金額`、`買賣差額`，單位是元，數值是帶千分位的字串。
   - 列：自營商（自行買賣）、自營商（避險）、投信、外資及陸資（不含外資自營商）、外資自營商、合計。
   - 12/4：外資 −412.2 億、投信 +74.1 億、合計 −387.3 億。
@@ -244,7 +247,7 @@ Content-Type: application/json
 
 ### 6.1 期交所 OpenAPI（盤後）
 
-主機：`https://openapi.taifex.com.tw/v1/`，不需要 cookie。
+主機：`https://openapi.taifex.com.tw/v1/`，不需要 cookie。回應的 `content-type` 是 `application/octet-stream`，內容是 JSON，沒有 BOM [已驗證 2026-12-07]。tickside 用法：`packages/core/src/data/sources/taifex/`（大盤總覽）。
 
 | 路徑 | 內容 | 驗證 |
 |---|---|---|

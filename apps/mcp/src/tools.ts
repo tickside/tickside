@@ -19,9 +19,11 @@ import { describeError, type MarketData } from './market-data'
 import { dateInZone, isoInZone } from './time'
 import {
   candlesView,
+  fallbackView,
   INDICATORS,
   instrumentView,
   marketStatusView,
+  overviewView,
   quoteView,
   rankingView,
 } from './views'
@@ -127,7 +129,8 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
       run(async () => {
         const at = now()
         const { ids, unknown } = await resolveIds(inputs, data)
-        const batch = ids.length > 0 ? await data.quotes(ids) : { quotes: {}, failed: [] }
+        const batch =
+          ids.length > 0 ? await data.quotes(ids) : { quotes: {}, failed: [], fallbacks: [] }
         const calendars = new Map<Venue, HolidayCalendar>()
         for (const venue of new Set(ids.map(venueOf))) {
           calendars.set(venue, await holidaysFor(data, venue, at))
@@ -149,6 +152,9 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
               }
             : {}),
           ...(batch.failed.length > 0 ? { failedSources: batch.failed } : {}),
+          ...(batch.fallbacks.length > 0
+            ? { fallbackSources: batch.fallbacks.map(fallbackView) }
+            : {}),
         })
       }),
   )
@@ -198,6 +204,25 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ kind, market }) =>
       run(async () => ok(rankingView(kind, market, await data.ranking(kind, market)))),
+  )
+
+  server.registerTool(
+    'get_market_overview',
+    {
+      title: '大盤總覽',
+      description:
+        '一次看整體市場：加權、櫃買指數的即時點位、成交值與漲跌家數；台指期近月的價格、未平倉與基差；費半、那斯達克、標普 500、VIX；以及最近一個交易日的盤後籌碼：三大法人買賣超金額、三大法人台指期未平倉、選擇權 Put/Call 比。盤後資料都附上它所屬的交易日。',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    () =>
+      run(async () => {
+        const at = now()
+        const overview = await data.overview()
+        const calendars = new Map<Venue, HolidayCalendar>()
+        for (const venue of VENUES) calendars.set(venue, await holidaysFor(data, venue, at))
+        return ok(overviewView(overview, at, calendars))
+      }),
   )
 
   server.registerTool(

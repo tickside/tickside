@@ -50,6 +50,17 @@ packages/core/src/data/
 - 限流計數：擴充功能的頁面共用 `localStorage`；service worker 與 MCP（Node）沒有 `localStorage`，各自用記憶體計數，所以每個 MCP 程序各有一份額度。
 - **Yahoo 的回應用請求的 ids 對回 id**（`yahooLookup`），不要解析 Yahoo 代號。回應順序也不保證和請求一致。
 
+## 跨來源的組合：`services/`
+
+- 來源模組只碰一個端點。要用到兩個以上來源，或把資料接上計算時，寫在 `packages/core/src/services/`（[ADR 0013](../decisions/0013-core-services.md)）。
+- 現有的 services：
+  - `quotes.ts`：依市場分到 MIS 或 Yahoo；MIS 失敗時改用 Yahoo，結果裡註明用了備援。
+  - `directory.ts`：證券清單（固定項目、證交所、櫃買）。
+  - `calendars.ts`：休市日（今年加明年；美股在本機計算）。
+  - `market-overview.ts`：大盤快照。由五個部分組成，各自成功或失敗，用 `Part<T>` 表示。
+- services 不快取、不輪詢、不保存狀態。快取由使用端決定：擴充功能用 TanStack Query，MCP 用程序內快取。
+- 盤後資料用「沒有資料」表示當天還沒發布或休市，例如 `fetchTwseInstitutionalTotals` 回傳 `null`；這和來源錯誤（拋出 `SourceError`）分開處理。
+
 ## 新增一個資料來源的步驟
 
 1. 在 `docs/research/data-sources.md` 記錄端點，並附上驗證日期。

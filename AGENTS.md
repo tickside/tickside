@@ -72,14 +72,15 @@
 分層由下而上：
 
 ```
-domain → data / compute → platform → queries / stores → ui / features → app
+domain → data / compute → services → platform → queries / stores → ui / features → app
 ```
 
 - 每一層只能 import 比自己下層的模組。
 - `domain/`、`data/`、`compute/` 的市場資料與客觀計算放在 `packages/core`；使用者狀態與產品邏輯（自選、置頂、提醒）留在 app 自己的 `domain/`、`compute/`。
-- core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架，也不能用 `import.meta.env` 這類特定環境才有的東西。app 透過子路徑 import core，例如 `@tickside/core/data/sources/quotes`。
+- core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架，也不能用 `import.meta.env` 這類特定環境才有的東西。app 透過子路徑 import core，例如 `@tickside/core/services/quotes`。
 - `domain/`、`compute/`、`data/`、`platform/` 不依賴 Vue 或 TanStack，可以在 service worker、Node 等任何環境執行。
 - `data/` 只負責取得基本資料；衍生計算（指標、聚合、條件引擎…）一律寫成 `compute/` 的純函式。
+- 跨來源的路由、備援、組合寫在 core 的 `services/`。services 不快取、不輪詢（[ADR 0013](docs/decisions/0013-core-services.md)）。
 - 沒有啟用的功能不能產生執行成本：不抓資料、不計算、不載入程式碼。
 - 所有對外 HTTP 都走 `packages/core/src/data/sources/<source>/`。
   - 回應一律用 zod schema 驗證，失敗時拋出 `SourceError`。

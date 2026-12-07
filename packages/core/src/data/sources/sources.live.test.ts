@@ -9,6 +9,9 @@ import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '../../domain/instrument'
 import { SECTORS } from '../../domain/sectors'
 
 import { fetchMisQuotes } from './mis/stock-info'
+import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
+import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
+import { fetchTwseInstitutionalTotals } from './twse/institutional-totals'
 import { fetchYahooCandles } from './yahoo/chart'
 import { fetchTpexDirectory } from './tpex/mainboard-quotes'
 import { fetchTpexExRights, fetchTpexValuation } from './tpex/fundamentals'
@@ -131,5 +134,23 @@ describe('Yahoo rankings', () => {
     ])
     expect(gainers.entries.length).toBe(30)
     expect(foreign.entries[0]?.netBuy).toEqual(expect.any(Number))
+  })
+})
+
+describe('post-close market data (TWSE BFI82U, TAIFEX OpenAPI)', () => {
+  it('publishes the latest whole-market institutional totals', async () => {
+    const totals = await fetchTwseInstitutionalTotals()
+    expect(totals?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(totals?.total.buy).toBeGreaterThan(0)
+  })
+
+  it('lists put/call ratios and TX institutional positions', async () => {
+    const [ratios, contracts] = await Promise.all([
+      fetchTaifexPutCallRatio(),
+      fetchTaifexInstitutionalFutures(),
+    ])
+    expect(ratios.length).toBeGreaterThan(5)
+    expect(ratios.at(-1)?.openInterestRatio).toBeGreaterThan(0)
+    expect(contracts['臺股期貨']?.foreign.openLong).toBeGreaterThan(0)
   })
 })

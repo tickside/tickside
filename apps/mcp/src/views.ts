@@ -1,11 +1,21 @@
 import { amplitude, limitState } from '@tickside/core/compute/quote-metrics'
 import { bollinger, kd, macd, rsi, sma, type Series } from '@tickside/core/compute/indicators'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
+import type { FuturesPosition, InstitutionalTotals } from '@tickside/core/domain/chips'
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
-import { isIndex, venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
+import {
+  isIndex,
+  TAIEX,
+  TPEX_INDEX,
+  TX_NEAR,
+  venueOf,
+  type InstrumentId,
+  type Venue,
+} from '@tickside/core/domain/instrument'
 import { marketOf, marketPhase, MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
+import { OVERVIEW_GLOBAL, type MarketOverview } from '@tickside/core/services/market-overview'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -259,3 +269,131 @@ export function marketStatusView(venue: Venue, now: Date, holidays: HolidayCalen
 
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+const HUNDRED_MILLION = 1e8
+const yi = (amount: number | null | undefined) =>
+  amount == null ? null : round(amount / HUNDRED_MILLION, 2)
+
+function compactQuote(quote: Quote | undefined, now: Date, holidays: HolidayCalendar | undefined) {
+  if (!quote) return null
+  const market = marketOf(quote.id)
+  return {
+    id: quote.id,
+    name: quote.name,
+    marketStatus: marketPhase(market, now, holidays).label,
+    price: quote.price,
+    change: round(change(quote)),
+    changePercent: percent(changeRatio(quote)),
+    high: quote.high,
+    low: quote.low,
+    quoteTime: quote.time > 0 ? isoInZone(quote.time, market.timeZone) : null,
+  }
+}
+
+const flowNet = (totals: InstitutionalTotals) => ({
+  date: totals.date,
+  foreign: yi(totals.foreign.net),
+  foreignDealer: yi(totals.foreignDealer.net),
+  trust: yi(totals.trust.net),
+  dealerSelf: yi(totals.dealerSelf.net),
+  dealerHedge: yi(totals.dealerHedge.net),
+  total: yi(totals.total.net),
+  totalBuy: yi(totals.total.buy),
+  totalSell: yi(totals.total.sell),
+})
+
+const positionView = (p: FuturesPosition) => ({
+  openNet: p.openNet,
+  openLong: p.openLong,
+  openShort: p.openShort,
+  tradedNet: p.tradedNet,
+  openNetValue: yi(p.openNetValue),
+})
+
+/**
+ * The market at a glance for an LLM: live Taiwan indices with breadth and turnover, the
+ * near-month futures and its basis, US indices, and the latest post-close positioning, each
+ * dated. Unavailable parts are listed with their reason instead of failing the whole answer.
+ */
+export function overviewView(
+  overview: MarketOverview,
+  now: Date,
+  calendars: ReadonlyMap<Venue, HolidayCalendar>,
+) {
+  const { quotes } = overview.quotes
+  const stats = overview.stats.ok ? overview.stats.value : {}
+  const quoteOf = (id: InstrumentId) => compactQuote(quotes[id], now, calendars.get(venueOf(id)))
+  const taiex = quotes[TAIEX]
+  const futures = quotes[TX_NEAR]
+  const unavailable = (
+    [
+      ['stats', overview.stats],
+      ['institutional', overview.institutional],
+      ['futuresInstitutional', overview.futuresInstitutional],
+      ['putCall', overview.putCall],
+    ] as const
+  ).flatMap(([part, result]) => (result.ok ? [] : [{ part, reason: result.reason }]))
+
+  return {
+    asOf: isoInZone(now.getTime(), 'Asia/Taipei'),
+    units: {
+      amounts: '億元（新台幣），正數為買超',
+      futures: '口；openNet 為未平倉淨多單（負數為淨空單）',
+      percent: '百分比',
+    },
+    taiwan: {
+      indices: [TAIEX, TPEX_INDEX].map((id) => {
+        const extra = stats[id]
+        return {
+          ...quoteOf(id),
+          turnover: yi(extra?.turnover),
+          breadth: extra?.breadth ?? null,
+        }
+      }),
+      futures: {
+        ...quoteOf(TX_NEAR),
+        openInterest: stats[TX_NEAR]?.openInterest ?? null,
+        basis:
+          futures && taiex && futures.price !== null && taiex.price !== null
+            ? round(futures.price - taiex.price, 2)
+            : null,
+        basisNote: '期貨減加權指數（點），正數為正價差；現貨收盤後是和收盤價比較',
+      },
+    },
+    global: OVERVIEW_GLOBAL.map(quoteOf).filter((q) => q !== null),
+    postClose: {
+      note: '盤後資料：date 是資料所屬的交易日。當天的資料要收盤後才發布，所以盤中看到的是前一交易日。',
+      institutional: overview.institutional.ok ? flowNet(overview.institutional.value) : null,
+      futuresInstitutional: overview.futuresInstitutional.ok
+        ? {
+            date: overview.futuresInstitutional.value.date,
+            contract: '臺股期貨（TX，大台）',
+            foreign: positionView(overview.futuresInstitutional.value.foreign),
+            trust: positionView(overview.futuresInstitutional.value.trust),
+            dealer: positionView(overview.futuresInstitutional.value.dealer),
+          }
+        : null,
+      putCall: overview.putCall.ok
+        ? {
+            date: overview.putCall.value.date,
+            volumeRatioPercent: percent(overview.putCall.value.volumeRatio),
+            openInterestRatioPercent: percent(overview.putCall.value.openInterestRatio),
+            putOpenInterest: overview.putCall.value.putOpenInterest,
+            callOpenInterest: overview.putCall.value.callOpenInterest,
+          }
+        : null,
+    },
+    ...(unavailable.length > 0 ? { unavailable } : {}),
+    ...(overview.quotes.failed.length > 0 ? { failedSources: overview.quotes.failed } : {}),
+    ...(overview.quotes.fallbacks.length > 0
+      ? { fallbackSources: overview.quotes.fallbacks.map(fallbackView) }
+      : {}),
+  }
+}
+
+export function fallbackView(fallback: MarketOverview['quotes']['fallbacks'][number]) {
+  return {
+    ...fallback,
+    note: `${fallback.from} 失敗，改用 ${fallback.to} 的報價；五檔沒有市價委託量，時間可能稍晚。`,
+  }
+}

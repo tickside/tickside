@@ -13,9 +13,10 @@
 | 工具 | 輸入 | 資料來源 |
 |---|---|---|
 | `search_instruments` | `query`、`limit` | 證交所與櫃買的證券清單（程序內快取 12 小時）＋固定的指數與期貨；看起來像美股 ticker 時查 Yahoo |
-| `get_quotes` | `ids`（1–50） | 台股 MIS，期貨與美股 Yahoo；附市場狀態 |
+| `get_quotes` | `ids`（1–50） | 台股 MIS（失敗時改用 Yahoo），期貨與美股 Yahoo；附市場狀態 |
 | `get_candles` | `id`、`period`（1m–60m、d、w、m）、`limit`（≤ 300）、`indicators` | Yahoo K 線；指標用 core 的 `compute/indicators.ts` |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc） | Yahoo 排行，前 30 名 |
+| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數、成交值、台指期與基差、美股指數與 VIX、三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |
 | `get_market_status` | 無 | `MARKETS` ＋證交所休市日（程序內快取 1 天）＋NYSE 規則 |
 
 - 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。
@@ -37,7 +38,10 @@ LLM 會照字面解讀數字，所以語意要寫在結果裡：
 - 市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）跟著報價一起回傳。
 - 法人排行附註「前一交易日盤後資料」。
 - 市價委買賣在五檔裡標成「市價」。
-- 上游失敗時回傳 `isError` 的工具結果並附上 `SourceError` 的訊息，不丟協定錯誤。報價有多個來源時，失敗的來源列在 `failedSources`，其他來源的結果照常回傳。
+- 金額用**億元**，在 `units` 裡寫明。
+- 盤後資料（法人、期貨未平倉、Put/Call 比）一律附上 `date`，也就是資料所屬的交易日。盤中看到的是前一交易日。
+- 報價改用備援來源時列在 `fallbackSources`，並說明備援少了什麼：Yahoo 沒有市價委託量，時間也可能稍晚。
+- 上游失敗時回傳 `isError` 的工具結果並附上 `SourceError` 的訊息（網路錯誤會帶出底層原因），不丟協定錯誤。報價有多個來源時，失敗的來源列在 `failedSources`，其他來源的結果照常回傳。大盤總覽裡失敗的部分列在 `unavailable`。
 - **stdout 是協定通道**：`apps/mcp/src/` 禁止 `console.log`（lint 只允許 `console.error`）。
 
 ## 使用
@@ -58,7 +62,7 @@ claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 ## 新增工具
 
 1. 資料要先在 core 有來源模組與 normalize（見 [data-layer.md](data-layer.md)）。
-2. 在 `market-data.ts` 的 `MarketData` 加方法，並在 `liveMarketData()` 接上 core。
+2. 在 `market-data.ts` 的 `MarketData` 加方法，並在 `liveMarketData()` 接上 core。要組合多個來源時，組合寫在 core 的 `services/`，不要寫在這裡。
 3. 在 `views.ts` 寫給 LLM 的格式，遵守上面的格式規則。
 4. 在 `tools.ts` 用 `registerTool` 註冊：輸入用 zod 定義並附說明，`annotations` 標為唯讀。
 5. 在 `tools.test.ts` 透過 client 測試語意。

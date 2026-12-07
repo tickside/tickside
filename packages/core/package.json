@@ -7,7 +7,8 @@
   "exports": {
     "./domain/*": "./src/domain/*.ts",
     "./compute/*": "./src/compute/*.ts",
-    "./data/*": "./src/data/*.ts"
+    "./data/*": "./src/data/*.ts",
+    "./services/*": "./src/services/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

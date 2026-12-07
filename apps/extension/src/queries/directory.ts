@@ -1,8 +1,6 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import { fetchTpexDirectory } from '@tickside/core/data/sources/tpex/mainboard-quotes'
-import { fetchTwseDirectory } from '@tickside/core/data/sources/twse/stock-day-all'
 import { searchYahooUs } from '@tickside/core/data/sources/yahoo/autocomplete'
 import {
   looksLikeTicker,
@@ -10,6 +8,7 @@ import {
   STATIC_ENTRIES,
   type DirectoryEntry,
 } from '@tickside/core/domain/directory'
+import { fetchTaiwanDirectory } from '@tickside/core/services/directory'
 
 const HOUR = 60 * 60_000
 
@@ -20,18 +19,7 @@ const HOUR = 60 * 60_000
 export function useLocalDirectory(enabled: MaybeRefOrGetter<boolean>) {
   return useQuery({
     queryKey: ['directory', 'tw'] as const,
-    queryFn: async ({ signal }): Promise<DirectoryEntry[]> => {
-      const [twse, tpex] = await Promise.allSettled([
-        fetchTwseDirectory(signal),
-        fetchTpexDirectory(signal),
-      ])
-      if (twse.status === 'rejected' && tpex.status === 'rejected') throw twse.reason
-      return [
-        ...STATIC_ENTRIES,
-        ...(twse.status === 'fulfilled' ? twse.value : []),
-        ...(tpex.status === 'fulfilled' ? tpex.value : []),
-      ]
-    },
+    queryFn: ({ signal }): Promise<DirectoryEntry[]> => fetchTaiwanDirectory(signal),
     enabled: computed(() => toValue(enabled)),
     staleTime: 12 * HOUR,
     gcTime: 24 * HOUR,

@@ -36,6 +36,14 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     quotes: async (ids) => ({
       quotes: Object.fromEntries(ids.map((id) => [id, quote(id, 110)])),
       failed: [],
+      fallbacks: [],
+    }),
+    overview: async () => ({
+      quotes: { quotes: {}, failed: [], fallbacks: [] },
+      stats: { ok: true, value: {} },
+      institutional: { ok: false, reason: 'none' },
+      futuresInstitutional: { ok: false, reason: 'none' },
+      putCall: { ok: false, reason: 'none' },
     }),
     candles: async () => [],
     ranking: async () => ({ entries: [], asOf: 0 }),
@@ -99,7 +107,14 @@ describe('get_quotes', () => {
             ],
           }),
         },
-        failed: [{ ids: ['us:NVDA'], reason: '[yahoo] timeout: no response within 10000ms' }],
+        failed: [
+          {
+            source: 'yahoo',
+            ids: ['us:NVDA'],
+            reason: '[yahoo] timeout: no response within 10000ms',
+          },
+        ],
+        fallbacks: [],
       }),
     })
     const result = (await call(data, 'get_quotes', { ids: ['tse:3051', 'us:NVDA'] })).json()
@@ -108,9 +123,27 @@ describe('get_quotes', () => {
       { price: 110, size: 188 },
     ])
     expect(result.failedSources).toEqual([
-      { ids: ['us:NVDA'], reason: '[yahoo] timeout: no response within 10000ms' },
+      { source: 'yahoo', ids: ['us:NVDA'], reason: '[yahoo] timeout: no response within 10000ms' },
     ])
     expect(result.noQuote).toBeUndefined()
+  })
+
+  it('says when quotes came from the fallback source', async () => {
+    const data = fakeData({
+      quotes: async () => ({
+        quotes: { 'tse:t00': quote('tse:t00', 105) },
+        failed: [],
+        fallbacks: [
+          { from: 'mis', to: 'yahoo', reason: '[mis] network: request failed', ids: ['tse:t00'] },
+        ],
+      }),
+    })
+    const result = (await call(data, 'get_quotes', { ids: ['tse:t00'] })).json()
+    expect(result.quotes).toHaveLength(1)
+    expect(result.fallbackSources).toEqual([
+      expect.objectContaining({ from: 'mis', to: 'yahoo', ids: ['tse:t00'] }),
+    ])
+    expect(result.fallbackSources[0].note).toContain('沒有市價委託量')
   })
 
   it('reads the holiday calendar for the market status', async () => {
@@ -229,6 +262,85 @@ describe('get_ranking', () => {
     expect(result.note).toContain('前一交易日')
     expect(result.asOf).toBe('2026-12-04T00:00:00+08:00')
     expect(result.entries[0]).toMatchObject({ rank: 1, changePercent: -2.37, netBuy: 5000 })
+  })
+})
+
+describe('get_market_overview', () => {
+  const overview = {
+    quotes: {
+      quotes: {
+        'tse:t00': quote('tse:t00', 39_420, { prevClose: 40_963.46 }),
+        'fut:WTX&': quote('fut:WTX&', 39_524, { prevClose: 40_686 }),
+      },
+      failed: [],
+      fallbacks: [],
+    },
+    stats: {
+      ok: true as const,
+      value: {
+        'tse:t00': {
+          avgPrice: null,
+          inside: null,
+          outside: null,
+          turnover: 495_802e6,
+          sector: null,
+          openInterest: null,
+          eps: null,
+          pe: null,
+          marketCap: null,
+          high52: null,
+          low52: null,
+          breadth: { up: 273, limitUp: 5, down: 1007, limitDown: 2, unchanged: 40, noTrade: 3 },
+        },
+      },
+    },
+    institutional: {
+      ok: true as const,
+      value: {
+        date: '2026-12-04',
+        foreign: { buy: 0, sell: 0, net: -41_218_359_239 },
+        foreignDealer: { buy: 0, sell: 0, net: 0 },
+        trust: { buy: 0, sell: 0, net: 7_405_251_221 },
+        dealerSelf: { buy: 0, sell: 0, net: -2_745_860_765 },
+        dealerHedge: { buy: 0, sell: 0, net: -2_175_417_321 },
+        total: { buy: 363_540_670_269, sell: 402_275_056_373, net: -38_734_386_104 },
+      },
+    },
+    futuresInstitutional: { ok: false as const, reason: '[taifex] http: HTTP 503' },
+    putCall: {
+      ok: true as const,
+      value: {
+        date: '2026-12-04',
+        putVolume: 1,
+        callVolume: 1,
+        volumeRatio: 0.9904,
+        putOpenInterest: 48_919,
+        callOpenInterest: 84_482,
+        openInterestRatio: 0.579,
+      },
+    },
+  }
+
+  it('states amounts in 億元, ratios in percent, dates post-close data, and lists what is missing', async () => {
+    const result = (
+      await call(fakeData({ overview: async () => overview }), 'get_market_overview', {})
+    ).json()
+    const [taiex] = result.taiwan.indices
+    expect(taiex).toMatchObject({ id: 'tse:t00', changePercent: -3.77, turnover: 4958.02 })
+    expect(taiex.breadth).toMatchObject({ up: 273, down: 1007 })
+    expect(result.taiwan.futures).toMatchObject({ id: 'fut:WTX&', basis: 104 })
+    expect(result.postClose.institutional).toMatchObject({
+      date: '2026-12-04',
+      foreign: -412.18,
+      trust: 74.05,
+      total: -387.34,
+    })
+    expect(result.postClose.putCall).toMatchObject({ openInterestRatioPercent: 57.9 })
+    expect(result.postClose.futuresInstitutional).toBeNull()
+    expect(result.unavailable).toEqual([
+      { part: 'futuresInstitutional', reason: '[taifex] http: HTTP 503' },
+    ])
+    expect(result.units.amounts).toContain('億元')
   })
 })
 

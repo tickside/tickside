@@ -1,7 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background'
 
-import { fetchQuotes } from '@tickside/core/data/sources/quotes'
 import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
+import { fetchQuoteBatch } from '@tickside/core/services/quotes'
 import {
   clearNotification,
   ensureAlarm,
@@ -38,7 +38,7 @@ function tick() {
     loadState: loadBackgroundState,
     saveState: saveBackgroundState,
     loadTrend: async () => (await loadSettings()).trend,
-    fetchQuotes: (ids) => fetchQuotes(ids),
+    fetchQuotes: async (ids) => (await fetchQuoteBatch(ids)).quotes,
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
     notify,
     appendLog: appendAlertLog,

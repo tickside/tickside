@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 
-import { QUOTE_FETCHERS, quoteSourceOf, type QuoteSource } from '@tickside/core/data/sources/quotes'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { isQuoteWindow } from '@tickside/core/domain/market'
 import { mergeNewer, type Quote } from '@tickside/core/domain/quote'
+import { fetchQuoteGroup, quoteSourceOf, type QuoteSource } from '@tickside/core/services/quotes'
 
 import { useMarketCalendars, type MarketCalendars } from './calendars'
 
@@ -31,7 +31,7 @@ function useSourceQuotes(
   return useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
-      const next = await QUOTE_FETCHERS[source](ids.value, signal)
+      const { quotes: next } = await fetchQuoteGroup(source, ids.value, signal)
       return mergeNewer(queryClient.getQueryData<QuoteMap>(key.value), next)
     },
     enabled: computed(() => ids.value.length > 0),
