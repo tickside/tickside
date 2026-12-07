@@ -31,7 +31,7 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 | `tv` | 當盤成交量 | [推論] |
 | `u` / `w` | 漲停 / 跌停價 | |
 | `a` / `f` | 五檔賣價 / 賣量，用 `_` 分隔 | [推論] 鎖跌停時的市價委賣與 `b` 相同，以 `0.0000` 排在第一檔，未實測 |
-| `b` / `g` | 五檔買價 / 買量，用 `_` 分隔 | [已驗證 2026-12-07 盤中] 市價委買以價格 `0.0000` 排在第一檔，常見於鎖漲停：3051 `b=0.0000_21.0500_…`、`g=1668_188_…`（市價 1668 張、漲停價 188 張）；沒有市價單時第一檔就是漲停價（2314）。tickside 解析成 `price: 'market'` 的一檔，錄製回應見 `tests/fixtures/mis/stock-info-limit-up.json` |
+| `b` / `g` | 五檔買價 / 買量，用 `_` 分隔 | [已驗證 2026-12-07 盤中] 市價委買以價格 `0.0000` 排在第一檔，常見於鎖漲停：3051 `b=0.0000_21.0500_…`、`g=1668_188_…`（市價 1668 張、漲停價 188 張）；沒有市價單時第一檔就是漲停價（2314）。tickside 解析成 `price: 'market'` 的一檔，錄製回應見 `packages/core/tests/fixtures/mis/stock-info-limit-up.json` |
 | `t` / `tlong` | 成交時間字串 / 毫秒時間戳 | 盯盤用 `tlong` 防止新資料被舊資料覆蓋 |
 | `trade{}` | 最後一筆成交：`z` 價、`t` 時間、`v` 量 | [已驗證 2026-12-04 盤中] |
 | `pz`、`ps`、`oa`、`ob`、`ot` | 試撮或盤後相關欄位 | [未驗證] 盤中觀察到 `pz`、`ps` 為 `-`，確切含意待查 |
@@ -59,7 +59,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
 - **誰在用**：
   - Y：台股、期貨報價的主來源，大盤 tooltip 也用它。
   - D：個股詳情頁的內外盤、均價、成交值、產業，每 10 秒。
-  - **tickside**：期貨與美股報價的主來源（`src/data/sources/yahoo/stock-list.ts`）。
+  - **tickside**：期貨與美股報價的主來源（`packages/core/src/data/sources/yahoo/stock-list.ts`）。
 - **[已驗證 2026-12-03] 細節**：
   - 回應順序和請求順序不一定相同。
   - 美股有 `exchangeDataDelayedBy: 15`（延遲 15 分鐘），台股與期貨為 0。
@@ -131,7 +131,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
 
 - [已驗證 2026-12-04 16:07，週五夜盤] **期貨夜盤的分 K 時間戳記被標成「下一個交易日的前一個日曆日」**：週五 15:01 的 `WTX&` 1 分 K 回傳成 12/6（週日）15:01；`meta.tradingPeriods` 也從週日 15:00 開始。
   - [推論，未在平日夜盤實測] 週一到週四的夜盤，前一個日曆日就是實際日期，所以不受影響；週五與假日前的夜盤才會被標到非交易日。
-  - tickside 的處理：`compute/futures-night.ts` 的 `realignNightBars` 把起始日不是交易日的夜盤 K 棒移回前一個交易日（`queries/candles.ts` 的 `select`，只用在期貨的分鐘週期）。錄製的回應在 `tests/fixtures/yahoo/chart-1m-fut-friday-night.json`。
+  - tickside 的處理：`compute/futures-night.ts` 的 `realignNightBars` 把起始日不是交易日的夜盤 K 棒移回前一個交易日（`queries/candles.ts` 的 `select`，只用在期貨的分鐘週期）。錄製的回應在 `packages/core/tests/fixtures/yahoo/chart-1m-fut-friday-night.json`。
 
 ### 2.2 Yahoo 股市：搜尋 `AutocompleteService`
 
@@ -155,7 +155,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=
   - 標題與摘要包在 CDATA 裡；標題常用全形空白（U+3000）當分隔，解析時不能把它併成半形空白。
   - `content-type: text/xml`，沒有 CORS 標頭；擴充功能有 host 權限，所以可以直接抓。
 - [已驗證 2026-12-04] 英文 Yahoo Finance 的 `feeds.finance.yahoo.com/rss/2.0/headline?s=NVDA` 回 404，美股與期貨新聞目前沒有找到可用的免費 JSON／RSS 來源，候選見 §10。
-- tickside 用法：`src/data/sources/yahoo/news.ts`（用正規表示式解析，因為 service worker 沒有 `DOMParser`），只有台股與 ETF；詳情頁捲到新聞區才抓，10 分鐘內不重抓。
+- tickside 用法：`packages/core/src/data/sources/yahoo/news.ts`（用正規表示式解析，因為 service worker 沒有 `DOMParser`），只有台股與 ETF；詳情頁捲到新聞區才抓，10 分鐘內不重抓。
 
 ## 4. 證交所 OpenAPI（盤後、靜態資料）
 
@@ -283,7 +283,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;sy
 - 報價：把類股代號放進 `stockList` 批次查詢即可 [已驗證 `^TCMI`]。
 - [推論] 類股代號清單很少變動，可以寫死在程式裡，定期跟頁面比對。
 - [已驗證 2026-12-04] **要用 `canonicalId` 查，不是 `symbolId`**：例如半導體的 `symbolId` 是 `^NTSEMI`，但 `stockList` 只回應 `SEC.TW`（`canonicalId`），用 `symbolId` 查就會漏掉。上櫃類股的 `canonicalId` 是 `^NOSEMI`、`^OTII` 這類代號。53 個有代號的類股一次批次查詢都有回應。
-- tickside 寫死在 `src/domain/sectors.ts`（`id` 是 Yahoo 類股 id，`symbol` 是 `canonicalId`）。
+- tickside 寫死在 `packages/core/src/domain/sectors.ts`（`id` 是 Yahoo 類股 id，`symbol` 是 `canonicalId`）。
 - [已驗證 2026-12-04] Python `urllib` 預設的 User-Agent 會被 Yahoo 回 404，curl 與瀏覽器正常；用腳本實測時要注意。
 
 ### 8.2.1 類股成分股：Yahoo `StockServices.getClassQuotes`
@@ -358,7 +358,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
   - 法人排行另有：`boughtK`、`soldK`、`overboughtK`、`holdK`、`holdPercent`
 - 排行頁 HTML（`/rank/change-up?exchange=TAI`，約 570 KB）的 SSR 資料內容相同，可作為 JSON 失效時的備援，但頁面太大，不適合常態使用。
 - 法人買賣超「排行」可以用這個端點；個股法人歷史仍以 §4.1、§5 為主。
-- [已驗證 2026-12-04] 單位與格式（tickside 用法：`src/data/sources/yahoo/rank.ts`）：
+- [已驗證 2026-12-04] 單位與格式（tickside 用法：`packages/core/src/data/sources/yahoo/rank.ts`）：
   - 數值是字串，`changePercent` 帶 `%` 與正負號（`"+10%"`）；`volume` 單位是股、`turnoverK` 是千元、`overboughtK` 是張（成交量 603,607 張的 ETF 買超 260,376 張）。
   - 法人排行的當日欄位（`price`、`change`、`changePercent`）是 `null`，要改讀 `previousClose`、`previousChange`、`previousChangePercent`；`rankTime` 是前一交易日 00:00。
   - `limit` 實際上限未測，tickside 只取前 30 名。
@@ -383,7 +383,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 
 ## 契約測試
 
-- `src/data/sources/sources.live.test.ts` 會對真實端點跑一輪，執行指令是 `pnpm test:live`。
+- `packages/core/src/data/sources/sources.live.test.ts` 會對真實端點跑一輪，執行指令是 `pnpm test:live`。
 - 修改任何來源模組，或重新驗證本文件時，都要跑一次。
 - 失敗代表上游改了格式或擋了請求，不一定是程式退化。
-- 單元測試用的是錄製下來的回應，放在 `tests/fixtures/<source>/`。
+- 單元測試用的是錄製下來的回應，放在 `packages/core/tests/fixtures/<source>/`。

@@ -217,7 +217,7 @@ components:
 
 # Design System: tickside
 
-本檔是 tickside 視覺系統的唯一來源：色彩、字級、間距、圓角、元件樣式與完整的 token 目錄。實作在 `src/styles/main.css`；兩者不一致時，以實際 build 為準並修正本檔。frontmatter 是淺色主題的正規值，深色值列在下方「Token 目錄」。
+本檔是 tickside 視覺系統的唯一來源：色彩、字級、間距、圓角、元件樣式與完整的 token 目錄。實作在 `apps/extension/src/styles/main.css`（本檔其他 `src/` 路徑也都相對於 `apps/extension/`）；兩者不一致時，以實際 build 為準並修正本檔。frontmatter 是淺色主題的正規值，深色值列在下方「Token 目錄」。
 
 ## Overview
 

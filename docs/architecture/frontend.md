@@ -1,5 +1,7 @@
 # 前端慣例
 
+本文只描述擴充功能；路徑相對於 `apps/extension/`。
+
 本文描述**現況**。技術選型的理由見 [ADR 0001](../decisions/0001-extension-stack.md)。
 
 ## Vue

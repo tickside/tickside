@@ -2,9 +2,26 @@
 
 本文描述**現況**。結構改變時同步更新本文。
 
-技術選型的理由見 [ADR 0001](../decisions/0001-extension-stack.md)。
+技術選型的理由見 [ADR 0001](../decisions/0001-extension-stack.md)；monorepo 的切法見 [ADR 0012](../decisions/0012-monorepo-core-and-mcp.md)。
+
+## Workspace
+
+pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
+
+| 套件 | 路徑 | 內容 |
+|---|---|---|
+| `@tickside/core` | `packages/core/` | 市場資料與客觀計算：`domain/`、`data/`、`compute/`。只發佈 TypeScript 原始碼，由使用端編譯 |
+| `@tickside/extension` | `apps/extension/` | 瀏覽器擴充功能（WXT + Vue），本文其餘段落主要描述它 |
+| `@tickside/mcp` | `apps/mcp/` | stdio MCP server，見 [mcp.md](mcp.md) |
+
+- 使用端用子路徑 import core，一個檔一個入口，例如 `@tickside/core/data/sources/quotes`、`@tickside/core/domain/market`。
+- **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、置頂、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`。
+- core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架；也不能用 `import.meta.env` 這類只有特定環境才有的東西。dev 下印請求是由擴充功能透過 `setRequestObserver()` 掛上的。
+- 擴充功能的 build 產物在根目錄的 `.output/`，不在 `apps/extension/` 底下：Chrome 用資料夾路徑算未封裝擴充功能的 ID，而 `storage.sync` 以 ID 區分，資料夾一搬，自選與提醒就看不到了。
 
 ## 執行環境
+
+以下路徑相對於 `apps/extension/`。
 
 | 環境 | 入口 | 存活時間 | 用途 |
 |---|---|---|---|
@@ -32,13 +49,13 @@
             platform/
             瀏覽器 API 包裝（side panel、storage、alarms…）
                 │
-      data/                          compute/
+      data/（core）                  compute/（core ＋ 擴充功能的提醒引擎）
       取得基本資料：                  衍生計算：
       http/ + sources/<source>/       K 線聚合、技術指標、相對強弱、
       （抓取、zod 驗證、正規化）       區間報酬、相關性、條件引擎…
                 │                        │
                 └──────────┬─────────────┘
-                        domain/
+                        domain/（core ＋ 擴充功能的使用者狀態模型）
                         型別與最基本的規則：InstrumentId、市場資料表、Quote、Candle、手續費
 ```
 
@@ -64,7 +81,8 @@
 | `app/` | 全部 | — |
 | `entrypoints/` | 全部（background 會直接組合 `data/` 與 `compute/`） | — |
 
-- 以上規則由 `.oxlintrc.json` 的 `no-restricted-imports` 強制執行，違反時 `pnpm lint` 會失敗。
+- 以上規則由 `.oxlintrc.json` 的 `no-restricted-imports` 強制執行，違反時 `pnpm lint` 會失敗。core 與擴充功能的 `domain/`、`compute/` 各有一組規則，`@tickside/core/data/…` 這類路徑同樣受「不可以」欄限制。
+  - oxlint 的同一條規則在多個 override 同時符合時，後面的會整個蓋掉前面的，所以 core 的各層 override 都各自帶上 core 共通的限制。
 - `domain/`、`compute/`、`data/`、`platform/` 都不依賴框架，background service worker 可以直接重用。
 
 ### `domain/` 與 `compute/` 怎麼分
@@ -89,23 +107,27 @@
 ## 目錄
 
 ```
-src/
+packages/core/
+  src/domain/         instrument.ts、market.ts、quote.ts、candle.ts、tick.ts（跳動單位）、directory.ts（證券清單與搜尋）…
+  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts
+  src/data/
+    http/             request.ts、rate-limiter.ts、errors.ts
+    sources/<source>/ client.ts（host、限流器） + 各端點模組
+  tests/fixtures/     錄製的上游回應（單元測試用）
+apps/mcp/             src/tools.ts（工具定義）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
+apps/extension/src/
   entrypoints/        WXT 入口（popup、sidepanel、background/：tick 流程與 badge）
   app/                App.vue、mount.ts
   features/           每個功能一個資料夾，例如 market-overview/、alerts/（總覽、編輯頁、提醒文字）
   queries/            query-client.ts、各資料的 useXxx()
   stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts
-  compute/            衍生計算的純函式：series.ts（降採樣）、quote-metrics.ts（振幅、漲跌停）、alert-*.ts 與 alerts.ts（提醒）
+  compute/            提醒的條件引擎：alert-metrics.ts、alert-templates.ts、alerts.ts
   ui/                 cn.ts、format.ts、button/、menu/…（shadcn-vue 風格：一個元件一個資料夾）
-  platform/           storage.ts、surface-switch.ts、user-data/（各類使用者資料的儲存格式）
-  data/
-    http/             request.ts、rate-limiter.ts、errors.ts
-    sources/<source>/ client.ts（host、限流器） + 各端點模組
-  domain/             instrument.ts、market.ts、quote.ts、candle.ts
+  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、user-data/（各類使用者資料的儲存格式）
+  domain/             alerts.ts、watchlist.ts、pinned.ts（使用者狀態的模型）
   styles/main.css     Tailwind 入口與設計 token
-tests/fixtures/       錄製的上游回應（單元測試用）
-scripts/              check-bundle.mjs、smoke.mjs、build-icons.sh
-design/icon.svg       圖示原稿
+apps/extension/scripts/    check-bundle.mjs、smoke.mjs、build-icons.sh
+apps/extension/design/     icon.svg（圖示原稿）
 ```
 
 ## 資料流（以報價為例）
@@ -183,7 +205,7 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
   - 夜盤屬於開盤那一天：休市日當晚沒有夜盤，休市日前一晚的夜盤照常跨過午夜。
 - `activeSession` 處理跨夜時段：夜盤屬於開盤那一天，所以週六 02:00 仍算週五的夜盤。
 - `zonedClock` 用 `Intl` 計算當地時間，夏令時間由瀏覽器處理。
-- `Quote.volume` 與五檔的數量都使用該市場的單位。Yahoo 回傳的台股量是「股」，normalize 時會換算成「張」。
+- `Quote.volume`、五檔的數量與 `Candle.volume` 都使用該市場的單位。上游單位不同時在 normalize 換算：Yahoo 報價的台股量是股，換成張；Yahoo K 線的期貨量是千口，換成口（data-sources §2.1）。指數的量是來源自己的單位。
 
 ## 背景（service worker）
 

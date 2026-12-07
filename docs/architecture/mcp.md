@@ -1,0 +1,62 @@
+# MCP server（`apps/mcp`）
+
+本文描述**現況**。為什麼拆出來、怎麼切見 [ADR 0012](../decisions/0012-monorepo-core-and-mcp.md)。
+
+## 是什麼
+
+- stdio MCP server，讓 Claude 等 MCP client 直接查台股、台指期、美股的免費公開行情。
+- 只組合 `@tickside/core`：資料、驗證、限流、指標都在 core，這裡只負責「呼叫 core → 轉成給 LLM 讀的格式」。
+- `pnpm build` 會用 Vite 的 SSR build 產出單一檔 `apps/mcp/dist/server.js`（core 打包進去，npm 依賴保持 external），用 `node` 執行。
+
+## 工具
+
+| 工具 | 輸入 | 資料來源 |
+|---|---|---|
+| `search_instruments` | `query`、`limit` | 證交所與櫃買的證券清單（程序內快取 12 小時）＋固定的指數與期貨；看起來像美股 ticker 時查 Yahoo |
+| `get_quotes` | `ids`（1–50） | 台股 MIS，期貨與美股 Yahoo；附市場狀態 |
+| `get_candles` | `id`、`period`（1m–60m、d、w、m）、`limit`（≤ 300）、`indicators` | Yahoo K 線；指標用 core 的 `compute/indicators.ts` |
+| `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc） | Yahoo 排行，前 30 名 |
+| `get_market_status` | 無 | `MARKETS` ＋證交所休市日（程序內快取 1 天）＋NYSE 規則 |
+
+- 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。
+- 指標參數與擴充功能的技術圖相同：MA、布林 (20, 2)、KD 9、MACD (12, 26, 9)、RSI 6／12。指標先用來源給的全部 K 棒計算，再截取最後 `limit` 根，所以回傳的第一根也已經有值。
+
+## 給 LLM 的格式規則
+
+LLM 會照字面解讀數字，所以語意要寫在結果裡：
+
+- 漲跌幅、振幅一律是**百分比**，欄位名稱帶 `Percent`；core 內部用的是比例。
+- 量的單位寫在 `volumeUnit`（張、口、股）。指數的量標成「來源自己的單位」，不能和個股比較。
+- 時間是市場當地時間並帶時區偏移，例如 `2026-12-07T11:04:43+08:00`；日、週、月 K 只給日期。
+- 市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）跟著報價一起回傳。
+- 法人排行附註「前一交易日盤後資料」。
+- 市價委買賣在五檔裡標成「市價」。
+- 上游失敗時回傳 `isError` 的工具結果並附上 `SourceError` 的訊息，不丟協定錯誤。報價有多個來源時，失敗的來源列在 `failedSources`，其他來源的結果照常回傳。
+- **stdout 是協定通道**：`apps/mcp/src/` 禁止 `console.log`（lint 只允許 `console.error`）。
+
+## 使用
+
+```sh
+pnpm --filter @tickside/mcp build
+claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
+```
+
+- 其他 MCP client（例如 Claude Desktop）設定 `command: node`、`args: ["<repo>/apps/mcp/dist/server.js"]`。
+- 根目錄的 `pnpm mcp` 會先 build 再以 stdio 啟動，適合手動測試。
+
+## 測試
+
+- `apps/mcp/src/tools.test.ts` 用 SDK 的 `InMemoryTransport` 加上真正的 `Client` 走完整的 MCP 協定，資料換成假的 `MarketData`。驗證的是給 LLM 的語意：百分比、單位、純代號解析、來源失敗的回報、指標先算再截取、休市日、時區偏移。
+- 真實端點的契約由 core 的 `pnpm test:live` 負責；MCP 本身的端到端只在改動時用 stdio 實際呼叫一次。[已驗證 2026-12-07 盤中] 五個工具都對真實資料回傳正確結果。
+
+## 新增工具
+
+1. 資料要先在 core 有來源模組與 normalize（見 [data-layer.md](data-layer.md)）。
+2. 在 `market-data.ts` 的 `MarketData` 加方法，並在 `liveMarketData()` 接上 core。
+3. 在 `views.ts` 寫給 LLM 的格式，遵守上面的格式規則。
+4. 在 `tools.ts` 用 `registerTool` 註冊：輸入用 zod 定義並附說明，`annotations` 標為唯讀。
+5. 在 `tools.test.ts` 透過 client 測試語意。
+
+## 開放問題
+
+- **跨程序的限流**：每個 MCP 程序各有一份記憶體計數，多個 Claude session 加上瀏覽器打的是同一個 IP。上游開始拒絕時，把 `LimiterStore` 換成用檔案共享（ADR 0012「何時重新檢討」）。

@@ -56,7 +56,8 @@ apps/mcp/          stdio MCP server
 
 ## 後果
 
-- 擴充功能的指令改從根目錄轉呼叫（`pnpm dev` 等不變），產物位置變成 `apps/extension/.output/`。
+- 擴充功能的指令改從根目錄轉呼叫（`pnpm dev` 等不變）。
+- 擴充功能的 build 產物**留在根目錄的 `.output/`**（WXT 的 `outDir`）。[已驗證 2026-12-07] Chrome 用資料夾路徑算未封裝擴充功能的 ID，而 `storage.sync` 以 ID 區分。產物曾搬到 `apps/extension/.output/`，結果 dev profile 換了一個新 ID，自選與提醒都看不到；改回原路徑後恢復原本的 ID 與資料。
 - 多個 MCP 程序加上瀏覽器，打的是同一個 IP，限流額度不共享。現在先用保守的額度；`LimiterStore` 可以抽換，需要時改成用檔案共享。
 - core 的型別一改，兩個 app 都要跟著過 typecheck，`pnpm verify` 會一起檢查。
 

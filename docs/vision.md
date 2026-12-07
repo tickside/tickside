@@ -59,7 +59,7 @@
 | Firefox 預設產出 MV2，`side_panel` 會自動轉成 `sidebar_action` | WXT 自動處理（已實測） |
 | 背景程式改成 event page，不是 service worker | WXT 自動處理 |
 | 切換側邊欄要改用 `browser.sidebarAction.open()`，Firefox 沒有 `sidePanel` API | 要改 `platform/surface-switch.ts` |
-| 上架 AMO 必須提供 `browser_specific_settings.gecko.id` 與 `data_collection_permissions`；`storage.sync` 也需要 add-on ID | 要改 `wxt.config.ts` |
+| 上架 AMO 必須提供 `browser_specific_settings.gecko.id` 與 `data_collection_permissions`；`storage.sync` 也需要 add-on ID | 要改 `apps/extension/wxt.config.ts` |
 | MV3 的 host 權限，使用者可以隨時撤銷 | 要用 `permissions.contains` 檢查，缺少時提示使用者重新授權 |
 | `pnpm smoke` 只支援 Chromium | 要另外用 `web-ext run` 手動測試 |
 

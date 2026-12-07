@@ -116,9 +116,9 @@ HMR 會反覆重新掛載元件，popup 每次打開也是重新載入。以下�
 
 - 新增 query 時，`staleTime` 至少要等於它的輪詢間隔；沒有輪詢的資料（例如日 K、法人）要設成合理的快取時間。
 - 新增的來源都要有自己的限流器，dev 下出錯時，打爆上游的上限就是限流額度。
-- `pnpm dev` 使用固定的瀏覽器 profile（`.wxt/chrome-data/`），重開後擴充功能的 storage 仍會保留。要乾淨的環境時，刪除這個資料夾即可。
+- `pnpm dev` 使用固定的瀏覽器 profile（`apps/extension/.wxt/chrome-data/`），重開後擴充功能的 storage 仍會保留。要乾淨的環境時，刪除這個資料夾即可。
 - [已驗證 2026-12-07，WXT 0.21.5、Chrome 158] background 的程式一改，WXT 會 reload 擴充功能，結果擴充功能變成**停用**，重開 `pnpm dev` 後也維持停用。到 `chrome://extensions` 重新啟用即可，或在該頁執行 `chrome.management.setEnabled(<id>, true)`。
-- 要讓 agent 用 CDP 操作 dev 瀏覽器：在 git-ignored 的 `web-ext.config.ts` 用 `defineWebExtConfig` 的 `chromiumArgs` 加上 `--remote-debugging-port=<port>`，並同時帶上 `--user-data-dir=./.wxt/chrome-data`。
+- 要讓 agent 用 CDP 操作 dev 瀏覽器：在 git-ignored 的 `apps/extension/web-ext.config.ts` 用 `defineWebExtConfig` 的 `chromiumArgs` 加上 `--remote-debugging-port=<port>`，並同時帶上 `--user-data-dir=./.wxt/chrome-data`。
 
 ## 量測方式
 

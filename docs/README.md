@@ -16,8 +16,9 @@
 
 | 文件 | 內容 |
 |---|---|
-| [architecture/overview.md](architecture/overview.md) | 分層（data → compute → features）、目錄、資料流、按需原則 |
+| [architecture/overview.md](architecture/overview.md) | Workspace（core、extension、mcp）、分層（data → compute → features）、目錄、資料流、按需原則 |
 | [architecture/data-layer.md](architecture/data-layer.md) | 來源模組、驗證、限流、錯誤、測試；新增來源的步驟 |
+| [architecture/mcp.md](architecture/mcp.md) | MCP server 的工具、給 LLM 的格式規則、註冊方式、新增工具的步驟 |
 | [architecture/performance.md](architecture/performance.md) | 效能預算、輪詢、K 線、大型資料、量測方式 |
 | [architecture/frontend.md](architecture/frontend.md) | Vue、UI 元件、樣式與設計 token |
 
@@ -36,6 +37,7 @@
 | [0009](decisions/0009-background-alerts.md) | 背景工作：每 30 秒的 tick、單次觸發的提醒、工具列 badge | provisional，部分被 0011 取代 |
 | [0010](decisions/0010-detail-tabs-and-chart-panes.md) | 詳情頁改為分頁；技術圖支援多個可調整的副圖 | accepted（owner） |
 | [0011](decisions/0011-alerts-v2.md) | 提醒 v2：指標登錄表、提醒對象、頻率模式、一個提醒一個 item | accepted（owner）＋ provisional |
+| [0012](decisions/0012-monorepo-core-and-mcp.md) | Monorepo：資料與計算拆成 `@tickside/core`，新增 MCP server | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

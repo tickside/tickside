@@ -1,11 +1,11 @@
 # 資料層
 
-本文描述**現況**。端點本身的事實（URL、欄位、驗證日期）記在 [research/data-sources.md](../research/data-sources.md)，不在本文。
+本文描述**現況**。資料層在 `@tickside/core`（`packages/core/`），擴充功能與 MCP 共用（[ADR 0012](../decisions/0012-monorepo-core-and-mcp.md)）。端點本身的事實（URL、欄位、驗證日期）記在 [research/data-sources.md](../research/data-sources.md)，不在本文。
 
 ## 組成
 
 ```
-src/data/
+packages/core/src/data/
   http/
     errors.ts        SourceError（kind: network | timeout | http | parse | schema | upstream）
     request.ts       requestJson / requestText：逾時、限流、JSON 解析、zod 驗證
@@ -30,7 +30,7 @@ src/data/
 3. **fetch 函式**：組 URL，呼叫 `requestJson(url, schema, { source, signal, limiter })`。
    - 上游自己的錯誤格式要轉成 `SourceError('upstream')`。
 4. **測試**：
-   - 以 `tests/fixtures/<source>/` 錄製的回應測試 normalize。
+   - 以 `packages/core/tests/fixtures/<source>/` 錄製的回應測試 normalize。
    - 用假的 `fetch` 測錯誤路徑：上游錯誤格式、回應形狀改變。
    - 在 `sources.live.test.ts` 加一個打真實端點的契約測試。
 
@@ -46,18 +46,19 @@ src/data/
   1. 跑 `pnpm test:live` 確認。
   2. 更新 schema、fixture、data-sources.md。
 - `requestJson` 預設逾時 10 秒，不會自動重試。重試交給輪詢的下一次執行。
-- dev build 會用 `console.debug` 印出每個請求，見 [performance.md](performance.md)「開發模式」。
+- core 不印任何東西。擴充功能的 dev build 透過 `setRequestObserver()`（`platform/dev-request-log.ts`）用 `console.debug` 印出每個請求，見 [performance.md](performance.md)「開發模式」。MCP 不掛 observer，因為 stdout 是協定通道。
+- 限流計數：擴充功能的頁面共用 `localStorage`；service worker 與 MCP（Node）沒有 `localStorage`，各自用記憶體計數，所以每個 MCP 程序各有一份額度。
 - **Yahoo 的回應用請求的 ids 對回 id**（`yahooLookup`），不要解析 Yahoo 代號。回應順序也不保證和請求一致。
 
 ## 新增一個資料來源的步驟
 
 1. 在 `docs/research/data-sources.md` 記錄端點，並附上驗證日期。
-2. 把主機加入 `wxt.config.ts` 的 `DATA_SOURCE_HOSTS`。
-3. 建立 `src/data/sources/<source>/client.ts`，內容是 source 名稱、base URL、需要時的限流器。
+2. 把主機加入 `apps/extension/wxt.config.ts` 的 `DATA_SOURCE_HOSTS`（MCP 在 Node 執行，沒有主機白名單）。
+3. 建立 `packages/core/src/data/sources/<source>/client.ts`，內容是 source 名稱、base URL、需要時的限流器。
 4. 寫端點模組：schema、normalize、fetch。
-5. 錄製 fixture 到 `tests/fixtures/<source>/`，寫單元測試。
+5. 錄製 fixture 到 `packages/core/tests/fixtures/<source>/`，寫單元測試。
 6. 在 `sources.live.test.ts` 加契約測試，跑 `pnpm test:live`。
-7. 在 `src/queries/` 寫對應的 `useXxx()`，決定 query key、輪詢條件、快取時間。
+7. 使用端：擴充功能在 `apps/extension/src/queries/` 寫對應的 `useXxx()`，決定 query key、輪詢條件、快取時間；MCP 要用的話在 `apps/mcp/src/market-data.ts` 接上，再加工具。
 
 ## 錄製 fixture
 

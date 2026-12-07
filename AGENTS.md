@@ -6,7 +6,12 @@
 
 ## 專案一句話
 
-**tickside**：台股看盤的瀏覽器擴充功能（Chrome / Edge，MV3），介面是 popup 加 side panel。
+**tickside**：台股看盤的瀏覽器擴充功能（Chrome / Edge，MV3），介面是 popup 加 side panel。另有一個 MCP server，和擴充功能共用同一份資料與計算核心。
+
+- pnpm monorepo（[ADR 0012](docs/decisions/0012-monorepo-core-and-mcp.md)）：
+  - `packages/core`：資料來源與客觀計算。
+  - `apps/extension`：擴充功能。
+  - `apps/mcp`：MCP server。
 
 - 功能可以很多，用起來要輕；不以 yStock、三竹等既有產品劃定範圍。
 - 個人使用，免費、無伺服器，只用免費公開資料。
@@ -20,6 +25,7 @@
 | 現在做到哪、下一步是什麼、還有哪些未決事項 | `docs/roadmap.md` | **進度唯一來源** |
 | 系統怎麼分層、目錄放什麼 | `docs/architecture/overview.md` | 現況描述 |
 | 資料來源模組怎麼寫、怎麼新增來源 | `docs/architecture/data-layer.md` | 現況描述 |
+| MCP 的工具、給 LLM 的格式規則、怎麼註冊到 Claude | `docs/architecture/mcp.md` | 現況描述 |
 | 效能預算、K 線與大量資料的做法 | `docs/architecture/performance.md` | 現況描述加預算 |
 | Vue、UI 元件、樣式慣例 | `docs/architecture/frontend.md` | 現況描述 |
 | 為什麼選這個技術、這個做法 | `docs/decisions/NNNN-*.md` | 決策紀錄（ADR） |
@@ -70,15 +76,18 @@ domain → data / compute → platform → queries / stores → ui / features �
 ```
 
 - 每一層只能 import 比自己下層的模組。
-- `domain/`、`compute/`、`data/`、`platform/` 不依賴 Vue 或 TanStack，可以在 service worker 等任何環境執行。
+- `domain/`、`data/`、`compute/` 的市場資料與客觀計算放在 `packages/core`；使用者狀態與產品邏輯（自選、置頂、提醒）留在 app 自己的 `domain/`、`compute/`。
+- core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架，也不能用 `import.meta.env` 這類特定環境才有的東西。app 透過子路徑 import core，例如 `@tickside/core/data/sources/quotes`。
+- `domain/`、`compute/`、`data/`、`platform/` 不依賴 Vue 或 TanStack，可以在 service worker、Node 等任何環境執行。
 - `data/` 只負責取得基本資料；衍生計算（指標、聚合、條件引擎…）一律寫成 `compute/` 的純函式。
 - 沒有啟用的功能不能產生執行成本：不抓資料、不計算、不載入程式碼。
-- 所有對外 HTTP 都走 `src/data/sources/<source>/`。
+- 所有對外 HTTP 都走 `packages/core/src/data/sources/<source>/`。
   - 回應一律用 zod schema 驗證，失敗時拋出 `SourceError`。
   - 對同一個主機要自我限流。
 - 瀏覽器 API（`wxt/browser`）只能在 `platform/` 與 `entrypoints/` 使用。
 - 各來源自己的代號格式只在 `domain/instrument.ts` 轉換。程式其他地方一律使用 `InstrumentId`，格式是 `venue:code`，例如 `tse:2330`、`fut:WTX&`、`us:AAPL`。
-- 市場差異（時段、時區、幣別、量的單位）一律查 `domain/market.ts` 的 `MARKETS`，不要寫死台股的假設。
+- 市場差異（時段、時區、幣別、量的單位）一律查 core 的 `domain/market.ts` 的 `MARKETS`，不要寫死台股的假設。
+- MCP 的 stdout 是協定通道：`apps/mcp/src/` 只能用 `console.error`。
 
 詳見 [docs/architecture/overview.md](docs/architecture/overview.md)。
 
@@ -86,10 +95,11 @@ domain → data / compute → platform → queries / stores → ui / features �
 
 | 指令 | 用途 |
 |---|---|
-| `pnpm dev` | 開發模式，WXT 會開一個載入擴充功能的 Chrome |
-| `pnpm build` | 產出 `.output/chrome-mv3/` |
-| `pnpm verify` | **交付前必跑**：typecheck、lint、format 檢查、單元測試、build、bundle 預算 |
+| `pnpm dev` | 開發模式，WXT 會開一個載入擴充功能的 Chrome（改到 background 後擴充功能可能被停用，見 performance.md「開發模式」） |
+| `pnpm build` | 每個套件都 build：擴充功能產出 `.output/chrome-mv3/`（在根目錄，原因見 overview.md「Workspace」），MCP 產出 `apps/mcp/dist/server.js` |
+| `pnpm verify` | **交付前必跑**：全部套件的 typecheck、lint、format 檢查、單元測試、build、bundle 預算 |
 | `pnpm test:live` | 打真實端點的契約測試（修改資料來源時要跑） |
+| `pnpm mcp` | build 後以 stdio 啟動 MCP server；註冊到 Claude 的方式見 `docs/architecture/mcp.md` |
 | `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖）。每次執行的檔名都不同，因為讀圖工具可能依路徑快取，**不要重複讀同一路徑的舊截圖** |
 | `pnpm analyze` | 分析 bundle 組成 |
 | `pnpm format` | 用 oxfmt 格式化 |
@@ -102,8 +112,8 @@ domain → data / compute → platform → queries / stores → ui / features �
 2. 實作，並寫有意義的測試。
    - 測試要驗證可觀察的行為。如果實作明顯寫錯，測試卻仍會通過，就要加強測試。
    - 不要為了讓測試通過而放寬斷言，也不要 mock 掉正要驗證的那一層。
-   - 解析器用 `tests/fixtures/` 裡錄製的真實回應來測。
-3. 跑 `pnpm verify`；動到 UI 時加跑 `pnpm smoke` 並查看截圖；動到資料來源時加跑 `pnpm test:live`。
+   - 解析器用 `packages/core/tests/fixtures/` 裡錄製的真實回應來測。
+3. 跑 `pnpm verify`；動到 UI 時加跑 `pnpm smoke` 並查看截圖；動到資料來源時加跑 `pnpm test:live`；動到 MCP 時用 stdio 實際呼叫一次改到的工具。
 4. 更新受影響的文件，至少要更新 `docs/roadmap.md` 的進度。
 5. 用小而完整的 commit 直接提交到 `main`（目前不開分支）。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
 
