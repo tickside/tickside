@@ -61,7 +61,7 @@
 - **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
 - **「目前群組」只有一個**（使用者裁決 2026-12-04）：就是自選頁選中的群組（`ui.activeGroupId`）。所有快速加入（市場清單的＋、搜尋列的＋與 Shift+Enter）都加到它；搜尋下拉底部的群組按鈕切換的也是它。右鍵（市場清單的列）與詳情頁星號開同一份選單（`MembershipItems.vue`：各群組勾選＋置頂），從選單加入某群組時，它就成為目前群組。
 - **盤後資料要標出它描述的交易日**（法人、資券、集保、主力、期貨與選擇權法人、Put/Call 比、選擇權未平倉）：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/chips/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；個股法人、資券與大盤法人金額另外用 `chips/chips-format.ts` 的 `postCloseNote`，依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」；其他區塊的來源還沒列進 `PUBLISHED_BY`，只標日期（roadmap M5）。
-  - 盤中當天還沒公布時，上市、上櫃法人金額改查前一個交易日（core 的 `services/institutional-totals.ts`）；選擇權未平倉結構不列已結算的到期日（`openExpiries`）。
+  - 上市、上櫃法人金額不帶日期查詢；萬一查不到（櫃買公布前的行為未驗證），改查前一個交易日（core 的 `services/institutional-totals.ts`）；選擇權未平倉結構不列已結算的到期日（`openExpiries`）。
 - **籌碼分頁**（[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）：程式在 `features/instrument-detail/chips/`。台股個股與 ETF 是該檔的籌碼（`StockChipsPanel.vue`），加權指數與台指期近月是大盤的籌碼（`MarketChipsPanel.vue`），櫃買指數是上櫃法人金額（直接掛 `MarketInstitutionalSection.vue`），其他商品沒有這個分頁；判斷在 `queries/chips-scope.ts`。
   - 分頁內是 reka Tabs 的子分頁（個股：法人、資券、集保、主力；大盤：現貨、期貨、選擇權），只掛載選中的子分頁，所以只有它的 query 會啟動；上次的子分頁存在 `ui.stockChipsTab`、`ui.marketChipsTab`。
   - 每個區塊是一個元件（`Stock*Section.vue`、`FuturesSection.vue`、`Options*Section.vue`…），自己呼叫自己的 query；共用的格線、小標題與展開列的 class 在 `grid.ts`，載入、失敗、沒有資料三種狀態用 `ChipsState.vue`。新增區塊時沿用這個結構，掛到對應的子分頁。

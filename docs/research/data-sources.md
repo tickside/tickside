@@ -209,6 +209,9 @@ GET https://www.twse.com.tw/rwd/zh/fund/BFI82U?type=day&dayDate=20261204&respons
   - 欄位：`單位名稱`、`買進金額`、`賣出金額`、`買賣差額`，單位是元，數值是帶千分位的字串。
   - 列：自營商（自行買賣）、自營商（避險）、投信、外資及陸資（不含外資自營商）、外資自營商、合計。
   - 12/4：外資 −412.2 億、投信 +74.1 億、合計 −387.3 億。
+  - [已驗證 2026-12-07] 也有週、月合計，一個請求一週或一個月，欄位相同：`type=week&weekDate=20261204`（回傳 11/30–12/04）、`type=month&monthDate=20261101`（回傳整個 11 月）。
+  - [已驗證 2026-12-07] **舊年份格式不同**：2010-03-04 只有「自營商」一列（沒有自行買賣與避險之分），也沒有「外資自營商」列。目前的解析器只認新格式；格式改變的確切日期還沒找出來。
+  - 歷史從 2004-04-07 開始（chips-frontier §2 Q2）。一次只能查一天，`twseLimiter` 每 10 秒 4 個請求，所以 20 天約 50 秒、一年日資料約 10 分鐘；長區間要用週、月合計。
 
 ```
 GET https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261201&response=json
@@ -458,6 +461,8 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 - 櫃買 `insti/summary?type=Daily&response=json`：`packages/core/src/data/sources/tpex/institutional-totals.ts`。
   - [已驗證 2026-12-07] 子項目的名稱前面用全形空白（U+3000）縮排，合計列是 `三大法人合計*`；還沒公布時 `tables[0].data` 是空陣列。
   - [已驗證 2026-12-07，單日觀測] 12/07 的資料 15:11 已經出現。
+  - [未驗證] 公布前不帶日期查詢回傳什麼（空資料，或前一交易日）。
+  - `type=Monthly&date=2026/11/01` 有回傳資料，金額規模像一個月的合計，但回應的 `date` 是 `20261107`，涵蓋的區間還沒確認。
 - Yahoo `StockServices.brokerTrades`：`packages/core/src/data/sources/yahoo/broker-trades.ts`。
   - 賣超分點的 `volume` 是正數（賣超量）；tickside 一律換成「淨額 = 買 − 賣」，賣超為負。
   - 集中度的分母用 Yahoo 日 K 的成交量（張），在 `services/stock-chips.ts` 組合；12/04 的 2330 算出 −8.27%，和 Yahoo 的 `tradeVolumeRate` 0.0827 一致（Yahoo 不帶正負號）。

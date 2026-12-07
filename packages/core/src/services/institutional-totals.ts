@@ -13,10 +13,11 @@ const FETCHERS = {
 } as const
 
 /**
- * The latest institutional totals the exchange has: today's once published, otherwise the
- * previous trading day's. Queried without a date, both exchanges answer with nothing until the
- * day's figures are out (TWSE still had none at 14:21, TPEx had them at 15:11), so during the
- * session this falls back instead of showing no data. `null` only when neither day has any.
+ * The latest institutional totals the exchange has, or the previous trading day's when the latest
+ * comes back empty. Without a date TWSE answers with its latest published day (verified,
+ * data-sources §BFI82U); whether TPEx does the same before the day's figures are out is not
+ * verified, so this guards against an empty answer during the session. `null` only when neither
+ * has any.
  */
 export async function fetchLatestInstitutionalTotals(
   market: ListingMarket,
