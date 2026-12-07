@@ -23,6 +23,21 @@ export function setRequestObserver(next: RequestObserver | null): void {
   observer = next
 }
 
+/**
+ * Why a fetch failed, for the error message. Node puts the reason (DNS, reset, TLS) in the
+ * `cause` chain under a generic "fetch failed"; browsers give no detail at all.
+ */
+function failureDetail(error: unknown): string {
+  const parts: string[] = []
+  let current = error
+  while (current instanceof Error && parts.length < 4) {
+    const code = 'code' in current && typeof current.code === 'string' ? current.code : ''
+    parts.push(current.message.includes(code) ? current.message : `${code} ${current.message}`)
+    current = current.cause
+  }
+  return parts.length > 0 ? parts.join(': ') : String(error)
+}
+
 async function send(url: string, options: RequestOptions): Promise<Response> {
   const { source, signal, timeoutMs = DEFAULT_TIMEOUT_MS, limiter, init } = options
   const timeout = AbortSignal.timeout(timeoutMs)
@@ -40,7 +55,10 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
           cause,
         })
       }
-      throw new SourceError('network', source, 'request failed', { url, cause })
+      throw new SourceError('network', source, `request failed (${failureDetail(cause)})`, {
+        url,
+        cause,
+      })
     }
   }
 

@@ -120,6 +120,17 @@ describe('get_quotes', () => {
   })
 })
 
+// Yahoo labels intraday bars with their close time: the 11:30 bar covers 11:00–11:30.
+const thirtyMinute = (closes: string[]): Candle[] =>
+  closes.map((hhmm) => ({
+    time: Date.parse(`2026-12-07T${hhmm}:00+08:00`) / 1000,
+    open: 1,
+    high: 1,
+    low: 1,
+    close: 1,
+    volume: 1,
+  }))
+
 describe('get_candles', () => {
   // 30 daily bars closing at 1, 2, …, 30.
   const bars: Candle[] = Array.from({ length: 30 }, (_, i) => ({
@@ -140,6 +151,44 @@ describe('get_candles', () => {
     // Average of closes 10…29 and 11…30: warmed up even though only two bars are returned.
     expect(result.bars.map((bar: { ma20: number }) => bar.ma20)).toEqual([19.5, 20.5])
     expect(result.bars[1].time).toBe('2026-11-30')
+  })
+
+  it('reports that a finished history has no bar in progress', async () => {
+    const data = fakeData({ candles: async () => bars })
+    const result = (await call(data, 'get_candles', { id: 'tse:2330', limit: 1 })).json()
+    expect(result.lastBarInProgress).toBe(false)
+    expect(result.volumeUnit).toBe('張')
+  })
+
+  it('flags an intraday bar that closes after now, and explains the close-time label', async () => {
+    const data = fakeData({ candles: async () => thirtyMinute(['10:30', '11:00', '11:30']) })
+    const result = (await call(data, 'get_candles', { id: 'tse:2330', period: '30m' })).json()
+    expect(result.lastBarInProgress).toBe(true)
+    expect(result.bars.at(-1).time).toBe('2026-12-07T11:30:00+08:00')
+    expect(result.note).toContain('結束')
+
+    const settled = fakeData({ candles: async () => thirtyMinute(['13:00', '13:30']) })
+    const afterClose = new Date('2026-12-07T13:45:00+08:00')
+    const closed = (
+      await call(settled, 'get_candles', { id: 'tse:2330', period: '30m' }, afterClose)
+    ).json()
+    expect(closed.lastBarInProgress).toBe(false)
+  })
+
+  it("treats today's daily bar as forming only while the market trades", async () => {
+    const today: Candle[] = [{ ...bars[0]!, time: Date.parse('2026-12-07T09:00:00+08:00') / 1000 }]
+    const data = fakeData({ candles: async () => today })
+    const open = (await call(data, 'get_candles', { id: 'tse:t00' })).json()
+    expect(open.lastBarInProgress).toBe(true)
+    expect(open.volumeUnit).toBe('百萬元（成交值，不是成交量）')
+
+    const holiday = fakeData({
+      candles: async () => today,
+      holidays: async () => new Set(['2026-12-07']),
+    })
+    expect((await call(holiday, 'get_candles', { id: 'tse:t00' })).json().lastBarInProgress).toBe(
+      false,
+    )
   })
 
   it('returns a readable tool error when the source fails', async () => {

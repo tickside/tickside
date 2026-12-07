@@ -174,9 +174,13 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         const { ids, unknown } = await resolveIds([input], data)
         const id = ids[0]
         if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
-        const bars = await data.candles(id, period)
+        const at = now()
+        const [bars, holidays] = await Promise.all([
+          data.candles(id, period),
+          holidaysFor(data, venueOf(id), at),
+        ])
         if (bars.length === 0) return fail(`來源沒有 ${id} 的 ${period} K 線。`)
-        return ok(candlesView(id, period, bars, indicators, limit))
+        return ok(candlesView(id, period, bars, indicators, limit, at, holidays))
       }),
   )
 

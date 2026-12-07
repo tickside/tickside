@@ -2,7 +2,7 @@ import { amplitude, limitState } from '@tickside/core/compute/quote-metrics'
 import { bollinger, kd, macd, rsi, sma, type Series } from '@tickside/core/compute/indicators'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
-import { isIndex, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
+import { isIndex, venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
 import { marketOf, marketPhase, MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
@@ -23,9 +23,18 @@ const percent = (ratio: number | null): number | null =>
   round(ratio === null ? null : ratio * 100, 2)
 
 const INDEX_VOLUME = '來源自己的單位，不可與個股的量比較'
+/** Yahoo's TAIEX / TPEx candles carry turnover in millions of NT$ (data-sources §2.1). */
+const TW_INDEX_CANDLE_VOLUME = '百萬元（成交值，不是成交量）'
 
 function volumeUnitOf(id: InstrumentId): string {
   return isIndex(id) ? INDEX_VOLUME : marketOf(id).volumeUnit
+}
+
+function candleVolumeUnitOf(id: InstrumentId): string {
+  const venue = venueOf(id)
+  return isIndex(id) && (venue === 'tse' || venue === 'otc')
+    ? TW_INDEX_CANDLE_VOLUME
+    : volumeUnitOf(id)
 }
 
 export function instrumentView(entry: DirectoryEntry) {
@@ -98,6 +107,28 @@ export const INDICATOR_PARAMS: Record<IndicatorName, string> = {
 }
 
 const DAILY_OR_LONGER: ReadonlySet<CandlePeriod> = new Set(['d', 'w', 'm'])
+const DAY_MS = 86_400_000
+
+/**
+ * Whether the last bar is still forming. Intraday bars are labelled with their close time
+ * (data-sources §2.1), so one that closes after `now` is unfinished; a daily or longer bar is
+ * unfinished while the market trades in the period it covers.
+ */
+function lastBarInProgress(
+  period: CandlePeriod,
+  last: Candle,
+  now: Date,
+  trading: boolean,
+  timeZone: string,
+): boolean {
+  if (!DAILY_OR_LONGER.has(period)) return last.time * 1000 > now.getTime()
+  if (!trading) return false
+  const barDate = dateInZone(last.time * 1000, timeZone)
+  const today = dateInZone(now.getTime(), timeZone)
+  if (period === 'd') return barDate === today
+  if (period === 'm') return barDate.slice(0, 7) === today.slice(0, 7)
+  return Date.parse(today) - Date.parse(barDate) < 7 * DAY_MS
+}
 
 /**
  * Bars with the requested indicators. Indicators are computed over every bar the source returns
@@ -109,8 +140,12 @@ export function candlesView(
   bars: readonly Candle[],
   indicators: readonly IndicatorName[],
   limit: number,
+  now: Date,
+  holidays: HolidayCalendar | undefined,
 ) {
   const market = marketOf(id)
+  const last = bars.at(-1)
+  const trading = marketPhase(market, now, holidays).trading
   const closes = bars.map((bar) => bar.close)
   const series: Record<string, Series> = {}
   for (const name of new Set(indicators)) {
@@ -144,10 +179,14 @@ export function candlesView(
     period,
     timeZone: market.timeZone,
     currency: market.currency,
-    volumeUnit: volumeUnitOf(id),
+    volumeUnit: candleVolumeUnitOf(id),
     barsAvailable: bars.length,
     barsReturned: bars.length - start,
-    note: '時間是 K 棒的開始時間；最後一根可能是尚未收完的當期 K 棒。指標不足期數時為 null。',
+    lastBarInProgress:
+      last !== undefined && lastBarInProgress(period, last, now, trading, market.timeZone),
+    note: DAILY_OR_LONGER.has(period)
+      ? '日、週、月 K 只給日期。lastBarInProgress 為 true 時，最後一根是盤中還沒收完的 K 棒，收盤價是目前價。指標不足期數時為 null。'
+      : '分 K 的 time 是 K 棒的「結束」時間，例如 30 分 K 的 09:30 涵蓋 09:00–09:30。lastBarInProgress 為 true 時，最後一根還沒走完。指標不足期數時為 null。',
     ...(indicators.length > 0
       ? {
           indicatorParams: Object.fromEntries(
