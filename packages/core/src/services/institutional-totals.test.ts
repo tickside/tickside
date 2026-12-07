@@ -8,8 +8,10 @@ import unpublished from '../../tests/fixtures/tpex/insti-summary-unpublished.jso
 import week from '../../tests/fixtures/tpex/insti-summary-week-20261130.json'
 import {
   fetchInstitutionalHistory,
+  fetchInstitutionalReport,
   fetchLatestInstitutionalTotals,
   isFinalReport,
+  isSettledPeriod,
 } from './institutional-totals'
 
 // These tests are about which periods are asked for; TPEx's real budget (four requests per ten
@@ -109,10 +111,14 @@ describe('fetchInstitutionalHistory', () => {
       holidays: new Set(['2026-11-23']),
     })
     expect(urls.every((url) => url.includes('type=Weekly'))).toBe(true)
+    // 11/24's week has ended, so after the wrong answer its later weekdays are asked too.
     expect(urls.map((url) => /date=([\d/]+)/.exec(url)?.[1])).toEqual([
       '2026/12/07',
       '2026/11/30',
       '2026/11/24',
+      '2026/11/25',
+      '2026/11/26',
+      '2026/11/27',
     ])
     // Only the week the answer is really for; no duplicate rows to be summed twice.
     expect(page.reports).toHaveLength(1)
@@ -149,9 +155,64 @@ describe('isFinalReport', () => {
     expect(isFinalReport(december, { now })).toBe(false)
   })
 
-  it('accepts a week ending before a holiday Friday only when the calendar says so', () => {
-    const shortWeek = { period: 'w' as const, from: '2026-09-29', to: '2026-10-01', ...flows }
+  it('accepts a week ending before a holiday Friday when the calendar says so', () => {
+    const shortWeek = { period: 'w' as const, from: '2026-11-30', to: '2026-12-03', ...flows }
     expect(isFinalReport(shortWeek, { now })).toBe(false)
-    expect(isFinalReport(shortWeek, { now, holidays: new Set(['2026-10-02']) })).toBe(true)
+    expect(isFinalReport(shortWeek, { now, holidays: new Set(['2026-12-04']) })).toBe(true)
+  })
+
+  it('takes a period ended over a week ago as final even without the calendar', () => {
+    // 2010 has no calendar (TWSE publishes holidays from 2021); 2010-02-12 was a closed Friday.
+    const closedFriday = { period: 'w' as const, from: '2010-02-08', to: '2010-02-11', ...flows }
+    expect(isFinalReport(closedFriday, { now })).toBe(true)
+  })
+})
+
+describe('fetchInstitutionalReport for a week', () => {
+  it('asks the later weekdays of an ended week whose anchor turned out closed', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        urls.push(url)
+        const body = url.includes('2026/11/30') ? unpublished : week
+        return Promise.resolve(new Response(JSON.stringify(body)))
+      }),
+    )
+    const report = await fetchInstitutionalReport(
+      'tpex',
+      'w',
+      '2026-11-30',
+      undefined,
+      new Date('2026-12-10T12:00:00+08:00'),
+    )
+    expect(report).toMatchObject({ from: '2026-11-30', to: '2026-12-04' })
+    expect(urls.map((url) => /date=([\d/]+)/.exec(url)?.[1])).toEqual(['2026/11/30', '2026/12/01'])
+  })
+
+  it('does not ask again for the current week, which may simply not be out', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        urls.push(url)
+        return Promise.resolve(new Response(JSON.stringify(unpublished)))
+      }),
+    )
+    const now = new Date('2026-12-03T12:00:00+08:00')
+    expect(await fetchInstitutionalReport('tpex', 'w', '2026-11-30', undefined, now)).toBeNull()
+    expect(urls).toHaveLength(1)
+  })
+})
+
+describe('isSettledPeriod', () => {
+  it('settles a period a week after it ends, whatever came back for it', () => {
+    const now = new Date('2026-12-07T09:00:00+08:00')
+    // A day: 11/30 + 7 = 12/07, not before today yet; 11/27 is.
+    expect(isSettledPeriod('d', '2026-11-30', now)).toBe(false)
+    expect(isSettledPeriod('d', '2026-11-27', now)).toBe(true)
+    // The week of 11/23 ends Sunday 11/29: settled from 12/07 on.
+    expect(isSettledPeriod('w', '2026-11-23', now)).toBe(true)
+    expect(isSettledPeriod('m', '2026-11-01', now)).toBe(false)
   })
 })

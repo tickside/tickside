@@ -272,7 +272,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     {
       title: '大盤法人買賣金額歷史',
       description:
-        '上市或上櫃全市場的三大法人買賣超金額（億元），可選日、週、月，由新到舊，最多 20 期一頁，附合計與往前翻頁用的 next。上市從 2004 年、上櫃從 2018 年起都查得到。',
+        '上市或上櫃全市場的三大法人買賣超金額（億元），可選日、週、月，由新到舊，最多 20 期一頁，附合計與往前翻頁用的 next。上市從 2004 年、上櫃從 2018 年起都查得到。交易所一次只給一期，而且有限速：每期約 2.5 秒，日資料 20 期第一次約 50 秒；看幾個月以上的趨勢請用週（w）或月（m），期數少、快很多。',
       inputSchema: {
         market: z.enum(['tse', 'otc']).default('tse').describe('tse 上市、otc 上櫃'),
         period: z.enum(['d', 'w', 'm']).default('d').describe('d 日、w 週、m 月'),
