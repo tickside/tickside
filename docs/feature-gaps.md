@@ -28,7 +28,7 @@
 | B2 | **技術指標**（均線、KD、MACD、RSI、布林通道…） | 無 | 用 B1 的 OHLCV 在本機計算 | [已驗證] 資料足夠 |
 | B3 | **三大法人買賣超**（個股、連續天數） | 無 | 個股歷史：Yahoo `tradesWithQuoteStats`（210 日）；全市場逐日：證交所 RWD `T86`、櫃買 `tpex_3insti_daily_trading`；大盤合計：`BFI82U` | [已驗證]；core 已實作（Yahoo、BFI82U） |
 | B4 | **融資融券** | 無 | 個股歷史：Yahoo `creditsWithQuoteStats`（含借券賣出、資券互抵）；全市場逐日：證交所 `MI_MARGN` | [已驗證]；core 已實作（Yahoo） |
-| B5 | 集保大戶持股比例 | 無 | TDCC 開放資料 CSV（只有最新一週，約 2.4 MB）；歷史週別要逐週查詢；Yahoo「大戶籌碼」頁內嵌 51 週千張大戶 | [已驗證]；core 已實作最新一週；一年以上要自己累積 |
+| B5 | 集保大戶持股比例 | 無 | TDCC 開放資料 CSV（最新一週）；集保查詢頁逐週查完整分級，約可查三年，需要 host permission；Yahoo `holderStats` 一次 100 週以上千張大戶，從 2019-12 起 | [已驗證 2026-12-07，data-sources §7]；core 已實作最新一週 |
 | B6 | **台指期、夜盤**（M1 起支援，見 ADR 0006） | Y 有，但需手動更新 | Yahoo `stockList`（`WTX&`）、期交所 MIS | [已驗證] |
 | B7 | **美股**（M1 起支援，見 ADR 0006） | Y 有，但靠爬 HTML | Yahoo `stockList` JSON（例如 `AAPL`） | [已驗證] |
 | B8 | **大盤總覽**（加權、櫃買、漲跌家數、類股漲跌、成交值） | 無 | Yahoo `stockList` 的 `indexMeta`（漲跌家數）、類股代號、MIS `mis_ohlc`（分時） | [已驗證] |

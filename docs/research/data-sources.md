@@ -299,26 +299,76 @@ GET https://opendata.tdcc.com.tw/getOD.ashx?id=1-5
 - 持股分級：1–15 是持股級距（1 = 1–999 股 … 15 = 1,000,001 股以上），16 是差異數調整，17 是合計。
 - 回應標頭 `Cache-Control: no-cache`，沒有 ETag，無法用條件請求省流量。
 - `smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5` 內容相同。
+- [已驗證 2026-12-07] 不接受日期參數：`getOD.ashx?id=1-5&date=20261127` 照樣回最新一週（20261204）。`HEAD` 請求回 `302 Security Redirect`，所以也拿不到 `Last-Modified`。
+- [已驗證 2026-12-07，curl] 第一列資料就帶資料日期，可以只讀開頭幾百位元組就中斷連線（curl `head -c 200`）。[推論] 擴充功能可用 `response.body.getReader()` 讀到第一列後 `cancel()`，用很小的代價判斷「有沒有新的一週」，有新週別才下載整份。
 - **效能**：2.4 MB 不能在 popup 開啟時就抓。擴充功能只在打開籌碼分頁時下載，每個代號存一份約 1 KB 的切片（做法見 performance.md）。
 - tickside 用法：`packages/core/src/data/sources/tdcc/distribution.ts` 解析整份 CSV。core 不快取，由使用端把有快取的載入函式傳給 `fetchStockChips` 的 `shareholderTable`；MCP 在程序內保留 12 小時。
 - [已驗證 2026-12-07] 資料日期 20261204。2330 第 15 級是 1,469 人、84.17%，合計 3,343,339 人。
+- **發布時間** [未驗證]：官方文件（data.gov.tw 11452 的 metadata、`openapi.tdcc.com.tw` 規格）都沒寫，`updateFrequency` 甚至標成「每 1 月」。第三方說法不一：「週六 08:30」（CMoney，2019）、「週五 16:00 後」。單次觀測只能確定：週一 12/07 拿到的是 12/04（週五）。要量測得在週五晚上到週六早上之間定時讀第一列（見上一點）。
 
 ### 7.2 歷史週別：查詢頁 HTML 表單
 
 ```
-GET  https://www.tdcc.com.tw/portal/zh/smWeb/qryStock          → 取 cookie 與 SYNCHRONIZER_TOKEN
-POST https://www.tdcc.com.tw/portal/zh/smWeb/qryStock
-     SYNCHRONIZER_TOKEN=…&SYNCHRONIZER_URI=/portal/zh/smWeb/qryStock&method=submit
-     &firDate=20261120&scaDate=20261120&sqlMethod=StockNo&stockNo=2330&stockName=
+GET  https://www.tdcc.com.tw/portal/zh/smWeb/qryStock          → 取 JSESSIONID 與 SYNCHRONIZER_TOKEN
+POST https://www.tdcc.com.tw/portal/zh/smWeb/qryStock          （帶同一個 JSESSIONID）
+     SYNCHRONIZER_TOKEN=<上一個回應的 token>&SYNCHRONIZER_URI=/portal/zh/smWeb/qryStock&method=submit
+     &firDate=20261204&scaDate=20261127&sqlMethod=StockNo&stockNo=2330&stockName=
 ```
 
-- [已驗證 2026-12-03，用 curl]
-  - 下拉選單列出 51 個週別，約一年。
-  - POST 後回傳 HTML 表格，共 16 列：級距 1–15 加合計，欄位是人數、股數、比例。
-- **限制**：
-  - 一次只能查一檔、一週，畫一年趨勢要打 51 次請求，又需要 cookie 和 token。
-  - 在擴充功能裡能否正常帶 cookie：[未驗證]。
-- **建議做法**：主要靠每週抓 §7.1 的 CSV，自己累積歷史；只有在使用者主動要求時，才用這個查詢頁補齊單一個股的歷史。
+驗證方式：2026-12-07 17:33–17:42 共 30 個請求，間隔 3 秒以上。curl 4 個；dev Chrome 158 的擴充功能頁 1 個；另外 25 個在 scratchpad 的測試擴充功能裡發出（Playwright Chromium 159，MV3，`host_permissions` 只有 `https://www.tdcc.com.tw/*`），擴充功能頁與 service worker 各測一次。
+
+- **在擴充功能裡** [已驗證 2026-12-07]：
+  - 目前的 `wxt.config.ts` 沒有這個 host，擴充功能頁 `fetch` 被 CORS 擋下（`net::ERR_FAILED`）。要用就得加 `https://www.tdcc.com.tw/*`。
+  - 有 host permission 時，擴充功能頁與 service worker 都能用 `credentials: 'include'` 完成 GET、POST。`JSESSIONID` 沒有 `SameSite` 屬性（Chrome 當成 `Lax`，`path=/portal`），擴充功能發出的跨站 POST 仍然會帶上。
+  - **cookie 是必要的**：同一個 token 改用 `credentials: 'omit'` 送出，回「查無此資料」。
+  - 沒有驗證碼、登入或 Cloudflare 一類的挑戰。
+  - [未驗證] 使用者封鎖第三方 cookie 時是否仍可用。
+  - [推論] 擴充功能和使用者在同一個 profile 開的集保網頁共用 `JSESSIONID`，兩邊同時查詢可能互相讓 token 失效。
+- **Token** [已驗證 2026-12-07]：
+  - 一次性。同一個 token 第二次 POST 回「查無此資料」，不是錯誤頁。
+  - 每個 POST 回應（包括「查無此資料」）都附上下一個 token，可以一路串下去。所以一檔 N 週 = 1 個 GET + N 個 POST。
+  - token 綁在 session 上：另一個 session 的請求不會讓這個 session 的 token 失效。
+  - [推論] 同一個 session 一次只有一個有效的 token，所以同一個 session 的查詢要排成單一佇列，不能並行。
+- **回應格式** [已驗證 2026-12-07]：
+  - 一律 200、`text/html;charset=UTF-8`；GET 約 56–70 KB，POST 約 63 KB。伺服器是 `HiNetCDN`。延遲 70–180 ms。
+  - 查到資料時，表格上方有 `證券代號：2330`、`證券名稱：台積電`、`資料日期：115年11月27日`（民國日期）。要用這個日期確認回來的是哪一週。
+  - 表格欄位：`序`、`持股/單位數分級`、`人數`、`股數/單位數`、`占集保庫存數比例 (%)`。數字有千分位逗號，比例到小數兩位。單位是股（ETF 是受益單位數）。
+  - 列數會變：1–15 是級距；`差異數調整（說明4）` 只在有差異時出現（人數欄是空的，比例可能是 `-0.00`）；最後是 `合　計`（中間是全形空白 U+3000）。所以合計可能是第 16 列，也可能是第 17 列，解析時要依名稱，不能依序號。例：2330 的 20261127、20251212 有 17 列；20251205、20260213、2024 年以前的週有 16 列。
+  - 查不到時表格只有一列 `查無此資料`。以下情況都長這樣，回應本身分不出來：token 用過、沒帶 cookie、不是資料日（例如一般週的週四 20251204）、超出資料範圍。
+- **週別** [已驗證 2026-12-07]：
+  - 下拉選單有 51 個 `<option value="YYYYMMDD">`，最新的在前，範圍是 20251212 到 20261204。隱藏欄位 `firDate` 是最新一週。
+  - 日期是集保**每週最後一個營業日**，不一定是週五。例如 20261022、20260924、20260709、20260402、20260226 都是週四。
+  - 營業日不等於交易日：2026 年春節前的週別是 20260213，但最後交易日是 02/11（02/12、02/13 只交割）。沒有營業日的週直接沒有週別（沒有 20260220 那週）。
+- **歷史範圍** [已驗證 2026-12-07]：
+  - 頁面寫「本歷史檔案資料自97年7月份起建置，資料保存期間為一年」，但伺服器接受下拉選單以外的日期：20251205、20250103、20240105、20231208、20231201 都有資料；20230901、20230602、20230106、20220107、20210108、20200103 都查無。
+  - 所以目前可查到約 2023-09 到 2023-12 之間的某一週以後，大約三年。
+  - [推論] 這是沒有寫在文件上的行為。範圍可能隨時間往前滾，也可能哪天被收緊到一年，實作時要能退回 51 週。
+- **交叉核對** [已驗證 2026-12-07]：
+  - 2330 20261204：1,469 人、84.17%、合計 3,343,339 人，和 §7.1 CSV 相同。
+  - 2330 20251212（1,529、86.46）、20260213（1,534、86.34）、6488 20261204（43、64.43），都和 §7.3 Yahoo 同一週相同。
+  - 0050 20261127：第 15 級 299 人、21.73%。上市、上櫃、ETF 都查得到。
+- **限流** [已驗證 2026-12-07，有限樣本]：30 個請求、約 9 分鐘內沒有遇到 429、驗證碼、變慢或被封。這個樣本不足以推出上限。[未驗證] robots.txt 與網站使用條款。
+- **代價**：一檔一年約 52 個請求，以 3 秒一個計約 2.6 分鐘、3.3 MB；三年約 8 分鐘、10 MB。
+
+### 7.3 千張大戶歷史：Yahoo `StockServices.holderStats`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.holderStats;symbol=2330.TW;sortBy=-date;limit=100;date=<起>-<迄>
+    date 是兩個 ISO 時間用 - 相連，整段 URL encode：2023-11-01T00:00:00+08:00-2026-12-07T23:59:59+08:00
+```
+
+- 資源名稱的來源：Yahoo 前端 chunk `Quote.<hash>.modern.js` 的 `e.service.read("StockServices.holderStats", {date, includedFields, limit, sortBy, symbol})`。「大戶籌碼」頁本身用的參數是 `includedFields=quoteStats;limit=52;sortBy=-date`，`date` 是「現在往前 52 週」到現在。**非官方，可能隨時失效。**
+- [已驗證 2026-12-07]
+  - 不需要 cookie。dev Chrome 158 的擴充功能頁直接 `fetch` 成功，現有的 host permission 就夠。
+  - 每列有 `startDate`、`endDate`（`2026-12-04T00:00:00+08:00`）、`mainHolderCount`、`mainHoldPercent`（千張大戶，等於集保第 15 級）、`foreignHoldPercent`（外資持股比例）、`dirSupHoldPercent`（董監持股比例）。`quoteStats`（週量、收盤價）只在 `includedFields=quoteStats` 時才有。數值是字串。
+  - **歷史深度**：外資持股比例從 2019-11-01 開始，千張大戶從 2019-12-06 開始。
+  - **筆數**：沒有 `date` 時，`limit=52` 回 100 筆；有 `date`、`limit=100` 時回 120 筆；有 `date`、沒有 `limit` 時回 30 筆。`limit=200` 回 400。`limit` 的語意不明，所以用 `date` 分段（一段兩年以內），每次拿到的最舊一週再當成下一段的終點。
+  - 沒有 `sortBy=-date` 時由舊到新。`pagination.nextOffset` 是 JSON 字串，但帶 `offset=` 回 400，所以不能用它翻頁。
+  - 一次只能查一檔：`symbol=2330.TW,2317.TW` 回 404。上櫃要寫 `.TWO`（6488.TWO 可以）。
+  - **ETF 沒有千張大戶**：0050 的 `mainHolderCount`、`mainHoldPercent` 都是 `null`。ETF 只能用 §7.2。
+  - **週別標的是最後交易日**，集保標的是最後營業日，數值相同。2026 春節週 Yahoo 是 02-11，集保是 20260213；2024 年 Yahoo 是 02-05。合併兩個來源時，要用「同一週」對齊，不能比日期字串。
+  - **有缺週**：2330 在 2024-03-29、2026-07-09 的 `mainHoldPercent` 是 `null`，集保同一週有資料（20260709 在下拉選單裡）。
+  - 和集保交叉核對一致的週別見 §7.2。
 
 ## 8. 大盤總覽
 
@@ -467,7 +517,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
   - [已驗證 2026-12-07 16:41] **當天的法人資料先出現，`foreignHoldPercent` 晚一點才補**：2330 的 12/07 列已有外資 −3,972 張，`foreignHoldPercent` 是 `null`。MCP 改給最近一個有值的日子並附日期（`foreignHoldingDate`），擴充功能在沒有值時不顯示這一列。
   - [已驗證 2026-12-07 16:41] **不同的 `limit` 更新時間不同**：同一時間 `limit=2` 最新是 12/04，`limit=30` 已有 12/07。[推論] 回應依完整 URL 各自快取。所以「Yahoo 幾點有當天資料」要以實際使用的 URL 量測。
   - [推論] 外資欄位等於 `T86` 的「外陸資（不含外資自營商）」。兩檔的外資自營商都是 0，所以還分不出 Yahoo 有沒有把外資自營商算進去。
-- Yahoo「大戶籌碼」頁（`/quote/2330.TW/major-holders`）的每週資料 `mainHolderCount` 1,469、`mainHoldPercent` 84.17，和集保 CSV 的第 15 級（1000 張以上）相同。但 JSON 資源名稱沒試出來，所以集保改用 §7.1 的官方 CSV。
+- Yahoo「大戶籌碼」頁的每週千張大戶資料，JSON 資源是 `StockServices.holderStats`，見 §7.3。
 
 ## 12. 籌碼擴充：期交所下載端點、櫃買法人金額、Yahoo 主力進出
 
@@ -500,8 +550,15 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 | MIS 限流、封 IP | 中 | 單一佇列加自我限流；只在盤中輪詢；所有自選合併成一個請求 |
 | 爬 HTML（yStock 的美股、新聞） | 高 | 優先使用 JSON 端點，例如 `stockList` 可直接查美股 |
 | Yahoo 日線只有約 1.5 年 | 低 | 長週期改用週、月線；需要時再找其他日線來源 |
-| 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1）；真的要用時，在擴充功能環境實測 `credentials: 'include'` |
+| 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
+| 來源的爬蟲政策（見下） | 待使用者裁決 | 見「robots.txt」 |
+
+### robots.txt
+
+- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12）全部在 `/_td-stock` 底下。
+- [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
+- [推論] robots.txt 規範的是自動爬取（RFC 9309 的對象是 crawler，並明說它不是存取授權機制）。tickside 的請求由使用者的操作觸發、只為單一使用者、頻率自我限制，性質和 Yahoo 自己的網頁在瀏覽器裡呼叫同一批端點相近；但 MCP 由 LLM 代為呼叫，背景累積是排程觸發，這兩種比較接近自動化。是否繼續使用、要加哪些限制，等使用者裁決。
 
 ## 契約測試
 

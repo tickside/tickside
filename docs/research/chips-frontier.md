@@ -37,6 +37,8 @@
 
 ### Q3 集保歷史：沒有官方批次來源；Yahoo 有 51 週，但只有大戶這一級
 
+> 已被後續調查更新（2026-12-07）：Yahoo `holderStats` 一個請求給 100 週以上、千張大戶從 2019-12 起；集保查詢頁實際約可查三年，在擴充功能裡可用。見 [tdcc-history-frontier.md](tdcc-history-frontier.md)、data-sources §7.2、§7.3。本節以下保留當時的查證過程。
+
 - 集保 OpenAPI（`openapi.tdcc.com.tw`，規格在 `/tdcc-opendata-api-docs`）共列出上百個資料集，`1-5` 集保戶股權分散表**同樣只有最新一週**，而且 JSON 版有 10 MB，比 CSV 還大。
   - 沒有任何資料集提供分級的歷史週別。
 - 查詢頁 `smWeb/qryStock` [已驗證 2026-12-07]：
@@ -223,7 +225,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.brokerTrades
 
 #### `major-holders` 頁的內嵌資料
 
-見 §2 Q3。51 週，只有第 15 級，另外有外資與董監持股比例；只能解析 HTML。
+見 §2 Q3。已有 JSON 資源 `holderStats`（data-sources §7.3），不必解析 HTML。
 
 ### 3.5 ETF 申贖與受益人數
 

@@ -88,7 +88,7 @@
   - [x] 擴充功能（2026-12-07）：大盤法人的日、週、月歷史（預設日 10、週 8、月 12 期，「載入更早」到起點，定案的期間存在 `chrome.storage.local`）；Put/Call 走勢與每日明細（固定 60 天區塊，往回到 2001 年）；個股外資持股晚補時顯示最近一個有值的日子。
   - [ ] 後續：歷史表的「合計」加零軸走勢；Put/Call 多年後的縮放或降採樣；歷史表超過約 50 列時虛擬化；留意 `chrome.storage.local` 的 10 MB 上限（證交所日資料全載約 2.7 MB）。
   - [ ] 日歷史缺 2020 年以前的星期六補行交易日（data-sources §4）：需要一份補行交易日清單，或接受缺漏並在畫面說明。
-  - [ ] 集保歷史週別：依 vision.md「補抓為主、累積為輔」。先實測查詢頁（data-sources §7.2，約 51 週、需要 cookie 與 token）在擴充功能裡能否使用、請求代價多大，再實作。
+  - [ ] 集保歷史週別：依 vision.md「補抓為主、累積為輔」。可行性已查（[tdcc-history-frontier.md](research/tdcc-history-frontier.md)）：千張大戶走 Yahoo `holderStats`，完整分級走集保查詢頁（需要 optional host permission）。等使用者對 robots.txt 的裁決（data-sources「robots.txt」）再實作。
 - [ ] 籌碼擴充其餘：[research/chips-frontier.md](research/chips-frontier.md) §7 的 4、5、7、8（週月彙總、散戶多空比與大額交易人、全市場單日、自己累積），見 feature-gaps B19–B21。
 
 ### M6 市場深化與延伸
