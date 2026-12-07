@@ -1,9 +1,11 @@
+import type { Candle } from '../domain/candle'
 import type {
   ShareholderDistribution,
   StockBrokerDay,
   StockInstitutionalDay,
   StockMarginDay,
 } from '../domain/chips'
+import { zonedClock } from '../domain/market'
 
 /**
  * Consecutive days of buying (positive) or selling (negative) ending at the last value:
@@ -133,6 +135,16 @@ export function holderConcentration(dist: ShareholderDistribution): HolderConcen
     upTo10Lots: sum(1, 3),
     totalHolders: dist.totalHolders,
   }
+}
+
+/**
+ * Daily volume by Taipei trading date. Yahoo stamps daily bars at Taipei midnight, which is the
+ * previous day in UTC, so the date must be read in Taipei time.
+ */
+export function volumesByTaipeiDate(bars: readonly Candle[]): Map<string, number> {
+  return new Map(
+    bars.map((bar) => [zonedClock(new Date(bar.time * 1000), 'Asia/Taipei').date, bar.volume]),
+  )
 }
 
 /**

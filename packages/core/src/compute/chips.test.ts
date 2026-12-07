@@ -9,6 +9,7 @@ import {
   netStreak,
   sumLast,
   summarizeMargin,
+  volumesByTaipeiDate,
 } from './chips'
 
 describe('netStreak', () => {
@@ -126,5 +127,20 @@ describe('brokerConcentration and brokerTotals', () => {
       { name: 'B', net: -50, days: 2 },
       { name: 'A', net: -1956, days: 2 },
     ])
+  })
+})
+
+describe('volumesByTaipeiDate', () => {
+  it("reads Yahoo's Taipei-midnight stamps as the Taipei date, not the UTC one", () => {
+    const bar = {
+      time: Date.parse('2026-12-03T16:00:00Z') / 1000,
+      open: 1,
+      high: 1,
+      low: 1,
+      close: 1,
+    }
+    expect(volumesByTaipeiDate([{ ...bar, volume: 26_667 }])).toEqual(
+      new Map([['2026-12-04', 26_667]]),
+    )
   })
 })

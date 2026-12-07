@@ -4,6 +4,7 @@ import {
   holderConcentration,
   summarizeInstitutional,
   summarizeMargin,
+  volumesByTaipeiDate,
   type BrokerTotal,
   type HolderConcentration,
   type InstitutionalSummary,
@@ -27,7 +28,6 @@ import type {
   StockMarginDay,
 } from '../domain/chips'
 import { parseInstrumentId, type InstrumentId } from '../domain/instrument'
-import { zonedClock } from '../domain/market'
 import { settle, type Part } from './part'
 
 /** Days of history the 20-day sums and changes need: 20 days plus the one they start from. */
@@ -108,12 +108,7 @@ export async function fetchStockChips(
         ),
       ])
       if (history.length === 0) return null
-      const volumes = new Map(
-        candles.bars.map((bar) => [
-          zonedClock(new Date(bar.time * 1000), 'Asia/Taipei').date,
-          bar.volume,
-        ]),
-      )
+      const volumes = volumesByTaipeiDate(candles.bars)
       const totals = brokerTotals(history)
       return {
         days: history.slice(-Math.min(days, BROKER_HISTORY_MAX_DAYS)),

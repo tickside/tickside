@@ -1,7 +1,5 @@
 import { fetchTaifexInstitutionalFutures } from '../data/sources/taifex/institutional-futures'
 import { fetchTaifexPutCallRatio } from '../data/sources/taifex/put-call-ratio'
-import { fetchTpexInstitutionalTotals } from '../data/sources/tpex/institutional-totals'
-import { fetchTwseInstitutionalTotals } from '../data/sources/twse/institutional-totals'
 import { fetchYahooQuoteExtras } from '../data/sources/yahoo/stock-list'
 import type { FuturesInstitutional, InstitutionalTotals, PutCallRatio } from '../domain/chips'
 import type { QuoteExtras } from '../domain/fundamentals'
@@ -14,6 +12,7 @@ import {
   TX_NEAR,
   type InstrumentId,
 } from '../domain/instrument'
+import { fetchLatestInstitutionalTotals } from './institutional-totals'
 import { settle, type Part } from './part'
 import { fetchQuoteBatch, type QuoteBatch } from './quotes'
 
@@ -45,8 +44,8 @@ export async function fetchMarketOverview(signal?: AbortSignal): Promise<MarketO
     await Promise.all([
       fetchQuoteBatch([...OVERVIEW_TW, ...OVERVIEW_GLOBAL], signal),
       settle(() => fetchYahooQuoteExtras(OVERVIEW_TW, signal), 'no statistics'),
-      settle(() => fetchTwseInstitutionalTotals(undefined, signal), 'TWSE published no totals'),
-      settle(() => fetchTpexInstitutionalTotals(undefined, signal), 'TPEx published no totals'),
+      settle(() => fetchLatestInstitutionalTotals('twse', { signal }), 'TWSE published no totals'),
+      settle(() => fetchLatestInstitutionalTotals('tpex', { signal }), 'TPEx published no totals'),
       settle(
         async () => (await fetchTaifexInstitutionalFutures(signal))[TX_CONTRACT],
         `TAIFEX listed no ${TX_CONTRACT} positions`,
