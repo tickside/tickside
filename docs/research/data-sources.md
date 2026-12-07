@@ -274,7 +274,7 @@ GET https://opendata.tdcc.com.tw/getOD.ashx?id=1-5
 - 持股分級：1–15 是持股級距（1 = 1–999 股 … 15 = 1,000,001 股以上），16 是差異數調整，17 是合計。
 - 回應標頭 `Cache-Control: no-cache`，沒有 ETag，無法用條件請求省流量。
 - `smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5` 內容相同。
-- **效能**：2.4 MB 不能在 popup 開啟時才抓。要在背景每週抓一次，只留自選股的資料。
+- **效能**：2.4 MB 不能在 popup 開啟時就抓。擴充功能只在打開籌碼分頁時下載，每個代號存一份約 1 KB 的切片（做法見 performance.md）。
 - tickside 用法：`packages/core/src/data/sources/tdcc/distribution.ts` 解析整份 CSV。core 不快取，由使用端把有快取的載入函式傳給 `fetchStockChips` 的 `shareholderTable`；MCP 在程序內保留 12 小時。
 - [已驗證 2026-12-07] 資料日期 20261204。2330 第 15 級是 1,469 人、84.17%，合計 3,343,339 人。
 

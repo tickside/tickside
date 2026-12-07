@@ -9,6 +9,7 @@ const DATA_SOURCE_HOSTS = [
   'https://openapi.twse.com.tw/*',
   'https://www.tpex.org.tw/*',
   'https://mis.taifex.com.tw/*',
+  'https://openapi.taifex.com.tw/*',
   'https://tw.stock.yahoo.com/*',
   'https://opendata.tdcc.com.tw/*',
 ]

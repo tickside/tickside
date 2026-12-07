@@ -59,6 +59,8 @@
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
 - **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
 - **「目前群組」只有一個**（使用者裁決 2026-12-04）：就是自選頁選中的群組（`ui.activeGroupId`）。所有快速加入（市場清單的＋、搜尋列的＋與 Shift+Enter）都加到它；搜尋下拉底部的群組按鈕切換的也是它。右鍵（市場清單的列）與詳情頁星號開同一份選單（`MembershipItems.vue`：各群組勾選＋置頂），從選單加入某群組時，它就成為目前群組。
+- **盤後資料要標出它描述的交易日**（法人、資券、集保、期貨法人、Put/Call 比）：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；`chips-format.ts` 的 `postCloseNote` 依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」。
+- **籌碼分頁**（[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）：台股個股與 ETF 是該檔的籌碼（`ChipsPanel.vue`），加權指數與台指期近月是大盤的籌碼（`MarketChipsPanel.vue`），其他商品沒有這個分頁。資料各自走 `queries/` 的獨立 query，不呼叫 core 的 `services/stock-chips`、`services/market-overview`：擴充功能要讓每個區塊各自出現、各自快取，而且大盤快照裡的即時報價頁面已經在輪詢（ADR 0013 允許使用端直接用 `data/`）。載入與快取見 performance.md「籌碼分頁」「大型資料」。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 
 ## 樣式與設計 token

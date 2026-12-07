@@ -7,6 +7,7 @@ import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instr
 import { marketOf } from '@tickside/core/domain/market'
 import { hasNewsFeed } from '@tickside/core/domain/news'
 import { change, changeRatio } from '@tickside/core/domain/quote'
+import { hasMarketChips, hasStockChips } from '@/queries/chips-scope'
 import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
 import { describeFailure } from '@/queries/errors'
@@ -39,10 +40,21 @@ const TechnicalPanel = defineAsyncComponent({
   loadingComponent: loading,
   delay: 0,
 })
+// 籌碼: a stock's own chips, or the market's for TAIEX and its futures. Lazy like the charts.
+const ChipsPanel = defineAsyncComponent({
+  loader: () => import('./ChipsPanel.vue'),
+  loadingComponent: loading,
+  delay: 0,
+})
+const MarketChipsPanel = defineAsyncComponent({
+  loader: () => import('./MarketChipsPanel.vue'),
+  loadingComponent: loading,
+  delay: 0,
+})
 
 /**
  * One instrument, in tabs (owner ruling 2026-12-04): 走勢 (intraday, quote, depth), 技術
- * (candles and indicator panes), 基本, 新聞, 提醒. Tabs without content for this instrument are
+ * (candles and indicator panes), 基本, 籌碼, 新聞, 提醒. Tabs without content for this instrument are
  * hidden; the last tab is remembered per device. Only the open tab is mounted, so a closed tab
  * fetches nothing.
  */
@@ -70,6 +82,9 @@ const tabs = computed(() => [
   { id: 'intraday', label: '走勢' },
   { id: 'technical', label: '技術' },
   ...(isStock.value ? [{ id: 'fundamentals', label: '基本' }] : []),
+  ...(hasStockChips(props.instrumentId) || hasMarketChips(props.instrumentId)
+    ? [{ id: 'chips', label: '籌碼' }]
+    : []),
   ...(hasNewsFeed(props.instrumentId) ? [{ id: 'news', label: '新聞' }] : []),
   { id: 'alerts', label: '提醒' },
 ])
@@ -228,6 +243,11 @@ const tab = computed({
             : extras.isLoading.value
         "
       />
+    </TabsContent>
+
+    <TabsContent value="chips">
+      <ChipsPanel v-if="hasStockChips(instrumentId)" :instrument-id="instrumentId" />
+      <MarketChipsPanel v-else />
     </TabsContent>
 
     <TabsContent value="news">

@@ -1,0 +1,103 @@
+import { publicationStatus, type PostCloseDataset } from '@tickside/core/domain/publication'
+import type { HolidayCalendar } from '@tickside/core/domain/market'
+
+/**
+ * Display helpers for 籌碼: lots (張), NT$ in 億元, streaks and the date a post-close figure
+ * describes. Signed values use U+2212 like the rest of the app.
+ */
+
+const lots = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 })
+const oneDecimal = new Intl.NumberFormat('zh-TW', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
+
+const signOf = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '')
+
+/**
+ * Whether a column of lots is shown in 萬: once any value in it reaches a million (an ETF's 20-day
+ * sum), so the column still fits a 320 px panel. Decided per column, never per value: mixing
+ * `−984,515` and `−134萬` in one right-aligned column would make the larger number look smaller.
+ */
+export function inWan(values: readonly (number | null | undefined)[]): boolean {
+  return values.some((v) => v != null && Math.abs(v) >= 1e6)
+}
+
+const magnitude = (abs: number, wan: boolean) =>
+  wan ? `${oneDecimal.format(abs / 1e4)}萬` : lots.format(abs)
+
+/** Lots or contracts with a sign: 6848 → +6,848, −337 → −337, 0 → 0; in 萬: −133.7萬. */
+export function formatSignedCount(value: number | null | undefined, wan = false): string {
+  if (value == null) return '—'
+  return `${signOf(value)}${magnitude(Math.abs(value), wan)}`
+}
+
+/** Lots or contracts without a sign: 12,345; in 萬: 24.0萬. */
+export function formatCount(value: number | null | undefined, wan = false): string {
+  return value == null ? '—' : magnitude(value, wan)
+}
+
+/** NT$ as 億元 with one decimal, signed: −41,218,359,239 → −412.2. */
+export function formatSignedYi(value: number | null | undefined): string {
+  if (value == null) return '—'
+  return `${signOf(value)}${oneDecimal.format(Math.abs(value) / 1e8)}`
+}
+
+/** NT$ as 億元 with one decimal, unsigned: 326,602,340,193 → 3,266.0. */
+export function formatYi(value: number | null | undefined): string {
+  return value == null ? '—' : oneDecimal.format(value / 1e8)
+}
+
+/** A ratio as a percentage with two decimals: 0.579 → 57.90%. */
+export function formatRatio(ratio: number | null | undefined): string {
+  return ratio == null ? '—' : `${(ratio * 100).toFixed(2)}%`
+}
+
+/** A change of a ratio in percentage points, signed: 0.0002 → +0.02. */
+export function formatPointChange(change: number | null | undefined): string {
+  if (change == null) return '—'
+  // Round the magnitude so −0.015 points shows as −0.02, like +0.015 shows as +0.02.
+  const points = (Math.sign(change) * Math.round(Math.abs(change) * 10_000)) / 100
+  return `${signOf(points)}${Math.abs(points).toFixed(2)}`
+}
+
+/** Consecutive buying or selling days: 3 → 連買 3, −2 → 連賣 2, 0 → —. */
+export function formatStreak(streak: number): string {
+  if (streak === 0) return '—'
+  return `${streak > 0 ? '連買' : '連賣'} ${Math.abs(streak)}`
+}
+
+/** `2026-12-04` → `12/4`. */
+export function shortDate(iso: string): string {
+  return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`
+}
+
+export interface PostCloseNote {
+  /** What the figures describe, e.g. `12/4`. */
+  date: string
+  /** Extra state, or `null` when the latest data is in. */
+  note: string | null
+  /** `true` when the source is behind its schedule (shown with the warning icon). */
+  late: boolean
+}
+
+/**
+ * The date a post-close figure describes, and whether a newer day is still due today or overdue.
+ * During the session the latest data is the previous trading day's; the label says so instead of
+ * implying it is today's.
+ */
+export function postCloseNote(
+  dataset: PostCloseDataset,
+  latest: string,
+  now: Date,
+  holidays?: HolidayCalendar,
+): PostCloseNote {
+  const status = publicationStatus(dataset, latest, now, holidays)
+  if (status.pending) {
+    return { date: shortDate(latest), note: `今日 ${status.pending.dueBy} 後公布`, late: false }
+  }
+  if (!status.upToDate) {
+    return { date: shortDate(latest), note: `${shortDate(status.expected)} 尚未公布`, late: true }
+  }
+  return { date: shortDate(latest), note: null, late: false }
+}

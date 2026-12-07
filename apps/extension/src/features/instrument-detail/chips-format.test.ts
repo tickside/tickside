@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  formatPointChange,
+  formatRatio,
+  formatSignedCount,
+  formatSignedYi,
+  formatStreak,
+  formatYi,
+  inWan,
+  postCloseNote,
+  shortDate,
+} from './chips-format'
+
+const taipei = (iso: string) => new Date(`${iso}+08:00`)
+
+describe('chips formatting', () => {
+  it('signs lots with U+2212 and groups thousands', () => {
+    expect(formatSignedCount(6848)).toBe('+6,848')
+    expect(formatSignedCount(-337)).toBe('−337')
+    expect(formatSignedCount(0)).toBe('0')
+    expect(formatSignedCount(null)).toBe('—')
+  })
+
+  it('switches a whole column to 萬 once one value reaches a million', () => {
+    const column = [-984_515, -1_336_909, 200]
+    expect(inWan(column)).toBe(true)
+    expect(column.map((v) => formatSignedCount(v, true))).toEqual(['−98.5萬', '−133.7萬', '+0.0萬'])
+    expect(inWan([-984_515, null, 5])).toBe(false)
+    expect(formatSignedCount(-984_515)).toBe('−984,515')
+  })
+
+  it('shows NT$ in 億元 with one decimal (BFI82U 12/4: 外資 −412.2 億)', () => {
+    expect(formatSignedYi(-41_218_359_239)).toBe('−412.2')
+    expect(formatSignedYi(7_405_251_221)).toBe('+74.1')
+    expect(formatYi(326_602_340_193)).toBe('3,266.0')
+  })
+
+  it('shows ratios as percentages and their changes as signed points', () => {
+    expect(formatRatio(0.579)).toBe('57.90%')
+    expect(formatRatio(null)).toBe('—')
+    expect(formatPointChange(0.0002)).toBe('+0.02')
+    expect(formatPointChange(0.6754 - 0.6756)).toBe('−0.02')
+    expect(formatPointChange(0)).toBe('0.00')
+  })
+
+  it('names the direction of a streak', () => {
+    expect(formatStreak(3)).toBe('連買 3')
+    expect(formatStreak(-2)).toBe('連賣 2')
+    expect(formatStreak(0)).toBe('—')
+  })
+
+  it('shortens dates without leading zeros', () => {
+    expect(shortDate('2026-12-04')).toBe('12/4')
+    expect(shortDate('2026-01-15')).toBe('1/15')
+  })
+})
+
+describe('postCloseNote', () => {
+  it('during Monday’s session shows Friday’s date and when today’s data is due', () => {
+    expect(postCloseNote('institutional', '2026-12-04', taipei('2026-12-07T12:43:00'))).toEqual({
+      date: '12/4',
+      note: '今日 18:00 後公布',
+      late: false,
+    })
+  })
+
+  it('flags a source that missed its schedule', () => {
+    expect(postCloseNote('institutional', '2026-12-04', taipei('2026-12-07T19:00:00'))).toEqual({
+      date: '12/4',
+      note: '12/7 尚未公布',
+      late: true,
+    })
+  })
+
+  it('adds nothing once the expected day is in, or on a weekend', () => {
+    expect(postCloseNote('margin', '2026-12-07', taipei('2026-12-07T23:00:00')).note).toBeNull()
+    expect(postCloseNote('margin', '2026-12-04', taipei('2026-12-06T10:00:00')).note).toBeNull()
+  })
+
+  it('treats a holiday as no trading day', () => {
+    const holidays = new Set(['2026-12-07'])
+    expect(
+      postCloseNote('institutional', '2026-12-04', taipei('2026-12-07T19:00:00'), holidays).note,
+    ).toBeNull()
+  })
+})
