@@ -157,9 +157,11 @@ function lastBarInProgress(
   if (!trading) return false
   const barDate = dateInZone(last.time * 1000, timeZone)
   const today = dateInZone(now.getTime(), timeZone)
-  if (period === 'd') return barDate === today
+  // A futures night session already builds the next trading day's bar (Yahoo dates 12/07 15:00's
+  // trading 12/08), so a bar dated after today is forming too.
+  if (period === 'd') return barDate >= today
   // Weekly bars carry the week's start (US) or its latest trading day (Taiwan): compare weeks.
-  return periodKey(barDate, period) === periodKey(today, period)
+  return periodKey(barDate, period) >= periodKey(today, period)
 }
 
 /**

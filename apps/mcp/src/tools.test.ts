@@ -241,6 +241,24 @@ describe('get_candles', () => {
     )
   })
 
+  it("counts the futures night session's bar, dated the next trading day, as forming", async () => {
+    // Yahoo at 2026-12-07 15:21: the night session opened a bar dated 12/08.
+    const night: Candle[] = [
+      { ...bars[0]!, time: Date.parse('2026-12-07T08:45:00+08:00') / 1000 },
+      { ...bars[0]!, time: Date.parse('2026-12-08T08:45:00+08:00') / 1000 },
+    ]
+    const data = fakeData({ candles: async () => night })
+    const at = new Date('2026-12-07T15:21:00+08:00')
+    const result = (await call(data, 'get_candles', { id: 'fut:WTX&' }, at)).json()
+    expect(result.bars.at(-1).time).toBe('2026-12-08')
+    expect(result.lastBarInProgress).toBe(true)
+    // Between the day session's close and the night session's open nothing is forming.
+    const gap = new Date('2026-12-07T14:30:00+08:00')
+    expect(
+      (await call(data, 'get_candles', { id: 'fut:WTX&' }, gap)).json().lastBarInProgress,
+    ).toBe(false)
+  })
+
   it("treats a weekly bar as forming only if it is this week's, not last Friday's", async () => {
     const monday = new Date('2026-12-07T10:00:00+08:00')
     const lastWeek = fakeData({ candles: async () => week('2026-12-04') })

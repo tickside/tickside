@@ -140,6 +140,9 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
   - [推論，未在平日夜盤實測] 週一到週四的夜盤，前一個日曆日就是實際日期，所以不受影響；週五與假日前的夜盤才會被標到非交易日。
   - tickside 的處理：`compute/futures-night.ts` 的 `realignNightBars` 把起始日不是交易日的夜盤 K 棒移回前一個交易日（只用在期貨的分鐘週期；MCP 經由 core 的 `services/candles.ts`，擴充功能在 `queries/candles.ts` 的 `select`）。錄製的回應在 `packages/core/tests/fixtures/yahoo/chart-1m-fut-friday-night.json`。
 
+- [已驗證 2026-12-07 15:21，週一夜盤] **期貨日 K 在夜盤開始後就多一根下一個交易日的 K 棒**：`WTX&` 日 K 最後一根是 12/08（開 39,041，量 1,761 口），12/07 那根已經收完。也就是夜盤算在下一個交易日的日 K 裡，和期交所的交易日定義一致。
+  - tickside 的處理：MCP `get_candles` 的 `lastBarInProgress` 把日期在今天之後的 K 棒也算成進行中（`apps/mcp/src/views.ts`）。
+
 - [已驗證 2026-12-07 盤中，台灣時間；美股週五已收盤] **美股的週 K、月 K 末尾多一根最新交易日的 K 棒**：
   - `AAPL` 週 K 最後三根是 11/23、11/30（週一 00:00 美東）、12/4（週五 16:00 美東，收盤時刻）。12/4 那根的收盤 345.87 和 11/30 那根相同，量只有當天的 34.4M，11/30 那根是整週的 199.4M。`MSFT`、`^VIX` 一樣；月 K 是 12/1 與 12/4 兩根。
   - 台股（`2330.TW`、`WTX&`）的週 K 以該週最後交易日標記，沒有重複。
