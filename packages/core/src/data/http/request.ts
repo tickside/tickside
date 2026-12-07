@@ -40,10 +40,12 @@ function failureDetail(error: unknown): string {
 
 async function send(url: string, options: RequestOptions): Promise<Response> {
   const { source, signal, timeoutMs = DEFAULT_TIMEOUT_MS, limiter, init } = options
-  const timeout = AbortSignal.timeout(timeoutMs)
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
 
   const doFetch = async () => {
+    // The clock starts when the request goes out, not while it waits its turn in the limiter:
+    // paging back through history queues requests for far longer than one may take.
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
     observer?.(source, url)
     try {
       return await fetch(url, { ...init, signal: combined })

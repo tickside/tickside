@@ -25,7 +25,9 @@ import {
   INDICATORS,
   instrumentView,
   marketStatusView,
+  institutionalHistoryView,
   optionsStructureView,
+  putCallHistoryView,
   overviewView,
   derivativesView,
   stockChipsView,
@@ -263,6 +265,51 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ contract, days }) =>
       run(async () => ok(derivativesView(contract, await data.derivatives(contract, days)))),
+  )
+
+  server.registerTool(
+    'get_institutional_totals',
+    {
+      title: '大盤法人買賣金額歷史',
+      description:
+        '上市或上櫃全市場的三大法人買賣超金額（億元），可選日、週、月，由新到舊，最多 20 期一頁，附合計與往前翻頁用的 next。上市從 2004 年、上櫃從 2018 年起都查得到。',
+      inputSchema: {
+        market: z.enum(['tse', 'otc']).default('tse').describe('tse 上市、otc 上櫃'),
+        period: z.enum(['d', 'w', 'm']).default('d').describe('d 日、w 週、m 月'),
+        count: z.number().int().min(1).max(20).default(10).describe('期數'),
+        latest: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe('YYYY-MM-DD，從包含這天的那一期往前；省略時從今天。翻頁時傳上次的 next'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ market, period, count, latest }) =>
+      run(async () => {
+        const listing = market === 'tse' ? 'twse' : 'tpex'
+        const page = await data.institutionalHistory(listing, period, latest, count)
+        return ok(institutionalHistoryView(listing, period, page))
+      }),
+  )
+
+  server.registerTool(
+    'get_put_call_history',
+    {
+      title: '選擇權 Put/Call 比歷史',
+      description:
+        '臺指選擇權每日的 Put/Call 比（未平倉與成交量），由舊到新；可往前翻頁，資料從 2001 年底起。',
+      inputSchema: {
+        days: z.number().int().min(1).max(365).default(30).describe('往前幾個日曆日'),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe('YYYY-MM-DD，最後一天；省略時是今天。翻頁時傳上次的 next'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ days, to }) => run(async () => ok(putCallHistoryView(await data.putCallHistory(to, days)))),
   )
 
   server.registerTool(

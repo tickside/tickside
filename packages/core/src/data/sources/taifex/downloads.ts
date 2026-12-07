@@ -1,4 +1,4 @@
-import type { FuturesInstitutional, FuturesPosition } from '../../../domain/chips'
+import type { FuturesInstitutional, FuturesPosition, PutCallRatio } from '../../../domain/chips'
 import type { OptionSeries, OptionsDaily, OptionsInstitutional } from '../../../domain/options'
 import { SourceError } from '../../http/errors'
 import { requestBytes } from '../../http/request'
@@ -230,6 +230,57 @@ export function normalizeOptionsDailyCsv(text: string): OptionsDaily | null {
   // whose regular-session open interest is all zero is not out yet.
   if (date === null || series.every((s) => s.openInterest === 0)) return null
   return { date, series }
+}
+
+const PUT_CALL_COLUMNS = [
+  '日期',
+  '賣權成交量',
+  '買權成交量',
+  '買賣權成交量比率%',
+  '賣權未平倉量',
+  '買權未平倉量',
+  '買賣權未平倉量比率%',
+]
+
+const ratio = (text: string | undefined, field: string) =>
+  Number((number(text, field) / 100).toFixed(6))
+
+/** TXO put/call ratios per day (dlPcRatioDown), oldest first. TAIFEX lists them newest first. */
+export function normalizePutCallCsv(text: string): PutCallRatio[] {
+  return parseCsv(text, PUT_CALL_COLUMNS)
+    .map((row) => ({
+      date: isoDate(row[0] ?? ''),
+      putVolume: number(row[1], '賣權成交量'),
+      callVolume: number(row[2], '買權成交量'),
+      volumeRatio: ratio(row[3], '成交量比率'),
+      putOpenInterest: number(row[4], '賣權未平倉量'),
+      callOpenInterest: number(row[5], '買權未平倉量'),
+      openInterestRatio: ratio(row[6], '未平倉量比率'),
+    }))
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+}
+
+/** The longest span dlPcRatioDown answers, both ends included. */
+export const PUT_CALL_SPAN_DAYS = 30
+
+/** TXO's first trading day; dlPcRatioDown has it (data-sources §12, verified 2026-12-07). */
+export const PUT_CALL_HISTORY_FROM = '2001-12-24'
+
+/**
+ * TXO put/call ratios between two dates (`YYYY-MM-DD`), oldest first. TAIFEX refuses spans over
+ * 30 days (its error page: 查詢區間不可超過30日), so callers ask {@link PUT_CALL_SPAN_DAYS} at a time.
+ */
+export async function fetchTaifexPutCallHistory(
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<PutCallRatio[]> {
+  const text = await download(
+    'dlPcRatioDown',
+    { down_type: '', queryStartDate: formDate(from), queryEndDate: formDate(to) },
+    signal,
+  )
+  return normalizePutCallCsv(text)
 }
 
 /** TAIFEX futures codes on the download form. */

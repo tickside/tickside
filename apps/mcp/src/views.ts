@@ -12,7 +12,11 @@ import {
   type Series,
 } from '@tickside/core/compute/indicators'
 import { periodKey, type Candle, type CandlePeriod } from '@tickside/core/domain/candle'
-import type { FuturesPosition, InstitutionalTotals } from '@tickside/core/domain/chips'
+import type {
+  FuturesPosition,
+  InstitutionalFlows,
+  InstitutionalTotals,
+} from '@tickside/core/domain/chips'
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
 import {
   isIndex,
@@ -28,7 +32,18 @@ import { publicationStatus } from '@tickside/core/domain/publication'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
 import { OVERVIEW_GLOBAL, type MarketOverview } from '@tickside/core/services/market-overview'
-import type { DerivativesPositioning, OptionsStructure } from '@tickside/core/services/derivatives'
+import type {
+  DerivativesPositioning,
+  OptionsStructure,
+  PutCallHistory,
+} from '@tickside/core/services/derivatives'
+import {
+  institutionalHistoryStart,
+  type InstitutionalHistoryPage,
+  type InstitutionalReport,
+  type ListingMarket,
+} from '@tickside/core/services/institutional-totals'
+import type { ReportPeriod } from '@tickside/core/domain/report-periods'
 import type { BrokerChips, StockChips } from '@tickside/core/services/stock-chips'
 import type { FuturesGroupSummary, OptionsGroupBias } from '@tickside/core/compute/derivatives'
 
@@ -332,17 +347,27 @@ function compactQuote(quote: Quote | undefined, now: Date, holidays: HolidayCale
   }
 }
 
+/** Net amounts in 億元; the finer rows only when the report has them (older ones do not). */
+const groupNets = (flows: InstitutionalFlows) => ({
+  foreign: yi(flows.foreign.net),
+  trust: yi(flows.trust.net),
+  dealer: yi(flows.dealer.net),
+  ...(flows.dealerSelf && flows.dealerHedge
+    ? { dealerSelf: yi(flows.dealerSelf.net), dealerHedge: yi(flows.dealerHedge.net) }
+    : {}),
+  total: yi(flows.total.net),
+  ...(flows.foreignDealer ? { foreignDealerWithinDealer: yi(flows.foreignDealer.net) } : {}),
+})
+
+const FLOW_NOTE =
+  'total = foreign + trust + dealer；dealer = dealerSelf + dealerHedge（較舊的報表沒有拆開）。foreignDealerWithinDealer（外資自營商）已含在 dealer 裡，不要再加進合計。'
+
 const flowNet = (totals: InstitutionalTotals) => ({
   date: totals.date,
-  foreign: yi(totals.foreign.net),
-  trust: yi(totals.trust.net),
-  dealerSelf: yi(totals.dealerSelf.net),
-  dealerHedge: yi(totals.dealerHedge.net),
-  total: yi(totals.total.net),
+  ...groupNets(totals),
   totalBuy: yi(totals.total.buy),
   totalSell: yi(totals.total.sell),
-  foreignDealerWithinDealer: yi(totals.foreignDealer.net),
-  note: 'total = foreign + trust + dealerSelf + dealerHedge。foreignDealerWithinDealer（外資自營商）已含在自營商兩列裡，不要再加進合計。',
+  note: FLOW_NOTE,
 })
 
 const positionView = (p: FuturesPosition) => ({
@@ -489,9 +514,9 @@ export function stockChipsView(
       ? {
           publication: published('institutional', chips.institutional.value.summary.date),
           summary: chips.institutional.value.summary,
-          foreignHoldingPercent: ratioPercent(
-            chips.institutional.value.days.at(-1)?.foreignHolding ?? null,
-          ),
+          // Yahoo fills the holding in later than the day's trading (data-sources §11): show the
+          // latest day that has one, with its date.
+          ...latestHolding(chips.institutional.value.days),
           note: '外資推定不含外資自營商（Yahoo 未說明，尚未能驗證）；自營商含自行買賣與避險。net5、net20 是最近 5、20 個交易日的累計買賣超。',
           days: chips.institutional.value.days.map((day) => ({
             date: day.date,
@@ -544,6 +569,14 @@ function marginSummaryView(summary: MarginSummary) {
     ...lots,
     marginUsagePercent: ratioPercent(marginUsage),
     shortToMarginPercent: ratioPercent(shortToMargin),
+  }
+}
+
+function latestHolding(days: readonly { date: string; foreignHolding: number | null }[]) {
+  const day = days.findLast((d) => d.foreignHolding !== null)
+  return {
+    foreignHoldingPercent: ratioPercent(day?.foreignHolding ?? null),
+    foreignHoldingDate: day?.date ?? null,
   }
 }
 
@@ -669,5 +702,51 @@ export function optionsStructureView(structure: OptionsStructure) {
       callWalls: e.callWalls,
       putWalls: e.putWalls,
     })),
+  }
+}
+
+const MARKET_NAMES = { twse: '上市（證交所）', tpex: '上櫃（櫃買中心）' } as const
+const PERIOD_NAMES = { d: '日', w: '週（週一到週五）', m: '月' } as const
+
+/** Institutional totals over days, weeks or months for an LLM: 億元, dated, with the paging cursor. */
+export function institutionalHistoryView(
+  market: ListingMarket,
+  period: ReportPeriod,
+  page: InstitutionalHistoryPage,
+) {
+  const sum = (pick: (r: InstitutionalReport) => number) =>
+    yi(page.reports.reduce((total, r) => total + pick(r), 0))
+  return {
+    market: MARKET_NAMES[market],
+    period: PERIOD_NAMES[period],
+    units: { amounts: '億元（新台幣），正數為買超' },
+    note: `${FLOW_NOTE} 由新到舊；休市日、整週休市的週，以及交易所還沒公布的期間（例如週一查本週）不列出。週、月合計由交易所計算，本週、本月是到目前為止。每次最多 20 期；要更早的資料，把 next 當成 latest 再查一次。資料從 ${institutionalHistoryStart(market)} 開始，那天所在、不完整的一週或一月不列。`,
+    rows: page.reports.map((r) => ({
+      ...('date' in r ? { date: r.date } : { from: r.from, to: r.to }),
+      ...groupNets(r),
+    })),
+    sum: {
+      foreign: sum((r) => r.foreign.net),
+      trust: sum((r) => r.trust.net),
+      dealer: sum((r) => r.dealer.net),
+      total: sum((r) => r.total.net),
+    },
+    next: page.next,
+  }
+}
+
+/** Put/call ratios over a span for an LLM: percents, oldest first, with the paging cursor. */
+export function putCallHistoryView(history: PutCallHistory) {
+  return {
+    units: { ratios: '百分比：賣權 ÷ 買權', openInterest: '口' },
+    note: '臺指選擇權 Put/Call 比，期交所 dlPcRatioDown，由舊到新，只列交易日。未平倉比不含當天到期的序列。要更早的資料，把 next 當成 to 再查一次；資料從 2001-12-24（臺指選擇權上市）開始。',
+    days: history.days.map((d) => ({
+      date: d.date,
+      openInterestRatioPercent: percent(d.openInterestRatio),
+      volumeRatioPercent: percent(d.volumeRatio),
+      putOpenInterest: d.putOpenInterest,
+      callOpenInterest: d.callOpenInterest,
+    })),
+    next: history.next,
   }
 }

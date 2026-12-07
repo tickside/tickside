@@ -49,6 +49,8 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       options: { ok: false, reason: 'none' },
     }),
     optionsStructure: async () => null,
+    institutionalHistory: async () => ({ reports: [], next: null }),
+    putCallHistory: async () => ({ days: [], next: null }),
     overview: async () => ({
       quotes: { quotes: {}, failed: [], fallbacks: [] },
       stats: { ok: true, value: {} },
@@ -347,6 +349,15 @@ describe('get_stock_chips', () => {
             total: { buy: 14_339, sell: 22_158, net: -7819 },
             foreignHolding: 0.6756,
           },
+          // As Yahoo showed 12/07 at 16:41: the trading is out, the holding not yet.
+          {
+            date: '2026-12-07',
+            foreign: { buy: 0, sell: 0, net: -3972 },
+            trust: { buy: 0, sell: 0, net: 0 },
+            dealer: { buy: 0, sell: 0, net: 0 },
+            total: { buy: 0, sell: 0, net: -3972 },
+            foreignHolding: null,
+          },
         ],
         summary: {
           date: '2026-12-04',
@@ -418,6 +429,7 @@ describe('get_stock_chips', () => {
       todayPending: '2026-12-07 的資料預計 18:00 後才有',
     })
     expect(result.institutional.foreignHoldingPercent).toBe(67.56)
+    expect(result.institutional.foreignHoldingDate).toBe('2026-12-04')
     expect(result.institutional.summary.foreign).toMatchObject({ net: -6848, streak: -2 })
     expect(result.margin.summary).toMatchObject({
       marginBalance: 42_323,
@@ -502,6 +514,7 @@ describe('get_market_overview', () => {
         foreign: { buy: 0, sell: 0, net: -41_218_359_239 },
         foreignDealer: { buy: 0, sell: 0, net: 0 },
         trust: { buy: 0, sell: 0, net: 7_405_251_221 },
+        dealer: { buy: 0, sell: 0, net: -2_745_860_765 - 2_175_417_321 },
         dealerSelf: { buy: 0, sell: 0, net: -2_745_860_765 },
         dealerHedge: { buy: 0, sell: 0, net: -2_175_417_321 },
         total: { buy: 363_540_670_269, sell: 402_275_056_373, net: -38_734_386_104 },
@@ -514,6 +527,7 @@ describe('get_market_overview', () => {
         foreign: { buy: 0, sell: 0, net: -12_134_710_771 },
         foreignDealer: { buy: 0, sell: 0, net: 0 },
         trust: { buy: 0, sell: 0, net: 2_224_195_351 },
+        dealer: { buy: 0, sell: 0, net: -174_584_345 - 1_006_107_088 },
         dealerSelf: { buy: 0, sell: 0, net: -174_584_345 },
         dealerHedge: { buy: 0, sell: 0, net: -1_006_107_088 },
         total: { buy: 0, sell: 0, net: -11_091_206_853 },
@@ -549,6 +563,7 @@ describe('get_market_overview', () => {
       total: -387.34,
     })
     expect(result.postClose.tpexInstitutional).toMatchObject({ foreign: -121.35, total: -110.91 })
+    expect(result.postClose.institutional).toMatchObject({ dealer: -49.21, dealerSelf: -27.46 })
     expect(result.postClose.putCall).toMatchObject({ openInterestRatioPercent: 57.9 })
     expect(result.postClose.futuresInstitutional).toBeNull()
     expect(result.unavailable).toEqual([
@@ -677,6 +692,86 @@ describe('get_options_open_interest', () => {
     expect((await call(fakeData({}), 'get_options_open_interest', { date: '12/04' })).isError).toBe(
       true,
     )
+  })
+})
+
+const flow = (net: number) => ({ buy: 0, sell: 0, net })
+
+const flows = (foreign: number, dealer: number, split: boolean) => ({
+  foreign: flow(foreign),
+  foreignDealer: split ? flow(0) : null,
+  trust: flow(0),
+  dealer: flow(dealer),
+  dealerSelf: split ? flow(dealer) : null,
+  dealerHedge: split ? flow(0) : null,
+  total: flow(foreign + dealer),
+})
+
+describe('get_institutional_totals', () => {
+  it('maps the market, dates weeks by span, sums the page and leaves out rows a report lacks', async () => {
+    const asked: unknown[] = []
+    const data = fakeData({
+      institutionalHistory: async (market, period, latest, count) => {
+        asked.push([market, period, latest, count])
+        return {
+          reports: [
+            { period: 'w', from: '2015-01-05', to: '2015-01-09', ...flows(10e8, -2e8, false) },
+            { period: 'w', from: '2014-12-29', to: '2015-01-02', ...flows(5e8, 1e8, true) },
+          ],
+          next: '2014-12-22',
+        }
+      },
+    })
+    const result = (
+      await call(data, 'get_institutional_totals', {
+        market: 'otc',
+        period: 'w',
+        count: 2,
+        latest: '2015-01-09',
+      })
+    ).json()
+    expect(asked).toEqual([['tpex', 'w', '2015-01-09', 2]])
+    expect(result.market).toBe('上櫃（櫃買中心）')
+    expect(result.rows[0]).toEqual({
+      from: '2015-01-05',
+      to: '2015-01-09',
+      foreign: 10,
+      trust: 0,
+      dealer: -2,
+      total: 8,
+    })
+    expect(result.rows[1]).toMatchObject({ dealerSelf: 1, foreignDealerWithinDealer: 0 })
+    expect(result.sum).toEqual({ foreign: 15, trust: 0, dealer: -1, total: 14 })
+    expect(result.next).toBe('2014-12-22')
+    expect(result.note).toContain('2018-01-15')
+  })
+})
+
+describe('get_put_call_history', () => {
+  it('gives the ratios in percent and passes the paging cursor through', async () => {
+    const data = fakeData({
+      putCallHistory: async (to, days) => ({
+        days: [
+          {
+            date: to ?? '',
+            putVolume: 1,
+            callVolume: 1,
+            volumeRatio: 0.9904,
+            putOpenInterest: 48_919,
+            callOpenInterest: 84_482,
+            openInterestRatio: 0.579,
+          },
+        ],
+        next: days === 30 ? '2026-11-04' : null,
+      }),
+    })
+    const result = (await call(data, 'get_put_call_history', { to: '2026-12-04' })).json()
+    expect(result.days[0]).toMatchObject({
+      date: '2026-12-04',
+      openInterestRatioPercent: 57.9,
+      volumeRatioPercent: 99.04,
+    })
+    expect(result.next).toBe('2026-11-04')
   })
 })
 

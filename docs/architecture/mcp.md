@@ -17,6 +17,8 @@
 | `get_candles` | `id`、`period`（1m–60m、d、w、m）、`limit`（≤ 300）、`indicators` | Yahoo K 線；指標用 core 的 `compute/indicators.ts`：均線、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量 |
 | `get_stock_chips` | `id`（台股個股、ETF）、`days`（≤ 210） | core 的 `services/stock-chips.ts`：法人與融資券（Yahoo 單檔歷史）、集保分散表（TDCC CSV，程序內快取 12 小時）、主力進出（Yahoo `brokerTrades` 30 日，集中度用日 K 的成交量當分母）；附發布狀態 |
 | `get_derivatives_positioning` | `contract`（TXF、MXF、TMF）、`days`（≤ 60） | core 的 `services/derivatives.ts`：期交所下載端點的期貨法人一年歷史（增減、連續天數、分位數）與 TXO 法人買賣權；程序內快取 10 分鐘 |
+| `get_institutional_totals` | `market`（tse、otc）、`period`（d、w、m）、`count`（≤ 20）、`latest` | core 的 `services/institutional-totals.ts`：上市、上櫃法人買賣金額的日、週、月歷史，附合計與往前翻頁的 `next`；最新一期已結束的頁快取 24 小時，否則 10 分鐘 |
+| `get_put_call_history` | `days`（≤ 365）、`to` | core 的 `services/derivatives.ts` 的 `fetchPutCallHistory`：期交所 `dlPcRatioDown`，每 30 天一個請求，從 2001-12-24 起，附 `next` |
 | `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc） | Yahoo 排行，前 30 名 |
 | `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數、成交值、台指期與基差、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |

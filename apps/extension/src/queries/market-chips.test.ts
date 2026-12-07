@@ -42,7 +42,8 @@ describe('institutionalGroups', () => {
     expect(sum).toBe(totals.total.net)
     expect(groups.foreign.buy + groups.trust.buy + groups.dealer.buy).toBe(totals.total.buy)
     expect(groups.foreign).toEqual(totals.foreign)
-    expect(groups.dealer.net).toBe(totals.dealerSelf.net + totals.dealerHedge.net)
+    expect(groups.dealer).toEqual(totals.dealer)
+    expect(totals.dealer.net).toBe(totals.dealerSelf!.net + totals.dealerHedge!.net)
   })
 })
 

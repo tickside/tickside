@@ -11,7 +11,10 @@ import { SECTORS } from '../../domain/sectors'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
 import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
-import { fetchTwseInstitutionalTotals } from './twse/institutional-totals'
+import {
+  fetchTwseInstitutionalSpan,
+  fetchTwseInstitutionalTotals,
+} from './twse/institutional-totals'
 import { fetchYahooCandles } from './yahoo/chart'
 import { fetchTpexDirectory } from './tpex/mainboard-quotes'
 import { fetchTpexExRights, fetchTpexValuation } from './tpex/fundamentals'
@@ -28,9 +31,13 @@ import { fetchTdccDistribution } from './tdcc/distribution'
 import {
   fetchTaifexFuturesInstitutionalHistory,
   fetchTaifexOptionsDaily,
+  fetchTaifexPutCallHistory,
   fetchTaifexOptionsInstitutionalHistory,
 } from './taifex/downloads'
-import { fetchTpexInstitutionalTotals } from './tpex/institutional-totals'
+import {
+  fetchTpexInstitutionalSpan,
+  fetchTpexInstitutionalTotals,
+} from './tpex/institutional-totals'
 import { fetchYahooBrokerTrades } from './yahoo/broker-trades'
 
 describe('MIS getStockInfo', () => {
@@ -173,7 +180,8 @@ describe('Yahoo per-stock chips (tradesWithQuoteStats, creditsWithQuoteStats)', 
     ])
     expect(listed).toHaveLength(30)
     expect(otc).toHaveLength(5)
-    expect(listed.at(-1)?.foreignHolding).toBeGreaterThan(0)
+    // The newest day's holding may still be null: Yahoo fills it in after the trading figures.
+    expect(listed.findLast((d) => d.foreignHolding !== null)?.foreignHolding).toBeGreaterThan(0)
     expect(margin.at(-1)?.margin.balance).toBeGreaterThan(0)
   })
 })
@@ -231,4 +239,31 @@ describe('Yahoo broker trades (brokerTrades)', () => {
     expect(days.at(-1)!.date > days[0]!.date).toBe(true)
     expect(days.at(-1)?.topBuyers.length).toBeGreaterThan(0)
   })
+})
+
+describe('institutional totals history (BFI82U, insti/summary)', () => {
+  it('reads an old TWSE day and both exchanges week and month sums', async () => {
+    // 2010: a single 自營商 row and no 外資自營商 (data-sources §BFI82U).
+    const old = await fetchTwseInstitutionalTotals('2010-03-04')
+    expect(old).toMatchObject({ dealerSelf: null, foreignDealer: null })
+    expect(old?.total.net).toBe(-4_038_996_598)
+    const week = await fetchTwseInstitutionalSpan('w', '2026-11-30')
+    expect(week).toMatchObject({ from: '2026-11-30', to: '2026-12-04' })
+    // The week after a closed Monday answers only for its first trading day (§BFI82U).
+    expect(await fetchTwseInstitutionalSpan('w', '2026-09-29')).toMatchObject({ to: '2026-10-02' })
+    // A holiday is answered with the week before, which must not pass for this one.
+    expect(await fetchTpexInstitutionalSpan('w', '2026-09-28')).toBeNull()
+    const month = await fetchTpexInstitutionalSpan('m', '2026-11-15')
+    expect(month).toMatchObject({ from: '2026-11-01', to: '2026-11-30' })
+    expect(month?.total.net).toBe(-5_344_716_517)
+  }, 60_000)
+})
+
+describe('TAIFEX put/call history (dlPcRatioDown)', () => {
+  it("serves up to 30 days per request, back to TXO's first day", async () => {
+    const recent = await fetchTaifexPutCallHistory('2026-11-08', '2026-12-07')
+    expect(recent.find((d) => d.date === '2026-12-04')?.openInterestRatio).toBe(0.579)
+    const old = await fetchTaifexPutCallHistory('2001-12-01', '2001-12-30')
+    expect(old[0]?.date).toBe('2001-12-24')
+  }, 60_000)
 })

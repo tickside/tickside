@@ -43,12 +43,6 @@ const DAY_MS = 86_400_000
 const shiftDate = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 
-const addFlows = (a: Flow, b: Flow): Flow => ({
-  buy: a.buy + b.buy,
-  sell: a.sell + b.sell,
-  net: a.net + b.net,
-})
-
 export interface InstitutionalGroups {
   date: string
   /** 外資及陸資（不含外資自營商）. */
@@ -68,7 +62,7 @@ export function institutionalGroups(totals: InstitutionalTotals): InstitutionalG
     date: totals.date,
     foreign: totals.foreign,
     trust: totals.trust,
-    dealer: addFlows(totals.dealerSelf, totals.dealerHedge),
+    dealer: totals.dealer,
     total: totals.total,
   }
 }

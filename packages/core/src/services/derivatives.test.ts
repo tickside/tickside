@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchDerivativesPositioning, fetchOptionsStructure } from './derivatives'
+import {
+  fetchDerivativesPositioning,
+  fetchOptionsStructure,
+  fetchPutCallHistory,
+} from './derivatives'
 
 const raw = (name: string) =>
   readFileSync(new URL(`../../tests/fixtures/taifex/${name}`, import.meta.url))
@@ -76,5 +80,30 @@ describe('fetchDerivativesPositioning', () => {
       ok: false,
       reason: expect.stringContaining('DateTime error'),
     })
+  })
+})
+
+describe('fetchPutCallHistory', () => {
+  it('asks 30 days at a time, newest first, and returns the days oldest first', async () => {
+    const bodies = stubTaifex({
+      dlPcRatioDown: () => new Response(raw('pc-ratio-20261109-20261207.csv')),
+    })
+    const history = await fetchPutCallHistory({ to: '2026-12-07', days: 45 })
+    const spans = bodies.map((b) =>
+      [...b.matchAll(/query(?:Start|End)Date=([\d%F]+)/g)].map((m) => decodeURIComponent(m[1]!)),
+    )
+    // 45 days ending 12/07 start on 10/24: 11/08–12/07, then 10/24–11/07.
+    expect(spans).toEqual([
+      ['2026/11/08', '2026/12/07'],
+      ['2026/10/24', '2026/11/07'],
+    ])
+    expect(history.next).toBe('2026-10-23')
+    expect(history.days.at(-1)?.date).toBe('2026-12-07')
+  })
+
+  it("stops at TXO's first trading day", async () => {
+    stubTaifex({ dlPcRatioDown: () => new Response(raw('pc-ratio-20261109-20261207.csv')) })
+    const history = await fetchPutCallHistory({ to: '2002-01-10', days: 30 })
+    expect(history.next).toBeNull()
   })
 })

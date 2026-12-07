@@ -7,6 +7,7 @@ import {
   normalizeFuturesInstitutionalCsv,
   normalizeOptionsDailyCsv,
   normalizeOptionsInstitutionalCsv,
+  normalizePutCallCsv,
 } from './downloads'
 
 // Raw Big5 bytes as TAIFEX sent them (2026-12-07), and its error page for a range it refuses.
@@ -116,5 +117,28 @@ describe('normalizeOptionsDailyCsv (TXO 12/04, three expiries, regular session)'
         decodeDownload(fixture('opt-daily-txo-20261204.csv')).split('\n')[0]!,
       ),
     ).toBeNull()
+  })
+})
+
+describe('normalizePutCallCsv (dlPcRatioDown 11/09–12/07)', () => {
+  const days = normalizePutCallCsv(decodeDownload(fixture('pc-ratio-20261109-20261207.csv')))
+
+  it('turns the percent columns into ratios, oldest first', () => {
+    expect(days[0]?.date).toBe('2026-11-09')
+    expect(days.at(-1)?.date).toBe('2026-12-07')
+    // 12/04 matches the OpenAPI PutCallRatio of the same day (put-call-ratio.json).
+    expect(days.find((d) => d.date === '2026-12-04')).toEqual({
+      date: '2026-12-04',
+      putVolume: 410_297,
+      callVolume: 414_267,
+      volumeRatio: 0.9904,
+      putOpenInterest: 48_919,
+      callOpenInterest: 84_482,
+      openInterestRatio: 0.579,
+    })
+  })
+
+  it('names the refusal when the span is too long', () => {
+    expect(() => decodeDownload(fixture('pc-ratio-too-long.html'))).toThrow('download refused')
   })
 })

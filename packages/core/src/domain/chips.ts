@@ -10,23 +10,41 @@ export interface Flow {
   net: number
 }
 
-/** TWSE-listed trading by the three institutional investor groups, whole market (BFI82U), NT$. */
-export interface InstitutionalTotals {
-  date: string
-  /** 外資及陸資，不含外資自營商. */
+/**
+ * Whole-market trading by the three institutional investor groups on one listing market (TWSE
+ * BFI82U, TPEx insti/summary), NT$. The reports changed over the years (data-sources §BFI82U),
+ * so the finer rows are `null` where a report did not have them.
+ */
+export interface InstitutionalFlows {
+  /** 外資及陸資 (外資 before 2012); without 外資自營商 once that is reported apart. */
   foreign: Flow
   /**
-   * 外資自營商. Already included in `dealerSelf` and `dealerHedge` and left out of `total`, as
-   * the BFI82U notes say: never add it to the other groups.
+   * 外資自營商, reported apart since about 2017-12; `null` before. Already included in the dealer
+   * rows and left out of `total`, as the reports say: never add it to the other groups.
    */
-  foreignDealer: Flow
+  foreignDealer: Flow | null
   /** 投信. */
   trust: Flow
-  /** 自營商自行買賣. */
-  dealerSelf: Flow
-  /** 自營商避險. */
-  dealerHedge: Flow
+  /** 自營商: the two rows below summed, or the single row older reports have. */
+  dealer: Flow
+  /** 自營商自行買賣 and 自營商避險, split since about 2014-12; `null` before. */
+  dealerSelf: Flow | null
+  dealerHedge: Flow | null
+  /** foreign + trust + dealer. */
   total: Flow
+}
+
+/** One trading day. */
+export interface InstitutionalTotals extends InstitutionalFlows {
+  date: string
+}
+
+/** A week's or a month's sum, as the exchange reports it. */
+export interface InstitutionalSpan extends InstitutionalFlows {
+  period: 'w' | 'm'
+  /** First and last calendar day the exchange says the sum covers. */
+  from: string
+  to: string
 }
 
 /** One institutional group's position in one futures contract, in contracts (口) unless noted. */

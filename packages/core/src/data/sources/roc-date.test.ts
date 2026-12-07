@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { cellNumber, rocToIso } from './roc-date'
+import { cellNumber, rocSpan, rocToIso } from './roc-date'
 
 describe('rocToIso', () => {
   it('converts ROC dates and rejects anything else', () => {
@@ -18,5 +18,19 @@ describe('cellNumber', () => {
     expect(cellNumber('N/A')).toBeNull()
     expect(cellNumber('註4')).toBeNull()
     expect(cellNumber(undefined)).toBeNull()
+  })
+})
+
+describe('rocSpan', () => {
+  it('reads both report title styles', () => {
+    expect(rocSpan('115年11月30日至115年12月04日 三大法人買賣金額統計表')).toEqual({
+      from: '2026-11-30',
+      to: '2026-12-04',
+    })
+    expect(rocSpan('115年11月01日 ~ 115年11月30日上櫃股票三大法人月彙總交易資訊')).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })
+    expect(rocSpan('115年12月04日 三大法人買賣金額統計表')).toBeNull()
   })
 })

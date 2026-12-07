@@ -1,8 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createRateLimiter } from '../data/http/rate-limiter'
+import type * as TpexClient from '../data/sources/tpex/client'
+
 import published from '../../tests/fixtures/tpex/insti-summary-20261204.json'
 import unpublished from '../../tests/fixtures/tpex/insti-summary-unpublished.json'
-import { fetchLatestInstitutionalTotals } from './institutional-totals'
+import week from '../../tests/fixtures/tpex/insti-summary-week-20261130.json'
+import {
+  fetchInstitutionalHistory,
+  fetchLatestInstitutionalTotals,
+  isFinalReport,
+} from './institutional-totals'
+
+// These tests are about which periods are asked for; TPEx's real budget (four requests per ten
+// seconds) would only make them slow.
+vi.mock('../data/sources/tpex/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof TpexClient>()),
+  tpexLimiter: createRateLimiter({ limit: 1000, windowMs: 1 }),
+}))
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -40,5 +55,103 @@ describe('fetchLatestInstitutionalTotals', () => {
     )
     expect((await fetchLatestInstitutionalTotals('tpex'))?.date).toBe('2026-12-04')
     expect(urls).toHaveLength(1)
+  })
+})
+
+describe('fetchInstitutionalHistory', () => {
+  it('asks for one report per period, newest first, and hands back where to continue', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        urls.push(url)
+        return Promise.resolve(new Response(JSON.stringify(published)))
+      }),
+    )
+    const page = await fetchInstitutionalHistory('tpex', 'd', {
+      latest: '2026-12-07',
+      count: 3,
+      holidays: new Set(),
+    })
+    expect(urls.map((url) => /date=([\d/]+)/.exec(url)?.[1])).toEqual([
+      '2026/12/07',
+      '2026/12/04',
+      '2026/12/03',
+    ])
+    expect(page.reports).toHaveLength(3)
+    expect(page.next).toBe('2026-12-02')
+  })
+
+  it('leaves out periods the exchange has nothing for and ends at the source start', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify(unpublished)))),
+    )
+    // TPEx starts 2018-01-15 (a Monday): the page cannot go further back.
+    const page = await fetchInstitutionalHistory('tpex', 'd', { latest: '2018-01-16', count: 5 })
+    expect(page.reports).toEqual([])
+    expect(page.next).toBeNull()
+  })
+
+  it('pages weeks by their first trading day and drops an answer for another week', async () => {
+    const urls: string[] = []
+    // The exchange answers every week with 11/30–12/04, as it does for a week not yet out.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        urls.push(url)
+        return Promise.resolve(new Response(JSON.stringify(week)))
+      }),
+    )
+    const page = await fetchInstitutionalHistory('tpex', 'w', {
+      latest: '2026-12-07',
+      count: 3,
+      holidays: new Set(['2026-11-23']),
+    })
+    expect(urls.every((url) => url.includes('type=Weekly'))).toBe(true)
+    expect(urls.map((url) => /date=([\d/]+)/.exec(url)?.[1])).toEqual([
+      '2026/12/07',
+      '2026/11/30',
+      '2026/11/24',
+    ])
+    // Only the week the answer is really for; no duplicate rows to be summed twice.
+    expect(page.reports).toHaveLength(1)
+    expect(page.reports[0]).toMatchObject({ period: 'w', from: '2026-11-30', to: '2026-12-04' })
+    expect(page.next).toBe('2026-11-16')
+  })
+})
+
+const zero = { buy: 0, sell: 0, net: 0 }
+const flows = {
+  foreign: zero,
+  foreignDealer: null,
+  trust: zero,
+  dealer: zero,
+  dealerSelf: null,
+  dealerHedge: null,
+  total: zero,
+}
+
+describe('isFinalReport', () => {
+  const now = new Date('2026-12-07T17:00:00+08:00')
+
+  it('takes a past day as final, and today as still open', () => {
+    expect(isFinalReport({ date: '2026-12-04', ...flows }, { now })).toBe(true)
+    expect(isFinalReport({ date: '2026-12-07', ...flows }, { now })).toBe(false)
+  })
+
+  it('takes an ended month as final only once its figures reach the last trading day', () => {
+    const november = { period: 'm' as const, from: '2026-11-01', ...flows }
+    // TWSE's month lags the daily report: read early, November could end at 11/27.
+    expect(isFinalReport({ ...november, to: '2026-11-27' }, { now })).toBe(false)
+    expect(isFinalReport({ ...november, to: '2026-11-30' }, { now })).toBe(true)
+    const december = { period: 'm' as const, from: '2026-12-01', to: '2026-12-07', ...flows }
+    expect(isFinalReport(december, { now })).toBe(false)
+  })
+
+  it('accepts a week ending before a holiday Friday only when the calendar says so', () => {
+    const shortWeek = { period: 'w' as const, from: '2026-09-29', to: '2026-10-01', ...flows }
+    expect(isFinalReport(shortWeek, { now })).toBe(false)
+    expect(isFinalReport(shortWeek, { now, holidays: new Set(['2026-10-02']) })).toBe(true)
   })
 })

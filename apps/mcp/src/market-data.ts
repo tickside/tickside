@@ -11,9 +11,19 @@ import { fetchCandles } from '@tickside/core/services/candles'
 import {
   fetchDerivativesPositioning,
   fetchOptionsStructure,
+  fetchPutCallHistory,
   type DerivativesPositioning,
   type OptionsStructure,
+  type PutCallHistory,
 } from '@tickside/core/services/derivatives'
+import {
+  fetchInstitutionalHistory,
+  isFinalReport,
+  type InstitutionalHistoryPage,
+  type ListingMarket,
+} from '@tickside/core/services/institutional-totals'
+import { periodBounds, type ReportPeriod } from '@tickside/core/domain/report-periods'
+import { taipeiDate } from '@tickside/core/domain/market'
 import type { FuturesCommodity } from '@tickside/core/data/sources/taifex/downloads'
 import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/services/directory'
 import { fetchMarketOverview, type MarketOverview } from '@tickside/core/services/market-overview'
@@ -32,6 +42,15 @@ export interface MarketData {
   derivatives(commodity: FuturesCommodity, days: number): Promise<DerivativesPositioning>
   /** TXO structure for `date`, or the latest day TAIFEX has; about 600 KB per day fetched. */
   optionsStructure(date?: string): Promise<OptionsStructure | null>
+  /** Institutional totals per day, week or month, newest first, `count` periods from `latest`. */
+  institutionalHistory(
+    market: ListingMarket,
+    period: ReportPeriod,
+    latest: string | undefined,
+    count: number,
+  ): Promise<InstitutionalHistoryPage>
+  /** TXO put/call ratios for `days` calendar days ending at `to` (default today). */
+  putCallHistory(to: string | undefined, days: number): Promise<PutCallHistory>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
   ranking(kind: RankingKind, market: 'tse' | 'otc'): Promise<Ranking>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
@@ -51,6 +70,8 @@ const DEGRADED_TTL = 5 * 60_000
  * A value fetched at most once per TTL; a failed fetch is not cached. The TTL may depend on the
  * value, so a degraded result is kept only briefly.
  */
+type FinalPage = InstitutionalHistoryPage & { final: boolean }
+
 function cached<T>(ttl: number | ((value: T) => number), load: () => Promise<T>): () => Promise<T> {
   let entry: { at: number; ttlMs: number; value: Promise<T> } | null = null
   return () => {
@@ -101,6 +122,11 @@ export function liveMarketData(): MarketData {
   // TAIFEX downloads: post-close data, but today's arrives in the afternoon; keep it briefly.
   const derivatives = new Map<string, () => Promise<DerivativesPositioning>>()
   const options = new Map<string, () => Promise<OptionsStructure | null>>()
+  const institutionalPages = new Map<string, () => Promise<InstitutionalHistoryPage>>()
+  const putCallPages = new Map<string, () => Promise<PutCallHistory>>()
+  // Put/call days before today never change; a span reaching today may still gain its day.
+  const settledTtl = (to: string | undefined) =>
+    to !== undefined && to < taipeiDate(new Date()) ? 24 * HOUR : 10 * MINUTE
   // TDCC publishes one 2.4 MB file a week; keep it for half a day.
   const shareholderTable = cached(12 * HOUR, () => fetchTdccDistribution())
 
@@ -121,6 +147,45 @@ export function liveMarketData(): MarketData {
     derivatives: (commodity, days) =>
       memo(derivatives, `${commodity}:${days}`, () =>
         cached(10 * MINUTE, () => fetchDerivativesPositioning({ commodity, days })),
+      )(),
+    institutionalHistory: (market, period, latest, count) =>
+      memo(institutionalPages, `${market}:${period}:${latest ?? 'latest'}:${count}`, () =>
+        cached(
+          // A day only when the page cannot change: its newest period has ended, no period came
+          // back empty (not yet out, or answered for another period), and every report is final
+          // (TWSE's weeks and months can lag the daily report after they end; isFinalReport).
+          (page: FinalPage) => (page.final ? 24 * HOUR : 10 * MINUTE),
+          async (): Promise<FinalPage> => {
+            // Days and weeks are anchored on trading days. The calendar covers the years the
+            // page most likely spans: an unknown holiday costs one empty request for a day, or
+            // the week, since TWSE answers a week only for its first trading day. Each year's
+            // calendar is cached, so it costs requests once a day. Months go without; a month
+            // ending on a holiday is then merely not taken as final.
+            let calendar: Set<string> | undefined
+            if (period !== 'm') {
+              const year = Number((latest ?? taipeiDate(new Date())).slice(0, 4))
+              calendar = new Set([
+                ...(await holidays('tse', year - 1)),
+                ...(await holidays('tse', year)),
+              ])
+            }
+            const page = await fetchInstitutionalHistory(market, period, {
+              latest,
+              count,
+              holidays: calendar,
+            })
+            const final =
+              latest !== undefined &&
+              periodBounds(period, latest).to < taipeiDate(new Date()) &&
+              (page.reports.length === count || page.next === null) &&
+              page.reports.every((r) => isFinalReport(r, { holidays: calendar }))
+            return { ...page, final }
+          },
+        ),
+      )(),
+    putCallHistory: (to, days) =>
+      memo(putCallPages, `${to ?? 'latest'}:${days}`, () =>
+        cached(settledTtl(to), () => fetchPutCallHistory({ to, days })),
       )(),
     optionsStructure: (date) =>
       memo(options, date ?? 'latest', () =>

@@ -9,9 +9,12 @@ import {
   fetchTaifexFuturesInstitutionalHistory,
   fetchTaifexOptionsDaily,
   fetchTaifexOptionsInstitutionalHistory,
+  fetchTaifexPutCallHistory,
+  PUT_CALL_HISTORY_FROM,
+  PUT_CALL_SPAN_DAYS,
   type FuturesCommodity,
 } from '../data/sources/taifex/downloads'
-import type { FuturesInstitutional } from '../domain/chips'
+import type { FuturesInstitutional, PutCallRatio } from '../domain/chips'
 import { taipeiDate } from '../domain/market'
 import type { OptionsInstitutional } from '../domain/options'
 import { settle, type Part } from './part'
@@ -98,4 +101,41 @@ export async function fetchOptionsStructure({
     if (daily) return { date: daily.date, expiries: summarizeExpiries(daily) }
   }
   return null
+}
+
+export interface PutCallHistory {
+  /** Oldest first. */
+  days: PutCallRatio[]
+  /** The `to` to pass for the period before this one; `null` at the source's start. */
+  next: string | null
+}
+
+/**
+ * TXO put/call ratios for the `days` calendar days ending at `to` (default today), oldest
+ * first. TAIFEX answers 30 days per request, so a year is 13 requests at its pace (two per three
+ * seconds). Starts no earlier than {@link PUT_CALL_HISTORY_FROM}.
+ */
+export async function fetchPutCallHistory({
+  to,
+  days,
+  now = new Date(),
+  signal,
+}: {
+  to?: string
+  days: number
+  now?: Date
+  signal?: AbortSignal
+}): Promise<PutCallHistory> {
+  const end = to ?? taipeiDate(now)
+  const start = shift(end, -(days - 1))
+  const from = start < PUT_CALL_HISTORY_FROM ? PUT_CALL_HISTORY_FROM : start
+  const chunks: PutCallRatio[][] = []
+  // Newest chunk first, so an abort keeps the most recent part's request order sensible.
+  for (let chunkEnd = end; chunkEnd >= from; chunkEnd = shift(chunkEnd, -PUT_CALL_SPAN_DAYS)) {
+    const chunkStart = shift(chunkEnd, -(PUT_CALL_SPAN_DAYS - 1))
+    chunks.unshift(
+      await fetchTaifexPutCallHistory(chunkStart < from ? from : chunkStart, chunkEnd, signal),
+    )
+  }
+  return { days: chunks.flat(), next: from > PUT_CALL_HISTORY_FROM ? shift(from, -1) : null }
 }
