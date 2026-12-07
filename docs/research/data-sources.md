@@ -122,6 +122,13 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
 
 - **5 分 K 的涵蓋與單位**：[已驗證 2026-12-04 17:30，週五盤後] `2330.TW` 的 `5m` 回傳 432 根，涵蓋 11/25–12/4 共 8 個交易日，每天 54 根（最後一根是 13:30）。台股的量單位是**張**，每天加總等於日 K 的量（12/4 都是 26,667）。可以用來算「過去 N 日同一時刻的累積量」（量比）。
 - **期貨與美股的量單位**：[已驗證 2026-12-07 11:37 盤中] `WTX&` 的 K 線量單位是**千口**：日 K 的量 `99.44`，同一時間 `stockList` 報價的量是 99,442 口；5 分 K 也一樣（`0.401`）。`fetchYahooCandles` 會換算成口，與報價和 `MARKETS.fut.volumeUnit` 一致。美股的 K 線量單位是股（NVDA 日 K 341,870,600，報價 345,830,899）。
+- **分 K 的時間戳記是 K 棒的結束時間**：[已驗證 2026-12-07 11:57 盤中，`^TWII` 與 `2330.TW` 相同]
+  - 1 分 K 第一根是 09:01；5 分 K 是 09:05；30 分 K 是 09:30；60 分 K 是 10:00。
+  - 盤中最後一根是還沒走完的 K 棒，時間標在它的結束時刻：11:57 查詢時，5、30、60 分 K 的最後一根都標 12:00。
+  - 收盤日的最後一根是 13:30。60 分 K 共 5 根：10:00、11:00、12:00、13:00、13:30，最後一根只有 30 分鐘。
+  - 日、週、月 K 不受影響，只取日期。
+- **指數的 K 線量是成交值（百萬元）**：[已驗證 2026-12-07 盤中] `^TWII` 日 K 當日的量 495,802，同時間 `stockList` 的 `turnoverM` 是 496,278；`^TWOII` 是 93,118 對 93,183，差距來自兩次查詢的時間差。
+  - 12/4 的值是 852,666，證交所 `FMTQIK` 的全市場成交金額是 883,371 百萬元。[推論] 指數的成交值只計入指數成分股，不含 ETF 等其他證券，所以略小。
 - **批次上限**：[已驗證 2026-12-03] 一個請求放 50 檔日 K 可以正常回傳 50 筆。實際上限未測，所以 `fetchYahooCandles` 每 50 檔切一個請求。
 - **觀察**：
   - 台股日、週、月 K 都固定回傳 361 筆，美股日 K 則是 501 筆。[推論] 伺服器依市場設定了不同的筆數上限。
@@ -181,6 +188,23 @@ GET https://www.twse.com.tw/rwd/zh/fund/T86?date=20261202&selectType=ALLBUT0999&
   - 帶前一交易日 `20261202` 時回傳 `stat: "OK"` 與資料。
   - 當日 15:00 左右查詢回「沒有符合條件的資料」，[推論] 資料在收盤後稍晚才公布。
 
+```
+GET https://www.twse.com.tw/rwd/zh/fund/BFI82U?type=day&dayDate=20261204&response=json
+```
+
+- 三大法人買賣金額的全市場合計（上市）。
+- [已驗證 2026-12-07]
+  - 欄位：`單位名稱`、`買進金額`、`賣出金額`、`買賣差額`，單位是元，數值是帶千分位的字串。
+  - 列：自營商（自行買賣）、自營商（避險）、投信、外資及陸資（不含外資自營商）、外資自營商、合計。
+  - 12/4：外資 −412.2 億、投信 +74.1 億、合計 −387.3 億。
+
+```
+GET https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261201&response=json
+```
+
+- 大盤每日成交統計，一次回傳整個月。
+- [已驗證 2026-12-07] 欄位：日期（民國年）、成交股數、成交金額（元）、成交筆數、發行量加權股價指數、漲跌點數。
+
 ### 4.2 證交所休市日：RWD JSON
 
 ```
@@ -217,6 +241,15 @@ Content-Type: application/json
 - 欄位有 `CLastPrice`、`CRefPrice`、`CBidPrice1`、`CAskPrice1`、`CTotalVolume`、`OpenInterest` 等。
 - `MarketType` 的值：[推論] `0` 為日盤、`1` 為夜盤，待確認。
 - 目前沒有插件在用。可作為 Yahoo 期貨報價的備援或替代。
+
+### 6.1 期交所 OpenAPI（盤後）
+
+主機：`https://openapi.taifex.com.tw/v1/`，不需要 cookie。
+
+| 路徑 | 內容 | 驗證 |
+|---|---|---|
+| `PutCallRatio` | 選擇權 Put/Call 比 | [已驗證 2026-12-07] 23 列，每列一天，最新的在前；欄位 `Date`（`20261204`）、`PutVolume`、`CallVolume`、`PutCallVolumeRatio%`、`PutOI`、`CallOI`、`PutCallOIRatio%`；數值是字串 |
+| `MarketDataOfMajorInstitutionalTradersDetailsOfFuturesContractsBytheDate` | 三大法人期貨的交易量與未平倉，依契約分列 | [已驗證 2026-12-07] 66 列，只有最新一天；契約名稱是中文（`臺股期貨`），身分是 `自營商`、`投信`、`外資及陸資`；欄位有多空交易口數與金額、未平倉口數與契約金額，金額單位是千元 |
 
 ## 7. 集保戶股權分散表（TDCC）
 
@@ -274,6 +307,11 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;sy
 
 - [已驗證 2026-12-04] 盤中也有值（加權 273 漲、1007 跌）。同一個回應的 `turnoverM` 是指數的成交值（百萬元），`bidVolumeK` 等的單位是張。
 - tickside 用法：`fetchYahooQuoteExtras` 的 `breadth`，在加權、櫃買指數的詳情頁顯示。
+
+### 8.1.1 跨市場：Yahoo `stockList` 的其他代號
+
+- [已驗證 2026-12-07] `^VIX`、`^SOX`、`USDTWD=X`（美元兌台幣）、`ES=F`（S&P 500 期貨）都能放進同一個 `stockList` 請求批次查詢，回傳價格與 `regularMarketTime`。
+- [未驗證] 這些代號放進 `InstrumentId` 時要用哪個 venue。匯率與美股期貨不屬於現有任何市場，交易時段與幣別也和 `us` 不同。
 
 ### 8.2 類股指數：Yahoo 類股代號加上 `stockList`
 
@@ -365,7 +403,6 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 
 ## 10. 候選來源（尚未調查）
 
-- 期交所開放資料：三大法人期貨未平倉、Put/Call 比。
 - 公開資訊觀測站：月營收、重大訊息。
 - 注意股、處置股公告。
 - 美股與期貨新聞：Yahoo 台灣的 `ApacStreamService`（Y 用於期貨，參數要從 HTML 組出來）、`quote/{sym}/news` 的內嵌 JSON；都比 RSS 脆弱，尚未實測。

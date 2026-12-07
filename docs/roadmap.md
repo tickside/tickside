@@ -92,6 +92,7 @@
 
 | 事項 | 類型 | 所在文件 |
 |---|---|---|
+| 下一步先做提醒 B 期，還是先補 core 的資料（大盤籌碼、期貨結構、跨市場）並加上組合層；agent 已提出評估，待使用者裁決（2026-12-07） | 產品決策 | 本文「目前狀態」 |
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
 | 需要 cookie 的端點能否在擴充功能內使用 | 技術（未驗證） | [architecture/data-layer.md](architecture/data-layer.md) |
 | MIS `pz`、`ps` 等欄位的確切含意 | 外部事實（未驗證） | [research/data-sources.md](research/data-sources.md) §1.1 |
