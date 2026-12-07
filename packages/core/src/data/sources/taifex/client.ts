@@ -10,6 +10,14 @@ export const taifexLimiter = createRateLimiter({
   store: sharedLimiterStore('tickside:limiter:taifex'),
 })
 
+/** www.taifex.com.tw download pages (POST forms, Big5 CSV); a separate host, so its own limiter. */
+export const TAIFEX_WWW = 'https://www.taifex.com.tw/cht/3'
+export const taifexWwwLimiter = createRateLimiter({
+  limit: 2,
+  windowMs: 3_000,
+  store: sharedLimiterStore('tickside:limiter:taifex-www'),
+})
+
 /** TAIFEX dates are `YYYYMMDD`. */
 export function taifexDate(yyyymmdd: string): string {
   return `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`

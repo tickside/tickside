@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ShareholderDistribution, StockMarginDay } from '../domain/chips'
-import { changeOver, holderConcentration, netStreak, sumLast, summarizeMargin } from './chips'
+import type { ShareholderDistribution, StockBrokerDay, StockMarginDay } from '../domain/chips'
+import {
+  brokerConcentration,
+  brokerTotals,
+  changeOver,
+  holderConcentration,
+  netStreak,
+  sumLast,
+  summarizeMargin,
+} from './chips'
 
 describe('netStreak', () => {
   it('counts the run of same-signed days that ends at the last day', () => {
@@ -85,5 +93,38 @@ describe('holderConcentration', () => {
     expect(result.over1000Lots).toEqual({ holders: 1469, ratio: 0.8417 })
     expect(result.over400Lots).toEqual({ holders: 588 + 344 + 218 + 1469, ratio: 0.8692 })
     expect(result.upTo10Lots).toEqual({ holders: 2_755_319 + 481_783 + 55_553, ratio: 0.0633 })
+  })
+})
+
+const flow = (name: string, net: number) => ({
+  name,
+  buy: Math.max(net, 0),
+  sell: Math.max(-net, 0),
+  net,
+})
+
+describe('brokerConcentration and brokerTotals', () => {
+  const days: StockBrokerDay[] = [
+    { date: '2026-12-03', topBuyers: [flow('A', 300)], topSellers: [flow('B', -100)], net: 200 },
+    { date: '2026-12-04', topBuyers: [flow('B', 50)], topSellers: [flow('A', -2256)], net: -2206 },
+  ]
+  const volumes = new Map([
+    ['2026-12-03', 20_000],
+    ['2026-12-04', 26_667],
+  ])
+
+  it("matches Yahoo's one-day rate with a sign, and pools days by volume", () => {
+    // 2330 on 12/04: |−2,206| ÷ 26,667 = 0.0827, Yahoo's tradeVolumeRate.
+    expect(brokerConcentration(days, volumes, 1)).toBe(-0.082724)
+    expect(brokerConcentration(days, volumes, 2)).toBe(Number((-2006 / 46_667).toFixed(6)))
+    expect(brokerConcentration(days, volumes, 3)).toBeNull()
+    expect(brokerConcentration(days, new Map([['2026-12-04', 26_667]]), 2)).toBeNull()
+  })
+
+  it('totals each branch over the days it ranked, buyers first', () => {
+    expect(brokerTotals(days)).toEqual([
+      { name: 'B', net: -50, days: 2 },
+      { name: 'A', net: -1956, days: 2 },
+    ])
   })
 })

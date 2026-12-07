@@ -72,6 +72,12 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
   return response
 }
 
+/** The raw body, for sources that are not UTF-8 (TAIFEX downloads are Big5). */
+export async function requestBytes(url: string, options: RequestOptions): Promise<Uint8Array> {
+  const response = await send(url, options)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
 export async function requestText(url: string, options: RequestOptions): Promise<string> {
   const response = await send(url, options)
   return response.text()

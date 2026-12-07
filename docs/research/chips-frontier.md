@@ -247,7 +247,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.brokerTrades
 | 選擇權最大痛點、買賣權未平倉牆、各到期日的 P/C | 各履約價 OI（OpenAPI 或 CSV） | 排除當日到期序列 | 期貨詳情頁、MCP |
 | 近月與遠月未平倉結構、轉倉進度 | `DailyMarketReportFut`、`futDataDown` | 近月 OI ÷ 全部月份 OI，越接近結算日越有意義 | 期貨詳情頁 |
 | 一日與 N 日籌碼集中度、主力買賣超 | `brokerTrades` 30 日加上日成交量 | 日集中度是官方算好的；N 日用加總近似。2330 的 5 日是 6.00%、20 日是 −0.97% | 個股籌碼頁、提醒條件 |
-| 分點追蹤（某分點 30 日淨買賣） | `brokerTrades` | 加總分點出現在前 15 名那些天的淨額；是**下限值**，因為沒進前 15 的天數看不到。2330 30 日：臺銀證券 +77,501、摩根士丹利 −53,269 | MCP 研究；UI 要標明是前 15 名的近似值 |
+| 分點追蹤（某分點 30 日淨買賣） | `brokerTrades` | 加總分點出現在前 15 名那些天的淨額；沒進前 15 的日子買賣方向未知，所以**不是上限也不是下限**（2026-12-07 review 更正）。2330 30 日：臺銀證券 +77,501、摩根士丹利 −53,269 | MCP 研究；UI 要標明是前 15 名的近似值 |
 | 法人持股成本 | Yahoo 日或月的法人買賣超與 K 線均價 | 累積淨買 × 當期均價，再除以累積股數 | 估算值，需要說明方法 |
 | 投信持股比例（估算） | 投信累積買賣超 ÷ 發行股數（`MI_QFIIS`） | 從某個基準日開始累積 | 坊間常見指標；基準日不同，結果就不同 |
 | 外資持股比例、離上限的距離 | `MI_QFIIS` 或 Yahoo `foreignHoldPercent` | 上限 − 持股比例 | 個股籌碼頁 |
@@ -294,6 +294,8 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.brokerTrades
 - 擴充功能能不能用 POST 下載期交所 CSV：[推論] 加上 `host_permissions` 就可以，不需要 cookie；尚未在擴充功能內實測。
 
 ## 7. 建議的下一步（依價值與成本排序）
+
+- 1、2、3、6 的 core 與 MCP 已完成（2026-12-07），進度見 [roadmap](../roadmap.md) M5。
 
 1. **期交所法人歷史（core＋MCP，之後做 UI）**：
    - 新增 `taifex/downloads.ts`：POST、Big5 解碼、錯誤頁辨識、「未平倉全 0 表示未公布」的判斷。

@@ -39,13 +39,13 @@
 | B13 | 注意股、處置股標示 | 無 | 證交所、櫃買公告 | [未驗證] |
 | B14 | 在網頁上選取或雙擊股票代號就跳出報價卡 | 只有 FinLab（用自家資料） | content script ＋ A | 可行 |
 | B15 | 損益計算更精確（最低手續費、當沖稅率、債券 ETF） | D 有簡化版 | 本機 | 可行 |
-| B16 | **期貨與選擇權法人的歷史**：未平倉增減、連續天數、三年分位數；外資選擇權偏多或偏空 | 無 | 期交所 `futContractsDateDown`、`callsAndPutsDateDown`（POST、Big5 CSV，一次三年） | [已驗證 2026-12-07]，見 [chips-frontier](research/chips-frontier.md) §3.1 |
-| B17 | **選擇權最大痛點、未平倉牆、各到期日 P/C** | 無 | 期交所 OpenAPI `DailyMarketReportOpt` 或 TXO CSV | [已驗證 2026-12-07]；要排除當天到期的序列 |
-| B18 | **主力進出與籌碼集中度**（前 15 大分點、一日與 N 日集中度、分點追蹤） | 無 | Yahoo `StockServices.brokerTrades`（30 日，非官方） | [已驗證 2026-12-07]；完整分點要驗證碼，不做 |
+| B16 | **期貨與選擇權法人的歷史**：未平倉增減、連續天數、三年分位數；外資選擇權偏多或偏空 | 無 | 期交所 `futContractsDateDown`、`callsAndPutsDateDown`（POST、Big5 CSV，一次三年） | [已驗證 2026-12-07]，見 [chips-frontier](research/chips-frontier.md) §3.1；core＋MCP 已實作（一年分位數），擴充功能未做 |
+| B17 | **選擇權最大痛點、未平倉牆、各到期日 P/C** | 無 | 期交所 OpenAPI `DailyMarketReportOpt` 或 TXO CSV | [已驗證 2026-12-07]；要排除當天到期的序列；core＋MCP 已實作（TXO CSV），擴充功能未做 |
+| B18 | **主力進出與籌碼集中度**（前 15 大分點、一日與 N 日集中度、分點追蹤） | 無 | Yahoo `StockServices.brokerTrades`（30 日，非官方） | [已驗證 2026-12-07]；完整分點要驗證碼，不做；core＋MCP 已實作，擴充功能未做 |
 | B19 | 散戶多空比（小台、微台）、大額交易人集中度、近遠月未平倉結構 | 無 | 期交所下載端點與 OpenAPI | [已驗證計算 2026-12-07] |
 | B20 | 法人與資券的週、月彙總（月資料回到 2017 年）、法人持股成本估算 | 無 | Yahoo `period=week`／`month` | [已驗證 2026-12-07]；`limit` 過大會靜默截掉最新資料 |
 | B21 | 當沖率、借券費率、外資持股與上限、大盤融資維持率 | 無 | 證交所 `TWTB4U`、`t13sa710`、`MI_QFIIS`、`MI_MARGN` | [已驗證 2026-12-07] |
-| B22 | 櫃買的法人買賣金額（補上櫃買指數的籌碼分頁） | 無 | 櫃買 `tpex_3insti_summary`、`insti/summary` | [已驗證 2026-12-07] |
+| B22 | 櫃買的法人買賣金額（補上櫃買指數的籌碼分頁） | 無 | 櫃買 `tpex_3insti_summary`、`insti/summary` | [已驗證 2026-12-07]；core＋MCP 已實作（`insti/summary`），擴充功能未做 |
 
 ## C. 設計時要先處理的事項
 

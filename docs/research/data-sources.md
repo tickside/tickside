@@ -445,6 +445,22 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
   - [推論] 外資欄位等於 `T86` 的「外陸資（不含外資自營商）」。兩檔的外資自營商都是 0，所以還分不出 Yahoo 有沒有把外資自營商算進去。
 - Yahoo「大戶籌碼」頁（`/quote/2330.TW/major-holders`）的每週資料 `mainHolderCount` 1,469、`mainHoldPercent` 84.17，和集保 CSV 的第 15 級（1000 張以上）相同。但 JSON 資源名稱沒試出來，所以集保改用 §7.1 的官方 CSV。
 
+## 12. 籌碼擴充：期交所下載端點、櫃買法人金額、Yahoo 主力進出
+
+端點格式、參數上限、歷史深度與交叉核對都在 [chips-frontier.md](chips-frontier.md) §3.1、§3.3、§3.4，這裡只記 tickside 的用法與實作時補驗證的事實。
+
+- 期交所下載端點（`POST www.taifex.com.tw/cht/3/…`）：`packages/core/src/data/sources/taifex/downloads.ts`。
+  - 接了 `futContractsDateDown`（TXF、MXF、TMF）、`callsAndPutsDateDown`（TXO）、`optDataDown`（`down_type=1`、TXO 單日）。
+  - 和 OpenAPI 分開限流：每 3 秒最多 2 個請求（`taifex/client.ts`）。
+  - [已驗證 2026-12-07] 法人 CSV 的金額欄單位是千元；`optDataDown` 的未平倉只在 `一般` 交易時段的列有值，`盤後` 的列是 `-`。
+  - [已驗證 2026-12-07] 查沒有資料的日子（週末、還沒公布）時回傳只有表頭的 CSV，不是錯誤頁；`fetchTaifexOptionsDaily` 回 `null`。
+- 櫃買 `insti/summary?type=Daily&response=json`：`packages/core/src/data/sources/tpex/institutional-totals.ts`。
+  - [已驗證 2026-12-07] 子項目的名稱前面用全形空白（U+3000）縮排，合計列是 `三大法人合計*`；還沒公布時 `tables[0].data` 是空陣列。
+  - [已驗證 2026-12-07，單日觀測] 12/07 的資料 15:11 已經出現。
+- Yahoo `StockServices.brokerTrades`：`packages/core/src/data/sources/yahoo/broker-trades.ts`。
+  - 賣超分點的 `volume` 是正數（賣超量）；tickside 一律換成「淨額 = 買 − 賣」，賣超為負。
+  - 集中度的分母用 Yahoo 日 K 的成交量（張），在 `services/stock-chips.ts` 組合；12/04 的 2330 算出 −8.27%，和 Yahoo 的 `tradeVolumeRate` 0.0827 一致（Yahoo 不帶正負號）。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |

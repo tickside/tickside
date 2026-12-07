@@ -100,3 +100,27 @@ export interface ShareholderDistribution {
   totalHolders: number
   totalShares: number
 }
+
+/** One broker branch's trading in one stock on one day, in lots (張). */
+export interface BrokerFlow {
+  /** Branch name as Yahoo shows it, e.g. `凱基台北`; there is no branch code. */
+  name: string
+  buy: number
+  sell: number
+  /** buy − sell. */
+  net: number
+}
+
+/**
+ * Yahoo's 主力進出 for one stock and day: the 15 branches with the largest net buying and the 15
+ * with the largest net selling. Branches outside those 30 are not visible.
+ */
+export interface StockBrokerDay {
+  date: string
+  /** Largest net buyers first. */
+  topBuyers: BrokerFlow[]
+  /** Largest net sellers first (most negative `net`). */
+  topSellers: BrokerFlow[]
+  /** Net of the 15 top buyers plus the 15 top sellers: positive when the buyers outweigh. */
+  net: number
+}

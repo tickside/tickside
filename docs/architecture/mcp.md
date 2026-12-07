@@ -15,9 +15,11 @@
 | `search_instruments` | `query`、`limit` | 證交所與櫃買的證券清單（程序內快取 12 小時）＋固定的指數與期貨；看起來像美股 ticker 時查 Yahoo |
 | `get_quotes` | `ids`（1–50） | 台股 MIS（失敗時改用 Yahoo），期貨與美股 Yahoo；附市場狀態 |
 | `get_candles` | `id`、`period`（1m–60m、d、w、m）、`limit`（≤ 300）、`indicators` | Yahoo K 線；指標用 core 的 `compute/indicators.ts`：均線、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量 |
-| `get_stock_chips` | `id`（台股個股、ETF）、`days`（≤ 210） | core 的 `services/stock-chips.ts`：法人與融資券（Yahoo 單檔歷史）、集保分散表（TDCC CSV，程序內快取 12 小時）；附發布狀態 |
+| `get_stock_chips` | `id`（台股個股、ETF）、`days`（≤ 210） | core 的 `services/stock-chips.ts`：法人與融資券（Yahoo 單檔歷史）、集保分散表（TDCC CSV，程序內快取 12 小時）、主力進出（Yahoo `brokerTrades` 30 日，集中度用日 K 的成交量當分母）；附發布狀態 |
+| `get_derivatives_positioning` | `contract`（TXF、MXF、TMF）、`days`（≤ 60） | core 的 `services/derivatives.ts`：期交所下載端點的期貨法人一年歷史（增減、連續天數、分位數）與 TXO 法人買賣權；程序內快取 10 分鐘 |
+| `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc） | Yahoo 排行，前 30 名 |
-| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數、成交值、台指期與基差、美股指數與 VIX、三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |
+| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數、成交值、台指期與基差、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |
 | `get_market_status` | 無 | `MARKETS` ＋證交所休市日（程序內快取 1 天）＋NYSE 規則 |
 
 - 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。
@@ -46,7 +48,7 @@ LLM 會照字面解讀數字，所以語意要寫在結果裡：
 - 可能被 LLM 重複加總的欄位要改名並附說明。例：BFI82U 的外資自營商已含在自營商兩列裡，輸出成 `foreignDealerWithinDealer`，不和其他法人並列。
 - 單位和同一區塊其他欄位不同時，把單位寫進欄位名稱，例如 `openNetValue億元`。
 - 報價改用備援來源時列在 `fallbackSources`，並說明備援少了什麼：Yahoo 沒有市價委託量，時間也可能稍晚。
-- 上游失敗時回傳 `isError` 的工具結果並附上 `SourceError` 的訊息（網路錯誤會帶出底層原因），不丟協定錯誤。報價有多個來源時，失敗的來源列在 `failedSources`，其他來源的結果照常回傳。大盤總覽裡失敗的部分列在 `unavailable`。
+- 上游失敗時回傳 `isError` 的工具結果並附上 `SourceError` 的訊息（網路錯誤會帶出底層原因），不丟協定錯誤。報價有多個來源時，失敗的來源列在 `failedSources`，其他來源的結果照常回傳。大盤總覽、個股籌碼、期貨法人裡失敗的部分列在 `unavailable`。
 - **stdout 是協定通道**：`apps/mcp/src/` 禁止 `console.log`（lint 只允許 `console.error`）。
 
 ## 使用

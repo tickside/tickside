@@ -114,11 +114,11 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 ```
 packages/core/
   src/domain/         instrument.ts、market.ts、quote.ts、candle.ts、tick.ts（跳動單位）、directory.ts（證券清單與搜尋）…
-  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts
+  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
-  src/services/       quotes.ts（依市場分流、MIS 失敗改用 Yahoo）、directory.ts、calendars.ts、market-overview.ts
+  src/services/       quotes.ts（依市場分流、MIS 失敗改用 Yahoo）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構）
   tests/fixtures/     錄製的上游回應（單元測試用）
 apps/mcp/             src/tools.ts（工具定義）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
 apps/extension/src/

@@ -28,7 +28,9 @@ import { publicationStatus } from '@tickside/core/domain/publication'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
 import { OVERVIEW_GLOBAL, type MarketOverview } from '@tickside/core/services/market-overview'
-import type { StockChips } from '@tickside/core/services/stock-chips'
+import type { DerivativesPositioning, OptionsStructure } from '@tickside/core/services/derivatives'
+import type { BrokerChips, StockChips } from '@tickside/core/services/stock-chips'
+import type { FuturesGroupSummary, OptionsGroupBias } from '@tickside/core/compute/derivatives'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -370,6 +372,7 @@ export function overviewView(
     [
       ['stats', overview.stats],
       ['institutional', overview.institutional],
+      ['tpexInstitutional', overview.tpexInstitutional],
       ['futuresInstitutional', overview.futuresInstitutional],
       ['putCall', overview.putCall],
     ] as const
@@ -405,6 +408,9 @@ export function overviewView(
     postClose: {
       note: '盤後資料：date 是資料所屬的交易日。當天的資料要收盤後才發布，所以盤中看到的是前一交易日。',
       institutional: overview.institutional.ok ? flowNet(overview.institutional.value) : null,
+      tpexInstitutional: overview.tpexInstitutional.ok
+        ? flowNet(overview.tpexInstitutional.value)
+        : null,
       futuresInstitutional: overview.futuresInstitutional.ok
         ? {
             date: overview.futuresInstitutional.value.date,
@@ -456,6 +462,7 @@ export function stockChipsView(
       ['institutional', chips.institutional],
       ['margin', chips.margin],
       ['holders', chips.holders],
+      ['brokers', chips.brokers],
     ] as const
   ).flatMap(([part, result]) => (result.ok ? [] : [{ part, reason: result.reason }]))
   const published = (dataset: 'institutional' | 'margin', latest: string) => {
@@ -510,6 +517,7 @@ export function stockChipsView(
         }
       : null,
     holders: chips.holders.ok ? holdersView(chips.holders.value.concentration) : null,
+    brokers: chips.brokers.ok ? brokersView(chips.brokers.value) : null,
     ...(unavailable.length > 0 ? { unavailable } : {}),
   }
 }
@@ -536,5 +544,130 @@ function marginSummaryView(summary: MarginSummary) {
     ...lots,
     marginUsagePercent: ratioPercent(marginUsage),
     shortToMarginPercent: ratioPercent(shortToMargin),
+  }
+}
+
+const brokerFlowView = (b: { name: string; net: number }) => ({ name: b.name, net: b.net })
+
+function brokersView(b: BrokerChips) {
+  return {
+    note: `Yahoo 主力進出（非官方）：每天只看得到買超、賣超各前 15 名的分點，單位張。days[].net 是當天前 15 大買超與前 15 大賣超分點的淨額合計，不是整檔股票的淨買賣（整檔恆為 0）。concentrationPercent = 逐日前 15 大買賣超分點淨額的加總 ÷ 同期成交量，正數表示買方力道大；N 日是逐日加總，不是用 N 日累計重新排名。branchTotals 是最近 days 天各分點的加總，只算分點有上榜的日子（daysRanked），沒上榜的日子買賣方向未知，所以不是上限也不是下限。`,
+    ...(b.volumeError ? { concentrationUnavailable: b.volumeError } : {}),
+    concentrationPercent: {
+      day1: percent(b.concentration.day1),
+      day5: percent(b.concentration.day5),
+      day20: percent(b.concentration.day20),
+    },
+    branchTotals: {
+      days: b.totalDays,
+      buyers: b.topBuyers.map((t) => ({ name: t.name, net: t.net, daysRanked: t.days })),
+      sellers: b.topSellers.map((t) => ({ name: t.name, net: t.net, daysRanked: t.days })),
+    },
+    days: b.days.map((day) => ({
+      date: day.date,
+      net: day.net,
+      topBuyers: day.topBuyers.slice(0, 5).map(brokerFlowView),
+      topSellers: day.topSellers.slice(0, 5).map(brokerFlowView),
+    })),
+  }
+}
+
+const futuresGroupView = (g: FuturesGroupSummary) => ({
+  openNet: g.openNet,
+  openNetChange1: g.openNetChange1,
+  openNetChange5: g.openNetChange5,
+  openNetChange20: g.openNetChange20,
+  changeStreak: g.changeStreak,
+  percentile: g.percentile,
+  tradedNet: g.tradedNet,
+  openNetValue億元: yi(g.openNetValue),
+})
+
+const optionsGroupView = (g: OptionsGroupBias) => ({
+  callOpenNet: g.callOpenNet,
+  putOpenNet: g.putOpenNet,
+  callOpenNetValue億元: yi(g.callOpenNetValue),
+  putOpenNetValue億元: yi(g.putOpenNetValue),
+  bullishValue億元: yi(g.bullishValue),
+})
+
+const CONTRACT_NAMES: Record<string, string> = {
+  TXF: '臺股期貨（大台）',
+  MXF: '小型臺指（小台）',
+  TMF: '微型臺指（微台）',
+}
+
+/** Institutional futures and options positioning for an LLM: lots, 億元, dated, changes signed. */
+export function derivativesView(contract: string, p: DerivativesPositioning) {
+  const unavailable = (
+    [
+      ['futures', p.futures],
+      ['options', p.options],
+    ] as const
+  ).flatMap(([part, result]) => (result.ok ? [] : [{ part, reason: result.reason }]))
+  return {
+    contract: CONTRACT_NAMES[contract] ?? contract,
+    units: {
+      contracts: '口',
+      amounts: '欄位名稱帶 億元 的是新台幣億元',
+      percentile: '0 到 1：date 那天的淨未平倉在 historyFrom 起每一天之中的位置，1 是最偏多',
+      changeStreak: '淨未平倉連續增加（正）或減少（負）的天數',
+    },
+    note: '期交所盤後資料，date 是資料所屬的交易日。當天的未平倉約 14:45 才公布（只觀察過一次），之前看到的是前一交易日。',
+    futures: p.futures.ok
+      ? {
+          date: p.futures.value.summary.date,
+          historyFrom: p.futures.value.summary.historyFrom,
+          historyDays: p.futures.value.summary.historyDays,
+          foreign: futuresGroupView(p.futures.value.summary.foreign),
+          trust: futuresGroupView(p.futures.value.summary.trust),
+          dealer: futuresGroupView(p.futures.value.summary.dealer),
+          days: p.futures.value.days.map((d) => ({
+            date: d.date,
+            foreignOpenNet: d.foreign.openNet,
+            trustOpenNet: d.trust.openNet,
+            dealerOpenNet: d.dealer.openNet,
+          })),
+        }
+      : null,
+    options: p.options.ok
+      ? {
+          date: p.options.value.latest.date,
+          note: '臺指選擇權（TXO）三大法人，買權與賣權分開。openNet 是買方減賣方的未平倉口數；金額是權利金價值，不是契約名目金額。bullishValue億元 = 買權淨金額 − 賣權淨金額，正數偏多（坊間常用的讀法，不是官方指標）。',
+          foreign: optionsGroupView(p.options.value.latest.foreign),
+          trust: optionsGroupView(p.options.value.latest.trust),
+          dealer: optionsGroupView(p.options.value.latest.dealer),
+          days: p.options.value.days.map((d) => ({
+            date: d.date,
+            foreignCallOpenNet: d.call.foreign.openNet,
+            foreignPutOpenNet: d.put.foreign.openNet,
+            foreignBullishValue億元: yi(d.call.foreign.openNetValue - d.put.foreign.openNetValue),
+          })),
+        }
+      : null,
+    ...(unavailable.length > 0 ? { unavailable } : {}),
+  }
+}
+
+const expiryKind = (expiry: string) =>
+  expiry.includes('W') ? '週選（週三到期）' : expiry.includes('F') ? '週選（週五到期）' : '月選'
+
+/** TXO open-interest structure per expiry for an LLM. */
+export function optionsStructureView(structure: OptionsStructure) {
+  return {
+    date: structure.date,
+    units: { openInterest: '口', strike: '指數點' },
+    note: '臺指選擇權各到期日的未平倉結構（一般交易時段收盤）。已排除 date 當天到期的序列，和期交所 Put/Call 比的算法一致。maxPain 是讓買方總履約價值最小的結算價；callWalls、putWalls 是未平倉最多的履約價。putCallRatioPercent 用未平倉計算。',
+    expiries: structure.expiries.map((e) => ({
+      expiry: e.expiry,
+      kind: expiryKind(e.expiry),
+      expiryDate: e.expiryDate,
+      callOpenInterest: e.callOpenInterest,
+      putOpenInterest: e.putOpenInterest,
+      putCallRatioPercent: percent(e.putCallRatio),
+      maxPain: e.maxPain,
+      callWalls: e.callWalls,
+      putWalls: e.putWalls,
+    })),
   }
 }

@@ -25,7 +25,9 @@ import {
   INDICATORS,
   instrumentView,
   marketStatusView,
+  optionsStructureView,
   overviewView,
+  derivativesView,
   stockChipsView,
   quoteView,
   rankingView,
@@ -213,7 +215,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_stock_chips',
     {
       title: '個股籌碼',
-      description: `一檔台股（上市、上櫃、ETF）的盤後籌碼：三大法人每日買賣超（張）、連買連賣天數、5 日與 20 日累計、外資持股比例；融資、融券、借券賣出餘額與 5 日、20 日變化、券資比；集保大戶（400 張、1000 張以上）與小額持股的人數與比例（每週）。附上資料所屬的交易日，以及今天的資料是否還沒發布。${ID_HELP}`,
+      description: `一檔台股（上市、上櫃、ETF）的盤後籌碼：三大法人每日買賣超（張）、連買連賣天數、5 日與 20 日累計、外資持股比例；融資、融券、借券賣出餘額與 5 日、20 日變化、券資比；集保大戶（400 張、1000 張以上）與小額持股的人數與比例（每週）；主力進出：前 15 大買超、賣超分點與 1／5／20 日籌碼集中度。附上資料所屬的交易日，以及今天的資料是否還沒發布。${ID_HELP}`,
       inputSchema: {
         id: z.string().describe('台股 id 或代號'),
         days: z
@@ -245,11 +247,53 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
   )
 
   server.registerTool(
+    'get_derivatives_positioning',
+    {
+      title: '期貨與選擇權法人',
+      description:
+        '三大法人在台指期（大台、小台或微台）的未平倉：淨多空口數、1／5／20 日增減、連續增減天數、在過去一年的分位數，以及每日明細；另附臺指選擇權（TXO）法人的買權、賣權未平倉與偏多偏空金額。資料來自期交所盤後下載，附資料所屬的交易日。',
+      inputSchema: {
+        contract: z
+          .enum(['TXF', 'MXF', 'TMF'])
+          .default('TXF')
+          .describe('TXF 大台、MXF 小台、TMF 微台'),
+        days: z.number().int().min(1).max(60).default(10).describe('回傳最近幾個交易日的每日明細'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ contract, days }) =>
+      run(async () => ok(derivativesView(contract, await data.derivatives(contract, days)))),
+  )
+
+  server.registerTool(
+    'get_options_open_interest',
+    {
+      title: '選擇權未平倉結構',
+      description:
+        '臺指選擇權（TXO）各到期日（週選、月選）的未平倉結構：買權與賣權未平倉、Put/Call 比、最大痛點（max pain）、未平倉最多的履約價（壓力與支撐）。預設是期交所最新一個交易日，也可指定日期。',
+      inputSchema: {
+        date: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe('YYYY-MM-DD；省略時取最新一個交易日'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ date }) =>
+      run(async () => {
+        const structure = await data.optionsStructure(date)
+        if (!structure) return fail(`期交所沒有 ${date ?? '最近一週'} 的臺指選擇權資料。`)
+        return ok(optionsStructureView(structure))
+      }),
+  )
+
+  server.registerTool(
     'get_market_overview',
     {
       title: '大盤總覽',
       description:
-        '一次看整體市場：加權、櫃買指數的即時點位、成交值與漲跌家數；台指期近月的價格、未平倉與基差；費半、那斯達克、標普 500、VIX；以及最近一個交易日的盤後籌碼：三大法人買賣超金額、三大法人台指期未平倉、選擇權 Put/Call 比。盤後資料都附上它所屬的交易日。',
+        '一次看整體市場：加權、櫃買指數的即時點位、成交值與漲跌家數；台指期近月的價格、未平倉與基差；費半、那斯達克、標普 500、VIX；以及最近一個交易日的盤後籌碼：上市與上櫃的三大法人買賣超金額、三大法人台指期未平倉、選擇權 Put/Call 比。盤後資料都附上它所屬的交易日。',
       inputSchema: {},
       annotations: READ_ONLY,
     },

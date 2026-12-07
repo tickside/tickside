@@ -8,6 +8,13 @@ import type { HolidayCalendar } from '@tickside/core/domain/market'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
 import { fetchTaiwanHolidays, usHolidayCalendar } from '@tickside/core/services/calendars'
 import { fetchCandles } from '@tickside/core/services/candles'
+import {
+  fetchDerivativesPositioning,
+  fetchOptionsStructure,
+  type DerivativesPositioning,
+  type OptionsStructure,
+} from '@tickside/core/services/derivatives'
+import type { FuturesCommodity } from '@tickside/core/data/sources/taifex/downloads'
 import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/services/directory'
 import { fetchMarketOverview, type MarketOverview } from '@tickside/core/services/market-overview'
 import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes'
@@ -22,6 +29,9 @@ export interface MarketData {
   quotes(ids: readonly InstrumentId[]): Promise<QuoteBatch>
   overview(): Promise<MarketOverview>
   stockChips(id: InstrumentId, days: number): Promise<StockChips>
+  derivatives(commodity: FuturesCommodity, days: number): Promise<DerivativesPositioning>
+  /** TXO structure for `date`, or the latest day TAIFEX has; about 600 KB per day fetched. */
+  optionsStructure(date?: string): Promise<OptionsStructure | null>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
   ranking(kind: RankingKind, market: 'tse' | 'otc'): Promise<Ranking>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
@@ -33,7 +43,8 @@ export interface MarketData {
 
 export type { QuoteBatch }
 
-const HOUR = 60 * 60_000
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const DEGRADED_TTL = 5 * 60_000
 
 /**
@@ -60,6 +71,16 @@ function cached<T>(ttl: number | ((value: T) => number), load: () => Promise<T>)
   }
 }
 
+/** The value stored under `key`, made on first use. */
+function memo<T>(map: Map<string, T>, key: string, make: () => T): T {
+  let value = map.get(key)
+  if (value === undefined) {
+    value = make()
+    map.set(key, value)
+  }
+  return value
+}
+
 /** SourceError messages already read `[source] kind: detail`. */
 export function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -77,6 +98,9 @@ export function liveMarketData(): MarketData {
       })),
   )
   const twHolidays = new Map<number, () => Promise<HolidayCalendar>>()
+  // TAIFEX downloads: post-close data, but today's arrives in the afternoon; keep it briefly.
+  const derivatives = new Map<string, () => Promise<DerivativesPositioning>>()
+  const options = new Map<string, () => Promise<OptionsStructure | null>>()
   // TDCC publishes one 2.4 MB file a week; keep it for half a day.
   const shareholderTable = cached(12 * HOUR, () => fetchTdccDistribution())
 
@@ -94,6 +118,17 @@ export function liveMarketData(): MarketData {
     quotes: (ids) => fetchQuoteBatch(ids),
     overview: () => fetchMarketOverview(),
     stockChips: (id, days) => fetchStockChips(id, days, { shareholderTable }),
+    derivatives: (commodity, days) =>
+      memo(derivatives, `${commodity}:${days}`, () =>
+        cached(10 * MINUTE, () => fetchDerivativesPositioning({ commodity, days })),
+      )(),
+    optionsStructure: (date) =>
+      memo(options, date ?? 'latest', () =>
+        cached(
+          (structure: OptionsStructure | null) => (structure ? 30 * MINUTE : DEGRADED_TTL),
+          () => fetchOptionsStructure(date ? { date } : {}),
+        ),
+      )(),
     async candles(id, period) {
       // Night bars may come from last year's sessions in early January.
       const year = new Date().getFullYear()

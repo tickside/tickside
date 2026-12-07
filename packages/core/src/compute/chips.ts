@@ -1,5 +1,6 @@
 import type {
   ShareholderDistribution,
+  StockBrokerDay,
   StockInstitutionalDay,
   StockMarginDay,
 } from '../domain/chips'
@@ -132,4 +133,57 @@ export function holderConcentration(dist: ShareholderDistribution): HolderConcen
     upTo10Lots: sum(1, 3),
     totalHolders: dist.totalHolders,
   }
+}
+
+/**
+ * Net buying of the top broker branches over the last `n` days as a share of the volume traded:
+ * Σ net ÷ Σ volume (both in lots), where each day's net is that day's top 15 buyers and sellers.
+ * Not a re-ranking of the top 15 over the n days' totals. Positive when the top buyers outweigh
+ * the top sellers. Over one day this is Yahoo's `tradeVolumeRate` with a sign. `null` when a day's volume is missing or
+ * there are fewer than `n` days.
+ */
+export function brokerConcentration(
+  days: readonly StockBrokerDay[],
+  volumeByDate: ReadonlyMap<string, number>,
+  n: number,
+): number | null {
+  if (days.length < n) return null
+  let net = 0
+  let volume = 0
+  for (const day of days.slice(-n)) {
+    const v = volumeByDate.get(day.date)
+    if (v === undefined || v <= 0) return null
+    net += day.net
+    volume += v
+  }
+  return Number((net / volume).toFixed(6))
+}
+
+export interface BrokerTotal {
+  name: string
+  /**
+   * Sum of the branch's net on the days it ranked in the top 15 either way. Its net on the other
+   * days lies between the 15th seller and the 15th buyer, sign unknown, so this is neither a lower
+   * nor an upper bound.
+   */
+  net: number
+  /** Days it ranked. */
+  days: number
+}
+
+/**
+ * Each branch's net over the given days, largest buyers first. Branches are visible only on days
+ * they ranked among the top 15 buyers or sellers; the days they did not rank are left out.
+ */
+export function brokerTotals(days: readonly StockBrokerDay[]): BrokerTotal[] {
+  const totals = new Map<string, BrokerTotal>()
+  for (const day of days) {
+    for (const flow of [...day.topBuyers, ...day.topSellers]) {
+      const entry = totals.get(flow.name) ?? { name: flow.name, net: 0, days: 0 }
+      entry.net += flow.net
+      entry.days += 1
+      totals.set(flow.name, entry)
+    }
+  }
+  return [...totals.values()].toSorted((a, b) => b.net - a.net)
 }

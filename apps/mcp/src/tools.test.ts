@@ -42,11 +42,18 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       institutional: { ok: false, reason: 'none' },
       margin: { ok: false, reason: 'none' },
       holders: { ok: false, reason: 'none' },
+      brokers: { ok: false, reason: 'none' },
     }),
+    derivatives: async () => ({
+      futures: { ok: false, reason: 'none' },
+      options: { ok: false, reason: 'none' },
+    }),
+    optionsStructure: async () => null,
     overview: async () => ({
       quotes: { quotes: {}, failed: [], fallbacks: [] },
       stats: { ok: true, value: {} },
       institutional: { ok: false, reason: 'none' },
+      tpexInstitutional: { ok: false, reason: 'none' },
       futuresInstitutional: { ok: false, reason: 'none' },
       putCall: { ok: false, reason: 'none' },
     }),
@@ -382,6 +389,24 @@ describe('get_stock_chips', () => {
         },
       },
     },
+    brokers: {
+      ok: true as const,
+      value: {
+        days: [
+          {
+            date: '2026-12-04',
+            topBuyers: [{ name: '臺銀證券', buy: 5228, sell: 35, net: 5193 }],
+            topSellers: [{ name: '美林證券', buy: 118, sell: 3241, net: -3123 }],
+            net: -2206,
+          },
+        ],
+        concentration: { day1: null, day5: null, day20: null },
+        volumeError: '[yahoo] http: HTTP 503',
+        totalDays: 30,
+        topBuyers: [{ name: '臺銀證券', net: 77_501, days: 18 }],
+        topSellers: [{ name: '摩根士丹利', net: -53_269, days: 21 }],
+      },
+    },
   }
   const withChips = fakeData({ stockChips: async () => chips })
 
@@ -400,6 +425,17 @@ describe('get_stock_chips', () => {
       shortToMarginPercent: 1.87,
     })
     expect(result.margin.summary.shortToMargin).toBeUndefined()
+    // Without the daily volumes the branches still come back, with the reason the ratio is missing.
+    expect(result.brokers.concentrationPercent).toEqual({ day1: null, day5: null, day20: null })
+    expect(result.brokers.concentrationUnavailable).toBe('[yahoo] http: HTTP 503')
+    expect(result.brokers.branchTotals.days).toBe(30)
+    expect(result.brokers.branchTotals.sellers[0]).toEqual({
+      name: '摩根士丹利',
+      net: -53_269,
+      daysRanked: 21,
+    })
+    expect(result.brokers.note).toContain('不是上限也不是下限')
+    expect(result.brokers.note).toContain('不是整檔股票的淨買賣')
     expect(result.holders).toMatchObject({
       date: '2026-12-04',
       over1000Lots: { holders: 1469, ratioPercent: 84.17 },
@@ -471,6 +507,18 @@ describe('get_market_overview', () => {
         total: { buy: 363_540_670_269, sell: 402_275_056_373, net: -38_734_386_104 },
       },
     },
+    tpexInstitutional: {
+      ok: true as const,
+      value: {
+        date: '2026-12-04',
+        foreign: { buy: 0, sell: 0, net: -12_134_710_771 },
+        foreignDealer: { buy: 0, sell: 0, net: 0 },
+        trust: { buy: 0, sell: 0, net: 2_224_195_351 },
+        dealerSelf: { buy: 0, sell: 0, net: -174_584_345 },
+        dealerHedge: { buy: 0, sell: 0, net: -1_006_107_088 },
+        total: { buy: 0, sell: 0, net: -11_091_206_853 },
+      },
+    },
     futuresInstitutional: { ok: false as const, reason: '[taifex] http: HTTP 503' },
     putCall: {
       ok: true as const,
@@ -500,12 +548,135 @@ describe('get_market_overview', () => {
       trust: 74.05,
       total: -387.34,
     })
+    expect(result.postClose.tpexInstitutional).toMatchObject({ foreign: -121.35, total: -110.91 })
     expect(result.postClose.putCall).toMatchObject({ openInterestRatioPercent: 57.9 })
     expect(result.postClose.futuresInstitutional).toBeNull()
     expect(result.unavailable).toEqual([
       { part: 'futuresInstitutional', reason: '[taifex] http: HTTP 503' },
     ])
     expect(result.units.amounts).toContain('億元')
+  })
+})
+
+const futuresGroup = (openNet: number) => ({
+  openNet,
+  openNetValue: openNet * 8_000_000,
+  tradedNet: 0,
+  openNetChange1: 6608,
+  openNetChange5: null,
+  openNetChange20: null,
+  changeStreak: 1,
+  percentile: 0.12,
+})
+
+describe('get_derivatives_positioning', () => {
+  it('labels the contract, keeps lots, converts values to 億元 and passes the request through', async () => {
+    const asked: unknown[] = []
+    const data = fakeData({
+      derivatives: async (contract, days) => {
+        asked.push([contract, days])
+        return {
+          futures: {
+            ok: true,
+            value: {
+              days: [],
+              summary: {
+                date: '2026-12-07',
+                contract: '小型臺指',
+                historyFrom: '2025-12-08',
+                historyDays: 245,
+                foreign: futuresGroup(-96_978),
+                trust: futuresGroup(97_036),
+                dealer: futuresGroup(-1920),
+              },
+            },
+          },
+          options: {
+            ok: true,
+            value: {
+              days: [],
+              latest: {
+                date: '2026-12-07',
+                foreign: {
+                  callOpenNet: 13_390,
+                  putOpenNet: -5000,
+                  callOpenNetValue: 1_311_202_000,
+                  putOpenNetValue: -200_000_000,
+                  bullishValue: 1_511_202_000,
+                },
+                trust: {
+                  callOpenNet: 0,
+                  putOpenNet: 0,
+                  callOpenNetValue: 0,
+                  putOpenNetValue: 0,
+                  bullishValue: 0,
+                },
+                dealer: {
+                  callOpenNet: 0,
+                  putOpenNet: 0,
+                  callOpenNetValue: 0,
+                  putOpenNetValue: 0,
+                  bullishValue: 0,
+                },
+              },
+            },
+          },
+        }
+      },
+    })
+    const result = (
+      await call(data, 'get_derivatives_positioning', { contract: 'MXF', days: 5 })
+    ).json()
+    expect(asked).toEqual([['MXF', 5]])
+    expect(result.contract).toBe('小型臺指（小台）')
+    expect(result.futures.foreign).toMatchObject({ openNet: -96_978, percentile: 0.12 })
+    expect(result.futures.foreign.openNetValue億元).toBe(-7758.24)
+    expect(result.options.foreign.bullishValue億元).toBe(15.11)
+    expect(result.unavailable).toBeUndefined()
+  })
+})
+
+describe('get_options_open_interest', () => {
+  it('names the expiry kind, gives the ratio in percent, and errors when TAIFEX has nothing', async () => {
+    const data = fakeData({
+      optionsStructure: async () => ({
+        date: '2026-12-04',
+        expiries: [
+          {
+            expiry: '202612W2',
+            expiryDate: '2026-12-09',
+            callOpenInterest: 27_988,
+            putOpenInterest: 8333,
+            putCallRatio: 0.297741,
+            maxPain: 40_600,
+            callWalls: [{ strike: 40_800, openInterest: 6061 }],
+            putWalls: [],
+          },
+          {
+            expiry: '202612',
+            expiryDate: '2026-12-16',
+            callOpenInterest: 35_584,
+            putOpenInterest: 32_670,
+            putCallRatio: 0.918109,
+            maxPain: 42_000,
+            callWalls: [],
+            putWalls: [],
+          },
+        ],
+      }),
+    })
+    const result = (await call(data, 'get_options_open_interest', {})).json()
+    expect(result.expiries.map((e: { kind: string }) => e.kind)).toEqual([
+      '週選（週三到期）',
+      '月選',
+    ])
+    expect(result.expiries[0]).toMatchObject({ maxPain: 40_600, putCallRatioPercent: 29.77 })
+    expect(result.note).toContain('排除')
+    const none = await call(fakeData({}), 'get_options_open_interest', { date: '2026-12-05' })
+    expect(none.isError).toBe(true)
+    expect((await call(fakeData({}), 'get_options_open_interest', { date: '12/04' })).isError).toBe(
+      true,
+    )
   })
 })
 

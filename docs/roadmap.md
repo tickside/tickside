@@ -78,7 +78,9 @@
 - [x] 融資融券、借券賣出、券資比。
 - [x] 集保最新一週的大戶比例（打開分頁才抓，每代號存切片）。
 - [ ] 集保歷史週別：要自己累積，或逐週查詢（data-sources §7.2）。
-- [ ] 籌碼擴充：依 [research/chips-frontier.md](research/chips-frontier.md) §7 的順序，見 feature-gaps B16–B22。期貨法人歷史、選擇權最大痛點、主力進出排在最前。
+- [x] 籌碼擴充第一批的 core＋MCP（2026-12-07）：期貨與選擇權法人一年歷史（增減、連續天數、分位數、選擇權偏多偏空）、TXO 各到期日最大痛點與未平倉牆、主力進出與集中度、櫃買法人金額。MCP 新增 `get_derivatives_positioning`、`get_options_open_interest`。
+- [ ] 籌碼擴充第一批的擴充功能介面：籌碼分頁拆子分頁（法人／資券／集保／主力，ADR 0010 的拆分條件）、台指期詳情的期貨法人歷史與最大痛點、櫃買指數的籌碼分頁。
+- [ ] 籌碼擴充其餘：[research/chips-frontier.md](research/chips-frontier.md) §7 的 4、5、7、8（週月彙總、散戶多空比與大額交易人、全市場單日、自己累積），見 feature-gaps B19–B21。
 
 ### M6 市場深化與延伸
 

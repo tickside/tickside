@@ -25,6 +25,13 @@ import { fetchYahooSectorConstituents, fetchYahooSectorQuotes } from './yahoo/se
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
 import { fetchYahooInstitutionalHistory, fetchYahooMarginHistory } from './yahoo/chips'
 import { fetchTdccDistribution } from './tdcc/distribution'
+import {
+  fetchTaifexFuturesInstitutionalHistory,
+  fetchTaifexOptionsDaily,
+  fetchTaifexOptionsInstitutionalHistory,
+} from './taifex/downloads'
+import { fetchTpexInstitutionalTotals } from './tpex/institutional-totals'
+import { fetchYahooBrokerTrades } from './yahoo/broker-trades'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -190,5 +197,38 @@ describe('Yahoo weekly candles for US stocks', () => {
       return Math.floor((day.getTime() / 86_400_000 + 3) / 7) // Monday-based week number (UTC)
     })
     expect(new Set(weeks).size).toBe(weeks.length)
+  })
+})
+
+describe('TAIFEX download pages (futContractsDateDown, callsAndPutsDateDown, optDataDown)', () => {
+  it('serves a month of institutional futures and options positions in one request each', async () => {
+    const futures = await fetchTaifexFuturesInstitutionalHistory('TXF', '2026-11-02', '2026-12-04')
+    expect(futures.length).toBeGreaterThan(15)
+    expect(futures.at(-1)?.date).toBe('2026-12-04')
+    expect(futures.at(-1)?.foreign.openNet).toBe(-103_586)
+    const options = await fetchTaifexOptionsInstitutionalHistory('2026-11-24', '2026-12-04')
+    expect(options.at(-1)?.date).toBe('2026-12-04')
+  }, 60_000)
+
+  it('serves one day of TXO series with open interest', async () => {
+    const daily = await fetchTaifexOptionsDaily('2026-12-04')
+    const monthly = daily?.series.filter((s) => s.expiry === '202612' && s.right === 'call') ?? []
+    expect(monthly.reduce((sum, s) => sum + s.openInterest, 0)).toBe(35_584)
+  }, 60_000)
+})
+
+describe('TPEx institutional totals (insti/summary)', () => {
+  it('returns a dated day whose groups add up to the total', async () => {
+    const totals = await fetchTpexInstitutionalTotals('2026-12-04')
+    expect(totals?.total.net).toBe(-11_091_206_853)
+  })
+})
+
+describe('Yahoo broker trades (brokerTrades)', () => {
+  it('returns the latest days with top branches, newest last', async () => {
+    const days = await fetchYahooBrokerTrades('otc:6488', 5)
+    expect(days).toHaveLength(5)
+    expect(days.at(-1)!.date > days[0]!.date).toBe(true)
+    expect(days.at(-1)?.topBuyers.length).toBeGreaterThan(0)
   })
 })
