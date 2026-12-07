@@ -8,23 +8,32 @@ import {
   STATIC_ENTRIES,
   type DirectoryEntry,
 } from '@tickside/core/domain/directory'
-import { fetchTaiwanDirectory } from '@tickside/core/services/directory'
+import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/services/directory'
 
 const HOUR = 60 * 60_000
+const DEGRADED_STALE_MS = 5 * 60_000
 
 /**
  * Taiwan securities (TWSE + TPEx, ~2,400) plus the static indices and futures. Fetched only once
- * search is used (`enabled`), then kept for the day. One exchange failing still yields the other.
+ * search is used (`enabled`), then kept for half a day. One exchange failing still yields the
+ * other, but that partial list goes stale after a few minutes so the next search retries.
  */
 export function useLocalDirectory(enabled: MaybeRefOrGetter<boolean>) {
   return useQuery({
-    queryKey: ['directory', 'tw'] as const,
-    queryFn: ({ signal }): Promise<DirectoryEntry[]> => fetchTaiwanDirectory(signal),
+    // v2: the data became `TaiwanDirectory`; a persisted v1 array must not be read as one.
+    queryKey: ['directory', 'tw', 2] as const,
+    queryFn: ({ signal }): Promise<TaiwanDirectory> => fetchTaiwanDirectory(signal),
     enabled: computed(() => toValue(enabled)),
-    staleTime: 12 * HOUR,
+    staleTime: (query) => directoryStaleTime(query.state.data),
     gcTime: 24 * HOUR,
-    placeholderData: [...STATIC_ENTRIES],
+    placeholderData: { entries: [...STATIC_ENTRIES], missing: [] },
+    select: (data): DirectoryEntry[] => data.entries,
   })
+}
+
+/** A partial list (an exchange failed) is retried after a few minutes; a full one keeps 12 hours. */
+export function directoryStaleTime(data: TaiwanDirectory | undefined): number {
+  return data && data.missing.length > 0 ? DEGRADED_STALE_MS : 12 * HOUR
 }
 
 /** Remote US ticker lookup; runs only for latin queries. */

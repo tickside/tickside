@@ -10,6 +10,9 @@ import {
  * Which queries survive a closed popup, by the first segment of their key, and for how long.
  * Live data (quotes, intraday bars) is shown at once and refreshed by the normal polling; the
  * directory saves a ~680 KB download per open.
+ *
+ * Restored data skips `queryFn`, so a persisted query whose data shape changes must change its key
+ * too (e.g. append a version), or the old shape reaches `select` and the components.
  */
 const PERSISTED: Record<string, number> = {
   quotes: 24 * 60 * 60_000,

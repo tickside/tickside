@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
-import { realignNightBars } from '@tickside/core/compute/futures-night'
+import { realignFuturesNights } from '@tickside/core/compute/futures-night'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
-import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
-import { isInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { CandlePeriod } from '@tickside/core/domain/candle'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { isQuoteWindow } from '@tickside/core/domain/market'
 
 import { useMarketCalendars, type MarketCalendars } from './calendars'
@@ -44,23 +44,8 @@ export function useCandles(
     placeholderData: keepPreviousData,
     refetchInterval: () => pollWhileOpen(toValue(ids), calendars.value),
     // Futures minute bars come back with misdated night sessions (compute/futures-night.ts).
-    select: (data) => fixFuturesNights(data, toValue(period), calendars.value),
+    select: (data) => realignFuturesNights(data, toValue(period), calendars.value.fut ?? new Set()),
   })
-}
-
-function fixFuturesNights(
-  data: Partial<Record<InstrumentId, Candle[]>>,
-  period: CandlePeriod,
-  calendars: MarketCalendars,
-): Partial<Record<InstrumentId, Candle[]>> {
-  if (!period.endsWith('m') || period === 'm') return data
-  const result = { ...data }
-  for (const [id, bars] of Object.entries(data)) {
-    if (bars && isInstrumentId(id) && venueOf(id) === 'fut') {
-      result[id] = realignNightBars(bars, calendars.fut ?? new Set())
-    }
-  }
-  return result
 }
 
 /** Today's 1-minute bars (sparklines, intraday chart). */

@@ -8,7 +8,7 @@ import type { HolidayCalendar } from '@tickside/core/domain/market'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
 import { fetchTaiwanHolidays, usHolidayCalendar } from '@tickside/core/services/calendars'
 import { fetchCandles } from '@tickside/core/services/candles'
-import { fetchTaiwanDirectory } from '@tickside/core/services/directory'
+import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/services/directory'
 import { fetchMarketOverview, type MarketOverview } from '@tickside/core/services/market-overview'
 import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes'
 import { fetchStockChips, type StockChips } from '@tickside/core/services/stock-chips'
@@ -34,15 +34,27 @@ export interface MarketData {
 export type { QuoteBatch }
 
 const HOUR = 60 * 60_000
+const DEGRADED_TTL = 5 * 60_000
 
-/** A value fetched at most once per `ttlMs`; a failed fetch is not cached. */
-function cached<T>(ttlMs: number, load: () => Promise<T>): () => Promise<T> {
-  let entry: { at: number; value: Promise<T> } | null = null
+/**
+ * A value fetched at most once per TTL; a failed fetch is not cached. The TTL may depend on the
+ * value, so a degraded result is kept only briefly.
+ */
+function cached<T>(ttl: number | ((value: T) => number), load: () => Promise<T>): () => Promise<T> {
+  let entry: { at: number; ttlMs: number; value: Promise<T> } | null = null
   return () => {
-    if (!entry || Date.now() - entry.at > ttlMs) {
+    if (!entry || Date.now() - entry.at > entry.ttlMs) {
       const value = load()
-      entry = { at: Date.now(), value }
-      value.catch(() => (entry = null))
+      const current = { at: Date.now(), ttlMs: typeof ttl === 'number' ? ttl : 0, value }
+      entry = current
+      value.then(
+        (v) => {
+          if (typeof ttl === 'function') current.ttlMs = ttl(v)
+        },
+        () => {
+          if (entry === current) entry = null
+        },
+      )
     }
     return entry.value
   }
@@ -55,8 +67,14 @@ export function describeError(error: unknown): string {
 
 export function liveMarketData(): MarketData {
   // Search keeps working on venue:code ids and the static entries if both exchanges fail.
-  const directory = cached(12 * HOUR, () =>
-    fetchTaiwanDirectory().catch((): DirectoryEntry[] => [...STATIC_ENTRIES]),
+  // A list missing an exchange (or only the static entries) is retried after a few minutes.
+  const directory = cached(
+    (result: TaiwanDirectory) => (result.missing.length > 0 ? DEGRADED_TTL : 12 * HOUR),
+    () =>
+      fetchTaiwanDirectory().catch((): TaiwanDirectory => ({
+        entries: [...STATIC_ENTRIES],
+        missing: ['twse', 'tpex'],
+      })),
   )
   const twHolidays = new Map<number, () => Promise<HolidayCalendar>>()
   // TDCC publishes one 2.4 MB file a week; keep it for half a day.
@@ -86,7 +104,7 @@ export function liveMarketData(): MarketData {
       return (await fetchCandles([id], period, { futuresHolidays }))[id] ?? []
     },
     ranking: (kind, market) => fetchYahooRanking(kind, market),
-    directory,
+    directory: async () => (await directory()).entries,
     searchUs: (query) => searchYahooUs(query),
     holidays,
   }
