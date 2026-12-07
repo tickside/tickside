@@ -57,6 +57,7 @@ ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢�
 | [research/competitors.md](research/competitors.md) | 現有台股插件比較 |
 | [research/ystock-teardown.md](research/ystock-teardown.md) | yStock v2.6.1 拆解 |
 | [research/dingpan-teardown.md](research/dingpan-teardown.md) | 盯盤 v1.2.0 拆解 |
+| [research/chips-frontier.md](research/chips-frontier.md) | 籌碼方向的能力邊界：免費資料能做到哪（`tickside-scout` 產出） |
 
 ## 標記慣例
 

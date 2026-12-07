@@ -78,6 +78,7 @@
 - [x] 融資融券、借券賣出、券資比。
 - [x] 集保最新一週的大戶比例（打開分頁才抓，每代號存切片）。
 - [ ] 集保歷史週別：要自己累積，或逐週查詢（data-sources §7.2）。
+- [ ] 籌碼擴充：依 [research/chips-frontier.md](research/chips-frontier.md) §7 的順序，見 feature-gaps B16–B22。期貨法人歷史、選擇權最大痛點、主力進出排在最前。
 
 ### M6 市場深化與延伸
 

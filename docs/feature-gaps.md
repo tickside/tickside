@@ -28,7 +28,7 @@
 | B2 | **技術指標**（均線、KD、MACD、RSI、布林通道…） | 無 | 用 B1 的 OHLCV 在本機計算 | [已驗證] 資料足夠 |
 | B3 | **三大法人買賣超**（個股、連續天數） | 無 | 個股歷史：Yahoo `tradesWithQuoteStats`（210 日）；全市場逐日：證交所 RWD `T86`、櫃買 `tpex_3insti_daily_trading`；大盤合計：`BFI82U` | [已驗證]；core 已實作（Yahoo、BFI82U） |
 | B4 | **融資融券** | 無 | 個股歷史：Yahoo `creditsWithQuoteStats`（含借券賣出、資券互抵）；全市場逐日：證交所 `MI_MARGN` | [已驗證]；core 已實作（Yahoo） |
-| B5 | 集保大戶持股比例 | 無 | TDCC 開放資料 CSV（只有最新一週，約 2.4 MB）；歷史週別要逐週查詢 | [已驗證]；core 已實作最新一週；歷史要自己累積 |
+| B5 | 集保大戶持股比例 | 無 | TDCC 開放資料 CSV（只有最新一週，約 2.4 MB）；歷史週別要逐週查詢；Yahoo「大戶籌碼」頁內嵌 51 週千張大戶 | [已驗證]；core 已實作最新一週；一年以上要自己累積 |
 | B6 | **台指期、夜盤**（M1 起支援，見 ADR 0006） | Y 有，但需手動更新 | Yahoo `stockList`（`WTX&`）、期交所 MIS | [已驗證] |
 | B7 | **美股**（M1 起支援，見 ADR 0006） | Y 有，但靠爬 HTML | Yahoo `stockList` JSON（例如 `AAPL`） | [已驗證] |
 | B8 | **大盤總覽**（加權、櫃買、漲跌家數、類股漲跌、成交值） | 無 | Yahoo `stockList` 的 `indexMeta`（漲跌家數）、類股代號、MIS `mis_ohlc`（分時） | [已驗證] |
@@ -39,6 +39,13 @@
 | B13 | 注意股、處置股標示 | 無 | 證交所、櫃買公告 | [未驗證] |
 | B14 | 在網頁上選取或雙擊股票代號就跳出報價卡 | 只有 FinLab（用自家資料） | content script ＋ A | 可行 |
 | B15 | 損益計算更精確（最低手續費、當沖稅率、債券 ETF） | D 有簡化版 | 本機 | 可行 |
+| B16 | **期貨與選擇權法人的歷史**：未平倉增減、連續天數、三年分位數；外資選擇權偏多或偏空 | 無 | 期交所 `futContractsDateDown`、`callsAndPutsDateDown`（POST、Big5 CSV，一次三年） | [已驗證 2026-12-07]，見 [chips-frontier](research/chips-frontier.md) §3.1 |
+| B17 | **選擇權最大痛點、未平倉牆、各到期日 P/C** | 無 | 期交所 OpenAPI `DailyMarketReportOpt` 或 TXO CSV | [已驗證 2026-12-07]；要排除當天到期的序列 |
+| B18 | **主力進出與籌碼集中度**（前 15 大分點、一日與 N 日集中度、分點追蹤） | 無 | Yahoo `StockServices.brokerTrades`（30 日，非官方） | [已驗證 2026-12-07]；完整分點要驗證碼，不做 |
+| B19 | 散戶多空比（小台、微台）、大額交易人集中度、近遠月未平倉結構 | 無 | 期交所下載端點與 OpenAPI | [已驗證計算 2026-12-07] |
+| B20 | 法人與資券的週、月彙總（月資料回到 2017 年）、法人持股成本估算 | 無 | Yahoo `period=week`／`month` | [已驗證 2026-12-07]；`limit` 過大會靜默截掉最新資料 |
+| B21 | 當沖率、借券費率、外資持股與上限、大盤融資維持率 | 無 | 證交所 `TWTB4U`、`t13sa710`、`MI_QFIIS`、`MI_MARGN` | [已驗證 2026-12-07] |
+| B22 | 櫃買的法人買賣金額（補上櫃買指數的籌碼分頁） | 無 | 櫃買 `tpex_3insti_summary`、`insti/summary` | [已驗證 2026-12-07] |
 
 ## C. 設計時要先處理的事項
 
