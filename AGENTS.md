@@ -8,7 +8,7 @@
 
 **tickside**：台股看盤的瀏覽器擴充功能（Chrome / Edge，MV3），介面是 popup 加 side panel。
 
-- 功能定位在 yStock 與三竹之間。
+- 功能可以很多，用起來要輕；不以 yStock、三竹等既有產品劃定範圍。
 - 個人使用，免費、無伺服器，只用免費公開資料。
 - 產品定位詳見 [docs/vision.md](docs/vision.md)。
 
