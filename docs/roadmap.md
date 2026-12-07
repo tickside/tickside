@@ -14,7 +14,7 @@
 - **第一輪使用者檢視：完成**（2026-12-04）。
 - **新增提醒介面已改成緊湊表單**（使用者回饋與裁決 2026-12-04，見 DESIGN.md「提醒」）。
 - **Monorepo 與 MCP：完成**（2026-12-07，[ADR 0012](decisions/0012-monorepo-core-and-mcp.md)）。
-- **下一步**：提醒 v2 第二期 B（K 線條件，[plans/alerts-v2.md](plans/alerts-v2.md)），再 M5 籌碼（籌碼會成為詳情頁的一個分頁，ADR 0010）。
+- **進行中：補齊 core 的基本資料（含籌碼）**（使用者裁決 2026-12-07）。範圍與步驟見 [plans/core-data.md](plans/core-data.md)：資料正確性 → services 層與大盤資料 → 個股籌碼 → M5 籌碼畫面 → 提醒 B 期與盤後籌碼條件。
 
 ### 已完成
 
@@ -50,7 +50,7 @@
 - 詳情頁在報價到達前，標題只能顯示代號（名稱來自報價）；可以改用已載入的證券清單補名稱。
 - 設計審查的 P3（`.impeccable/critique/2026-12-04T07-48-05Z__src-app-app-vue.md` 的 F13–F25、F27，扣掉已順帶修掉的 F18、F20、F24）：基本分頁內容少、區塊標題重複分頁名、疊加頁面上底部區塊仍有底色、移除副圖沒有復原、toast 蓋住最後一列、分頁列＋不會直接改名、分時量柱太矮、群組分頁溢出沒有提示、popup 三個副圖時主圖太矮、證券清單在第一次輸入才抓、快捷鍵沒有彙總說明。
 - `.impeccable/surfaces/src-app-app-vue.md` 仍提到已改名的 `IndexStrip.vue`，下次跑 impeccable 時更新。
-- MCP 後續工具：類股與成分股、基本面與除權息、新聞；籌碼資料隨 M5 一起加。多個 MCP 程序的限流不共享，見 [architecture/mcp.md](architecture/mcp.md)「開放問題」。
+- MCP 後續工具：類股與成分股、基本面與除權息、新聞（籌碼與大盤資料在 [plans/core-data.md](plans/core-data.md)）。多個 MCP 程序的限流不共享，見 [architecture/mcp.md](architecture/mcp.md)「開放問題」。
 - 台指期在日盤收盤到夜盤開盤之間（約 14:50 起）顯示「—」：[已驗證 2026-12-04 14:51] Yahoo `stockList` 這段時間對 `WTX&` 回傳 `price: "-"`。應該保留最後的報價或改用期交所來源（M6 的期交所備援）。
 
 ## 里程碑
@@ -92,7 +92,6 @@
 
 | 事項 | 類型 | 所在文件 |
 |---|---|---|
-| 下一步先做提醒 B 期，還是先補 core 的資料（大盤籌碼、期貨結構、跨市場）並加上組合層；agent 已提出評估，待使用者裁決（2026-12-07） | 產品決策 | 本文「目前狀態」 |
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
 | 需要 cookie 的端點能否在擴充功能內使用 | 技術（未驗證） | [architecture/data-layer.md](architecture/data-layer.md) |
 | MIS `pz`、`ps` 等欄位的確切含意 | 外部事實（未驗證） | [research/data-sources.md](research/data-sources.md) §1.1 |
