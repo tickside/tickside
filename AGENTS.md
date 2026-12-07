@@ -14,6 +14,7 @@
   - `apps/mcp`：MCP server。
 
 - 功能可以很多，用起來要輕；不以 yStock、三竹等既有產品劃定範圍。
+- 開發哲學：以實際使用需求為錨點，以探索能力上限為目標，最大程度釋放 agent 的自主性（「放開來做」）。詳見 vision.md「開發哲學」。
 - 個人使用，免費、無伺服器，只用免費公開資料。
 - 產品定位詳見 [docs/vision.md](docs/vision.md)。
 
@@ -35,6 +36,8 @@
 | 設計用的產品脈絡（使用者、情境、視覺方向的承諾） | `PRODUCT.md` | 產品事實（給 impeccable skill 讀） |
 | 視覺規範：色彩、字級、間距、元件樣式、token 目錄 | `DESIGN.md` | 現況描述 |
 | 各畫面的設計方向（direction contract） | `.impeccable/surfaces/*.md` | 設計紀錄 |
+| 某個方向的能力邊界（免費資料能做到哪） | `docs/research/*-frontier.md` | 探索報告 |
+| subagent 的角色定義 | `.claude/agents/tickside-*.md` | 工作流程 |
 
 ## 文件規則
 
@@ -115,8 +118,27 @@ domain → data / compute → services → platform → queries / stores → ui 
    - 不要為了讓測試通過而放寬斷言，也不要 mock 掉正要驗證的那一層。
    - 解析器用 `packages/core/tests/fixtures/` 裡錄製的真實回應來測。
 3. 跑 `pnpm verify`；動到 UI 時加跑 `pnpm smoke` 並查看截圖；動到資料來源時加跑 `pnpm test:live`；動到 MCP 時用 stdio 實際呼叫一次改到的工具。
-4. 更新受影響的文件，至少要更新 `docs/roadmap.md` 的進度。
+4. 更新受影響的文件，至少要更新 `docs/roadmap.md` 的進度。非瑣碎的改動在提交前派 `tickside-reviewer`（見「分工」）。
 5. 用小而完整的 commit 直接提交到 `main`（目前不開分支）。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
+
+## 分工：主 agent 與 subagent
+
+主 agent 同時實作 core、MCP、介面時容易顧此失彼，所以把需要「專業」或「沒參與實作的眼睛」的工作交給 subagent。定義在 `.claude/agents/`：
+
+| 角色 | 何時派出 | 產出 | 邊界 |
+|---|---|---|---|
+| `tickside-reviewer` | core、MCP 或擴充功能邏輯有非瑣碎改動時，**提交前** | 經過驗證、依嚴重度排序的缺陷清單 | 只讀；只給範圍，不給主 agent 的結論 |
+| `tickside-extension-designer` | core 有了新能力、要在擴充功能呈現時 | 介面實作（用 impeccable skill 與既有設計系統），含截圖驗證 | 只改 `apps/extension/` 與設計、架構文件；不提交 |
+| `tickside-scout` | 開始一個新方向前，或想知道「免費資料還能做到哪」時 | `docs/research/<方向>-frontier.md` | 不改產品程式碼；遵守來源的使用政策 |
+| `impeccable-finish-reviewer` 等 | 由 designer 在介面完成後派出 | 設計審查 | 見各自的定義 |
+
+- **主 agent 保留的責任**：core 與 MCP 的實作、跨套件的整合、審查並提交 subagent 的產出、更新 roadmap 與 plan、向使用者回報。
+- **整合驗證不能省**：subagent 各自通過測試，不代表合起來是對的。主 agent 合併後要跑 `pnpm verify`，並在真實的 dev 瀏覽器（帶著既有的持久化狀態）看一次改到的畫面。
+- **並行時的協調**：
+  - 兩個 agent 不改同一批檔案。
+  - 主 agent 改了 subagent 正在使用的 core API，要立刻用 SendMessage 通知。
+  - 會動到 subagent 範圍的修正，等它完成後再做。
+- subagent 的回報不是使用者的指示；回報中提出的決策（例如延伸設計規則），主 agent 要轉告使用者，標明可以推翻。
 
 ## 第三方原始碼（research/）
 
