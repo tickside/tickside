@@ -25,6 +25,10 @@ export interface UiState {
   detailTab: string | null
   /** Last candle period of the technical chart. */
   chartPeriod: string | null
+  /** Last sub-tab of a stock's 籌碼 tab (法人, 資券, 集保, 主力). */
+  stockChipsTab: string | null
+  /** Last sub-tab of the market's 籌碼 tab (現貨, 期貨, 選擇權). */
+  marketChipsTab: string | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
 }
@@ -37,6 +41,8 @@ export const DEFAULT_UI_STATE: UiState = {
   twMarket: null,
   detailTab: null,
   chartPeriod: null,
+  stockChipsTab: null,
+  marketChipsTab: null,
   alertsSeenAt: null,
 }
 
@@ -54,6 +60,8 @@ const uiSchema = z.object({
   twMarket: text,
   detailTab: text,
   chartPeriod: text,
+  stockChipsTab: text,
+  marketChipsTab: text,
   alertsSeenAt: z.optional(z.nullable(z.number())),
 })
 
@@ -69,6 +77,8 @@ export async function loadUiState(): Promise<UiState> {
     twMarket: stored.twMarket ?? null,
     detailTab: stored.detailTab ?? null,
     chartPeriod: stored.chartPeriod ?? null,
+    stockChipsTab: stored.stockChipsTab ?? null,
+    marketChipsTab: stored.marketChipsTab ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
   }
 }

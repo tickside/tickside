@@ -10,7 +10,7 @@ import type {
 import { loadHolderSlice, saveHolderSlice } from '@/platform/user-data/holders-cache-storage'
 
 import { holderSliceFresh, institutionalView, loadHolders, marginView } from './chips'
-import { hasMarketChips, hasStockChips } from './chips-scope'
+import { hasMarketChips, hasStockChips, hasTpexChips } from './chips-scope'
 
 const fetchTable = vi.hoisted(() => vi.fn<() => Promise<Map<string, ShareholderDistribution>>>())
 vi.mock('@tickside/core/data/sources/tdcc/distribution', () => ({
@@ -43,6 +43,9 @@ describe('hasStockChips / hasMarketChips', () => {
     expect(hasMarketChips('tse:t00')).toBe(true)
     expect(hasMarketChips('fut:WTX&')).toBe(true)
     expect(hasMarketChips('otc:o00')).toBe(false)
+    expect(hasTpexChips('otc:o00')).toBe(true)
+    expect(hasTpexChips('tse:t00')).toBe(false)
+    expect(hasTpexChips('otc:6488')).toBe(false)
   })
 })
 

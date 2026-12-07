@@ -7,7 +7,7 @@ import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instr
 import { marketOf } from '@tickside/core/domain/market'
 import { hasNewsFeed } from '@tickside/core/domain/news'
 import { change, changeRatio } from '@tickside/core/domain/quote'
-import { hasMarketChips, hasStockChips } from '@/queries/chips-scope'
+import { hasMarketChips, hasStockChips, hasTpexChips } from '@/queries/chips-scope'
 import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
 import { describeFailure } from '@/queries/errors'
@@ -40,14 +40,20 @@ const TechnicalPanel = defineAsyncComponent({
   loadingComponent: loading,
   delay: 0,
 })
-// 籌碼: a stock's own chips, or the market's for TAIEX and its futures. Lazy like the charts.
-const ChipsPanel = defineAsyncComponent({
-  loader: () => import('./ChipsPanel.vue'),
+// 籌碼: a stock's own chips, the market's for TAIEX and its futures, TPEx's totals for its index.
+// Lazy like the charts.
+const StockChipsPanel = defineAsyncComponent({
+  loader: () => import('./chips/StockChipsPanel.vue'),
   loadingComponent: loading,
   delay: 0,
 })
 const MarketChipsPanel = defineAsyncComponent({
-  loader: () => import('./MarketChipsPanel.vue'),
+  loader: () => import('./chips/MarketChipsPanel.vue'),
+  loadingComponent: loading,
+  delay: 0,
+})
+const TpexChipsPanel = defineAsyncComponent({
+  loader: () => import('./chips/MarketInstitutionalSection.vue'),
   loadingComponent: loading,
   delay: 0,
 })
@@ -82,7 +88,9 @@ const tabs = computed(() => [
   { id: 'intraday', label: '走勢' },
   { id: 'technical', label: '技術' },
   ...(isStock.value ? [{ id: 'fundamentals', label: '基本' }] : []),
-  ...(hasStockChips(props.instrumentId) || hasMarketChips(props.instrumentId)
+  ...(hasStockChips(props.instrumentId) ||
+  hasMarketChips(props.instrumentId) ||
+  hasTpexChips(props.instrumentId)
     ? [{ id: 'chips', label: '籌碼' }]
     : []),
   ...(hasNewsFeed(props.instrumentId) ? [{ id: 'news', label: '新聞' }] : []),
@@ -246,7 +254,9 @@ const tab = computed({
     </TabsContent>
 
     <TabsContent value="chips">
-      <ChipsPanel v-if="hasStockChips(instrumentId)" :instrument-id="instrumentId" />
+      <StockChipsPanel v-if="hasStockChips(instrumentId)" :instrument-id="instrumentId" />
+      <!-- One section, no sub-tabs; pt-2 stands in for the sub-tab row's space above it. -->
+      <TpexChipsPanel v-else-if="hasTpexChips(instrumentId)" market="tpex" class="pt-2 pb-3" />
       <MarketChipsPanel v-else />
     </TabsContent>
 

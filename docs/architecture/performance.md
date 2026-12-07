@@ -40,10 +40,12 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 - **排行與類股**：只有切到該區塊才抓，離開就停止（ADR 0008）。排行一次 30 名、盤中每 30 秒；法人排行一天一次（1 小時內不重抓）。類股一個請求查完同一市場的所有類股指數，盤中每 15 秒；成分股每 30 檔一個請求，盤中每 30 秒。
 - **背景**：每 30 秒醒來一次；只抓「有未觸發提醒的商品」加上 badge 的三個指數，而且只限正在交易的市場。夜間與假日（且已經顯示過 badge）時只讀一次 storage 就結束。
 - **詳情頁的分頁**：只掛載目前的分頁（ADR 0010），所以新聞、評價、K 線只有打開該分頁時才抓；新聞 10 分鐘內不重抓。
-- **籌碼分頁**（`queries/chips.ts`、`queries/market-chips.ts`）：分頁的程式是獨立 chunk（`ChipsPanel`、`MarketChipsPanel`），詳情頁只用 `queries/chips-scope.ts` 判斷要不要顯示這個分頁，不會把資料來源打進詳情頁的 chunk。
-  - 個股：法人與資券各一個 Yahoo 請求（21 個交易日，夠算 20 日合計），集保另一個 query，三個區塊各自出現，集保的下載不會擋住另外兩塊。
-  - 大盤（加權、台指期近月）：證交所法人金額、期交所期貨法人、Put/Call 比各一個小請求；期現價差用頁面原本就在輪詢的報價，只多一個商品的報價請求。
-  - 都是盤後資料：分頁開著時 30 分鐘重抓一次，`staleTime` 也是 30 分鐘；不寫入開啟時的快照。
+- **籌碼分頁**（`queries/chips.ts`、`queries/market-chips.ts`）：分頁的程式是獨立 chunk（`StockChipsPanel`、`MarketChipsPanel`、櫃買指數的 `MarketInstitutionalSection`），詳情頁只用 `queries/chips-scope.ts` 判斷要不要顯示這個分頁，不會把資料來源打進詳情頁的 chunk。分頁內再分子分頁，**只有選中的子分頁會掛載並抓資料**。
+  - 個股：法人與資券各一個 Yahoo 請求（21 個交易日，夠算 20 日合計）；集保另一個 query，見下方「大型資料」；主力是一個 Yahoo `brokerTrades` 請求（30 個交易日），集中度的分母（每日成交量）用日 K：以技術分頁同一個 query key 取（`candleKeys.list('d', [id])`，也會被持久化），一分鐘內抓過就直接用，否則抓一次；取不到時只有集中度變成「—」，分點照常顯示。
+  - 大盤（加權、台指期近月）：現貨是證交所法人金額一個小請求。期貨是期交所下載端點的一年台指期法人（一個 POST，約 750 列 CSV，query 只留每天三個淨額與摘要），期現價差用頁面原本就在輪詢的報價，只多一個商品的報價請求。選擇權是三個 query：法人買賣權（一個 POST，約 54 個日曆日）、Put/Call 比（OpenAPI）、未平倉結構（`optDataDown` 一天約 600 KB；還沒公布時先查到只有表頭的空回應，再往前一天）。
+  - 櫃買指數：櫃買法人金額一個小請求。
+  - 都是盤後資料：分頁開著時 30 分鐘重抓一次，`staleTime` 也是 30 分鐘；選擇權未平倉結構因為每次約 600 KB，改成 60 分鐘。都不寫入開啟時的快照，query 只保留畫面要的摘要（原始 CSV 在 queryFn 裡解析完就丟）。
+  - 期交所下載端點（`www.taifex.com.tw`）是另一個主機，有自己的限流器（每 3 秒 2 個請求）；期貨與選擇權子分頁同時有兩到三個請求，可能要排隊一下。
 - **自選清單的技術欄位**（距月線、5 日、52 週）：只有選到「技術」檢視或自訂了這些欄位時才抓日 K。日 K 一抓到就縮減成每檔約 25 個數字（`compute/technical.ts` 的 `dailyReference`），快取 30 分鐘、不輪詢；畫面上的數值由即時報價即時重算，所以不必反覆抓歷史資料。
   - 資料更新後 2 秒寫入一次，頁面隱藏時立即寫入；mount 前先還原，並保留原本的 `updatedAt`，所以過期的資料會先顯示、再立刻重抓。
   - 被保存的資料形狀改變時，要調高 `CACHE_VERSION`，舊快照就會被忽略。
@@ -68,7 +70,8 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 | 報價、五檔 | 5 秒 |
 | 分時走勢 | 60 秒 |
 | 日 K | 盤中 60 秒更新最後一根，其餘快取一天 |
-| 法人、融資券、期貨法人、Put/Call 比 | 盤後資料；只在籌碼分頁開著時抓，30 分鐘重抓一次 |
+| 法人、融資券、主力、期貨與選擇權法人、Put/Call 比 | 盤後資料；只在籌碼的該子分頁開著時抓，30 分鐘重抓一次 |
+| 選擇權未平倉結構（約 600 KB） | 只在選擇權子分頁開著時抓，60 分鐘重抓一次 |
 | 集保 | 每週；每個代號存一份切片，新的一週可能出現前不重抓 |
 
 - popup 與 side panel 同時開著時，會各自輪詢一次，請求數變成兩倍，限流器會擋住超量。取捨見 [ADR 0005](../decisions/0005-polling-in-pages.md)。
@@ -130,6 +133,7 @@ HMR 會反覆重新掛載元件，popup 每次打開也是重新載入。以下�
 - 新增的來源都要有自己的限流器，dev 下出錯時，打爆上游的上限就是限流額度。
 - `pnpm dev` 使用固定的瀏覽器 profile（`apps/extension/.wxt/chrome-data/`），重開後擴充功能的 storage 仍會保留。要乾淨的環境時，刪除這個資料夾即可。
 - [已驗證 2026-12-07，WXT 0.21.5、Chrome 158] background 的程式一改，WXT 會 reload 擴充功能，結果擴充功能變成**停用**，重開 `pnpm dev` 後也維持停用。到 `chrome://extensions` 重新啟用即可，或在該頁執行 `chrome.management.setEnabled(<id>, true)`。
+- [已驗證 2026-12-07，同上] 改 `wxt.config.ts`（manifest）時更嚴重：擴充功能先被停用，接著從 `chrome.management` 消失。用 CDP 的 `Extensions.loadUnpacked` 載回 `.output/chrome-mv3-dev` 即可，id 不變，local 與 sync storage 都還在。
 - 要讓 agent 用 CDP 操作 dev 瀏覽器：在 git-ignored 的 `apps/extension/web-ext.config.ts` 用 `defineWebExtConfig` 的 `chromiumArgs` 加上 `--remote-debugging-port=<port>`，並同時帶上 `--user-data-dir=./.wxt/chrome-data`。
 
 ## 量測方式

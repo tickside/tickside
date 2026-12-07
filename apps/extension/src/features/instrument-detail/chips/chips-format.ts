@@ -53,6 +53,19 @@ export function formatRatio(ratio: number | null | undefined): string {
   return ratio == null ? '—' : `${(ratio * 100).toFixed(2)}%`
 }
 
+/** A signed ratio as a percentage with two decimals: −0.0827 → −8.27%, 0 → 0.00%. */
+export function formatSignedRatio(ratio: number | null | undefined): string {
+  if (ratio == null) return '—'
+  const percent = (Math.abs(ratio) * 100).toFixed(2)
+  // Rounding can turn a tiny value into 0.00; it then carries no sign, like an exact 0.
+  return `${percent === '0.00' ? '' : signOf(ratio)}${percent}%`
+}
+
+/** A percentile rank (0–1) as a whole percent: 0.0833 → 8%, 1 → 100%. */
+export function formatPercentile(rank: number | null | undefined): string {
+  return rank == null ? '—' : `${Math.round(rank * 100)}%`
+}
+
 /** A change of a ratio in percentage points, signed: 0.0002 → +0.02. */
 export function formatPointChange(change: number | null | undefined): string {
   if (change == null) return '—'
@@ -65,6 +78,12 @@ export function formatPointChange(change: number | null | undefined): string {
 export function formatStreak(streak: number): string {
   if (streak === 0) return '—'
   return `${streak > 0 ? '連買' : '連賣'} ${Math.abs(streak)}`
+}
+
+/** Consecutive days a position grew or shrank: 3 → 連增 3, −2 → 連減 2, 0 → —. */
+export function formatChangeStreak(streak: number): string {
+  if (streak === 0) return '—'
+  return `${streak > 0 ? '連增' : '連減'} ${Math.abs(streak)}`
 }
 
 /** `2026-12-04` → `12/4`. */

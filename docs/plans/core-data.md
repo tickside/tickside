@@ -25,7 +25,7 @@
 | 2 | core 新增 `services/` 層（ADR 0013）。第一批：報價（MIS 失敗時改用 Yahoo）、證券清單、休市日，兩個 app 原本重複的程式碼一起收進來；大盤快照（指數、漲跌家數、法人合計、期貨法人、Put/Call 比、跨市場）；MCP 新增 `get_market_overview` | 完成（2026-12-07）。跨市場只做 VIX、費半、那斯達克、標普 500；美元兌台幣、美股期貨要先決定 venue，移到 M6 |
 | 3 | 個股籌碼進 core：Yahoo 單檔歷史（法人、融資券、借券）、集保最新一週、發布時刻表與狀態（`domain/publication.ts`）、`services/stock-chips.ts`；ATR、OBV、乖離率、均量；MCP 新增 `get_stock_chips` | 完成（2026-12-07） |
 | 4 | M5 籌碼畫面：詳情頁的籌碼分頁（ADR 0010）。台股個股與 ETF 顯示法人、資券、集保；加權與台指期近月顯示大盤籌碼（上市法人金額、期貨法人、期現價差、Put/Call 比）。`openapi.taifex.com.tw` 加進白名單 | 完成（2026-12-07） |
-| 4b | 籌碼擴充第一批（chips-frontier §7 的 1、2、3、6）：期交所下載端點、TXO 最大痛點、Yahoo 主力進出、櫃買法人金額；`services/derivatives.ts`；MCP 新增兩個工具，`get_stock_chips`、`get_market_overview` 各加一塊 | core＋MCP 完成（2026-12-07）；擴充功能介面待做 |
+| 4b | 籌碼擴充第一批（chips-frontier §7 的 1、2、3、6）：期交所下載端點、TXO 最大痛點、Yahoo 主力進出、櫃買法人金額；`services/derivatives.ts`；MCP 新增兩個工具，`get_stock_chips`、`get_market_overview` 各加一塊 | 完成（2026-12-07），含擴充功能介面 |
 | 5 | 提醒 B 期加盤後籌碼條件（[alerts-v2.md](alerts-v2.md) 的 B、D 期） | |
 
 ## 已知的設計問題
@@ -34,9 +34,7 @@
   - 全市場逐日資料（選股）留到 M7。
 - **發布時刻還沒實測**：`domain/publication.ts` 的門檻刻意設得晚（法人 18:00、融資券 22:00），寧可晚一點判定，也不要把還沒發布誤報成過期。要在交易日傍晚實際量測 Yahoo 與證交所的更新時間，再把門檻收緊。
 - **籌碼畫面還缺的資料**（第 4 步發現）：
-  - 期貨法人歷史、櫃買法人金額：core 已接（第 4b 步），擴充功能還沒呈現。
-  - 擴充功能要 POST 期交所下載端點，`https://www.taifex.com.tw/*` 還沒加進 `DATA_SOURCE_HOSTS`。[推論] 不需要 cookie，加 host 權限就能用，尚未在擴充功能內實測。
-  - 期交所的公布時刻還沒列進 `PUBLISHED_BY`，期貨法人與 Put/Call 比只標日期，沒有「今日 HH:MM 後公布」。下載端點的未平倉約 14:45 補上（單日觀測），可作為門檻的起點。
+  - 期交所、櫃買法人、Yahoo 主力進出的公布時刻還沒列進 `PUBLISHED_BY`，這些區塊只標日期，沒有「今日 HH:MM 後公布」。觀測值與待辦見 roadmap M5「籌碼畫面的後續」。
 - **跨市場代號放在哪個 venue**：`USDTWD=X`、`ES=F` 不屬於現有任何市場，時段與幣別都和 `us` 不同。
 - **發布時刻**（portfolio-watcher 的紀錄，未在本專案驗證）：
   - 法人：收盤當天傍晚。

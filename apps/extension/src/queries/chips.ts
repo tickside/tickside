@@ -2,21 +2,32 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import {
+  brokerConcentration,
+  brokerTotals,
   changeOver,
   holderConcentration,
   summarizeInstitutional,
   summarizeMargin,
+  volumesByTaipeiDate,
   type HolderConcentration,
   type InstitutionalSummary,
   type MarginSummary,
 } from '@tickside/core/compute/chips'
 import { fetchTdccDistribution } from '@tickside/core/data/sources/tdcc/distribution'
 import {
+  BROKER_HISTORY_MAX_DAYS,
+  fetchYahooBrokerTrades,
+} from '@tickside/core/data/sources/yahoo/broker-trades'
+import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
+import type { Candle } from '@tickside/core/domain/candle'
+import {
   fetchYahooInstitutionalHistory,
   fetchYahooMarginHistory,
 } from '@tickside/core/data/sources/yahoo/chips'
 import type {
+  BrokerFlow,
   ShareholderDistribution,
+  StockBrokerDay,
   StockInstitutionalDay,
   StockMarginDay,
 } from '@tickside/core/domain/chips'
@@ -28,6 +39,7 @@ import {
   type HolderSlice,
 } from '@/platform/user-data/holders-cache-storage'
 
+import { CANDLE_POLL_MS, candleKeys } from './candles'
 import { hasStockChips } from './chips-scope'
 
 /**
@@ -186,5 +198,116 @@ export function useStockHolders(id: MaybeRefOrGetter<InstrumentId>) {
     },
     enabled: computed(() => hasStockChips(toValue(id))),
     staleTime: HOLDERS_RECHECK_MS,
+  })
+}
+
+/** The windows the 主力 section reports: the latest day, then 5, 20 and all 30 days fetched. */
+export const BROKER_PERIODS = [1, 5, 20, 30] as const
+export type BrokerPeriod = (typeof BROKER_PERIODS)[number]
+
+export interface BrokersView {
+  /** Oldest first, up to 30 trading days. */
+  days: StockBrokerDay[]
+  /** Σ of each day's top-15 net (lots) over the last 1, 5, 20 days; `null` with fewer days. */
+  net: Record<1 | 5 | 20, number | null>
+  /** `brokerConcentration` over 1, 5, 20 days; `null` without the days or their volumes. */
+  concentration: Record<1 | 5 | 20, number | null>
+  /** The daily volumes could not be fetched, so every concentration is missing. */
+  volumeMissing: boolean
+}
+
+/** Daily volume (lots) by Taipei trading date; `null` when there are no bars to divide by. */
+export function volumeByDate(bars: readonly Candle[]): Map<string, number> | null {
+  return bars.length === 0 ? null : volumesByTaipeiDate(bars)
+}
+
+export function brokersView(
+  days: StockBrokerDay[],
+  volumes: ReadonlyMap<string, number> | null,
+): BrokersView | null {
+  if (days.length === 0) return null
+  const net = (n: number) =>
+    days.length < n ? null : days.slice(-n).reduce((sum, day) => sum + day.net, 0)
+  const concentration = (n: number) => (volumes ? brokerConcentration(days, volumes, n) : null)
+  return {
+    days,
+    net: { 1: net(1), 5: net(5), 20: net(20) },
+    concentration: { 1: concentration(1), 5: concentration(5), 20: concentration(20) },
+    volumeMissing: volumes === null,
+  }
+}
+
+export interface BrokerRow {
+  name: string
+  /** Lots; for one day the branch's own buy and sell, otherwise not known. */
+  buy: number | null
+  sell: number | null
+  net: number
+  /** Days the branch ranked in the top 15 either way, of `period`. */
+  days: number
+}
+
+const oneDayRow = (flow: BrokerFlow): BrokerRow => ({ ...flow, days: 1 })
+
+/**
+ * The branches with the largest net buying and selling over the last `period` days. For one day
+ * these are Yahoo's top 15 each way, exact; over more days they are `brokerTotals`, which only
+ * sees the days a branch ranked: an approximation, neither a lower nor an upper bound.
+ */
+export function brokerRanking(
+  days: readonly StockBrokerDay[],
+  period: BrokerPeriod,
+): { buyers: BrokerRow[]; sellers: BrokerRow[]; span: number } {
+  const span = Math.min(period, days.length)
+  if (period === 1) {
+    const last = days.at(-1)
+    return {
+      buyers: (last?.topBuyers ?? []).filter((f) => f.net > 0).map(oneDayRow),
+      sellers: (last?.topSellers ?? []).filter((f) => f.net < 0).map(oneDayRow),
+      span,
+    }
+  }
+  const totals = brokerTotals(days.slice(-span)).map((t): BrokerRow => ({
+    ...t,
+    buy: null,
+    sell: null,
+  }))
+  return {
+    buyers: totals.filter((t) => t.net > 0),
+    sellers: totals.filter((t) => t.net < 0).toReversed(),
+    span,
+  }
+}
+
+/**
+ * Yahoo 主力進出 for the last 30 trading days (one request), with the daily volumes the
+ * concentration divides by. The volumes come from the daily bars the 技術 tab caches under the same
+ * key, so a recently opened chart costs nothing; a failure there only blanks the concentration.
+ */
+export function useStockBrokers(id: MaybeRefOrGetter<InstrumentId>) {
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: computed(() => ['chips', 'brokers', toValue(id)] as const),
+    queryFn: async ({ signal }) => {
+      const instrument = toValue(id)
+      const [days, volumes] = await Promise.all([
+        fetchYahooBrokerTrades(instrument, BROKER_HISTORY_MAX_DAYS, signal),
+        client
+          .fetchQuery({
+            queryKey: candleKeys.list('d', [instrument]),
+            queryFn: ({ signal: barsSignal }) => fetchYahooCandles([instrument], 'd', barsSignal),
+            // A bar fetched mid-session lacks the close: reuse only a fresh one.
+            staleTime: CANDLE_POLL_MS,
+          })
+          .then(
+            (bars) => volumeByDate(bars[instrument] ?? []),
+            () => null,
+          ),
+      ])
+      return brokersView(days, volumes)
+    },
+    enabled: computed(() => hasStockChips(toValue(id))),
+    staleTime: POST_CLOSE_STALE_MS,
+    refetchInterval: POST_CLOSE_STALE_MS,
   })
 }

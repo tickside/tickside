@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  formatChangeStreak,
+  formatPercentile,
   formatPointChange,
   formatRatio,
+  formatSignedRatio,
   formatSignedCount,
   formatSignedYi,
   formatStreak,
@@ -48,6 +51,27 @@ describe('chips formatting', () => {
     expect(formatStreak(3)).toBe('連買 3')
     expect(formatStreak(-2)).toBe('連賣 2')
     expect(formatStreak(0)).toBe('—')
+  })
+
+  it('signs ratios like the other figures, without signing a value that rounds to zero', () => {
+    // 2330 on 12/4: top-15 net −2,206 of 26,667 lots (Yahoo tradeVolumeRate 0.0827).
+    expect(formatSignedRatio(-2206 / 26667)).toBe('−8.27%')
+    expect(formatSignedRatio(0.0827)).toBe('+8.27%')
+    expect(formatSignedRatio(-0.00004)).toBe('0.00%')
+    expect(formatSignedRatio(null)).toBe('—')
+  })
+
+  it('shows a percentile rank as a whole percent', () => {
+    expect(formatPercentile(0.0833)).toBe('8%')
+    expect(formatPercentile(0)).toBe('0%')
+    expect(formatPercentile(1)).toBe('100%')
+    expect(formatPercentile(null)).toBe('—')
+  })
+
+  it('names whether a position grew or shrank', () => {
+    expect(formatChangeStreak(3)).toBe('連增 3')
+    expect(formatChangeStreak(-2)).toBe('連減 2')
+    expect(formatChangeStreak(0)).toBe('—')
   })
 
   it('shortens dates without leading zeros', () => {

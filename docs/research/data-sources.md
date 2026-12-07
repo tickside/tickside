@@ -452,6 +452,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 - 期交所下載端點（`POST www.taifex.com.tw/cht/3/…`）：`packages/core/src/data/sources/taifex/downloads.ts`。
   - 接了 `futContractsDateDown`（TXF、MXF、TMF）、`callsAndPutsDateDown`（TXO）、`optDataDown`（`down_type=1`、TXO 單日）。
   - 和 OpenAPI 分開限流：每 3 秒最多 2 個請求（`taifex/client.ts`）。
+  - [已驗證 2026-12-07，Chrome 158 擴充功能頁] 擴充功能直接 `fetch` POST 下載端點可用，不帶 cookie；host 已加進 `apps/extension/wxt.config.ts` 的 `DATA_SOURCE_HOSTS`。
   - [已驗證 2026-12-07] 法人 CSV 的金額欄單位是千元；`optDataDown` 的未平倉只在 `一般` 交易時段的列有值，`盤後` 的列是 `-`。
   - [已驗證 2026-12-07] 查沒有資料的日子（週末、還沒公布）時回傳只有表頭的 CSV，不是錯誤頁；`fetchTaifexOptionsDaily` 回 `null`。
 - 櫃買 `insti/summary?type=Daily&response=json`：`packages/core/src/data/sources/tpex/institutional-totals.ts`。

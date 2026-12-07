@@ -10,6 +10,8 @@ const DATA_SOURCE_HOSTS = [
   'https://www.tpex.org.tw/*',
   'https://mis.taifex.com.tw/*',
   'https://openapi.taifex.com.tw/*',
+  // Download pages (POST forms answering Big5 CSV): institutional history, TXO daily report.
+  'https://www.taifex.com.tw/*',
   'https://tw.stock.yahoo.com/*',
   'https://opendata.tdcc.com.tw/*',
 ]

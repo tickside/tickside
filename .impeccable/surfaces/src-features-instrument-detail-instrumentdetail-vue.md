@@ -2,7 +2,7 @@
 version: 1
 slug: "src-features-instrument-detail-instrumentdetail-vue"
 primary_target: "src/features/instrument-detail/InstrumentDetail.vue"
-related_targets: ["src/features/instrument-detail/ChipsPanel.vue","src/features/instrument-detail/MarketChipsPanel.vue","src/features/instrument-detail/PostCloseHeading.vue"]
+related_targets: ["src/features/instrument-detail/chips/StockChipsPanel.vue","src/features/instrument-detail/chips/MarketChipsPanel.vue","src/features/instrument-detail/chips/PostCloseHeading.vue"]
 ---
 
 # 詳情頁（單一商品的分頁：走勢、技術、基本、籌碼、新聞、提醒）
@@ -16,10 +16,10 @@ THESIS: 沿用首頁的世界（src-app-app-vue.md）：原生桌面金融工具
 
 OWN-WORLD: 同首頁。區塊滿版、以髮絲線分隔、沒有卡片；區塊標題列 32 px、11 px 500 `muted-foreground`，右側放資料日期與公布時刻（單位寫在表頭第一格）。數字一律等寬、右對齊。
 
-STORY: 標題列與分頁列固定在上方；籌碼分頁由上而下是三大法人（當日、連續、5 日、20 日，外資持股，每日買賣超）、融資融券（餘額與增減、券資比）、集保股權分散；加權指數與台指期的籌碼分頁是大盤的法人買賣金額、台指期法人未平倉、即時的期現價差、Put/Call 比。每個區塊標題列右側寫出資料日期，盤中不假裝是今天。
+STORY: 標題列與分頁列固定在上方。籌碼分頁內是一列 40 px 的子分頁（同技術分頁的週期列款式），只掛載選中的子分頁：個股是法人、資券、集保、主力（分點：1／5／20 日主力買賣超與集中度，1／5／20／30 日分點排行，多日合計標明是近似值）；加權與台指期是現貨（上市法人金額）、期貨（台指期法人、未平倉淨額增減與連續天數、近一年走勢與分位、即時期現價差）、選擇權（法人買權賣權與偏多偏空、Put/Call 比、各到期日的最大痛點與未平倉牆）；櫃買指數只有上櫃法人金額一個區塊。每個區塊標題列右側寫出資料日期，盤中不假裝是今天。
 
-FIRST VIEWPORT: 標題列（名稱、代號與市場、20 px 價格與漲跌、星號、搜尋）；36 px 分頁列；籌碼分頁打開時第一眼是三大法人的小表格。
+FIRST VIEWPORT: 標題列（名稱、代號與市場、20 px 價格與漲跌、星號、搜尋）；36 px 分頁列；籌碼分頁打開時是子分頁列，下面第一眼是該子分頁的小表格（法人、主力集中度、台指期法人）。Signature：期貨子分頁的三條近一年未平倉淨額（零軸上下以紅綠填色），共用十字線，指向時「一年分位」欄改成那一天的日期與三個法人的淨額。
 
-FORM: canon（同首頁），表格是行情表式的數字格線：左側標籤欄、右側等寬數字欄（每欄最寬 6rem，寬面板時數字靠右聚在一起）。
+FORM: canon（同首頁），表格是行情表式的數字格線：左側標籤欄、右側四個等寬數字欄（每欄最寬 6rem，寬面板時數字靠右聚在一起）；seed: none (pinned)，「沿用既有的視覺語言，不另起一套」（擴充功能設計者規範）。
 
-FINISH: unreviewed and undocumented is unfinished; 籌碼分頁 2026-12-07 經 finish review（修正：期現價差另起小標、單位移到表頭、萬以欄為單位、全分頁共用一組數字欄），規範寫在 DESIGN.md「詳情頁」。
+FINISH: unreviewed and undocumented is unfinished; 籌碼分頁 2026-12-07 經 finish review（修正：期現價差另起小標、單位移到表頭、萬以欄為單位、全分頁共用一組數字欄）；子分頁、主力、期貨歷史與選擇權結構於 2026-12-07 加入，規範寫在 DESIGN.md「詳情頁」。
