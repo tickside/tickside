@@ -4,7 +4,7 @@ import type { Candle } from '../domain/candle'
 import { zonedClock } from '../domain/market'
 
 import fixture from '../../tests/fixtures/yahoo/chart-1m-fut-friday-night.json'
-import { realignNightBars } from './futures-night'
+import { realignFuturesNights, realignNightBars } from './futures-night'
 
 const taipei = (bar: Candle) => {
   const { date, minutes } = zonedClock(new Date(bar.time * 1000), 'Asia/Taipei')
@@ -52,5 +52,24 @@ describe('realignNightBars (synthetic)', () => {
     // Thursday 12/10 is a holiday: the night before Friday is stamped Thursday, really Wednesday.
     const fixed = realignNightBars([at('2026-12-10T16:00:00+08:00')], new Set(['2026-12-10']))
     expect(taipei(fixed[0]!)).toBe('2026-12-09 16:00')
+  })
+})
+
+describe('realignFuturesNights', () => {
+  const sunday = [at('2026-12-06T07:01:00Z')] // 15:01 Taipei, stamped on Sunday
+
+  it('redates futures minute series only', () => {
+    const data = { 'fut:WTX&': sunday, 'tse:2330': sunday } as const
+    const fixed = realignFuturesNights(data, '1m', new Set())
+    expect(taipei(fixed['fut:WTX&']![0]!)).toBe('2026-12-04 15:01')
+    expect(fixed['tse:2330']).toBe(sunday)
+  })
+
+  it('leaves daily and monthly series alone', () => {
+    for (const period of ['d', 'm'] as const) {
+      expect(realignFuturesNights({ 'fut:WTX&': sunday }, period, new Set())['fut:WTX&']).toBe(
+        sunday,
+      )
+    }
   })
 })

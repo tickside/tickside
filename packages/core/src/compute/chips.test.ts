@@ -84,6 +84,6 @@ describe('holderConcentration', () => {
     // Over 1,000 lots is level 15 alone: Yahoo shows the same 1,469 holders and 84.17 %.
     expect(result.over1000Lots).toEqual({ holders: 1469, ratio: 0.8417 })
     expect(result.over400Lots).toEqual({ holders: 588 + 344 + 218 + 1469, ratio: 0.8692 })
-    expect(result.under10Lots).toEqual({ holders: 2_755_319 + 481_783 + 55_553, ratio: 0.0633 })
+    expect(result.upTo10Lots).toEqual({ holders: 2_755_319 + 481_783 + 55_553, ratio: 0.0633 })
   })
 })

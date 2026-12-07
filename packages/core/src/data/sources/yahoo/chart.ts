@@ -1,7 +1,8 @@
 import { z } from 'zod/mini'
 
-import type { Candle, CandlePeriod } from '../../../domain/candle'
+import { periodKey, type Candle, type CandlePeriod } from '../../../domain/candle'
 import { venueOf, yahooLookup, type InstrumentId } from '../../../domain/instrument'
+import { MARKETS, zonedClock } from '../../../domain/market'
 
 import { requestJson } from '../../http/request'
 import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
@@ -32,11 +33,13 @@ export type ChartResponse = z.infer<typeof chartResponseSchema>
 
 /**
  * Keys series by the requested ids (`lookup` from {@link yahooLookup}); unrequested symbols are
- * dropped. Bars with any missing OHLC value are dropped too (Yahoo pads gaps with nulls).
+ * dropped. Bars with any missing OHLC value are dropped too (Yahoo pads gaps with nulls). Weekly
+ * and monthly series keep one bar per period (see {@link mergeTrailingDay}).
  */
 export function normalizeCharts(
   response: ChartResponse,
   lookup: ReadonlyMap<string, InstrumentId>,
+  period?: CandlePeriod,
 ): Partial<Record<InstrumentId, Candle[]>> {
   const result: Partial<Record<InstrumentId, Candle[]>> = {}
   for (const { symbol, chart } of response) {
@@ -55,9 +58,38 @@ export function normalizeCharts(
       if (open == null || high == null || low == null || close == null) return
       candles.push({ time, open, high, low, close, volume: toUnit(quote?.volume[i] ?? 0) })
     })
-    result[id] = candles
+    result[id] =
+      period === 'w' || period === 'm'
+        ? mergeTrailingDay(candles, period, MARKETS[venueOf(id)].timeZone)
+        : candles
   }
   return result
+}
+
+/**
+ * US weekly and monthly series end with an extra bar for the latest day, stamped at its close,
+ * inside the period the previous bar already covers (verified 2026-12-07: AAPL, MSFT and ^VIX
+ * weekly 11-30 and 12-04 with the same close; Taiwan series do not do this). It is folded into
+ * that period's bar: the high, low and close extend it; the volume stays the period's, since the
+ * extra bar's volume is the day's alone. [Inference] During the US session the period bar may lag
+ * the day, so its volume can be short by the day's trading.
+ */
+function mergeTrailingDay(bars: Candle[], period: 'w' | 'm', timeZone: string): Candle[] {
+  const last = bars.at(-1)
+  const previous = bars.at(-2)
+  if (!last || !previous) return bars
+  const key = (bar: Candle) =>
+    periodKey(zonedClock(new Date(bar.time * 1000), timeZone).date, period)
+  if (key(last) !== key(previous)) return bars
+  return [
+    ...bars.slice(0, -2),
+    {
+      ...previous,
+      high: Math.max(previous.high, last.high),
+      low: Math.min(previous.low, last.low),
+      close: last.close,
+    },
+  ]
 }
 
 const MAX_SYMBOLS_PER_REQUEST = 50
@@ -83,7 +115,7 @@ export async function fetchYahooCandles(
       signal,
       limiter: yahooLimiter,
     })
-    Object.assign(result, normalizeCharts(response, lookup))
+    Object.assign(result, normalizeCharts(response, lookup, period))
   }
   return result
 }

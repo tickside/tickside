@@ -27,7 +27,13 @@ const ROWS: Record<string, keyof Omit<InstitutionalTotals, 'date'>> = {
   合計: 'total',
 }
 
-const amount = (text: string | undefined) => Number((text ?? '').replaceAll(',', ''))
+const amount = (text: string | undefined) => {
+  const value = Number((text ?? '').replaceAll(',', ''))
+  if (!text || !Number.isFinite(value)) {
+    throw new SourceError('schema', TWSE_SOURCE, `BFI82U amount is not a number: ${text}`)
+  }
+  return value
+}
 const isoDate = (yyyymmdd: string) =>
   `${yyyymmdd.slice(0, 4)}-${yyyymmdd.slice(4, 6)}-${yyyymmdd.slice(6, 8)}`
 

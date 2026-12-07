@@ -24,6 +24,7 @@ import { fetchYahooRanking } from './yahoo/rank'
 import { fetchYahooSectorConstituents, fetchYahooSectorQuotes } from './yahoo/sectors'
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
 import { fetchYahooInstitutionalHistory, fetchYahooMarginHistory } from './yahoo/chips'
+import { fetchTdccDistribution } from './tdcc/distribution'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -167,5 +168,27 @@ describe('Yahoo per-stock chips (tradesWithQuoteStats, creditsWithQuoteStats)', 
     expect(otc).toHaveLength(5)
     expect(listed.at(-1)?.foreignHolding).toBeGreaterThan(0)
     expect(margin.at(-1)?.margin.balance).toBeGreaterThan(0)
+  })
+})
+
+describe('TDCC shareholding distribution (opendata getOD 1-5)', () => {
+  it('parses the whole-market CSV with 15 brackets and totals for 2330', async () => {
+    const table = await fetchTdccDistribution()
+    expect(table.size).toBeGreaterThan(1000)
+    const tsmc = table.get('2330')
+    expect(tsmc?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(tsmc?.levels.map((l) => l.level)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1))
+    expect(tsmc?.totalHolders).toBeGreaterThan(0)
+  }, 60_000)
+})
+
+describe('Yahoo weekly candles for US stocks', () => {
+  it('keep one bar per week after normalization', async () => {
+    const bars = (await fetchYahooCandles(['us:AAPL'], 'w'))['us:AAPL'] ?? []
+    const weeks = bars.map((bar) => {
+      const day = new Date(bar.time * 1000)
+      return Math.floor((day.getTime() / 86_400_000 + 3) / 7) // Monday-based week number (UTC)
+    })
+    expect(new Set(weeks).size).toBe(weeks.length)
   })
 })

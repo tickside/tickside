@@ -169,6 +169,18 @@ const thirtyMinute = (closes: string[]): Candle[] =>
     volume: 1,
   }))
 
+/** Taiwan weekly bars carry the week's latest trading day. */
+const week = (date: string): Candle[] => [
+  {
+    time: Date.parse(`${date}T00:00:00+08:00`) / 1000,
+    open: 1,
+    high: 1,
+    low: 1,
+    close: 1,
+    volume: 1,
+  },
+]
+
 describe('get_candles', () => {
   // 30 daily bars closing at 1, 2, …, 30.
   const bars: Candle[] = Array.from({ length: 30 }, (_, i) => ({
@@ -227,6 +239,20 @@ describe('get_candles', () => {
     expect((await call(holiday, 'get_candles', { id: 'tse:t00' })).json().lastBarInProgress).toBe(
       false,
     )
+  })
+
+  it("treats a weekly bar as forming only if it is this week's, not last Friday's", async () => {
+    const monday = new Date('2026-12-07T10:00:00+08:00')
+    const lastWeek = fakeData({ candles: async () => week('2026-12-04') })
+    expect(
+      (await call(lastWeek, 'get_candles', { id: 'tse:2330', period: 'w' }, monday)).json()
+        .lastBarInProgress,
+    ).toBe(false)
+    const thisWeek = fakeData({ candles: async () => week('2026-12-07') })
+    expect(
+      (await call(thisWeek, 'get_candles', { id: 'tse:2330', period: 'w' }, monday)).json()
+        .lastBarInProgress,
+    ).toBe(true)
   })
 
   it('adds bias as percent and volume averages', async () => {
@@ -333,7 +359,7 @@ describe('get_stock_chips', () => {
           date: '2026-12-04',
           over400Lots: { holders: 2619, ratio: 0.8692 },
           over1000Lots: { holders: 1469, ratio: 0.8417 },
-          under10Lots: { holders: 3_292_655, ratio: 0.0633 },
+          upTo10Lots: { holders: 3_292_655, ratio: 0.0633 },
           totalHolders: 3_343_339,
         },
       },
@@ -359,7 +385,7 @@ describe('get_stock_chips', () => {
     expect(result.holders).toMatchObject({
       date: '2026-12-04',
       over1000Lots: { holders: 1469, ratioPercent: 84.17 },
-      under10Lots: { ratioPercent: 6.33 },
+      upTo10Lots: { ratioPercent: 6.33 },
     })
   })
 

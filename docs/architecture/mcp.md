@@ -43,6 +43,8 @@ LLM 會照字面解讀數字，所以語意要寫在結果裡：
 - 盤後資料（法人、期貨未平倉、Put/Call 比）一律附上 `date`，也就是資料所屬的交易日。盤中看到的是前一交易日。
 - 個股籌碼附上 `publication`：`latestDate`、`upToDate`；今天的資料還沒到時間時，附上 `todayPending`。時刻表見 core 的 `domain/publication.ts`。
 - 連買連賣用帶正負號的 `streak`，意思寫在 `units` 裡。
+- 可能被 LLM 重複加總的欄位要改名並附說明。例：BFI82U 的外資自營商已含在自營商兩列裡，輸出成 `foreignDealerWithinDealer`，不和其他法人並列。
+- 單位和同一區塊其他欄位不同時，把單位寫進欄位名稱，例如 `openNetValue億元`。
 - 報價改用備援來源時列在 `fallbackSources`，並說明備援少了什麼：Yahoo 沒有市價委託量，時間也可能稍晚。
 - 上游失敗時回傳 `isError` 的工具結果並附上 `SourceError` 的訊息（網路錯誤會帶出底層原因），不丟協定錯誤。報價有多個來源時，失敗的來源列在 `failedSources`，其他來源的結果照常回傳。大盤總覽裡失敗的部分列在 `unavailable`。
 - **stdout 是協定通道**：`apps/mcp/src/` 禁止 `console.log`（lint 只允許 `console.error`）。

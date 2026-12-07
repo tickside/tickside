@@ -11,7 +11,7 @@ import {
   sma,
   type Series,
 } from '@tickside/core/compute/indicators'
-import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
+import { periodKey, type Candle, type CandlePeriod } from '@tickside/core/domain/candle'
 import type { FuturesPosition, InstitutionalTotals } from '@tickside/core/domain/chips'
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
 import {
@@ -140,7 +140,6 @@ export const INDICATOR_PARAMS: Record<IndicatorName, string> = {
 const asPercent = (values: Series) => values.map((v) => (v === null ? null : v * 100))
 
 const DAILY_OR_LONGER: ReadonlySet<CandlePeriod> = new Set(['d', 'w', 'm'])
-const DAY_MS = 86_400_000
 
 /**
  * Whether the last bar is still forming. Intraday bars are labelled with their close time
@@ -154,13 +153,13 @@ function lastBarInProgress(
   trading: boolean,
   timeZone: string,
 ): boolean {
-  if (!DAILY_OR_LONGER.has(period)) return last.time * 1000 > now.getTime()
+  if (period !== 'd' && period !== 'w' && period !== 'm') return last.time * 1000 > now.getTime()
   if (!trading) return false
   const barDate = dateInZone(last.time * 1000, timeZone)
   const today = dateInZone(now.getTime(), timeZone)
   if (period === 'd') return barDate === today
-  if (period === 'm') return barDate.slice(0, 7) === today.slice(0, 7)
-  return Date.parse(today) - Date.parse(barDate) < 7 * DAY_MS
+  // Weekly bars carry the week's start (US) or its latest trading day (Taiwan): compare weeks.
+  return periodKey(barDate, period) === periodKey(today, period)
 }
 
 /**
@@ -332,13 +331,14 @@ function compactQuote(quote: Quote | undefined, now: Date, holidays: HolidayCale
 const flowNet = (totals: InstitutionalTotals) => ({
   date: totals.date,
   foreign: yi(totals.foreign.net),
-  foreignDealer: yi(totals.foreignDealer.net),
   trust: yi(totals.trust.net),
   dealerSelf: yi(totals.dealerSelf.net),
   dealerHedge: yi(totals.dealerHedge.net),
   total: yi(totals.total.net),
   totalBuy: yi(totals.total.buy),
   totalSell: yi(totals.total.sell),
+  foreignDealerWithinDealer: yi(totals.foreignDealer.net),
+  note: 'total = foreign + trust + dealerSelf + dealerHedge。foreignDealerWithinDealer（外資自營商）已含在自營商兩列裡，不要再加進合計。',
 })
 
 const positionView = (p: FuturesPosition) => ({
@@ -346,7 +346,7 @@ const positionView = (p: FuturesPosition) => ({
   openLong: p.openLong,
   openShort: p.openShort,
   tradedNet: p.tradedNet,
-  openNetValue: yi(p.openNetValue),
+  openNetValue億元: yi(p.openNetValue),
 })
 
 /**
@@ -377,7 +377,7 @@ export function overviewView(
     asOf: isoInZone(now.getTime(), 'Asia/Taipei'),
     units: {
       amounts: '億元（新台幣），正數為買超',
-      futures: '口；openNet 為未平倉淨多單（負數為淨空單）',
+      futures: '口；openNet 為未平倉淨多單（負數為淨空單）；openNetValue億元 是淨未平倉的契約金額',
       percent: '百分比',
     },
     taiwan: {
@@ -470,6 +470,7 @@ export function stockChipsView(
 
   return {
     id,
+    holidaysKnown: holidays !== undefined && holidays.size > 0,
     units: {
       volumes: '張',
       percent: '百分比',
@@ -482,7 +483,7 @@ export function stockChipsView(
           foreignHoldingPercent: ratioPercent(
             chips.institutional.value.days.at(-1)?.foreignHolding ?? null,
           ),
-          note: '外資不含外資自營商；自營商含自行買賣與避險。net5、net20 是最近 5、20 個交易日的累計買賣超。',
+          note: '外資推定不含外資自營商（Yahoo 未說明，尚未能驗證）；自營商含自行買賣與避險。net5、net20 是最近 5、20 個交易日的累計買賣超。',
           days: chips.institutional.value.days.map((day) => ({
             date: day.date,
             foreign: day.foreign.net,
@@ -519,10 +520,10 @@ const holderGroup = (g: { holders: number; ratio: number }) => ({
 function holdersView(c: HolderConcentration) {
   return {
     date: c.date,
-    note: '集保戶股權分散表，每週一次，date 是資料日期。ratioPercent 是占集保庫存股數的百分比。',
+    note: '集保戶股權分散表，每週一次，date 是資料日期。ratioPercent 是占集保庫存股數的百分比。over400Lots 為 400 張以上（含 400,001 股起）、over1000Lots 為 1000 張以上、upTo10Lots 為 10 張以下（含 10 張）。',
     over400Lots: holderGroup(c.over400Lots),
     over1000Lots: holderGroup(c.over1000Lots),
-    under10Lots: holderGroup(c.under10Lots),
+    upTo10Lots: holderGroup(c.upTo10Lots),
     totalHolders: c.totalHolders,
   }
 }

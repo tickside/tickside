@@ -1,4 +1,5 @@
-import type { Candle } from '../domain/candle'
+import type { Candle, CandlePeriod } from '../domain/candle'
+import { isInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
 import { zonedClock, type HolidayCalendar } from '../domain/market'
 
 const DAY_S = 86_400
@@ -38,4 +39,20 @@ function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
+}
+
+/** {@link realignNightBars} over a multi-instrument result: futures minute series only. */
+export function realignFuturesNights(
+  data: Partial<Record<InstrumentId, Candle[]>>,
+  period: CandlePeriod,
+  holidays: HolidayCalendar,
+): Partial<Record<InstrumentId, Candle[]>> {
+  if (!period.endsWith('m') || period === 'm') return data
+  const result = { ...data }
+  for (const [id, bars] of Object.entries(data)) {
+    if (bars && isInstrumentId(id) && venueOf(id) === 'fut') {
+      result[id] = realignNightBars(bars, holidays)
+    }
+  }
+  return result
 }

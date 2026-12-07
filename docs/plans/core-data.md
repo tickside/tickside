@@ -35,6 +35,10 @@
 - **擴充功能端**：大盤總覽、個股籌碼分頁由第 4 步做。
   - 主機白名單要加上 `openapi.taifex.com.tw` 與 `opendata.tdcc.com.tw`。
   - 集保 CSV 有 2.4 MB，只能在使用者打開籌碼分頁時才抓，而且要長時間快取。
+- **獨立 review（2026-12-07）後留下的事**：
+  - 擴充功能的 `queries/candles.ts` 仍用自己的 `fixFuturesNights`，要改用 core 的 `realignFuturesNights`（同一份邏輯，MCP 已經透過 `services/candles.ts` 使用）。
+  - 證券清單有一個交易所失敗時，兩個 app 都把不完整的清單當成功快取（MCP 12 小時，擴充功能依 TanStack 設定）。要讓 `fetchTaiwanDirectory` 回報缺了哪一份，使用端改用短效期快取。
+  - [推論，未實測] 期貨日 K 在夜盤時段可能被誤判成「進行中」：`WTX&` 日 K 看起來只含日盤，夜盤時當天的日 K 已經收完。要在 15:00 後實測一次，確認後讓期貨日 K 只在日盤時段才算進行中。
 - **跨市場代號放在哪個 venue**：`USDTWD=X`、`ES=F` 不屬於現有任何市場，時段與幣別都和 `us` 不同。
 - **發布時刻**（portfolio-watcher 的紀錄，未在本專案驗證）：
   - 法人：收盤當天傍晚。

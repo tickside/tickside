@@ -112,8 +112,8 @@ export interface HolderConcentration {
   /** Holders and share ratio above 400 lots (levels 12–15) and above 1,000 lots (level 15). */
   over400Lots: { holders: number; ratio: number }
   over1000Lots: { holders: number; ratio: number }
-  /** Holders and ratio under 10 lots (levels 1–3: up to 10,000 shares). */
-  under10Lots: { holders: number; ratio: number }
+  /** Holders and ratio at 10 lots or fewer (levels 1–3: 1 to 10,000 shares). */
+  upTo10Lots: { holders: number; ratio: number }
   totalHolders: number
 }
 
@@ -129,7 +129,7 @@ export function holderConcentration(dist: ShareholderDistribution): HolderConcen
     date: dist.date,
     over400Lots: sum(12, 15),
     over1000Lots: sum(15, 15),
-    under10Lots: sum(1, 3),
+    upTo10Lots: sum(1, 3),
     totalHolders: dist.totalHolders,
   }
 }

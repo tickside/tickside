@@ -15,7 +15,10 @@ export interface InstitutionalTotals {
   date: string
   /** 外資及陸資，不含外資自營商. */
   foreign: Flow
-  /** 外資自營商. */
+  /**
+   * 外資自營商. Already included in `dealerSelf` and `dealerHedge` and left out of `total`, as
+   * the BFI82U notes say: never add it to the other groups.
+   */
   foreignDealer: Flow
   /** 投信. */
   trust: Flow
