@@ -23,6 +23,7 @@ import { fetchYahooNews } from './yahoo/news'
 import { fetchYahooRanking } from './yahoo/rank'
 import { fetchYahooSectorConstituents, fetchYahooSectorQuotes } from './yahoo/sectors'
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
+import { fetchYahooInstitutionalHistory, fetchYahooMarginHistory } from './yahoo/chips'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -152,5 +153,19 @@ describe('post-close market data (TWSE BFI82U, TAIFEX OpenAPI)', () => {
     expect(ratios.length).toBeGreaterThan(5)
     expect(ratios.at(-1)?.openInterestRatio).toBeGreaterThan(0)
     expect(contracts['臺股期貨']?.foreign.openLong).toBeGreaterThan(0)
+  })
+})
+
+describe('Yahoo per-stock chips (tradesWithQuoteStats, creditsWithQuoteStats)', () => {
+  it('returns institutional and margin history for a listed and an OTC stock', async () => {
+    const [listed, otc, margin] = await Promise.all([
+      fetchYahooInstitutionalHistory('tse:2330', 30),
+      fetchYahooInstitutionalHistory('otc:6488', 5),
+      fetchYahooMarginHistory('tse:0050', 30),
+    ])
+    expect(listed).toHaveLength(30)
+    expect(otc).toHaveLength(5)
+    expect(listed.at(-1)?.foreignHolding).toBeGreaterThan(0)
+    expect(margin.at(-1)?.margin.balance).toBeGreaterThan(0)
   })
 })

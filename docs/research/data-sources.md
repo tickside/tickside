@@ -269,6 +269,8 @@ GET https://opendata.tdcc.com.tw/getOD.ashx?id=1-5
 - 回應標頭 `Cache-Control: no-cache`，沒有 ETag，無法用條件請求省流量。
 - `smart.tdcc.com.tw/opendata/getOD.ashx?id=1-5` 內容相同。
 - **效能**：2.4 MB 不能在 popup 開啟時才抓。要在背景每週抓一次，只留自選股的資料。
+- tickside 用法：`packages/core/src/data/sources/tdcc/distribution.ts` 解析整份 CSV。core 不快取，由使用端把有快取的載入函式傳給 `fetchStockChips` 的 `shareholderTable`；MCP 在程序內保留 12 小時。
+- [已驗證 2026-12-07] 資料日期 20261204。2330 第 15 級是 1,469 人、84.17%，合計 3,343,339 人。
 
 ### 7.2 歷史週別：查詢頁 HTML 表單
 
@@ -409,6 +411,30 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 - 公開資訊觀測站：月營收、重大訊息。
 - 注意股、處置股公告。
 - 美股與期貨新聞：Yahoo 台灣的 `ApacStreamService`（Y 用於期貨，參數要從 HTML 組出來）、`quote/{sym}/news` 的內嵌 JSON；都比 RSS 脆弱，尚未實測。
+
+## 11. 個股籌碼：Yahoo `tradesWithQuoteStats`、`creditsWithQuoteStats`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.tradesWithQuoteStats;limit=210;period=day;symbol=2330.TW
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQuoteStats;limit=210;period=day;symbol=2330.TW
+```
+
+- 用途：單一個股的三大法人日資料，以及融資、融券、借券賣出的日資料。一個請求就拿到一段歷史，不必逐日抓全市場的 `T86`、`MI_MARGN`。
+- tickside 用法：`packages/core/src/data/sources/yahoo/chips.ts`，由 `services/stock-chips.ts` 組合。
+- [已驗證 2026-12-07]
+  - 資源名稱的來源：Yahoo 個股「法人買賣」「資券變化」頁面的嵌入資料（`institutionBuySell…`、`marginBalance…`），依命名規則試出來的；前端程式碼裡找不到這兩個名稱。**可能隨時失效**，`pnpm test:live` 會偵測。
+  - 一個請求只能查一檔：用逗號分隔多檔時回傳 400。`limit` 最多 210（約 10 個月），500 會被拒絕。上市、上櫃、ETF 都可以查。
+  - 回應格式：
+    - `tradesWithQuoteStats` 回傳 `{ list, refreshedTs }`，最新一天在前。
+    - `creditsWithQuoteStats` 回傳 `{ data: { result: { credits, pagination, trend } } }`。
+    - 日期格式是 `2026-12-04T00:00:00+08:00`。
+  - **單位是張**：欄位名稱的 `VolK` 是千股。和證交所官方 12/4 的報表逐欄核對：
+    - 2330 的法人與 `T86` 一致：外資 −6,848（`T86` 外陸資不含外資自營商 −6,848,017 股）、投信 −337、自營商 −634、合計 −7,819。四捨五入到張。
+    - 2330、0050 的融資券與 `MI_MARGN` 一致：融資買、賣、現償、餘額、限額；融券買、賣、現券償還、餘額。
+    - `dayTradingVolK` 是資券互抵（0050：40）；`shortFinancingPercent` 是券資比（%）。
+  - `foreignHoldPercent` 是外資持股比例（%）。
+  - [推論] 外資欄位等於 `T86` 的「外陸資（不含外資自營商）」。兩檔的外資自營商都是 0，所以還分不出 Yahoo 有沒有把外資自營商算進去。
+- Yahoo「大戶籌碼」頁（`/quote/2330.TW/major-holders`）的每週資料 `mainHolderCount` 1,469、`mainHoldPercent` 84.17，和集保 CSV 的第 15 級（1000 張以上）相同。但 JSON 資源名稱沒試出來，所以集保改用 §7.1 的官方 CSV。
 
 ## 風險整理
 

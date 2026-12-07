@@ -1,3 +1,4 @@
+import { fetchTdccDistribution } from '@tickside/core/data/sources/tdcc/distribution'
 import { searchYahooUs } from '@tickside/core/data/sources/yahoo/autocomplete'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
 import { fetchYahooRanking } from '@tickside/core/data/sources/yahoo/rank'
@@ -10,6 +11,7 @@ import { fetchTaiwanHolidays, usHolidayCalendar } from '@tickside/core/services/
 import { fetchTaiwanDirectory } from '@tickside/core/services/directory'
 import { fetchMarketOverview, type MarketOverview } from '@tickside/core/services/market-overview'
 import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes'
+import { fetchStockChips, type StockChips } from '@tickside/core/services/stock-chips'
 
 /**
  * What the tools need from `@tickside/core`, behind one interface so tests can substitute data.
@@ -19,6 +21,7 @@ import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes
 export interface MarketData {
   quotes(ids: readonly InstrumentId[]): Promise<QuoteBatch>
   overview(): Promise<MarketOverview>
+  stockChips(id: InstrumentId, days: number): Promise<StockChips>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
   ranking(kind: RankingKind, market: 'tse' | 'otc'): Promise<Ranking>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
@@ -56,10 +59,13 @@ export function liveMarketData(): MarketData {
     fetchTaiwanDirectory().catch((): DirectoryEntry[] => [...STATIC_ENTRIES]),
   )
   const twHolidays = new Map<number, () => Promise<HolidayCalendar>>()
+  // TDCC publishes one 2.4 MB file a week; keep it for half a day.
+  const shareholderTable = cached(12 * HOUR, () => fetchTdccDistribution())
 
   return {
     quotes: (ids) => fetchQuoteBatch(ids),
     overview: () => fetchMarketOverview(),
+    stockChips: (id, days) => fetchStockChips(id, days, { shareholderTable }),
     async candles(id, period) {
       return (await fetchYahooCandles([id], period))[id] ?? []
     },

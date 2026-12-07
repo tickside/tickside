@@ -151,3 +151,51 @@ export function bollinger(
   }
   return { mid, upper, lower }
 }
+
+/**
+ * Average true range with Wilder's smoothing. True range is the largest of high − low,
+ * |high − previous close| and |low − previous close|; the first bar has no previous close.
+ */
+export function atr(
+  highs: readonly number[],
+  lows: readonly number[],
+  closes: readonly number[],
+  period = 14,
+): Series {
+  if (period < 1) throw new RangeError('period must be ≥ 1')
+  const out: Series = Array.from({ length: closes.length }, () => null)
+  if (closes.length <= period) return out
+  const trueRange = (i: number) =>
+    Math.max(
+      highs[i]! - lows[i]!,
+      Math.abs(highs[i]! - closes[i - 1]!),
+      Math.abs(lows[i]! - closes[i - 1]!),
+    )
+  let value = 0
+  for (let i = 1; i <= period; i++) value += trueRange(i)
+  value /= period
+  out[period] = value
+  for (let i = period + 1; i < closes.length; i++) {
+    value = (value * (period - 1) + trueRange(i)) / period
+    out[i] = value
+  }
+  return out
+}
+
+/** On-balance volume: running total adding up-day volume and subtracting down-day volume. */
+export function obv(closes: readonly number[], volumes: readonly number[]): Series {
+  let total = 0
+  return closes.map((close, i) => {
+    if (i > 0) total += Math.sign(close - closes[i - 1]!) * volumes[i]!
+    return total
+  })
+}
+
+/** 乖離率: how far the close sits from its N-period SMA, as a ratio (0.05 = 5 % above). */
+export function bias(closes: readonly number[], period: number): Series {
+  const average = sma(closes, period)
+  return closes.map((close, i) => {
+    const mean = average[i]
+    return mean == null || mean === 0 ? null : close / mean - 1
+  })
+}

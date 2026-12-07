@@ -1,0 +1,64 @@
+import { zonedClock, type HolidayCalendar } from './market'
+
+/**
+ * When Taiwan's post-close datasets are reliably out, in Taipei minutes after midnight.
+ * [Assumption, docs/plans/core-data.md] Deliberately late so a slow publication is reported as
+ * "not yet published" rather than "stale"; tighten once the real times are measured.
+ */
+export const PUBLISHED_BY = {
+  /** 三大法人 (TWSE T86 / Yahoo). */
+  institutional: 18 * 60,
+  /** 融資融券、借券. */
+  margin: 22 * 60,
+} as const
+
+export type PostCloseDataset = keyof typeof PUBLISHED_BY
+
+const DAY_MS = 86_400_000
+
+const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
+const shift = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+
+export function isTaiwanTradingDate(date: string, holidays?: HolidayCalendar): boolean {
+  const weekday = weekdayOf(date)
+  return weekday !== 0 && weekday !== 6 && !holidays?.has(date)
+}
+
+/** The trading day before `date` (`YYYY-MM-DD`). */
+export function previousTaiwanTradingDate(date: string, holidays?: HolidayCalendar): string {
+  let day = shift(date, -1)
+  while (!isTaiwanTradingDate(day, holidays)) day = shift(day, -1)
+  return day
+}
+
+const clock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+
+export interface PublicationStatus {
+  /** The latest trading day the source has data for. */
+  latest: string
+  /** The latest trading day whose data should be out by now. */
+  expected: string
+  /** `false` when the source lags behind `expected`. */
+  upToDate: boolean
+  /** Today's data, when it is still to come today: the date and the Taipei time it is due by. */
+  pending: { date: string; dueBy: string } | null
+}
+
+/** Whether a source's `latest` day is as recent as the publication schedule says it should be. */
+export function publicationStatus(
+  dataset: PostCloseDataset,
+  latest: string,
+  now: Date,
+  holidays?: HolidayCalendar,
+): PublicationStatus {
+  const { date: today, minutes } = zonedClock(now, 'Asia/Taipei')
+  const tradingToday = isTaiwanTradingDate(today, holidays)
+  const dueBy = PUBLISHED_BY[dataset]
+  const expected =
+    tradingToday && minutes >= dueBy ? today : previousTaiwanTradingDate(today, holidays)
+  const pending =
+    tradingToday && minutes < dueBy && latest < today ? { date: today, dueBy: clock(dueBy) } : null
+  return { latest, expected, upToDate: latest >= expected, pending }
+}

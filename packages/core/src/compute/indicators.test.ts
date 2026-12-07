@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { bollinger, ema, kd, macd, maDeduction, rsi, sma } from './indicators'
+import { atr, bias, bollinger, ema, kd, macd, maDeduction, obv, rsi, sma } from './indicators'
 
 describe('sma', () => {
   it('averages the trailing window and is null before it fills', () => {
@@ -113,5 +113,32 @@ describe('bollinger', () => {
     expect(upper[4]).toBeCloseTo(3 + 2 * Math.SQRT2, 10)
     expect(lower[4]).toBeCloseTo(3 - 2 * Math.SQRT2, 10)
     expect(upper[3]).toBeNull()
+  })
+})
+
+describe('atr', () => {
+  it("uses the gap from the previous close when it exceeds the bar's range", () => {
+    // Bar 2 gaps up from 10 to a 14–15 range: true range is 15 − 10 = 5, not 1.
+    const highs = [11, 11, 15, 16]
+    const lows = [9, 9, 14, 14]
+    const closes = [10, 10, 15, 15]
+    const result = atr(highs, lows, closes, 2)
+    expect(result.slice(0, 2)).toEqual([null, null])
+    expect(result[2]).toBe((2 + 5) / 2) // TR1 = 11 − 9, TR2 = 15 − 10
+    expect(result[3]).toBe((3.5 * 1 + 2) / 2) // Wilder: (prev × (n − 1) + TR3) / n, TR3 = 16 − 14
+  })
+})
+
+describe('obv', () => {
+  it('adds volume on up days, subtracts on down days, ignores flat days', () => {
+    expect(obv([10, 11, 10, 10, 12], [5, 100, 30, 70, 20])).toEqual([0, 100, 70, 70, 90])
+  })
+})
+
+describe('bias', () => {
+  it('is the ratio of the close to its moving average, minus one', () => {
+    const result = bias([10, 10, 13], 3)
+    expect(result.slice(0, 2)).toEqual([null, null])
+    expect(result[2]).toBeCloseTo(13 / 11 - 1, 12)
   })
 })

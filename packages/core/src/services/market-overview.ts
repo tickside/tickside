@@ -13,10 +13,8 @@ import {
   TX_NEAR,
   type InstrumentId,
 } from '../domain/instrument'
+import { settle, type Part } from './part'
 import { fetchQuoteBatch, type QuoteBatch } from './quotes'
-
-/** One independently fetched part of a composite result. */
-export type Part<T> = { ok: true; value: T } | { ok: false; reason: string }
 
 export const VIX: InstrumentId = 'us:^VIX'
 export const OVERVIEW_TW: readonly InstrumentId[] = [TAIEX, TPEX_INDEX, TX_NEAR]
@@ -35,15 +33,6 @@ export interface MarketOverview {
   putCall: Part<PutCallRatio>
 }
 
-async function part<T>(load: () => Promise<T | null | undefined>, empty: string): Promise<Part<T>> {
-  try {
-    const value = await load()
-    return value == null ? { ok: false, reason: empty } : { ok: true, value }
-  } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.message : String(error) }
-  }
-}
-
 /**
  * The market at a glance, from five sources at once. Each part succeeds or fails on its own, so
  * a slow exchange endpoint never hides the live quotes.
@@ -51,13 +40,13 @@ async function part<T>(load: () => Promise<T | null | undefined>, empty: string)
 export async function fetchMarketOverview(signal?: AbortSignal): Promise<MarketOverview> {
   const [quotes, stats, institutional, futuresInstitutional, putCall] = await Promise.all([
     fetchQuoteBatch([...OVERVIEW_TW, ...OVERVIEW_GLOBAL], signal),
-    part(() => fetchYahooQuoteExtras(OVERVIEW_TW, signal), 'no statistics'),
-    part(() => fetchTwseInstitutionalTotals(undefined, signal), 'TWSE published no totals'),
-    part(
+    settle(() => fetchYahooQuoteExtras(OVERVIEW_TW, signal), 'no statistics'),
+    settle(() => fetchTwseInstitutionalTotals(undefined, signal), 'TWSE published no totals'),
+    settle(
       async () => (await fetchTaifexInstitutionalFutures(signal))[TX_CONTRACT],
       `TAIFEX listed no ${TX_CONTRACT} positions`,
     ),
-    part(async () => (await fetchTaifexPutCallRatio(signal)).at(-1), 'TAIFEX listed no ratios'),
+    settle(async () => (await fetchTaifexPutCallRatio(signal)).at(-1), 'TAIFEX listed no ratios'),
   ])
   return { quotes, stats, institutional, futuresInstitutional, putCall }
 }

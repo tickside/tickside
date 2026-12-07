@@ -1,0 +1,135 @@
+import type {
+  ShareholderDistribution,
+  StockInstitutionalDay,
+  StockMarginDay,
+} from '../domain/chips'
+
+/**
+ * Consecutive days of buying (positive) or selling (negative) ending at the last value:
+ * `[5, -3, 2, 4]` → 2, `[1, -2, -1]` → −2. A zero day ends the run; 0 when the last day is zero.
+ */
+export function netStreak(nets: readonly number[]): number {
+  const last = nets.at(-1) ?? 0
+  if (last === 0) return 0
+  const sign = Math.sign(last)
+  let run = 0
+  for (let i = nets.length - 1; i >= 0 && Math.sign(nets[i]!) === sign; i--) run++
+  return sign * run
+}
+
+/** Sum of the last `n` values; `null` when there are fewer than `n`. */
+export function sumLast(values: readonly number[], n: number): number | null {
+  if (values.length < n) return null
+  return values.slice(-n).reduce((sum, v) => sum + v, 0)
+}
+
+/** Change of the last value over `n` days; `null` without enough history. */
+export function changeOver(values: readonly number[], n: number): number | null {
+  if (values.length <= n) return null
+  return values.at(-1)! - values.at(-1 - n)!
+}
+
+export interface GroupSummary {
+  /** Lots. */
+  net: number
+  streak: number
+  net5: number | null
+  net20: number | null
+}
+
+export interface InstitutionalSummary {
+  date: string
+  foreign: GroupSummary
+  trust: GroupSummary
+  dealer: GroupSummary
+  total: GroupSummary
+}
+
+/** The latest day with its streaks and 5- and 20-day net sums per group; `null` without days. */
+export function summarizeInstitutional(
+  days: readonly StockInstitutionalDay[],
+): InstitutionalSummary | null {
+  const last = days.at(-1)
+  if (!last) return null
+  const group = (key: 'foreign' | 'trust' | 'dealer' | 'total'): GroupSummary => {
+    const nets = days.map((d) => d[key].net)
+    return {
+      net: last[key].net,
+      streak: netStreak(nets),
+      net5: sumLast(nets, 5),
+      net20: sumLast(nets, 20),
+    }
+  }
+  return {
+    date: last.date,
+    foreign: group('foreign'),
+    trust: group('trust'),
+    dealer: group('dealer'),
+    total: group('total'),
+  }
+}
+
+export interface MarginSummary {
+  date: string
+  /** Lots. */
+  marginBalance: number
+  marginChange5: number | null
+  marginChange20: number | null
+  /** Margin balance over its limit, a ratio. */
+  marginUsage: number | null
+  shortBalance: number
+  shortChange5: number | null
+  shortChange20: number | null
+  /** 券資比: short balance over margin balance, a ratio; `null` without margin. */
+  shortToMargin: number | null
+  lendingBalance: number
+  lendingChange5: number | null
+}
+
+export function summarizeMargin(days: readonly StockMarginDay[]): MarginSummary | null {
+  const last = days.at(-1)
+  if (!last) return null
+  const margin = days.map((d) => d.margin.balance)
+  const short = days.map((d) => d.short.balance)
+  const lending = days.map((d) => d.lending.balance)
+  return {
+    date: last.date,
+    marginBalance: last.margin.balance,
+    marginChange5: changeOver(margin, 5),
+    marginChange20: changeOver(margin, 20),
+    marginUsage: last.margin.limit > 0 ? last.margin.balance / last.margin.limit : null,
+    shortBalance: last.short.balance,
+    shortChange5: changeOver(short, 5),
+    shortChange20: changeOver(short, 20),
+    shortToMargin: last.margin.balance > 0 ? last.short.balance / last.margin.balance : null,
+    lendingBalance: last.lending.balance,
+    lendingChange5: changeOver(lending, 5),
+  }
+}
+
+export interface HolderConcentration {
+  date: string
+  /** Holders and share ratio above 400 lots (levels 12–15) and above 1,000 lots (level 15). */
+  over400Lots: { holders: number; ratio: number }
+  over1000Lots: { holders: number; ratio: number }
+  /** Holders and ratio under 10 lots (levels 1–3: up to 10,000 shares). */
+  under10Lots: { holders: number; ratio: number }
+  totalHolders: number
+}
+
+export function holderConcentration(dist: ShareholderDistribution): HolderConcentration {
+  const sum = (from: number, to: number) => {
+    const picked = dist.levels.filter((l) => l.level >= from && l.level <= to)
+    return {
+      holders: picked.reduce((s, l) => s + l.holders, 0),
+      ratio: Number(picked.reduce((s, l) => s + l.ratio, 0).toFixed(6)),
+    }
+  }
+  return {
+    date: dist.date,
+    over400Lots: sum(12, 15),
+    over1000Lots: sum(15, 15),
+    under10Lots: sum(1, 3),
+    totalHolders: dist.totalHolders,
+  }
+}

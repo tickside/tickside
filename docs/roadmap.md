@@ -15,7 +15,8 @@
 - **新增提醒介面已改成緊湊表單**（使用者回饋與裁決 2026-12-04，見 DESIGN.md「提醒」）。
 - **Monorepo 與 MCP：完成**（2026-12-07，[ADR 0012](decisions/0012-monorepo-core-and-mcp.md)）。
 - **進行中：補齊 core 的基本資料（含籌碼）**（使用者裁決 2026-12-07）。範圍與步驟見 [plans/core-data.md](plans/core-data.md)：資料正確性 → services 層與大盤資料 → 個股籌碼 → M5 籌碼畫面 → 提醒 B 期與盤後籌碼條件。
-  - 第 1、2 步完成（2026-12-07）：網路錯誤帶出原因、K 棒時間與指數量單位、core 的 `services/`（[ADR 0013](decisions/0013-core-services.md)）、MIS 失敗改用 Yahoo、MCP 的 `get_market_overview`。下一步：個股籌碼。
+  - 第 1、2 步完成（2026-12-07）：網路錯誤帶出原因、K 棒時間與指數量單位、core 的 `services/`（[ADR 0013](decisions/0013-core-services.md)）、MIS 失敗改用 Yahoo、MCP 的 `get_market_overview`。
+  - 第 3 步完成（2026-12-07）：個股法人、融資券、借券（Yahoo 單檔歷史）、集保最新一週、發布狀態、ATR／OBV／乖離率／均量、MCP 的 `get_stock_chips`。下一步：擴充功能端（大盤總覽補籌碼、詳情頁籌碼分頁）。
 
 ### 已完成
 

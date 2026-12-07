@@ -3,14 +3,14 @@
  * (`YYYY-MM-DD`, Taipei), not the day it was published.
  */
 
-/** Amounts in NT$ (元). */
+/** Buy, sell and net; each use states its unit (NT$ for market totals, lots for stocks). */
 export interface Flow {
   buy: number
   sell: number
   net: number
 }
 
-/** TWSE-listed trading by the three institutional investor groups, whole market (BFI82U). */
+/** TWSE-listed trading by the three institutional investor groups, whole market (BFI82U), NT$. */
 export interface InstitutionalTotals {
   date: string
   /** 外資及陸資，不含外資自營商. */
@@ -57,4 +57,43 @@ export interface PutCallRatio {
   putOpenInterest: number
   callOpenInterest: number
   openInterestRatio: number
+}
+
+/** One stock's institutional trading on one day, in lots (張). */
+export interface StockInstitutionalDay {
+  date: string
+  /** 外資：Yahoo's figure equals TWSE T86 外陸資（不含外資自營商）when 外資自營商 is zero. */
+  foreign: Flow
+  trust: Flow
+  /** 自營商, own trading and hedging together. */
+  dealer: Flow
+  total: Flow
+  /** Foreign ownership as a ratio of issued shares (0.6756). */
+  foreignHolding: number | null
+}
+
+/** One stock's margin, short and securities-lending balances on one day, in lots (張). */
+export interface StockMarginDay {
+  date: string
+  /** 融資：buy, sell, cash repayment (現償), balance and the next day's limit. */
+  margin: { buy: number; sell: number; repay: number; balance: number; limit: number }
+  /** 融券：buy to cover (回補), short sell, repayment in stock (現券償還), balance, limit. */
+  short: { buy: number; sell: number; repay: number; balance: number; limit: number }
+  /** 資券互抵 (day-trade offset). */
+  offset: number
+  /** 借券賣出：sold, returned, balance. */
+  lending: { sell: number; repay: number; balance: number }
+}
+
+/**
+ * TDCC shareholding distribution (集保戶股權分散表) for one security and one week. Levels 1–15 are
+ * TDCC's holding brackets in shares: 1 is 1–999, 2 is 1,000–5,000 … 12 is 400,001–600,000,
+ * 15 is over 1,000,000 (more than 1,000 lots).
+ */
+export interface ShareholderDistribution {
+  /** The week's data date (a Friday, or the last trading day of the week). */
+  date: string
+  levels: { level: number; holders: number; shares: number; ratio: number }[]
+  totalHolders: number
+  totalShares: number
 }

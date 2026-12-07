@@ -26,9 +26,9 @@
 |---|---|---|---|---|
 | B1 | **K 棒（日、週、月）、可縮放與拖曳** | D 只有折線；牛只有日 K | Yahoo ApacLibraCharts `d/w/m`（OHLCV，每次 361 筆） | [已驗證] |
 | B2 | **技術指標**（均線、KD、MACD、RSI、布林通道…） | 無 | 用 B1 的 OHLCV 在本機計算 | [已驗證] 資料足夠 |
-| B3 | **三大法人買賣超**（個股、連續天數） | 無 | 證交所 RWD `T86`、櫃買 `tpex_3insti_daily_trading` | [已驗證] |
-| B4 | **融資融券** | 無 | 證交所 `MI_MARGN`、櫃買（待查） | 上市部分 [已驗證] |
-| B5 | 集保大戶持股比例 | 無 | TDCC 開放資料 CSV（只有最新一週，約 2.4 MB）；歷史週別要逐週查詢 | [已驗證]；歷史要自己累積 |
+| B3 | **三大法人買賣超**（個股、連續天數） | 無 | 個股歷史：Yahoo `tradesWithQuoteStats`（210 日）；全市場逐日：證交所 RWD `T86`、櫃買 `tpex_3insti_daily_trading`；大盤合計：`BFI82U` | [已驗證]；core 已實作（Yahoo、BFI82U） |
+| B4 | **融資融券** | 無 | 個股歷史：Yahoo `creditsWithQuoteStats`（含借券賣出、資券互抵）；全市場逐日：證交所 `MI_MARGN` | [已驗證]；core 已實作（Yahoo） |
+| B5 | 集保大戶持股比例 | 無 | TDCC 開放資料 CSV（只有最新一週，約 2.4 MB）；歷史週別要逐週查詢 | [已驗證]；core 已實作最新一週；歷史要自己累積 |
 | B6 | **台指期、夜盤**（M1 起支援，見 ADR 0006） | Y 有，但需手動更新 | Yahoo `stockList`（`WTX&`）、期交所 MIS | [已驗證] |
 | B7 | **美股**（M1 起支援，見 ADR 0006） | Y 有，但靠爬 HTML | Yahoo `stockList` JSON（例如 `AAPL`） | [已驗證] |
 | B8 | **大盤總覽**（加權、櫃買、漲跌家數、類股漲跌、成交值） | 無 | Yahoo `stockList` 的 `indexMeta`（漲跌家數）、類股代號、MIS `mis_ohlc`（分時） | [已驗證] |

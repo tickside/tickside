@@ -38,6 +38,11 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       failed: [],
       fallbacks: [],
     }),
+    stockChips: async () => ({
+      institutional: { ok: false, reason: 'none' },
+      margin: { ok: false, reason: 'none' },
+      holders: { ok: false, reason: 'none' },
+    }),
     overview: async () => ({
       quotes: { quotes: {}, failed: [], fallbacks: [] },
       stats: { ok: true, value: {} },
@@ -224,6 +229,18 @@ describe('get_candles', () => {
     )
   })
 
+  it('adds bias as percent and volume averages', async () => {
+    const data = fakeData({ candles: async () => bars })
+    const result = (
+      await call(data, 'get_candles', { id: '2330', limit: 1, indicators: ['bias', 'volume_ma'] })
+    ).json()
+    // Last close 30 against SMA20 of 11…30 = 20.5.
+    expect(result.bars[0].bias20Percent).toBeCloseTo((30 / 20.5 - 1) * 100, 2)
+    expect(result.bars[0].bias60Percent).toBeNull()
+    expect(result.bars[0]).toMatchObject({ volMa5: 10, volMa20: 10 })
+    expect(result.indicatorParams.bias).toContain('百分比')
+  })
+
   it('returns a readable tool error when the source fails', async () => {
     const data = fakeData({
       candles: async () => {
@@ -262,6 +279,110 @@ describe('get_ranking', () => {
     expect(result.note).toContain('前一交易日')
     expect(result.asOf).toBe('2026-12-04T00:00:00+08:00')
     expect(result.entries[0]).toMatchObject({ rank: 1, changePercent: -2.37, netBuy: 5000 })
+  })
+})
+
+describe('get_stock_chips', () => {
+  const chips = {
+    institutional: {
+      ok: true as const,
+      value: {
+        days: [
+          {
+            date: '2026-12-04',
+            foreign: { buy: 13_967, sell: 20_815, net: -6848 },
+            trust: { buy: 61, sell: 398, net: -337 },
+            dealer: { buy: 311, sell: 945, net: -634 },
+            total: { buy: 14_339, sell: 22_158, net: -7819 },
+            foreignHolding: 0.6756,
+          },
+        ],
+        summary: {
+          date: '2026-12-04',
+          foreign: { net: -6848, streak: -2, net5: -8000, net20: -50_000 },
+          trust: { net: -337, streak: -1, net5: null, net20: null },
+          dealer: { net: -634, streak: -1, net5: null, net20: null },
+          total: { net: -7819, streak: -2, net5: null, net20: null },
+        },
+      },
+    },
+    margin: {
+      ok: true as const,
+      value: {
+        days: [],
+        summary: {
+          date: '2026-12-04',
+          marginBalance: 42_323,
+          marginChange5: -500,
+          marginChange20: null,
+          marginUsage: 0.0064,
+          shortBalance: 792,
+          shortChange5: 30,
+          shortChange20: null,
+          shortToMargin: 792 / 42_323,
+          lendingBalance: 240_278,
+          lendingChange5: null,
+        },
+      },
+    },
+    holders: {
+      ok: true as const,
+      value: {
+        distribution: { date: '2026-12-04', levels: [], totalHolders: 3_343_339, totalShares: 1 },
+        concentration: {
+          date: '2026-12-04',
+          over400Lots: { holders: 2619, ratio: 0.8692 },
+          over1000Lots: { holders: 1469, ratio: 0.8417 },
+          under10Lots: { holders: 3_292_655, ratio: 0.0633 },
+          totalHolders: 3_343_339,
+        },
+      },
+    },
+  }
+  const withChips = fakeData({ stockChips: async () => chips })
+
+  it("dates the data and says today's figures are still to come during the session", async () => {
+    const result = (await call(withChips, 'get_stock_chips', { id: '2330' })).json()
+    expect(result.institutional.publication).toEqual({
+      latestDate: '2026-12-04',
+      upToDate: true,
+      todayPending: '2026-12-07 的資料預計 18:00 後才有',
+    })
+    expect(result.institutional.foreignHoldingPercent).toBe(67.56)
+    expect(result.institutional.summary.foreign).toMatchObject({ net: -6848, streak: -2 })
+    expect(result.margin.summary).toMatchObject({
+      marginBalance: 42_323,
+      marginUsagePercent: 0.64,
+      shortToMarginPercent: 1.87,
+    })
+    expect(result.margin.summary.shortToMargin).toBeUndefined()
+    expect(result.holders).toMatchObject({
+      date: '2026-12-04',
+      over1000Lots: { holders: 1469, ratioPercent: 84.17 },
+      under10Lots: { ratioPercent: 6.33 },
+    })
+  })
+
+  it('flags data that should be out by now but is not', async () => {
+    const late = new Date('2026-12-07T22:30:00+08:00')
+    const result = (await call(withChips, 'get_stock_chips', { id: '2330' }, late)).json()
+    expect(result.margin.publication).toEqual({
+      latestDate: '2026-12-04',
+      upToDate: false,
+      expectedDate: '2026-12-07',
+    })
+  })
+
+  it('refuses indices and non-Taiwan instruments instead of calling the source', async () => {
+    const data = fakeData({
+      stockChips: async () => {
+        throw new Error('should not be called')
+      },
+    })
+    const index = await call(data, 'get_stock_chips', { id: 'tse:t00' })
+    expect(index.isError).toBe(true)
+    expect(index.text).toContain('沒有籌碼資料')
+    expect((await call(data, 'get_stock_chips', { id: 'us:AAPL' })).isError).toBe(true)
   })
 })
 

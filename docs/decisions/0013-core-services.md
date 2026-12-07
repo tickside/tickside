@@ -49,7 +49,10 @@
 - `data/sources/quotes.ts` 搬到 `services/quotes.ts`，並加上 MIS 失敗時改用 Yahoo 的備援。
 - 證券清單與休市日的組合從兩個 app 收進 `services/`。
 - 新的大盤快照直接寫成 service，讓 MCP 和擴充功能共用。
-- **保留的接縫**：盤後資料一旦發布就不會再變，個股籌碼的歷史需要永久快取。到時候以參數的形式傳入一個儲存介面，services 本身仍然不保存狀態。這部分在 core-data 計畫的第 3 步另外寫 ADR。
+- **接縫的實際用法**：要快取的資料由使用端以參數傳入載入函式，services 本身仍然不保存狀態。
+  - 例：`fetchStockChips` 的 `shareholderTable`。集保 CSV 有 2.4 MB，MCP 傳入程序內快取 12 小時的版本。
+- 個股籌碼的歷史改用 Yahoo 的單檔資料（一次 210 個交易日，data-sources §11），所以目前不需要永久快取。
+  - 之後若要全市場逐日資料（例如選股），再處理證交所逐日檔案的累積與儲存。
 
 ## 何時重新檢討
 

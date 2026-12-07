@@ -8,12 +8,14 @@ import {
   type DirectoryEntry,
 } from '@tickside/core/domain/directory'
 import {
+  isIndex,
   isInstrumentId,
   venueOf,
   type InstrumentId,
   type Venue,
 } from '@tickside/core/domain/instrument'
 import { MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
+import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
 
 import { describeError, type MarketData } from './market-data'
 import { dateInZone, isoInZone } from './time'
@@ -24,6 +26,7 @@ import {
   instrumentView,
   marketStatusView,
   overviewView,
+  stockChipsView,
   quoteView,
   rankingView,
 } from './views'
@@ -163,7 +166,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_candles',
     {
       title: 'K 線與技術指標',
-      description: `一檔商品的 K 線（1、5、15、30、60 分，日、週、月），可附上技術指標：均線 ma5–ma240、布林、KD、MACD、RSI。指標用來源提供的全部 K 棒計算後才截取最後 limit 根。${ID_HELP}`,
+      description: `一檔商品的 K 線（1、5、15、30、60 分，日、週、月），可附上技術指標：均線 ma5–ma240、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量。指標用來源提供的全部 K 棒計算後才截取最後 limit 根。${ID_HELP}`,
       inputSchema: {
         id: z.string().describe('商品 id 或台股代號'),
         period: z
@@ -204,6 +207,41 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ kind, market }) =>
       run(async () => ok(rankingView(kind, market, await data.ranking(kind, market)))),
+  )
+
+  server.registerTool(
+    'get_stock_chips',
+    {
+      title: '個股籌碼',
+      description: `一檔台股（上市、上櫃、ETF）的盤後籌碼：三大法人每日買賣超（張）、連買連賣天數、5 日與 20 日累計、外資持股比例；融資、融券、借券賣出餘額與 5 日、20 日變化、券資比；集保大戶（400 張、1000 張以上）與小額持股的人數與比例（每週）。附上資料所屬的交易日，以及今天的資料是否還沒發布。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('台股 id 或代號'),
+        days: z
+          .number()
+          .int()
+          .min(1)
+          .max(CHIP_HISTORY_MAX_DAYS)
+          .default(20)
+          .describe('回傳最近幾個交易日的每日明細'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input, days }) =>
+      run(async () => {
+        const { ids, unknown } = await resolveIds([input], data)
+        const id = ids[0]
+        if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
+        const venue = venueOf(id)
+        if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
+          return fail(`${id} 沒有籌碼資料：只有上市、上櫃的個股與 ETF 有。`)
+        }
+        const at = now()
+        const [chips, holidays] = await Promise.all([
+          data.stockChips(id, days),
+          holidaysFor(data, venue, at),
+        ])
+        return ok(stockChipsView(id, chips, at, holidays))
+      }),
   )
 
   server.registerTool(

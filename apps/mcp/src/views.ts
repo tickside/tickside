@@ -1,5 +1,16 @@
 import { amplitude, limitState } from '@tickside/core/compute/quote-metrics'
-import { bollinger, kd, macd, rsi, sma, type Series } from '@tickside/core/compute/indicators'
+import type { HolderConcentration, MarginSummary } from '@tickside/core/compute/chips'
+import {
+  atr,
+  bias,
+  bollinger,
+  kd,
+  macd,
+  obv,
+  rsi,
+  sma,
+  type Series,
+} from '@tickside/core/compute/indicators'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import type { FuturesPosition, InstitutionalTotals } from '@tickside/core/domain/chips'
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
@@ -13,9 +24,11 @@ import {
   type Venue,
 } from '@tickside/core/domain/instrument'
 import { marketOf, marketPhase, MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
+import { publicationStatus } from '@tickside/core/domain/publication'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
 import { OVERVIEW_GLOBAL, type MarketOverview } from '@tickside/core/services/market-overview'
+import type { StockChips } from '@tickside/core/services/stock-chips'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -99,6 +112,10 @@ export const INDICATORS = [
   'kd',
   'macd',
   'rsi',
+  'atr',
+  'obv',
+  'bias',
+  'volume_ma',
 ] as const
 export type IndicatorName = (typeof INDICATORS)[number]
 
@@ -114,7 +131,13 @@ export const INDICATOR_PARAMS: Record<IndicatorName, string> = {
   kd: 'KD 9（台灣算法：K = ⅔K′ + ⅓RSV，D = ⅔D′ + ⅓K，起始 50）',
   macd: 'MACD 12 / 26 / 9（dif、macd 為訊號線、osc = dif − macd）',
   rsi: 'RSI 6 與 12（rsi6、rsi12）',
+  atr: 'ATR 14，Wilder 平滑（atr14，單位同價格）',
+  obv: 'OBV：上漲日加量、下跌日減量的累計（obv，單位同 volumeUnit；從第一根 K 棒起算，只看變化不看絕對值）',
+  bias: '乖離率 20 與 60（bias20Percent、bias60Percent：收盤相對均線的百分比）',
+  volume_ma: '量的 5 日與 20 日均量（volMa5、volMa20，單位同 volumeUnit）',
 }
+
+const asPercent = (values: Series) => values.map((v) => (v === null ? null : v * 100))
 
 const DAILY_OR_LONGER: ReadonlySet<CandlePeriod> = new Set(['d', 'w', 'm'])
 const DAY_MS = 86_400_000
@@ -157,6 +180,7 @@ export function candlesView(
   const last = bars.at(-1)
   const trading = marketPhase(market, now, holidays).trading
   const closes = bars.map((bar) => bar.close)
+  const volumes = bars.map((bar) => bar.volume)
   const series: Record<string, Series> = {}
   for (const name of new Set(indicators)) {
     if (name.startsWith('ma')) series[name] = sma(closes, Number(name.slice(2)))
@@ -178,6 +202,21 @@ export function candlesView(
       Object.assign(series, { dif: result.dif, macd: result.macd, osc: result.osc })
     }
     if (name === 'rsi') Object.assign(series, { rsi6: rsi(closes, 6), rsi12: rsi(closes, 12) })
+    if (name === 'atr') {
+      series.atr14 = atr(
+        bars.map((bar) => bar.high),
+        bars.map((bar) => bar.low),
+        closes,
+        14,
+      )
+    }
+    if (name === 'obv') series.obv = obv(closes, volumes)
+    if (name === 'bias') {
+      series.bias20Percent = asPercent(bias(closes, 20))
+      series.bias60Percent = asPercent(bias(closes, 60))
+    }
+    if (name === 'volume_ma')
+      Object.assign(series, { volMa5: sma(volumes, 5), volMa20: sma(volumes, 20) })
   }
   const start = Math.max(0, bars.length - limit)
   const time = (seconds: number) =>
@@ -395,5 +434,104 @@ export function fallbackView(fallback: MarketOverview['quotes']['fallbacks'][num
   return {
     ...fallback,
     note: `${fallback.from} 失敗，改用 ${fallback.to} 的報價；五檔沒有市價委託量，時間可能稍晚。`,
+  }
+}
+
+const ratioPercent = (ratio: number | null) => percent(ratio)
+
+/**
+ * A stock's post-close positioning for an LLM: lots everywhere, ratios as percent, streak signs
+ * spelled out, and each half dated with whether today's figures are still to come.
+ */
+export function stockChipsView(
+  id: InstrumentId,
+  chips: StockChips,
+  now: Date,
+  holidays: HolidayCalendar | undefined,
+) {
+  const unavailable = (
+    [
+      ['institutional', chips.institutional],
+      ['margin', chips.margin],
+      ['holders', chips.holders],
+    ] as const
+  ).flatMap(([part, result]) => (result.ok ? [] : [{ part, reason: result.reason }]))
+  const published = (dataset: 'institutional' | 'margin', latest: string) => {
+    const status = publicationStatus(dataset, latest, now, holidays)
+    return {
+      latestDate: status.latest,
+      upToDate: status.upToDate,
+      ...(status.upToDate ? {} : { expectedDate: status.expected }),
+      ...(status.pending
+        ? { todayPending: `${status.pending.date} 的資料預計 ${status.pending.dueBy} 後才有` }
+        : {}),
+    }
+  }
+
+  return {
+    id,
+    units: {
+      volumes: '張',
+      percent: '百分比',
+      streak: '正數為連續買超天數，負數為連續賣超天數，0 表示最近一天買賣超為 0',
+    },
+    institutional: chips.institutional.ok
+      ? {
+          publication: published('institutional', chips.institutional.value.summary.date),
+          summary: chips.institutional.value.summary,
+          foreignHoldingPercent: ratioPercent(
+            chips.institutional.value.days.at(-1)?.foreignHolding ?? null,
+          ),
+          note: '外資不含外資自營商；自營商含自行買賣與避險。net5、net20 是最近 5、20 個交易日的累計買賣超。',
+          days: chips.institutional.value.days.map((day) => ({
+            date: day.date,
+            foreign: day.foreign.net,
+            trust: day.trust.net,
+            dealer: day.dealer.net,
+            total: day.total.net,
+          })),
+        }
+      : null,
+    margin: chips.margin.ok
+      ? {
+          publication: published('margin', chips.margin.value.summary.date),
+          summary: marginSummaryView(chips.margin.value.summary),
+          note: '餘額是當日收盤後的張數；change5、change20 是和 5、20 個交易日前相比的增減。券資比 = 融券餘額 ÷ 融資餘額。',
+          days: chips.margin.value.days.map((day) => ({
+            date: day.date,
+            marginBalance: day.margin.balance,
+            shortBalance: day.short.balance,
+            lendingBalance: day.lending.balance,
+            offset: day.offset,
+          })),
+        }
+      : null,
+    holders: chips.holders.ok ? holdersView(chips.holders.value.concentration) : null,
+    ...(unavailable.length > 0 ? { unavailable } : {}),
+  }
+}
+
+const holderGroup = (g: { holders: number; ratio: number }) => ({
+  holders: g.holders,
+  ratioPercent: ratioPercent(g.ratio),
+})
+
+function holdersView(c: HolderConcentration) {
+  return {
+    date: c.date,
+    note: '集保戶股權分散表，每週一次，date 是資料日期。ratioPercent 是占集保庫存股數的百分比。',
+    over400Lots: holderGroup(c.over400Lots),
+    over1000Lots: holderGroup(c.over1000Lots),
+    under10Lots: holderGroup(c.under10Lots),
+    totalHolders: c.totalHolders,
+  }
+}
+
+function marginSummaryView(summary: MarginSummary) {
+  const { marginUsage, shortToMargin, ...lots } = summary
+  return {
+    ...lots,
+    marginUsagePercent: ratioPercent(marginUsage),
+    shortToMarginPercent: ratioPercent(shortToMargin),
   }
 }
