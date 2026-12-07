@@ -1,0 +1,47 @@
+[
+  {
+    "Date": "1151203",
+    "SecuritiesCompanyCode": "1240",
+    "CompanyName": "茂生農經",
+    "PriceEarningRatio": "11.09",
+    "DividendPerShare": "0.50000000",
+    "YieldRatio": "0.98",
+    "PriceBookRatio": "1.56"
+  },
+  {
+    "Date": "1151203",
+    "SecuritiesCompanyCode": "6488",
+    "CompanyName": "環球晶",
+    "PriceEarningRatio": "33.90",
+    "DividendPerShare": "7.70000000",
+    "YieldRatio": "1.28",
+    "PriceBookRatio": "2.18"
+  },
+  {
+    "Date": "1151203",
+    "SecuritiesCompanyCode": "1569",
+    "CompanyName": "濱川",
+    "PriceEarningRatio": "N/A",
+    "DividendPerShare": "0",
+    "YieldRatio": "0.00",
+    "PriceBookRatio": "4.43"
+  },
+  {
+    "Date": "1151203",
+    "SecuritiesCompanyCode": "1591",
+    "CompanyName": "駿吉-KY",
+    "PriceEarningRatio": "N/A",
+    "DividendPerShare": "0",
+    "YieldRatio": "0.00",
+    "PriceBookRatio": "2.76"
+  },
+  {
+    "Date": "1151203",
+    "SecuritiesCompanyCode": "1595",
+    "CompanyName": "川寶",
+    "PriceEarningRatio": "N/A",
+    "DividendPerShare": "0.46744739",
+    "YieldRatio": "0.78",
+    "PriceBookRatio": "1.23"
+  }
+]

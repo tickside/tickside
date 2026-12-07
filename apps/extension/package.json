@@ -1,0 +1,50 @@
+{
+  "name": "@tickside/extension",
+  "version": "0.0.0",
+  "private": true,
+  "description": "台股看盤瀏覽器擴充功能",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:edge": "wxt -b edge",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "vue-tsc --noEmit",
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:dark": "node scripts/smoke.mjs --dark",
+    "analyze": "ANALYZE=1 wxt build && source-map-explorer '../../.output/chrome-mv3/chunks/*.js' --no-border-checks --html ../../.output/analyze.html && echo 'report: .output/analyze.html'"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.86.0",
+    "@tanstack/vue-query": "^5.108.4",
+    "@tanstack/vue-virtual": "^3.13.57",
+    "@tickside/core": "workspace:*",
+    "@vueuse/core": "^15.1.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lightweight-charts": "^5.3.0",
+    "reka-ui": "^2.12.0",
+    "tailwind-merge": "^3.7.3",
+    "vue": "^3.5.46",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "@wxt-dev/module-vue": "^1.0.3",
+    "happy-dom": "^21.0.4",
+    "playwright": "^1.65.2",
+    "source-map-explorer": "^2.5.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.3.14",
+    "web-ext": "^10.8.0",
+    "wxt": "^0.21.5"
+  }
+}

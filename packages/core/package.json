@@ -1,0 +1,23 @@
+{
+  "name": "@tickside/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "台股、台指期、美股的免費公開資料來源與客觀計算（ADR 0012）",
+  "type": "module",
+  "exports": {
+    "./domain/*": "./src/domain/*.ts",
+    "./compute/*": "./src/compute/*.ts",
+    "./data/*": "./src/data/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.2"
+  }
+}

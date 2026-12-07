@@ -35,13 +35,66 @@
   },
   "overrides": [
     {
-      "files": ["scripts/**", "*.config.ts"],
+      "files": ["apps/extension/scripts/**", "**/*.config.ts"],
       "rules": {
         "no-console": "off"
       }
     },
     {
-      "files": ["src/domain/**"],
+      "files": ["packages/core/src/domain/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "@tanstack/*", "reka-ui", "wxt", "wxt/*", "zod", "zod/*"],
+                "message": "domain/ is pure TypeScript: no framework, platform or validation imports."
+              },
+              {
+                "group": [
+                  "@/data/**",
+                  "**/data/**",
+                  "@/platform/**",
+                  "**/platform/**",
+                  "@/queries/**",
+                  "**/queries/**",
+                  "@/ui/**",
+                  "**/ui/**",
+                  "@/features/**",
+                  "**/features/**",
+                  "@/app/**",
+                  "**/app/**",
+                  "@/compute/**",
+                  "**/compute/**",
+                  "@/stores/**",
+                  "**/stores/**"
+                ],
+                "message": "domain/ is the bottom layer and imports nothing from other layers."
+              },
+              {
+                "group": [
+                  "@/**",
+                  "~/**",
+                  "@tickside/extension",
+                  "@tickside/extension/**",
+                  "@tickside/mcp",
+                  "@tickside/mcp/**",
+                  "vue",
+                  "@tanstack/*",
+                  "reka-ui",
+                  "wxt",
+                  "wxt/*"
+                ],
+                "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/extension/src/domain/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -78,7 +131,58 @@
       }
     },
     {
-      "files": ["src/compute/**"],
+      "files": ["packages/core/src/compute/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["vue", "@tanstack/*", "reka-ui", "wxt", "wxt/*", "zod", "zod/*"],
+                "message": "compute/ is pure TypeScript: deterministic functions over domain types."
+              },
+              {
+                "group": [
+                  "@/data/**",
+                  "@/platform/**",
+                  "@/queries/**",
+                  "@/ui/**",
+                  "@/features/**",
+                  "@/app/**",
+                  "**/data/**",
+                  "**/platform/**",
+                  "**/queries/**",
+                  "**/ui/**",
+                  "**/features/**",
+                  "**/app/**",
+                  "@/stores/**",
+                  "**/stores/**"
+                ],
+                "message": "compute/ may import only domain/. Fetching belongs to data/, wiring to queries/."
+              },
+              {
+                "group": [
+                  "@/**",
+                  "~/**",
+                  "@tickside/extension",
+                  "@tickside/extension/**",
+                  "@tickside/mcp",
+                  "@tickside/mcp/**",
+                  "vue",
+                  "@tanstack/*",
+                  "reka-ui",
+                  "wxt",
+                  "wxt/*"
+                ],
+                "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/extension/src/compute/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -113,7 +217,7 @@
       }
     },
     {
-      "files": ["src/data/**"],
+      "files": ["packages/core/src/data/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -141,6 +245,22 @@
                   "**/stores/**"
                 ],
                 "message": "data/ may import only domain/."
+              },
+              {
+                "group": [
+                  "@/**",
+                  "~/**",
+                  "@tickside/extension",
+                  "@tickside/extension/**",
+                  "@tickside/mcp",
+                  "@tickside/mcp/**",
+                  "vue",
+                  "@tanstack/*",
+                  "reka-ui",
+                  "wxt",
+                  "wxt/*"
+                ],
+                "message": "packages/core is shared by every app: relative imports only, no app aliases, no app or UI framework (ADR 0012)."
               }
             ]
           }
@@ -148,7 +268,7 @@
       }
     },
     {
-      "files": ["src/platform/**"],
+      "files": ["apps/extension/src/platform/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -181,7 +301,7 @@
       }
     },
     {
-      "files": ["src/queries/**"],
+      "files": ["apps/extension/src/queries/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -210,7 +330,7 @@
       }
     },
     {
-      "files": ["src/stores/**"],
+      "files": ["apps/extension/src/stores/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -241,7 +361,7 @@
       }
     },
     {
-      "files": ["src/ui/**"],
+      "files": ["apps/extension/src/ui/**"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -276,7 +396,7 @@
       }
     },
     {
-      "files": ["src/features/**"],
+      "files": ["apps/extension/src/features/**"],
       "rules": {
         "no-restricted-imports": [
           "error",

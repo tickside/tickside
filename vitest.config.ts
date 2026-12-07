@@ -1,31 +1,29 @@
-import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
-import { WxtVitest } from 'wxt/testing/vitest-plugin'
 
+// One test run over the workspace (ADR 0012). `pnpm test` runs core + extension;
+// `pnpm test:live` runs core-live, which hits real upstreams to detect contract drift.
 export default defineConfig({
-  // `vue`: component tests (docs/architecture/frontend.md「元件測試」) import .vue files.
-  plugins: [WxtVitest(), vue()],
   test: {
     projects: [
       {
-        extends: true,
         test: {
-          name: 'unit',
+          name: 'core',
+          root: './packages/core',
           include: ['src/**/*.test.ts'],
           exclude: ['src/**/*.live.test.ts'],
           environment: 'node',
         },
       },
       {
-        // Hits real upstreams to detect contract drift. Network-dependent; not part of `verify`.
-        extends: true,
         test: {
-          name: 'live',
+          name: 'core-live',
+          root: './packages/core',
           include: ['src/**/*.live.test.ts'],
           environment: 'node',
           testTimeout: 30_000,
         },
       },
+      './apps/extension',
     ],
   },
 })

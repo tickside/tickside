@@ -8,7 +8,7 @@
   "trailingComma": "all",
   "arrowParens": "always",
   "sortTailwindcss": {
-    "stylesheet": "./src/styles/main.css",
+    "stylesheet": "./apps/extension/src/styles/main.css",
     "functions": ["cn", "cva"]
   },
   "ignorePatterns": [

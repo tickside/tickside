@@ -1,0 +1,253 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import type { Alert, GroupMembers } from '@/domain/alerts'
+import { TAIEX, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { Quote } from '@tickside/core/domain/quote'
+import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
+import { EMPTY_BACKGROUND_STATE, type BackgroundState } from '@/platform/user-data/background-state'
+
+import { badgeText, buildBadge } from './badge'
+import { notificationId, runTick, targetOfNotification, type TickDeps } from './tick'
+
+const IN_SESSION = new Date('2026-12-03T10:00:00+08:00') // Thursday, Taiwan session
+const NIGHT = new Date('2026-12-06T03:00:00+08:00') // Sunday: nothing trades
+const NAMES: Record<string, string> = {
+  [TAIEX]: '加權指數',
+  'tse:2330': '台積電',
+  'tse:2317': '鴻海',
+}
+
+const quote = (id: InstrumentId, price: number, extra: Partial<Quote> = {}): Quote => ({
+  id,
+  name: NAMES[id] ?? id,
+  price,
+  prevClose: 100,
+  open: null,
+  high: null,
+  low: null,
+  volume: null,
+  limitUp: 110,
+  limitDown: 90,
+  bids: [],
+  asks: [],
+  time: 0,
+  ...extra,
+})
+
+function harness(
+  alerts: Alert[],
+  now: () => Date,
+  prices: () => Partial<Record<InstrumentId, Quote>>,
+  groups: GroupMembers[] = [],
+) {
+  let stored = alerts
+  let state: BackgroundState = {
+    ...EMPTY_BACKGROUND_STATE,
+    holidays: { fetchedAt: now().getTime(), dates: [] },
+    badge: { text: '+0.1', color: '#d01d21', title: 'tickside' },
+  }
+  const log: AlertLogEntry[] = []
+  const deps = {
+    now,
+    loadAlerts: vi.fn<TickDeps['loadAlerts']>(async () => stored),
+    saveAlerts: vi.fn<TickDeps['saveAlerts']>(async (next) => {
+      stored = next
+    }),
+    loadGroups: vi.fn<TickDeps['loadGroups']>(async () => groups),
+    loadState: vi.fn<TickDeps['loadState']>(async () => state),
+    saveState: vi.fn<TickDeps['saveState']>(async (next) => {
+      state = next
+    }),
+    loadTrend: vi.fn<TickDeps['loadTrend']>(async () => 'red-up'),
+    fetchQuotes: vi.fn<TickDeps['fetchQuotes']>(async (ids) => {
+      const wanted = new Set<string>(ids)
+      return Object.fromEntries(Object.entries(prices()).filter(([id]) => wanted.has(id)))
+    }),
+    fetchTwHolidays: vi.fn<TickDeps['fetchTwHolidays']>(async () => []),
+    notify: vi.fn<TickDeps['notify']>(async () => undefined),
+    appendLog: vi.fn<TickDeps['appendLog']>(async (entries) => {
+      log.push(...entries)
+    }),
+    setBadge: vi.fn<TickDeps['setBadge']>(async () => undefined),
+  } satisfies TickDeps
+  return { deps, alerts: () => stored, state: () => state, log }
+}
+
+const alert = (extra: Partial<Alert> = {}): Alert => ({
+  id: 'a',
+  target: { kind: 'instruments', ids: ['tse:2330'] },
+  conditions: [{ metric: 'price', op: 'gte', value: 105 }],
+  repeat: 'once',
+  cooldownMinutes: 10,
+  enabled: true,
+  muted: [],
+  fired: {},
+  createdAt: 0,
+  ...extra,
+})
+
+describe('runTick', () => {
+  it('does no network work when no watched market is in session', async () => {
+    const h = harness(
+      [alert()],
+      () => NIGHT,
+      () => ({}),
+    )
+    await runTick(h.deps)
+    expect(h.deps.fetchQuotes).not.toHaveBeenCalled()
+    expect(h.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it('notifies once, logs it with the values, and records the firing', async () => {
+    const h = harness(
+      [alert()],
+      () => IN_SESSION,
+      () => ({
+        'tse:2330': quote('tse:2330', 106),
+        [TAIEX]: quote(TAIEX, 99),
+      }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    const [id, title, message] = h.deps.notify.mock.calls[0]!
+    expect(id).toBe('alert|a|tse:2330')
+    expect(title).toBe('台積電 2330')
+    expect(message).toContain('價格 ≥ 105')
+    expect(message).toContain('現價 106')
+    expect(h.alerts()[0]!.fired).toEqual({ 'tse:2330': IN_SESSION.getTime() })
+    expect(h.log).toMatchObject([
+      { alertId: 'a', instrumentId: 'tse:2330', name: '台積電 2330', condition: '價格 ≥ 105.0' },
+    ])
+
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    // The spent target is no longer watched: only the badge instruments are fetched.
+    expect(h.deps.fetchQuotes.mock.calls[1]![0]).not.toContain('tse:2330')
+  })
+
+  it('checks every member of a group and sends one notification for several', async () => {
+    const groups = [{ id: 'g', name: '自選', items: ['tse:2330', 'tse:2317'] as InstrumentId[] }]
+    const h = harness(
+      [alert({ target: { kind: 'group', groupId: 'g' } })],
+      () => IN_SESSION,
+      () => ({ 'tse:2330': quote('tse:2330', 106), 'tse:2317': quote('tse:2317', 107) }),
+      groups,
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    const [id, title, message] = h.deps.notify.mock.calls[0]!
+    expect(id).toBe('alert|a|*')
+    expect(title).toBe('群組「自選」：2 檔符合')
+    expect(message).toContain('台積電 2330、鴻海 2317')
+    expect(h.log.map((entry) => entry.instrumentId)).toEqual(['tse:2330', 'tse:2317'])
+    expect(Object.keys(h.alerts()[0]!.fired)).toEqual(['tse:2330', 'tse:2317'])
+  })
+
+  it('skips paused alerts and muted members', async () => {
+    const h = harness(
+      [alert({ id: 'p', enabled: false }), alert({ id: 'm', muted: ['tse:2330'] })],
+      () => IN_SESSION,
+      () => ({ 'tse:2330': quote('tse:2330', 106) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it('repeats a `rearm` alert only after the price leaves and comes back', async () => {
+    let price = 106
+    let now = IN_SESSION
+    const h = harness(
+      [alert({ repeat: 'rearm', cooldownMinutes: 1 })],
+      () => now,
+      () => ({
+        'tse:2330': quote('tse:2330', price),
+      }),
+    )
+    const tick = async (p: number, minutes: number) => {
+      price = p
+      now = new Date(IN_SESSION.getTime() + minutes * 60_000)
+      await runTick(h.deps)
+    }
+    await tick(106, 0)
+    await tick(107, 2) // still above: no repeat
+    await tick(104, 3) // left
+    await tick(106, 4) // back: notifies again
+    expect(h.deps.notify).toHaveBeenCalledTimes(2)
+  })
+
+  it('detects a limit-up opening across two checks from the stored samples', async () => {
+    let price = 110
+    let now = IN_SESSION
+    const h = harness(
+      [alert({ conditions: [{ metric: 'limit-up-opened', op: 'true' }] })],
+      () => now,
+      () => ({ 'tse:2330': quote('tse:2330', price) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).not.toHaveBeenCalled()
+    expect(h.state().samples['tse:2330']).toHaveLength(1)
+    price = 109.5
+    now = new Date(IN_SESSION.getTime() + 30_000)
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+  })
+
+  it('does not read the watchlist unless a group alert needs it', async () => {
+    const h = harness(
+      [alert()],
+      () => IN_SESSION,
+      () => ({}),
+    )
+    await runTick(h.deps)
+    expect(h.deps.loadGroups).not.toHaveBeenCalled()
+  })
+
+  it('fetches the badge quotes once outside the session when no badge was ever shown', async () => {
+    const h = harness(
+      [],
+      () => NIGHT,
+      () => ({ [TAIEX]: quote(TAIEX, 101) }),
+    )
+    await runTick(h.deps) // a badge exists from before: nothing to do at night
+    expect(h.deps.fetchQuotes).not.toHaveBeenCalled()
+    await h.deps.saveState({ ...h.state(), badge: null })
+    await runTick(h.deps)
+    expect(h.deps.fetchQuotes).toHaveBeenCalledOnce()
+    expect(h.state().badge?.text).toBe('+1.0')
+  })
+
+  it('updates the badge from TAIEX', async () => {
+    const h = harness(
+      [],
+      () => IN_SESSION,
+      () => ({ [TAIEX]: quote(TAIEX, 97.4) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.setBadge).toHaveBeenCalledWith(
+      expect.objectContaining({ text: '-2.6', color: '#0a7e3a' }),
+    )
+  })
+})
+
+describe('badge', () => {
+  it('fits the change into four characters', () => {
+    expect(badgeText(-0.0257)).toBe('-2.6')
+    expect(badgeText(0.004)).toBe('+0.4')
+    expect(badgeText(0.123)).toBe('+12')
+    expect(badgeText(0)).toBe('0.0')
+  })
+
+  it('swaps colours for the green-up convention', () => {
+    const quotes = { [TAIEX]: quote(TAIEX, 101) }
+    expect(buildBadge(quotes, 'red-up')?.color).toBe('#d01d21')
+    expect(buildBadge(quotes, 'green-up')?.color).toBe('#0a7e3a')
+  })
+})
+
+describe('notification ids', () => {
+  it('round-trip where a click goes', () => {
+    expect(targetOfNotification(notificationId('a1', 'tse:2330'))).toBe('tse:2330')
+    expect(targetOfNotification(notificationId('a1', null))).toBe('alerts')
+    expect(targetOfNotification('other')).toBeNull()
+  })
+})

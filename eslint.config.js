@@ -26,7 +26,7 @@ export default [
   },
   {
     // Design-system primitives are named after the element they wrap (Button, Tooltip…).
-    files: ['src/ui/**/*.vue'],
+    files: ['apps/extension/src/ui/**/*.vue'],
     rules: { 'vue/multi-word-component-names': 'off' },
   },
   ...oxlint.buildFromOxlintConfigFile('./.oxlintrc.json').map((config) => ({
