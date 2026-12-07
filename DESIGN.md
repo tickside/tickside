@@ -340,7 +340,7 @@ tickside 看起來應該像一套成熟的原生桌面金融工具被縮進瀏�
 
 **The Semantic-Only Rule.** 元件只寫語意 token（`bg-surface`、`text-up`），不寫調色盤原色（`bg-red-500`、`text-zinc-400`）。現有 token 不夠時，先在 `main.css` 新增並更新本檔的 Token 目錄，再使用。
 
-**The Price-Only Red/Green Rule.** 紅與綠（`up`、`down` 及其衍生色）只代表價格變動，以及市場與法人的方向：漲跌家數、內外盤、法人買超／賣超、期貨淨多／淨空。餘額、餘額增減、比率、持股變化、價差不上色。紅綠永遠不用在 app 狀態。錯誤用 `danger`，資料過期與連線失敗用 `warning`。
+**The Price-Only Red/Green Rule.** 紅與綠（`up`、`down` 及其衍生色）只代表價格變動，以及市場與法人的方向：漲跌家數、內外盤、法人買超／賣超、期貨淨多／淨空。餘額、餘額增減、比率、持股變化、價差不上色（使用者確認 2026-12-07：方向的配色依台灣市場慣例，買超、淨多紅，賣超、淨空綠）。紅綠永遠不用在 app 狀態。錯誤用 `danger`，資料過期與連線失敗用 `warning`。
 
 **The Blue-Means-Focus Rule.** 藍色（`primary`、`ring`、`selection`）只用在焦點、選取與目前狀態的指示。不用藍色做裝飾、標題、連結點綴或分類標記。
 

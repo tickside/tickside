@@ -64,6 +64,7 @@
   - 要推翻使用者已做的決定。
   - 動作難以復原，或影響到 repo 之外（push、發佈、動到其他專案）。
 - **其餘由 agent 決定並直接執行**，例如細部設計、技術選型、工具、重構。
+  - 有市場慣例可循的，直接依慣例，不必詢問（使用者裁決 2026-12-07）。例：台灣紅漲綠跌，法人買超紅、賣超綠。
   - 有結構影響的選擇要寫 ADR，標成 `provisional`，並附理由與「何時該重新檢討」。
   - 使用者事後覺得不對可以推翻。
 - **使用者明確指定的決策**，ADR 標 `accepted（owner）`。不要把 agent 的選擇寫成使用者的決定。
@@ -119,7 +120,7 @@ domain → data / compute → services → platform → queries / stores → ui 
    - 解析器用 `packages/core/tests/fixtures/` 裡錄製的真實回應來測。
 3. 跑 `pnpm verify`；動到 UI 時加跑 `pnpm smoke` 並查看截圖；動到資料來源時加跑 `pnpm test:live`；動到 MCP 時用 stdio 實際呼叫一次改到的工具。
 4. 更新受影響的文件，至少要更新 `docs/roadmap.md` 的進度。非瑣碎的改動在提交前派 `tickside-reviewer`（見「分工」）。
-5. 用小而完整的 commit 直接提交到 `main`（目前不開分支）。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
+5. 用小而完整的 commit 直接提交到目前的主分支（現在叫 `master`；名稱不重要，要改名時再說），不另開分支。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
 
 ## 分工：主 agent 與 subagent
 
