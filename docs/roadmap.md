@@ -88,7 +88,11 @@
   - [x] 擴充功能（2026-12-07）：大盤法人的日、週、月歷史（預設日 10、週 8、月 12 期，「載入更早」到起點，定案的期間存在 `chrome.storage.local`）；Put/Call 走勢與每日明細（固定 60 天區塊，往回到 2001 年）；個股外資持股晚補時顯示最近一個有值的日子。
   - [ ] 後續：歷史表的「合計」加零軸走勢；Put/Call 多年後的縮放或降採樣；歷史表超過約 50 列時虛擬化；留意 `chrome.storage.local` 的 10 MB 上限（證交所日資料全載約 2.7 MB）。
   - [ ] 日歷史缺 2020 年以前的星期六補行交易日（data-sources §4）：需要一份補行交易日清單，或接受缺漏並在畫面說明。
-  - [ ] 集保歷史週別：依 vision.md「補抓為主、累積為輔」。可行性已查（[tdcc-history-frontier.md](research/tdcc-history-frontier.md)）：千張大戶走 Yahoo `holderStats`，完整分級走集保查詢頁（需要 optional host permission）。等使用者對 robots.txt 的裁決（data-sources「robots.txt」）再實作。
+  - [ ] 集保歷史週別（依 vision.md「補抓為主、累積為輔」，[tdcc-history-frontier.md](research/tdcc-history-frontier.md)）：
+    - [x] core＋MCP（2026-12-07）：Yahoo 千張大戶兩年一段、到 2019-12；集保查詢頁逐週的完整分級，約三年（目前到 2023-09-15）。MCP 新增 `get_major_holder_history`、`get_shareholder_distribution_history`。
+    - [ ] 擴充功能：集保子分頁的週趨勢與完整分級歷史，選用權限的授權流程（[ADR 0014](decisions/0014-optional-host-permissions.md)）。
+    - [ ] 背景累積：只為了集保範圍以外的完整分級與 ETF，排在最後；先量 CSV 的發布時間。
+  - [ ] 「關於」頁的聲明：免費、無廣告、資料存在使用者的瀏覽器與 Chrome 同步、不蒐集使用資料（vision.md 裁決）。
 - [ ] 籌碼擴充其餘：[research/chips-frontier.md](research/chips-frontier.md) §7 的 4、5、7、8（週月彙總、散戶多空比與大額交易人、全市場單日、自己累積），見 feature-gaps B19–B21。
 
 ### M6 市場深化與延伸

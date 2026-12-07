@@ -22,6 +22,6 @@
     "docs/**",
     "**/*.md",
     "pnpm-lock.yaml",
-    "tests/fixtures/**"
+    "**/tests/fixtures/**"
   ]
 }

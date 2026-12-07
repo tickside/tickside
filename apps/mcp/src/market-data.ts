@@ -29,6 +29,13 @@ import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/servi
 import { fetchMarketOverview, type MarketOverview } from '@tickside/core/services/market-overview'
 import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes'
 import { fetchStockChips, type StockChips } from '@tickside/core/services/stock-chips'
+import {
+  fetchDistributionHistory,
+  fetchMajorHolderHistory,
+  type DistributionHistoryPage,
+  type MajorHolderPage,
+} from '@tickside/core/services/shareholders'
+import { createTdccQuerySession } from '@tickside/core/data/sources/tdcc/query'
 
 /**
  * What the tools need from `@tickside/core`, behind one interface so tests can substitute data.
@@ -51,6 +58,14 @@ export interface MarketData {
   ): Promise<InstitutionalHistoryPage>
   /** TXO put/call ratios for `days` calendar days ending at `to` (default today). */
   putCallHistory(to: string | undefined, days: number): Promise<PutCallHistory>
+  /** Yahoo's weekly major holders and holding ratios for two years ending at `to`. */
+  majorHolders(id: InstrumentId, to: string | undefined): Promise<MajorHolderPage>
+  /** TDCC's full weekly distribution, `count` weeks back from the week of `latest`. */
+  distributionHistory(
+    id: InstrumentId,
+    latest: string | undefined,
+    count: number,
+  ): Promise<DistributionHistoryPage>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
   ranking(kind: RankingKind, market: 'tse' | 'otc'): Promise<Ranking>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
@@ -124,6 +139,11 @@ export function liveMarketData(): MarketData {
   const options = new Map<string, () => Promise<OptionsStructure | null>>()
   const institutionalPages = new Map<string, () => Promise<InstitutionalHistoryPage>>()
   const putCallPages = new Map<string, () => Promise<PutCallHistory>>()
+  // Weekly data, published once a week: half a day is fresh enough.
+  const majorHolderPages = new Map<string, () => Promise<MajorHolderPage>>()
+  const distributionPages = new Map<string, () => Promise<DistributionHistoryPage>>()
+  // One TDCC session for the process: its requests must run one after another anyway.
+  const tdcc = createTdccQuerySession()
   // Put/call days before today never change; a span reaching today may still gain its day.
   const settledTtl = (to: string | undefined) =>
     to !== undefined && to < taipeiDate(new Date()) ? 24 * HOUR : 10 * MINUTE
@@ -186,6 +206,14 @@ export function liveMarketData(): MarketData {
     putCallHistory: (to, days) =>
       memo(putCallPages, `${to ?? 'latest'}:${days}`, () =>
         cached(settledTtl(to), () => fetchPutCallHistory({ to, days })),
+      )(),
+    majorHolders: (id, to) =>
+      memo(majorHolderPages, `${id}:${to ?? 'latest'}`, () =>
+        cached(12 * HOUR, () => fetchMajorHolderHistory(id, { to })),
+      )(),
+    distributionHistory: (id, latest, count) =>
+      memo(distributionPages, `${id}:${latest ?? 'latest'}:${count}`, () =>
+        cached(12 * HOUR, () => fetchDistributionHistory(id, tdcc, { latest, count })),
       )(),
     optionsStructure: (date) =>
       memo(options, date ?? 'latest', () =>

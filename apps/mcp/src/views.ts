@@ -37,6 +37,7 @@ import type {
   OptionsStructure,
   PutCallHistory,
 } from '@tickside/core/services/derivatives'
+import type { DistributionHistoryPage, MajorHolderPage } from '@tickside/core/services/shareholders'
 import {
   institutionalHistoryStart,
   type InstitutionalHistoryPage,
@@ -748,5 +749,43 @@ export function putCallHistoryView(history: PutCallHistory) {
       callOpenInterest: d.callOpenInterest,
     })),
     next: history.next,
+  }
+}
+
+/** Yahoo's weekly major holders for an LLM: percents, newest first, with the paging cursor. */
+export function majorHolderView(id: InstrumentId, page: MajorHolderPage) {
+  return {
+    id,
+    units: { holders: '人', ratios: '百分比' },
+    note: '每週一筆，由新到舊；日期是那週最後一個交易日。majorHolders 是持股超過 1,000 張（集保第 15 級）的人數。ETF 沒有千張大戶資料；來源偶爾缺週，缺的週是 null，不是 0。要更早的資料，把 next 當成 to 再查一次；千張大戶從 2019-12 開始。來源是 Yahoo 股市。',
+    weeks: page.weeks.map((w) => ({
+      date: w.date,
+      majorHolders: w.majorHolders,
+      majorPercent: percent(w.majorRatio),
+      foreignPercent: percent(w.foreignRatio),
+      directorPercent: percent(w.directorRatio),
+    })),
+    next: page.next,
+  }
+}
+
+/** TDCC's full weekly brackets for an LLM, newest first, with the paging cursor. */
+export function distributionHistoryView(id: InstrumentId, page: DistributionHistoryPage) {
+  return {
+    id,
+    units: { holders: '人', shares: '股（ETF 是受益單位）', ratios: '百分比' },
+    note: '集保戶股權分散表，每週一筆，由新到舊；date 是集保的資料日（那週最後一個營業日）。level 1 是 1–999 股，15 是 1,000,001 股以上；1 張 = 1,000 股。missingWeeks 是週一到週五都查不到資料的週（週一日期），例如還沒上市。集保一次只給一檔一週，每週約 3 秒，最後營業日不是週五的週會多花幾秒；只看千張大戶的趨勢請用 get_major_holder_history，一次就有兩年。要更早的資料，把 next 當成 latest 再查一次；集保約保存三年，next 為 null 表示已到盡頭。',
+    weeks: page.weeks.map((w) => ({
+      date: w.date,
+      totalHolders: w.totalHolders,
+      levels: w.levels.map((l) => ({
+        level: l.level,
+        holders: l.holders,
+        shares: l.shares,
+        percent: percent(l.ratio),
+      })),
+    })),
+    missingWeeks: page.missing,
+    next: page.next,
   }
 }

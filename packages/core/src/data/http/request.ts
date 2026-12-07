@@ -80,6 +80,15 @@ export async function requestBytes(url: string, options: RequestOptions): Promis
   return new Uint8Array(await response.arrayBuffer())
 }
 
+/** The body and the response headers, for sources that carry a session in a cookie. */
+export async function requestPage(
+  url: string,
+  options: RequestOptions,
+): Promise<{ text: string; headers: Headers }> {
+  const response = await send(url, options)
+  return { text: await response.text(), headers: response.headers }
+}
+
 export async function requestText(url: string, options: RequestOptions): Promise<string> {
   const response = await send(url, options)
   return response.text()

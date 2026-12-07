@@ -1,0 +1,906 @@
+{
+  "list": [
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-12-04T00:00:00+08:00",
+      "foreignHoldPercent": "3.08",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-11-30T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-11-27T00:00:00+08:00",
+      "foreignHoldPercent": "2.66",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-11-23T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-11-20T00:00:00+08:00",
+      "foreignHoldPercent": "2.3",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-11-16T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-11-13T00:00:00+08:00",
+      "foreignHoldPercent": "2.98",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-11-09T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-11-06T00:00:00+08:00",
+      "foreignHoldPercent": "2.24",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-11-02T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-10-30T00:00:00+08:00",
+      "foreignHoldPercent": "2.57",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-10-26T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-10-22T00:00:00+08:00",
+      "foreignHoldPercent": "2.89",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-10-19T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-10-16T00:00:00+08:00",
+      "foreignHoldPercent": "2.97",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-10-12T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-10-08T00:00:00+08:00",
+      "foreignHoldPercent": "3.23",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-10-05T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-10-02T00:00:00+08:00",
+      "foreignHoldPercent": "3.54",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-09-28T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-09-24T00:00:00+08:00",
+      "foreignHoldPercent": "3.54",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-09-21T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-09-18T00:00:00+08:00",
+      "foreignHoldPercent": "3.68",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-09-14T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-09-11T00:00:00+08:00",
+      "foreignHoldPercent": "4.2",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-09-07T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-09-04T00:00:00+08:00",
+      "foreignHoldPercent": "4.21",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-08-31T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-08-28T00:00:00+08:00",
+      "foreignHoldPercent": "5.41",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-08-24T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-08-21T00:00:00+08:00",
+      "foreignHoldPercent": "5.13",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-08-17T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-08-14T00:00:00+08:00",
+      "foreignHoldPercent": "5.68",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-08-10T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-08-07T00:00:00+08:00",
+      "foreignHoldPercent": "5.41",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-08-03T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-07-31T00:00:00+08:00",
+      "foreignHoldPercent": "5.41",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-07-27T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-07-24T00:00:00+08:00",
+      "foreignHoldPercent": "5.02",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-07-20T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-07-17T00:00:00+08:00",
+      "foreignHoldPercent": "5.05",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-07-13T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-07-09T00:00:00+08:00",
+      "foreignHoldPercent": "5.93",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-07-06T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-07-03T00:00:00+08:00",
+      "foreignHoldPercent": "6.07",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-06-29T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-06-26T00:00:00+08:00",
+      "foreignHoldPercent": "5.24",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-06-22T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-06-18T00:00:00+08:00",
+      "foreignHoldPercent": "6.87",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-06-15T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-06-12T00:00:00+08:00",
+      "foreignHoldPercent": "6.35",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-06-08T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-06-05T00:00:00+08:00",
+      "foreignHoldPercent": "5.04",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-06-01T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-05-29T00:00:00+08:00",
+      "foreignHoldPercent": "4.13",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-05-25T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-05-22T00:00:00+08:00",
+      "foreignHoldPercent": "3.06",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-05-18T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-05-15T00:00:00+08:00",
+      "foreignHoldPercent": "3.09",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-05-11T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-05-08T00:00:00+08:00",
+      "foreignHoldPercent": "3.39",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-05-04T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-04-30T00:00:00+08:00",
+      "foreignHoldPercent": "3.53",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-04-27T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-04-24T00:00:00+08:00",
+      "foreignHoldPercent": "4.15",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-04-20T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-04-17T00:00:00+08:00",
+      "foreignHoldPercent": "3.59",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-04-13T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-04-10T00:00:00+08:00",
+      "foreignHoldPercent": "3.83",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-04-06T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-04-02T00:00:00+08:00",
+      "foreignHoldPercent": "3.02",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-03-30T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-03-27T00:00:00+08:00",
+      "foreignHoldPercent": "2.76",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-03-23T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-03-20T00:00:00+08:00",
+      "foreignHoldPercent": "2.93",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-03-16T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-03-13T00:00:00+08:00",
+      "foreignHoldPercent": "3.65",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-03-09T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-03-06T00:00:00+08:00",
+      "foreignHoldPercent": "3.37",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-03-02T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-02-26T00:00:00+08:00",
+      "foreignHoldPercent": "2.74",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-02-23T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-02-11T00:00:00+08:00",
+      "foreignHoldPercent": "3.05",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-02-09T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-02-06T00:00:00+08:00",
+      "foreignHoldPercent": "2.61",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-02-02T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-01-30T00:00:00+08:00",
+      "foreignHoldPercent": "2.48",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-01-26T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-01-23T00:00:00+08:00",
+      "foreignHoldPercent": "2.52",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-01-19T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-01-16T00:00:00+08:00",
+      "foreignHoldPercent": "3.21",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-01-12T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-01-09T00:00:00+08:00",
+      "foreignHoldPercent": "3.56",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2026-01-05T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2026-01-02T00:00:00+08:00",
+      "foreignHoldPercent": "3.96",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-12-29T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-12-26T00:00:00+08:00",
+      "foreignHoldPercent": "3.8",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-12-22T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-12-19T00:00:00+08:00",
+      "foreignHoldPercent": "4.08",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-12-15T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-12-12T00:00:00+08:00",
+      "foreignHoldPercent": "6.57",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-12-08T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-12-05T00:00:00+08:00",
+      "foreignHoldPercent": "6.67",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-12-01T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-11-28T00:00:00+08:00",
+      "foreignHoldPercent": "4.35",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-11-24T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-11-21T00:00:00+08:00",
+      "foreignHoldPercent": "3.21",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-11-17T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-11-14T00:00:00+08:00",
+      "foreignHoldPercent": "3.63",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-11-10T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-11-07T00:00:00+08:00",
+      "foreignHoldPercent": "4.29",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-11-03T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-10-31T00:00:00+08:00",
+      "foreignHoldPercent": "4.13",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-10-27T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-10-23T00:00:00+08:00",
+      "foreignHoldPercent": "3.59",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-10-20T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-10-17T00:00:00+08:00",
+      "foreignHoldPercent": "4.18",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-10-13T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-10-09T00:00:00+08:00",
+      "foreignHoldPercent": "4.43",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-10-06T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-10-03T00:00:00+08:00",
+      "foreignHoldPercent": "4.77",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-09-29T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-09-26T00:00:00+08:00",
+      "foreignHoldPercent": "4.35",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-09-22T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-09-19T00:00:00+08:00",
+      "foreignHoldPercent": "5.74",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-09-15T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-09-12T00:00:00+08:00",
+      "foreignHoldPercent": "7.8",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-09-08T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-09-05T00:00:00+08:00",
+      "foreignHoldPercent": "5.16",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-09-01T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-08-29T00:00:00+08:00",
+      "foreignHoldPercent": "5.55",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-08-25T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-08-22T00:00:00+08:00",
+      "foreignHoldPercent": "8.88",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-08-18T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-08-15T00:00:00+08:00",
+      "foreignHoldPercent": "9.69",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-08-11T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-08-08T00:00:00+08:00",
+      "foreignHoldPercent": "10.11",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-08-04T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-08-01T00:00:00+08:00",
+      "foreignHoldPercent": "9.69",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-07-28T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-07-25T00:00:00+08:00",
+      "foreignHoldPercent": "10.18",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-07-21T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-07-18T00:00:00+08:00",
+      "foreignHoldPercent": "9.84",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-07-14T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-07-11T00:00:00+08:00",
+      "foreignHoldPercent": "12.56",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-07-07T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-07-04T00:00:00+08:00",
+      "foreignHoldPercent": "12.41",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-06-30T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-06-27T00:00:00+08:00",
+      "foreignHoldPercent": "12.95",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-06-23T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-06-20T00:00:00+08:00",
+      "foreignHoldPercent": "12.62",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-06-16T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-06-13T00:00:00+08:00",
+      "foreignHoldPercent": "18.86",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-06-09T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-06-06T00:00:00+08:00",
+      "foreignHoldPercent": "15.8",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-06-02T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-05-29T00:00:00+08:00",
+      "foreignHoldPercent": "6.61",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-05-26T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-05-23T00:00:00+08:00",
+      "foreignHoldPercent": "4.66",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-05-19T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-05-16T00:00:00+08:00",
+      "foreignHoldPercent": "4.62",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-05-12T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-05-09T00:00:00+08:00",
+      "foreignHoldPercent": "4.74",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-05-05T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-05-02T00:00:00+08:00",
+      "foreignHoldPercent": "6.28",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-04-28T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-04-25T00:00:00+08:00",
+      "foreignHoldPercent": "4.69",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-04-21T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-04-18T00:00:00+08:00",
+      "foreignHoldPercent": "5.31",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-04-14T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-04-11T00:00:00+08:00",
+      "foreignHoldPercent": "6.16",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-04-07T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-04-02T00:00:00+08:00",
+      "foreignHoldPercent": "4.86",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-03-31T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-03-28T00:00:00+08:00",
+      "foreignHoldPercent": "4.92",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-03-24T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-03-21T00:00:00+08:00",
+      "foreignHoldPercent": "5.47",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-03-17T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-03-14T00:00:00+08:00",
+      "foreignHoldPercent": "5.29",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-03-10T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-03-07T00:00:00+08:00",
+      "foreignHoldPercent": "4.16",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-03-03T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-02-27T00:00:00+08:00",
+      "foreignHoldPercent": "4.67",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-02-24T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-02-21T00:00:00+08:00",
+      "foreignHoldPercent": "4.72",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-02-17T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-02-14T00:00:00+08:00",
+      "foreignHoldPercent": "4.34",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-02-10T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-02-07T00:00:00+08:00",
+      "foreignHoldPercent": "4.59",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-02-03T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-01-22T00:00:00+08:00",
+      "foreignHoldPercent": "4.03",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-01-20T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-01-17T00:00:00+08:00",
+      "foreignHoldPercent": "3.66",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-01-13T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-01-10T00:00:00+08:00",
+      "foreignHoldPercent": "4.64",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2025-01-06T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2025-01-03T00:00:00+08:00",
+      "foreignHoldPercent": "4.91",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2024-12-30T00:00:00+08:00"
+    },
+    {
+      "dirSupHoldPercent": null,
+      "endDate": "2024-12-27T00:00:00+08:00",
+      "foreignHoldPercent": "5.58",
+      "mainHolderCount": null,
+      "mainHoldPercent": null,
+      "quoteStats": null,
+      "startDate": "2024-12-23T00:00:00+08:00"
+    }
+  ],
+  "pagination": { "nextOffset": "{\"date\":{\"s\":\"20241223\"},\"symbol\":{\"s\":\"0050\"}}" },
+  "refreshedTs": "2026-12-04T00:00:00+08:00"
+}

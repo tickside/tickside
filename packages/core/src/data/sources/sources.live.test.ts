@@ -11,6 +11,8 @@ import { SECTORS } from '../../domain/sectors'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
 import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
+import { createTdccQuerySession } from './tdcc/query'
+import { fetchYahooHolderStats } from './yahoo/holder-stats'
 import {
   fetchTwseInstitutionalSpan,
   fetchTwseInstitutionalTotals,
@@ -265,5 +267,19 @@ describe('TAIFEX put/call history (dlPcRatioDown)', () => {
     expect(recent.find((d) => d.date === '2026-12-04')?.openInterestRatio).toBe(0.579)
     const old = await fetchTaifexPutCallHistory('2001-12-01', '2001-12-30')
     expect(old[0]?.date).toBe('2001-12-24')
+  }, 60_000)
+})
+
+describe('shareholder history (Yahoo holderStats, TDCC qryStock)', () => {
+  it('gives two years of major holders and a full TDCC week that agree', async () => {
+    const weeks = await fetchYahooHolderStats('tse:2330', { from: '2025-12-01', to: '2025-12-31' })
+    const yahoo = weeks.find((w) => w.date === '2025-12-12')
+    // data-sources §7.2: 2330 on 2025-12-12 was 1,529 holders, 86.46%, on both sources.
+    expect(yahoo).toMatchObject({ majorHolders: 1529, majorRatio: 0.8646 })
+    const session = createTdccQuerySession()
+    const listed = await session.dates()
+    expect(listed.length).toBeGreaterThan(40)
+    const tdcc = await session.query('2330', '2025-12-12')
+    expect(tdcc?.levels[14]).toMatchObject({ holders: 1529, ratio: 0.8646 })
   }, 60_000)
 })

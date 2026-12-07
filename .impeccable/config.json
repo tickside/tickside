@@ -5,5 +5,65 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "packages/core/tests/fixtures/tdcc/qry-stock-2330-none.html"
+        ],
+        "createdAt": "2026-12-07T10:39:02.868Z",
+        "reason": "agent: recorded TDCC page used as a parser test fixture (data-sources §7.2), not tickside UI"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "packages/core/tests/fixtures/tdcc/qry-stock-2330-none.html"
+        ],
+        "createdAt": "2026-12-07T10:39:02.884Z",
+        "reason": "agent: recorded TDCC page used as a parser test fixture (data-sources §7.2), not tickside UI"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "packages/core/tests/fixtures/tdcc/qry-stock-2330-20261127.html"
+        ],
+        "createdAt": "2026-12-07T10:39:02.900Z",
+        "reason": "agent: recorded TDCC page used as a parser test fixture (data-sources §7.2), not tickside UI"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "packages/core/tests/fixtures/tdcc/qry-stock-2330-20261127.html"
+        ],
+        "createdAt": "2026-12-07T10:39:02.916Z",
+        "reason": "agent: recorded TDCC page used as a parser test fixture (data-sources §7.2), not tickside UI"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "packages/core/tests/fixtures/tdcc/qry-stock-page.html"
+        ],
+        "createdAt": "2026-12-07T10:39:02.936Z",
+        "reason": "agent: recorded TDCC page used as a parser test fixture (data-sources §7.2), not tickside UI"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "packages/core/tests/fixtures/tdcc/qry-stock-page.html"
+        ],
+        "createdAt": "2026-12-07T10:39:02.954Z",
+        "reason": "agent: recorded TDCC page used as a parser test fixture (data-sources §7.2), not tickside UI"
+      }
+    ]
   }
 }

@@ -341,7 +341,10 @@ POST https://www.tdcc.com.tw/portal/zh/smWeb/qryStock          （帶同一個 J
   - 營業日不等於交易日：2026 年春節前的週別是 20260213，但最後交易日是 02/11（02/12、02/13 只交割）。沒有營業日的週直接沒有週別（沒有 20260220 那週）。
 - **歷史範圍** [已驗證 2026-12-07]：
   - 頁面寫「本歷史檔案資料自97年7月份起建置，資料保存期間為一年」，但伺服器接受下拉選單以外的日期：20251205、20250103、20240105、20231208、20231201 都有資料；20230901、20230602、20230106、20220107、20210108、20200103 都查無。
-  - 所以目前可查到約 2023-09 到 2023-12 之間的某一週以後，大約三年。
+  - 所以目前可查到約三年。[已驗證 2026-12-07，MCP stdio] 2330 往回翻：2023-09-15 有資料，2023-09-08、09-01 都查無。
+  - 資料日是那週最後一個營業日，不一定是週五或週四：2330 的 20240207（春節前）、20240403、20250402（兒童節與清明）都有資料，那三週的週四、週五都休市（reviewer 實測 2026-12-07）。所以清單以外的週要從週五往前試到週一。
+- **session 過期** [已驗證 2026-12-07，reviewer]：帶一個不存在的 `JSESSIONID` 送 POST，回「查無此資料」，並在 `Set-Cookie` 給新的 `JSESSIONID`。也就是說過期的 session 看起來就像「沒有資料」。[推論] 一般 servlet 閒置 30 分鐘就過期；tickside 的 session 開了 10 分鐘就重開。把連續兩週查無判定為範圍起點前，先用同一個 session 查一個已知有資料的週；查不到才換新 session，從那段空週的第一週重查。
+  - [已驗證 2026-12-07，reviewer] 過期的 cookie 會自己恢復：帶不存在的 `JSESSIONID` 送 POST，回「查無此資料」，同時給新的 cookie 與 token；用它們再查 20251212 就有資料。GET 之後閒置 9 分 30 秒再 POST 仍然有效，cookie 也沒換。伺服器實際的逾時還沒量到。
   - [推論] 這是沒有寫在文件上的行為。範圍可能隨時間往前滾，也可能哪天被收緊到一年，實作時要能退回 51 週。
 - **交叉核對** [已驗證 2026-12-07]：
   - 2330 20261204：1,469 人、84.17%、合計 3,343,339 人，和 §7.1 CSV 相同。
@@ -351,6 +354,8 @@ POST https://www.tdcc.com.tw/portal/zh/smWeb/qryStock          （帶同一個 J
 - **代價**：一檔一年約 52 個請求，以 3 秒一個計約 2.6 分鐘、3.3 MB；三年約 8 分鐘、10 MB。
 
 ### 7.3 千張大戶歷史：Yahoo `StockServices.holderStats`
+
+- tickside 用法：`data/sources/yahoo/holder-stats.ts`；`services/shareholders.ts` 的 `fetchMajorHolderHistory` 一次兩年往回翻。集保查詢頁（7.2）是 `data/sources/tdcc/query.ts` 的 `createTdccQuerySession`，由 `fetchDistributionHistory` 逐週查。
 
 ```
 GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.holderStats;symbol=2330.TW;sortBy=-date;limit=100;date=<起>-<迄>
@@ -362,7 +367,8 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.holderStats;
   - 不需要 cookie。dev Chrome 158 的擴充功能頁直接 `fetch` 成功，現有的 host permission 就夠。
   - 每列有 `startDate`、`endDate`（`2026-12-04T00:00:00+08:00`）、`mainHolderCount`、`mainHoldPercent`（千張大戶，等於集保第 15 級）、`foreignHoldPercent`（外資持股比例）、`dirSupHoldPercent`（董監持股比例）。`quoteStats`（週量、收盤價）只在 `includedFields=quoteStats` 時才有。數值是字串。
   - **歷史深度**：外資持股比例從 2019-11-01 開始，千張大戶從 2019-12-06 開始。
-  - **筆數**：沒有 `date` 時，`limit=52` 回 100 筆；有 `date`、`limit=100` 時回 120 筆；有 `date`、沒有 `limit` 時回 30 筆。`limit=200` 回 400。`limit` 的語意不明，所以用 `date` 分段（一段兩年以內），每次拿到的最舊一週再當成下一段的終點。
+  - **筆數**：沒有 `date` 時，`limit=52` 回 100 筆；有 `date`、`limit=100` 時回 120 筆；有 `date`、沒有 `limit` 時回 30 筆。`limit=200` 回 400。`limit` 的語意不明，所以用 `date` 分段（一段兩年以內），下一段的終點是這一段起點的前一天。
+  - **`date` 依週的起始日篩選** [已驗證 2026-12-07，reviewer]：`2025-12-01..2025-12-09` 回了 12-12 那週（起始日 12-08），`2025-12-10..12-20` 沒有回它。所以分段時用起點的前一天接續，不重疊也不漏；最新一週可能結束在 `to` 之後幾天。
   - 沒有 `sortBy=-date` 時由舊到新。`pagination.nextOffset` 是 JSON 字串，但帶 `offset=` 回 400，所以不能用它翻頁。
   - 一次只能查一檔：`symbol=2330.TW,2317.TW` 回 404。上櫃要寫 `.TWO`（6488.TWO 可以）。
   - **ETF 沒有千張大戶**：0050 的 `mainHolderCount`、`mainHoldPercent` 都是 `null`。ETF 只能用 §7.2。
@@ -552,7 +558,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 | Yahoo 日線只有約 1.5 年 | 低 | 長週期改用週、月線；需要時再找其他日線來源 |
 | 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
-| 來源的使用政策（見下） | 待使用者裁決 | 見「來源的使用政策」 |
+| 來源的使用政策（見下） | 使用者已裁決 | 照常使用（vision.md「上架與來源的使用條款」） |
 
 ### 來源的使用政策
 
@@ -563,7 +569,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
   - 使用本服務的資料「建立任何與本服務或我們的資料供應者所提供服務存在競爭關係或構成其實質替代的資料庫、檔案封存、行動裝置應用程式、資料摘要、小工具或其他彙整式資料來源」。
   - 未經書面允許，為商業目的利用本服務。
   - 這些條款不區分營利與否（商業目的那一條除外）。
-- [推論] robots.txt 規範的是自動爬取（RFC 9309 的對象是 crawler，並明說它不是存取授權機制）。tickside 的請求由使用者的操作觸發、只為單一使用者、頻率自我限制，性質和 Yahoo 自己的網頁在瀏覽器裡呼叫同一批端點相近；但 MCP 由 LLM 代為呼叫，背景累積是排程觸發，這兩種比較接近自動化。是否繼續使用、要加哪些限制，等使用者裁決。
+- [推論] robots.txt 規範的是自動爬取（RFC 9309 的對象是 crawler，並明說它不是存取授權機制）。tickside 的請求由使用者的操作觸發、只為單一使用者、頻率自我限制，性質和 Yahoo 自己的網頁在瀏覽器裡呼叫同一批端點相近；但 MCP 由 LLM 代為呼叫，背景累積是排程觸發，這兩種比較接近自動化。使用者裁決（2026-12-07）：照常使用，見 vision.md「上架與來源的使用條款」。
 
 ## 契約測試
 

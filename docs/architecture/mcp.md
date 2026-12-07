@@ -19,6 +19,8 @@
 | `get_derivatives_positioning` | `contract`（TXF、MXF、TMF）、`days`（≤ 60） | core 的 `services/derivatives.ts`：期交所下載端點的期貨法人一年歷史（增減、連續天數、分位數）與 TXO 法人買賣權；程序內快取 10 分鐘 |
 | `get_institutional_totals` | `market`（tse、otc）、`period`（d、w、m）、`count`（≤ 20）、`latest` | core 的 `services/institutional-totals.ts`：上市、上櫃法人買賣金額的日、週、月歷史，附合計與往前翻頁的 `next`；最新一期已結束的頁快取 24 小時，否則 10 分鐘 |
 | `get_put_call_history` | `days`（≤ 365）、`to` | core 的 `services/derivatives.ts` 的 `fetchPutCallHistory`：期交所 `dlPcRatioDown`，每 30 天一個請求，從 2001-12-24 起，附 `next` |
+| `get_major_holder_history` | `id`、`to` | core 的 `services/shareholders.ts`：Yahoo 千張大戶、外資與董監持股比例，每次兩年，附 `next`；快取 12 小時 |
+| `get_shareholder_distribution_history` | `id`、`count`（≤ 13）、`latest` | 同上：集保查詢頁的完整 15 級，每週一個請求、約 3 秒，每頁最多 15 個請求（約 45 秒，用完提早回傳 `next`）；程序內共用一個集保 session（10 分鐘重開）；附 `missingWeeks` 與 `next`；快取 12 小時 |
 | `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc） | Yahoo 排行，前 30 名 |
 | `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數、成交值、台指期與基差、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |

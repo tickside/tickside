@@ -51,6 +51,8 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     optionsStructure: async () => null,
     institutionalHistory: async () => ({ reports: [], next: null }),
     putCallHistory: async () => ({ days: [], next: null }),
+    majorHolders: async () => ({ weeks: [], next: null }),
+    distributionHistory: async () => ({ weeks: [], missing: [], next: null }),
     overview: async () => ({
       quotes: { quotes: {}, failed: [], fallbacks: [] },
       stats: { ok: true, value: {} },
@@ -772,6 +774,89 @@ describe('get_put_call_history', () => {
       volumeRatioPercent: 99.04,
     })
     expect(result.next).toBe('2026-11-04')
+  })
+})
+
+describe('shareholder history tools', () => {
+  it('gives major holders in percent and keeps a skipped week as null', async () => {
+    const asked: unknown[] = []
+    const data = fakeData({
+      majorHolders: async (id, to) => {
+        asked.push([id, to])
+        return {
+          weeks: [
+            {
+              date: '2026-12-04',
+              majorHolders: 1469,
+              majorRatio: 0.8417,
+              foreignRatio: 0.6756,
+              directorRatio: 0.065,
+            },
+            {
+              date: '2026-07-09',
+              majorHolders: null,
+              majorRatio: null,
+              foreignRatio: 0.7,
+              directorRatio: null,
+            },
+          ],
+          next: '2024-12-07',
+        }
+      },
+    })
+    const result = (await call(data, 'get_major_holder_history', { id: 'tse:2330' })).json()
+    expect(asked).toEqual([['tse:2330', undefined]])
+    expect(result.weeks[0]).toEqual({
+      date: '2026-12-04',
+      majorHolders: 1469,
+      majorPercent: 84.17,
+      foreignPercent: 67.56,
+      directorPercent: 6.5,
+    })
+    expect(result.weeks[1]).toMatchObject({ majorHolders: null, majorPercent: null })
+    expect(result.next).toBe('2024-12-07')
+  })
+
+  it('passes count and latest to the TDCC history and lists the missing weeks', async () => {
+    const asked: unknown[] = []
+    const data = fakeData({
+      distributionHistory: async (id, latest, count) => {
+        asked.push([id, latest, count])
+        return {
+          weeks: [
+            {
+              date: '2025-12-25',
+              levels: [{ level: 15, holders: 1500, shares: 2e10, ratio: 0.86 }],
+              totalHolders: 3e6,
+              totalShares: 2.5e10,
+            },
+          ],
+          missing: ['2025-12-15'],
+          next: null,
+        }
+      },
+    })
+    const result = (
+      await call(data, 'get_shareholder_distribution_history', {
+        id: 'tse:2330',
+        count: 2,
+        latest: '2025-12-28',
+      })
+    ).json()
+    expect(asked).toEqual([['tse:2330', '2025-12-28', 2]])
+    expect(result.weeks[0].levels[0]).toEqual({
+      level: 15,
+      holders: 1500,
+      shares: 2e10,
+      percent: 86,
+    })
+    expect(result.missingWeeks).toEqual(['2025-12-15'])
+    expect(result.next).toBeNull()
+  })
+
+  it('refuses an index', async () => {
+    const result = await call(fakeData({}), 'get_major_holder_history', { id: 'tse:t00' })
+    expect(result.isError).toBe(true)
   })
 })
 

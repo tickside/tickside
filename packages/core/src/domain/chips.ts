@@ -119,6 +119,21 @@ export interface ShareholderDistribution {
   totalShares: number
 }
 
+/**
+ * One week of Yahoo's holder statistics (data-sources §7.3). Ratios are 0–1; any field may be
+ * `null`: ETFs have no major-holder figures, and Yahoo skips some weeks.
+ */
+export interface HolderWeek {
+  /** The week's last trading day, as Yahoo labels it; TDCC labels its last business day. */
+  date: string
+  /** Holders of more than 1,000 lots (TDCC level 15). */
+  majorHolders: number | null
+  majorRatio: number | null
+  foreignRatio: number | null
+  /** 董監持股比例. */
+  directorRatio: number | null
+}
+
 /** One broker branch's trading in one stock on one day, in lots (張). */
 export interface BrokerFlow {
   /** Branch name as Yahoo shows it, e.g. `凱基台北`; there is no branch code. */

@@ -25,7 +25,9 @@ import {
   INDICATORS,
   instrumentView,
   marketStatusView,
+  distributionHistoryView,
   institutionalHistoryView,
+  majorHolderView,
   optionsStructureView,
   putCallHistoryView,
   overviewView,
@@ -93,6 +95,18 @@ export async function resolveIds(
     else unknown.push(raw)
   }
   return { ids: [...new Set(ids)], unknown }
+}
+
+/** One listed or OTC security (stock or ETF), or the tool's error for anything else. */
+async function listedSecurity(input: string, data: MarketData): Promise<InstrumentId | ToolResult> {
+  const { ids, unknown } = await resolveIds([input], data)
+  const id = ids[0]
+  if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
+  const venue = venueOf(id)
+  if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
+    return fail(`${id} 沒有集保資料：只有上市、上櫃的個股與 ETF 有。`)
+  }
+  return id
 }
 
 async function holidaysFor(data: MarketData, venue: Venue, now: Date): Promise<HolidayCalendar> {
@@ -245,6 +259,55 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           holidaysFor(data, venue, at),
         ])
         return ok(stockChipsView(id, chips, at, holidays))
+      }),
+  )
+
+  server.registerTool(
+    'get_major_holder_history',
+    {
+      title: '千張大戶歷史',
+      description: `一檔台股每週的千張大戶（持股超過 1,000 張）人數與持股比例，以及外資、董監持股比例；一次兩年，可往前翻到 2019 年底。ETF 沒有千張大戶。完整的 15 級分布用 get_shareholder_distribution_history。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('台股 id 或代號'),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe(
+            'YYYY-MM-DD，回傳在這天以前開始的週（最新一週可能結束在這天之後幾天）；省略時是今天。翻頁時傳上次的 next',
+          ),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input, to }) =>
+      run(async () => {
+        const id = await listedSecurity(input, data)
+        if (typeof id !== 'string') return id
+        return ok(majorHolderView(id, await data.majorHolders(id, to)))
+      }),
+  )
+
+  server.registerTool(
+    'get_shareholder_distribution_history',
+    {
+      title: '集保股權分散表歷史',
+      description: `一檔台股（含 ETF）每週完整的集保戶股權分散表：15 個持股級距的人數、股數與比例。集保一次只給一週，每週約 3 秒，所以每次最多 13 週；集保約保存三年。每次最多 15 個請求（約 45 秒），用完就提早回傳 next；翻到起點的那一頁要多確認，所以週數可能比 count 少。只看千張大戶趨勢時，get_major_holder_history 快得多。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('台股 id 或代號'),
+        count: z.number().int().min(1).max(13).default(4).describe('週數'),
+        latest: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe('YYYY-MM-DD，從包含這天的那週往前；省略時從最新一週。翻頁時傳上次的 next'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input, count, latest }) =>
+      run(async () => {
+        const id = await listedSecurity(input, data)
+        if (typeof id !== 'string') return id
+        return ok(distributionHistoryView(id, await data.distributionHistory(id, latest, count)))
       }),
   )
 
