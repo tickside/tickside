@@ -125,3 +125,34 @@ export function postCloseNote(
   }
   return { date: shortDate(latest), note: null, late: false }
 }
+
+/** `12/4` in `currentYear`, `2025/12/5` outside it. */
+export function datedIn(iso: string, currentYear: string): string {
+  return iso.slice(0, 4) === currentYear ? shortDate(iso) : slashDate(iso)
+}
+
+/**
+ * TDCC's 15 holding levels in lots (張, 1,000 shares; an ETF's units count the same way): level 1
+ * is under one lot, 2 is 1–5 lots (1,000–5,000 shares) … 15 is over 1,000 lots.
+ */
+const BRACKETS = [
+  '未滿 1 張',
+  '1–5 張',
+  '5–10 張',
+  '10–15 張',
+  '15–20 張',
+  '20–30 張',
+  '30–40 張',
+  '40–50 張',
+  '50–100 張',
+  '100–200 張',
+  '200–400 張',
+  '400–600 張',
+  '600–800 張',
+  '800–1,000 張',
+  '1,000 張以上',
+] as const
+
+export function bracketLabel(level: number): string {
+  return BRACKETS[level - 1] ?? `第 ${level} 級`
+}

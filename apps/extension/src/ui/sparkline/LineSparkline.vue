@@ -6,13 +6,16 @@ import { lineGeometry } from './line'
 
 /**
  * A neutral line against a dashed reference level, for a figure that has no up or down reading
- * (a put/call ratio against 100%). Pure SVG like `BaselineSparkline`; reports the point under the
- * pointer and marks `highlight` with the crosshair. Import this file directly, not from the
- * folder index, so it stays out of the popup's first chunk.
+ * (a put/call ratio against 100%, a holding ratio against its first week). Pure SVG like
+ * `BaselineSparkline`; a `null` value breaks the line (the source has no figure there). Reports
+ * the point under the pointer and marks `highlight` with the crosshair. Import this file directly,
+ * not from the folder index, so it stays out of the popup's first chunk.
  */
 const props = defineProps<{
-  values: readonly number[]
+  values: readonly (number | null)[]
   reference: number
+  /** The smallest range the height stands for (`lineGeometry`'s `minSpan`). */
+  minSpan?: number
   highlight?: number | null
 }>()
 const emit = defineEmits<{ hover: [index: number | null] }>()
@@ -20,7 +23,9 @@ const emit = defineEmits<{ hover: [index: number | null] }>()
 const WIDTH = 100
 const HEIGHT = 40
 
-const geometry = computed(() => lineGeometry(props.values, WIDTH, HEIGHT, props.reference))
+const geometry = computed(() =>
+  lineGeometry(props.values, WIDTH, HEIGHT, props.reference, 1, props.minSpan),
+)
 
 function onMove(event: PointerEvent) {
   const box = (event.currentTarget as SVGElement).getBoundingClientRect()
@@ -48,11 +53,14 @@ function onMove(event: PointerEvent) {
       vector-effect="non-scaling-stroke"
     />
     <polyline
-      :points="geometry.line"
+      v-for="(points, i) in geometry.segments"
+      :key="i"
+      :points="points"
       fill="none"
       class="stroke-foreground"
       stroke-width="1.25"
       stroke-linejoin="round"
+      stroke-linecap="round"
       vector-effect="non-scaling-stroke"
     />
     <line

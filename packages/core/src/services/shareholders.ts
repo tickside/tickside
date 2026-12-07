@@ -66,8 +66,80 @@ export interface DistributionHistoryPage {
   next: string | null
 }
 
-/** Two empty weeks in a row past TDCC's list: its range (about three years) has ended. */
+/**
+ * TDCC's answer for the week starting on `monday`: its distribution, or `null` when TDCC had
+ * nothing on any day {@link distributionCandidates} gives (none for a week with no business day).
+ * One request when the week is listed or its Friday was open; up to five otherwise.
+ */
+export async function fetchDistributionWeek(
+  id: InstrumentId,
+  session: TdccQuerySession,
+  listed: readonly string[],
+  monday: string,
+  signal?: AbortSignal,
+): Promise<ShareholderDistribution | null> {
+  const code = listedCode(id)
+  for (const date of distributionCandidates(listed, monday)) {
+    const found = await session.query(code, date, signal)
+    if (found) return found
+  }
+  return null
+}
+
+/** Two empty weeks in a row, the older past TDCC's list: its range (about three years) ended. */
 const END_AFTER_EMPTY_WEEKS = 2
+
+/** Whether the week starting on `monday` is older than every week TDCC lists. */
+const pastList = (monday: string, listed: readonly string[]) => shift(monday, 6) < listed.at(-1)!
+
+/**
+ * Where TDCC's range ends among `weeks` (newest first, `empty` unknown while not yet answered):
+ * the empty run, from its first week to the week that made it the end (two empty weeks in a
+ * row, the older past TDCC's list). Inside the list an empty week is a gap (a stock not yet listed), not the
+ * end; `null` while no such run shows. A dead session answers nothing too, so confirm with
+ * {@link recheckEmptyWeeks} before trusting it.
+ */
+export function distributionEndAt(
+  weeks: readonly { monday: string; empty: boolean | undefined }[],
+  listed: readonly string[],
+): { from: number; to: number } | null {
+  let start = 0
+  for (let i = 0; i < weeks.length; i++) {
+    const week = weeks[i]!
+    if (week.empty !== true) {
+      start = i + 1
+      continue
+    }
+    if (i - start + 1 >= END_AFTER_EMPTY_WEEKS && pastList(week.monday, listed)) {
+      return { from: start, to: i }
+    }
+  }
+  return null
+}
+
+/**
+ * TDCC's answers for `mondays`, weeks that came back empty: an expired session answers nothing,
+ * like the end of the range. So `known`, a day TDCC has data for, is asked first; if it answers,
+ * the session is alive and every week stays empty (one request). If not, every week is asked
+ * again in a new session: the weeks a dead session answered are the run's older ones, listed or
+ * not. That is one request per listed week and up to five per week past the list (at most two),
+ * so a recently listed stock's long run of listed empty weeks costs as many requests again; it
+ * takes a session TDCC dropped within minutes of answering, which is rare (data-sources §7.2).
+ */
+export async function recheckEmptyWeeks(
+  id: InstrumentId,
+  session: TdccQuerySession,
+  listed: readonly string[],
+  { known, mondays, signal }: { known: string; mondays: readonly string[]; signal?: AbortSignal },
+): Promise<(ShareholderDistribution | null)[]> {
+  if (await session.query(listedCode(id), known, signal)) return mondays.map(() => null)
+  session.reset()
+  const answers: (ShareholderDistribution | null)[] = []
+  for (const monday of mondays) {
+    answers.push(await fetchDistributionWeek(id, session, listed, monday, signal))
+  }
+  return answers
+}
 
 /**
  * Requests one page may spend: at TDCC's pace (one per three seconds) about 45 seconds. A page
@@ -78,10 +150,9 @@ export const DISTRIBUTION_PAGE_REQUESTS = 15
 /**
  * Up to `count` weeks of the full TDCC distribution going back from the week of `latest`
  * (default: the newest TDCC lists), newest first, within {@link DISTRIBUTION_PAGE_REQUESTS}
- * requests. A week usually costs one request; an older week whose Friday was closed costs one
- * more per day tried, and an empty week five. Before taking two empty weeks as the end of TDCC's
- * range, a week known to have data is asked again, and the empty weeks are replayed in a new
- * session if it fails, so an expired session cannot end the history early.
+ * requests ({@link fetchDistributionWeek} gives each week's cost). The end of TDCC's range is
+ * {@link distributionEndAt}, confirmed once by {@link recheckEmptyWeeks}; only when that finds
+ * the session dead does the page go over budget, by the weeks it asks again.
  */
 export async function fetchDistributionHistory(
   id: InstrumentId,
@@ -93,64 +164,61 @@ export async function fetchDistributionHistory(
     signal,
   }: { latest?: string; count: number; maxRequests?: number; signal?: AbortSignal },
 ): Promise<DistributionHistoryPage> {
-  const code = listedCode(id)
-  const listed = await session.dates(signal)
-  const oldest = listed.at(-1)!
-  const first = mondayOf(latest ?? listed[0]!)
-  const weeks: ShareholderDistribution[] = []
-  const missing: string[] = []
+  listedCode(id)
   let spent = 0
-  let emptyRun = 0
-  let emptyStart = first
-  let rechecked = false
-  const ask = (date: string) => {
-    spent++
-    return session.query(code, date, signal)
+  const counted: TdccQuerySession = {
+    dates: (s) => session.dates(s),
+    reset: () => session.reset(),
+    query: (...args) => {
+      spent++
+      return session.query(...args)
+    },
   }
-  // Stop before `monday`. An empty run past the list may yet prove to be the range's end, so
-  // the next page asks it again, unless that would start this page over.
+  const listed = await session.dates(signal)
+  const first = mondayOf(latest ?? listed[0]!)
+  // Every week asked, newest first; the page is read off it.
+  const asked: { monday: string; week: ShareholderDistribution | null }[] = []
+  let rechecked = false
+
+  const page = (next: string | null, upTo = asked.length): DistributionHistoryPage => ({
+    weeks: asked.slice(0, upTo).flatMap((a) => (a.week ? [a.week] : [])),
+    missing: asked.slice(0, upTo).flatMap((a) => (a.week ? [] : [a.monday])),
+    next,
+  })
+  const endAt = () =>
+    distributionEndAt(
+      asked.map((a) => ({ monday: a.monday, empty: a.week === null })),
+      listed,
+    )?.from ?? null
+  // Stop before `monday`. Trailing empty weeks past the list may yet prove to be the range's
+  // end, so the next page asks them again, unless that would start this page over.
   const stop = (monday: string): DistributionHistoryPage => {
-    const unsettled = emptyRun > 0 && shift(emptyStart, 6) < oldest && emptyStart !== first
-    if (!unsettled) return { weeks, missing, next: shift(monday, 6) }
-    return { weeks, missing: missing.slice(0, -emptyRun), next: shift(emptyStart, 6) }
+    const run = asked.findLastIndex((a) => a.week !== null) + 1
+    const unsettled = run < asked.length && run > 0 && pastList(asked.at(-1)!.monday, listed)
+    return unsettled ? page(shift(asked[run]!.monday, 6), run) : page(shift(monday, 6))
   }
 
   let monday = first
-  for (let asked = 0; asked < count; monday = shift(monday, -7)) {
+  for (; asked.length < count; monday = shift(monday, -7)) {
     const candidates = distributionCandidates(listed, monday)
     if (candidates.length === 0) continue
     if (spent + candidates.length > maxRequests) return stop(monday)
-    asked++
-    let found: ShareholderDistribution | null = null
-    for (const date of candidates) {
-      found = await ask(date)
-      if (found) break
-    }
-    if (found) {
-      weeks.push(found)
-      emptyRun = 0
-      continue
-    }
-    missing.push(monday)
-    if (emptyRun++ === 0) emptyStart = monday
-    // Inside TDCC's list an empty week is a gap (a stock not yet listed), not the range's end.
-    if (emptyRun < END_AFTER_EMPTY_WEEKS || shift(monday, 6) >= oldest) continue
-    if (rechecked) {
-      // The trailing empty weeks are past the source's end, not gaps in it.
-      return { weeks, missing: missing.slice(0, -emptyRun), next: null }
-    }
+    asked.push({ monday, week: await fetchDistributionWeek(id, counted, listed, monday, signal) })
+    const end = endAt()
+    if (end === null) continue
+    if (rechecked) return page(null, end)
+    const run = asked.slice(end)
     if (spent + 1 > maxRequests) return stop(shift(monday, -7))
     rechecked = true
-    // An expired session answers nothing, like the end of the range: ask a week known to have
-    // data. If it answers, the empty weeks were real; if not, replay them in a new session.
-    if (await ask(weeks.at(-1)?.date ?? listed[0]!)) {
-      return { weeks, missing: missing.slice(0, -emptyRun), next: null }
-    }
-    session.reset()
-    missing.splice(-emptyRun)
-    asked -= emptyRun
-    monday = shift(emptyStart, 7)
-    emptyRun = 0
+    const known = asked.findLast((a) => a.week !== null)?.week?.date ?? listed[0]!
+    const answers = await recheckEmptyWeeks(id, counted, listed, {
+      known,
+      mondays: run.map((a) => a.monday),
+      signal,
+    })
+    answers.forEach((week, i) => (asked[end + i]!.week = week))
+    // Still the same empty run in a live or new session: the range has really ended.
+    if (endAt() !== null) return page(null, endAt()!)
   }
   return stop(monday)
 }

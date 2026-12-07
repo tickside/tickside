@@ -194,10 +194,13 @@ export interface HoldersView {
   concentration: HolderConcentration
 }
 
+/** The latest week's query, by code; the full-distribution history reuses its week. */
+export const holdersKey = (code: string) => ['chips', 'holders', code] as const
+
 export function useStockHolders(id: MaybeRefOrGetter<InstrumentId>) {
   const client = useQueryClient()
   return useQuery({
-    queryKey: computed(() => ['chips', 'holders', parseInstrumentId(toValue(id)).code] as const),
+    queryKey: computed(() => holdersKey(parseInstrumentId(toValue(id)).code)),
     queryFn: async ({ signal }): Promise<HoldersView | null> => {
       const distribution = await loadHolders(client, parseInstrumentId(toValue(id)).code, signal)
       return distribution && { distribution, concentration: holderConcentration(distribution) }

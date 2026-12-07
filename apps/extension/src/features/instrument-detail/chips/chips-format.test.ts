@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bracketLabel,
+  datedIn,
   formatChangeStreak,
   formatPercentile,
   formatPointChange,
@@ -111,5 +113,19 @@ describe('postCloseNote', () => {
     expect(
       postCloseNote('institutional', '2026-12-04', taipei('2026-12-07T19:00:00'), holidays).note,
     ).toBeNull()
+  })
+})
+
+describe('holder levels and week labels', () => {
+  it('names TDCC levels by their lots, from under one lot to over a thousand', () => {
+    expect(bracketLabel(1)).toBe('未滿 1 張')
+    expect(bracketLabel(2)).toBe('1–5 張')
+    expect(bracketLabel(12)).toBe('400–600 張')
+    expect(bracketLabel(15)).toBe('1,000 張以上')
+  })
+
+  it('writes the year only outside the current one', () => {
+    expect(datedIn('2026-12-04', '2026')).toBe('12/4')
+    expect(datedIn('2025-12-05', '2026')).toBe('2025/12/5')
   })
 })

@@ -7,6 +7,8 @@ import { useUi } from '@/stores/ui'
 
 import { CHIPS_SEGMENT } from './grid'
 import StockBrokersSection from './StockBrokersSection.vue'
+import StockDistributionHistory from './StockDistributionHistory.vue'
+import StockHolderHistorySection from './StockHolderHistorySection.vue'
 import StockHoldersSection from './StockHoldersSection.vue'
 import StockInstitutionalSection from './StockInstitutionalSection.vue'
 import StockMarginSection from './StockMarginSection.vue'
@@ -47,6 +49,8 @@ const tab = computed({
     </TabsContent>
     <TabsContent value="holders">
       <StockHoldersSection :instrument-id="instrumentId" />
+      <StockHolderHistorySection :instrument-id="instrumentId" class="mt-3 border-t" />
+      <StockDistributionHistory :instrument-id="instrumentId" class="mt-3 border-t" />
     </TabsContent>
     <TabsContent value="brokers">
       <StockBrokersSection :instrument-id="instrumentId" />

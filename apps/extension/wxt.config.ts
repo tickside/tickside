@@ -29,6 +29,9 @@ export default defineConfig({
     description: '台股看盤：即時報價、K 線、籌碼，常駐瀏覽器側邊欄',
     permissions: ['storage', 'alarms', 'notifications', 'sidePanel'],
     host_permissions: DATA_SOURCE_HOSTS,
+    // Sources only an optional feature needs, asked for when the user turns it on (ADR 0014):
+    // TDCC's query form, for the full shareholding distribution history.
+    optional_host_permissions: ['https://www.tdcc.com.tw/*'],
     action: { default_title: 'tickside' },
   },
   // `pnpm dev` browser: a persistent profile so extension storage (watchlists, settings) survives

@@ -4,8 +4,11 @@ import type { TdccQuerySession } from '../data/sources/tdcc/query'
 import type { ShareholderDistribution } from '../domain/chips'
 import {
   distributionCandidates,
+  distributionEndAt,
   fetchDistributionHistory,
+  fetchDistributionWeek,
   fetchMajorHolderHistory,
+  recheckEmptyWeeks,
 } from './shareholders'
 
 const week = (date: string): ShareholderDistribution => ({
@@ -50,6 +53,74 @@ describe('distributionCandidates', () => {
       '2026-01-27',
       '2026-01-26',
     ])
+  })
+})
+
+const run = (monday: string, empty: boolean | undefined) => ({ monday, empty })
+
+describe('distributionEndAt', () => {
+  const listed = ['2026-01-16', '2026-01-09']
+  it('ends at the start of an empty run once its older week is past the list', () => {
+    // 01-05 is listed and empty (not yet listed stock), 12-29 and 12-22 are past the list.
+    const weeks = [run('2026-01-12', false), run('2026-01-05', true), run('2025-12-29', true)]
+    expect(distributionEndAt(weeks, listed)).toEqual({ from: 1, to: 2 })
+    expect(distributionEndAt([...weeks, run('2025-12-22', true)], listed)).toEqual({
+      from: 1,
+      to: 2,
+    })
+  })
+  it('needs two answered empty weeks, not one, a pending one or a gap inside the list', () => {
+    expect(
+      distributionEndAt([run('2026-01-12', false), run('2026-01-05', true)], listed),
+    ).toBeNull()
+    expect(
+      distributionEndAt(
+        [run('2026-01-05', true), run('2025-12-29', undefined), run('2025-12-22', true)],
+        listed,
+      ),
+    ).toBeNull()
+    expect(distributionEndAt([run('2026-01-12', true), run('2026-01-05', true)], listed)).toBeNull()
+  })
+})
+
+describe('fetchDistributionWeek and recheckEmptyWeeks', () => {
+  it('tries Friday back to Monday past the list and stops at the first answer', async () => {
+    const { session, asked } = fakeSession(['2026-01-16'], ['2024-02-07'])
+    const found = await fetchDistributionWeek('tse:2330', session, ['2026-01-16'], '2024-02-05')
+    expect(found?.date).toBe('2024-02-07')
+    expect(asked).toEqual(['2024-02-09', '2024-02-08', '2024-02-07'])
+  })
+  it('keeps the weeks empty after one request when the session answers a known day', async () => {
+    const { session, asked, resets } = fakeSession(['2026-01-16'], ['2026-01-16'])
+    const answers = await recheckEmptyWeeks('tse:2330', session, ['2026-01-16'], {
+      known: '2026-01-16',
+      mondays: ['2025-12-29', '2025-12-22'],
+    })
+    expect(answers).toEqual([null, null])
+    expect(asked).toEqual(['2026-01-16'])
+    expect(resets()).toBe(0)
+  })
+  it('asks the weeks again in a new session when the known day fails', async () => {
+    const { session, resets } = fakeSession(['2026-01-16'], ['2026-01-16', '2025-12-26'], {
+      expiredUntilReset: true,
+    })
+    const answers = await recheckEmptyWeeks('tse:2330', session, ['2026-01-16'], {
+      known: '2026-01-16',
+      mondays: ['2025-12-22', '2025-12-15'],
+    })
+    expect(resets()).toBe(1)
+    expect(answers.map((a) => a?.date ?? null)).toEqual(['2025-12-26', null])
+  })
+  it('asks the whole run again, listed weeks included: a dead session may have answered them', async () => {
+    const listed = ['2026-01-16', '2026-01-09', '2026-01-02']
+    const { session, asked } = fakeSession(listed, ['2026-01-09'], { expiredUntilReset: true })
+    const answers = await recheckEmptyWeeks('tse:2330', session, listed, {
+      known: '2026-01-16',
+      mondays: ['2026-01-05', '2025-12-29', '2025-12-22'],
+    })
+    expect(answers.map((a) => a?.date ?? null)).toEqual(['2026-01-09', null, null])
+    // The known day, one request per listed week, Friday to Monday past the list.
+    expect(asked).toHaveLength(1 + 1 + 1 + 5)
   })
 })
 

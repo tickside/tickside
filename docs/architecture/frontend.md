@@ -31,7 +31,7 @@
 - 需要 Dialog、Popover、Tooltip、Tabs、Select 等互動元件時，**先找 reka-ui 有沒有對應元件**，不要自己寫。
 - `ui/sparkline/`：清單用的迷你走勢，純 SVG，不依賴圖表庫。x 軸是時間區間，所以盤中只畫到現在的位置；顏色由 `trend`（即時漲跌）決定，與價格欄一致。
   - `BaselineSparkline.vue`：以零為基準的序列（例如期貨法人的未平倉淨額），零軸以上用漲色、以下用跌色填色；x 軸是索引（每個交易日一格），刻度一定包含零。會回報指標所在的索引（`hover`）並畫出 `highlight` 的十字線，所以多張圖可以共用一條十字線。幾何計算在 `baseline.ts`（有單元測試）。只在用到的 chunk 直接 import 這個檔，不從 `ui/sparkline/index.ts` 匯出，免得進到首頁的 chunk。
-  - `LineSparkline.vue`：沒有漲跌意義的序列（Put/Call 比）對一條參考水準（100%）的折線，中性色、刻度一定包含參考水準；`hover`／`highlight` 同上。幾何在 `line.ts`（有單元測試），同樣直接 import。
+  - `LineSparkline.vue`：沒有漲跌意義的序列（Put/Call 比對 100%、持股比例對期間第一週）對一條參考水準的折線，中性色、刻度一定包含參考水準；值可以是 `null`（來源缺的那一點），折線在那裡斷開，不補 0、不內插。`minSpan` 是高度至少代表的範圍，幾乎沒動的序列才不會被各列自己的刻度放大成整列高的斷崖。`hover`／`highlight` 同上。幾何在 `line.ts`（有單元測試），同樣直接 import。
 - `ui/chart/`：lightweight-charts 的共用基礎。
   - `colors.ts`：`resolveColor('--token', alpha)` 把 oklch / color-mix token 轉成函式庫能解析的 rgba；`onThemeChange` 監看 `<html>` 的 class 與 `data-trend`。
   - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
@@ -70,6 +70,14 @@
   - **往回載入的歷史**（vision.md「資料的深度」）：先給第一段，使用者按「載入更早」再一段一段往回，直到來源起點；不在某個天數封死。
     - 每一期（或每一段）是一個 query，用 `useQueries` 依「要顯示幾期」算出的錨點清單建立，所以資料邊到邊出現，切換期間或離開分頁時，排在限流器裡還沒送出的請求會被取消。範例：`queries/institutional-history.ts`（大盤法人，一期一個請求）、`queries/market-chips.ts` 的 `usePutCallHistory`（Put/Call 比，60 天一頁，頁界由日期固定，只有最新一頁會重抓）。
     - 底部的載入列、進度與起點說明統一用 `chips/HistoryFooter.vue`。
+    - **集保子分頁的歷史**（`queries/holder-history.ts`）：「大戶與持股比例」是 Yahoo 一頁兩年（`useMajorHolderHistory`，頁界和 core 的 `fetchMajorHolderHistory` 一樣切，所以不必等前一頁），只接已載入的連續頁，中間有一頁失敗就不往後接，免得兩年的洞看起來像連續的歷史。「完整分級歷史」是集保查詢頁一週一個 query（`useDistributionHistory`，每週用 core 的 `fetchDistributionWeek`）：
+      - 週別由 core 的 `distributionCandidates` 決定（清單內沒有營業日的週不查）；最新一週如果就是 CSV 那一週，直接用 `useStockHolders` 的資料，不發請求。
+      - 各週一次只查一週（`oneWeekAtATime`），由新到舊。session 只排單一請求，不這樣做的話，舊週的週五會排在新週的週四前面，起點要等所有排隊的週都問完才看得出來。
+      - 跨頁面（popup 與側欄共用瀏覽器的集保 cookie，一邊的請求會用掉另一邊的 token）用 Web Lock 輪流：`platform/exclusive.ts` 的 `takeTurn`；換手時（上一個持有者是別的頁面）先 `reset()` 自己的 session。
+      - 起點的判定與確認都用 core 的同一份規則：`distributionEndAt` 找到起點後，先停止往後查（排隊中的請求被取消），再用 `recheckEmptyWeeks` 確認；重查查到的週直接寫回那一週的 query（不論畫面是不是還在這檔）。確認被中斷（換股票、關分頁）時，那段空週的 query 標成過期，下次顯示時重查，因為它們可能是失效 session 的回答；確認本身失敗時不當成起點，底部改成「無法確認是否已到集保的起點 · 重試」。擴充功能不另寫規則（`distribution-history.test.ts` 用假的 session 跑真的 core）。
+      - 使用者按下載入時先記下「這檔要求過」（`tdcc-weeks-storage` 的 `markRequested`，在 `permissions.request` 之前、不 await），所以在 popup 裡授權、popup 因失焦關閉後，下次打開直接載入；拒絕時清掉。
+      - 整個頁面只有一個 `TdccQuerySession`（模組層級，第一次查時才建立）。
+    - **選用權限**（[ADR 0014](../decisions/0014-optional-host-permissions.md)）：瀏覽器 API 在 `platform/permissions.ts`（`hasHostAccess`、`requestHostAccess`、`onPermissionsChanged`）。`useTdccAccess` 把「有沒有權限」做成一個 query，任何頁面授予或撤銷時（`permissions.onAdded`／`onRemoved`）都會重查；`request()` 一定要在點擊的處理函式裡、任何 `await` 之前呼叫。每個請求前 queryFn 都再用 `permissions.contains` 檢查一次，沒有權限時丟 `TdccAccessError`，畫面回到說明與授權按鈕。
   - 載入與快取見 performance.md「籌碼分頁」「大型資料」。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 

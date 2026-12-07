@@ -90,9 +90,15 @@
   - [ ] 日歷史缺 2020 年以前的星期六補行交易日（data-sources §4）：需要一份補行交易日清單，或接受缺漏並在畫面說明。
   - [ ] 集保歷史週別（依 vision.md「補抓為主、累積為輔」，[tdcc-history-frontier.md](research/tdcc-history-frontier.md)）：
     - [x] core＋MCP（2026-12-07）：Yahoo 千張大戶兩年一段、到 2019-12；集保查詢頁逐週的完整分級，約三年（目前到 2023-09-15）。MCP 新增 `get_major_holder_history`、`get_shareholder_distribution_history`。
-    - [ ] 擴充功能：集保子分頁的週趨勢與完整分級歷史，選用權限的授權流程（[ADR 0014](decisions/0014-optional-host-permissions.md)）。
+    - [x] 擴充功能（2026-12-07）：集保子分頁的大戶與持股比例（Yahoo，兩年一段）、完整分級歷史（選用權限，逐週，查過的週存在本機）；「關於」頁的聲明。
     - [ ] 背景累積：只為了集保範圍以外的完整分級與 ETF，排在最後；先量 CSV 的發布時間。
-  - [ ] 「關於」頁的聲明：免費、無廣告、資料存在使用者的瀏覽器與 Chrome 同步、不蒐集使用資料（vision.md 裁決）。
+    - 後續（未驗證或待做）：
+      - popup 裡授權：要求時先記下這檔，popup 因失焦關閉後下次打開直接載入；沒有在真實 popup 實測。拒絕授權的路徑只在程式與畫面狀態上看過。
+      - `tdcc-weeks:<code>` 沒有容量上限（每檔每週 15 級）；和其他持久化資料一起處理 storage 配額。
+      - popup 與側欄共用集保的 `JSESSIONID`：用 Web Lock 輪流，換手時重開 session（frontend.md）。[推論] 一個 session 同時只有一個有效 token，沒有實測兩個頁面同時查詢。
+      - 「集保查無這週」的列沒有重試按鈕；假的查無（已證明的 session 被提前作廢）只會在重開頁面後重查。
+      - 預留接口：`recheckEmptyWeeks` 假設「已知週查得到＝回答空週的 session 還活著」；兩者之間 session 換過（reset、跨頁換手、10 分鐘重開）時不成立。要收緊時讓 `TdccQuerySession` 帶代數（epoch），重查時比對。
+      - 級距標籤（「未滿 1 張」…「1,000 張以上」）目前在擴充功能的 `chips-format.ts`，MCP 用得到時再移到 core。
 - [ ] 籌碼擴充其餘：[research/chips-frontier.md](research/chips-frontier.md) §7 的 4、5、7、8（週月彙總、散戶多空比與大額交易人、全市場單日、自己累積），見 feature-gaps B19–B21。
 
 ### M6 市場深化與延伸
