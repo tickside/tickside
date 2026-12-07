@@ -43,11 +43,14 @@ function positive(value: string | undefined): number | null {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
+/** A price of exactly 0 with a size is the market-order queue (data-sources.md §1.1). */
 function levels(prices = '', sizes = ''): PriceLevel[] {
   const sizeList = sizes.split('_')
-  return prices.split('_').flatMap((p, i) => {
+  return prices.split('_').flatMap((p, i): PriceLevel[] => {
+    const size = positive(sizeList[i])
     const price = positive(p)
-    return price === null ? [] : [{ price, size: positive(sizeList[i]) ?? 0 }]
+    if (price !== null) return [{ price, size: size ?? 0 }]
+    return p !== '' && Number(p) === 0 && size !== null ? [{ price: 'market', size }] : []
   })
 }
 

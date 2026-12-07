@@ -1,23 +1,33 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Quote } from '@/domain/quote'
+import type { PriceLevel, Quote } from '@/domain/quote'
 import type { InstrumentId } from '@/domain/instrument'
 import { formatCompact, formatPriceOf, trendClass } from '@/ui/format'
 
 /** Five-level depth; bars are scaled to the largest size on either side. */
 const props = defineProps<{ instrumentId: InstrumentId; quote: Quote }>()
 
+/** Market orders (市價) carry no price of their own, so they get a label and no trend colour. */
+const priceText = (level: PriceLevel) =>
+  level.price === 'market' ? '市價' : formatPriceOf(props.instrumentId, level.price)
+const tone = (level: PriceLevel | undefined) =>
+  !level
+    ? ''
+    : level.price === 'market'
+      ? 'text-muted-foreground'
+      : trendClass(level.price - props.quote.prevClose)
+
 const rows = computed(() => {
-  const { bids, asks, prevClose } = props.quote
+  const { bids, asks } = props.quote
   const max = Math.max(1, ...bids.map((l) => l.size), ...asks.map((l) => l.size))
   return Array.from({ length: Math.max(bids.length, asks.length) }, (_, i) => ({
     bid: bids[i],
     ask: asks[i],
     bidWidth: `${((bids[i]?.size ?? 0) / max) * 100}%`,
     askWidth: `${((asks[i]?.size ?? 0) / max) * 100}%`,
-    bidTone: bids[i] ? trendClass(bids[i].price - prevClose) : '',
-    askTone: asks[i] ? trendClass(asks[i].price - prevClose) : '',
+    bidTone: tone(bids[i]),
+    askTone: tone(asks[i]),
   }))
 })
 
@@ -39,15 +49,11 @@ const totals = computed(() => ({
         <span class="relative text-muted-foreground">{{
           row.bid ? formatCompact(row.bid.size) : ''
         }}</span>
-        <span class="relative" :class="row.bidTone">{{
-          row.bid ? formatPriceOf(instrumentId, row.bid.price) : ''
-        }}</span>
+        <span class="relative" :class="row.bidTone">{{ row.bid ? priceText(row.bid) : '' }}</span>
       </div>
       <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 left-0 bg-down-soft" :style="{ width: row.askWidth }" />
-        <span class="relative" :class="row.askTone">{{
-          row.ask ? formatPriceOf(instrumentId, row.ask.price) : ''
-        }}</span>
+        <span class="relative" :class="row.askTone">{{ row.ask ? priceText(row.ask) : '' }}</span>
         <span class="relative text-muted-foreground">{{
           row.ask ? formatCompact(row.ask.size) : ''
         }}</span>

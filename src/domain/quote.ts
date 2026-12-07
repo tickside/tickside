@@ -1,7 +1,11 @@
 import type { InstrumentId } from './instrument'
 
 export interface PriceLevel {
-  price: number
+  /**
+   * `'market'` is the queue of market orders (市價), which MIS lists ahead of the priced levels;
+   * it is what sits on a stock locked at its limit (data-sources.md §1.1).
+   */
+  price: number | 'market'
   /** Lots (張) for securities. */
   size: number
 }

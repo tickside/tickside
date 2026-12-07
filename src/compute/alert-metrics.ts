@@ -137,13 +137,15 @@ const metrics: MetricDef[] = [
     },
   },
   {
-    // Lots bid at the limit-up price while locked there; thinning queues precede an opening.
+    // Lots queued to buy at the limit-up price while locked there; thinning queues precede an
+    // opening. Market bids queue at the limit too, so they count (MIS, verified 2026-12-07).
     id: 'limit-up-bid',
     type: 'number',
     appliesTo: hasLimits,
     evaluate: ({ quote }) => {
-      const best = quote.bids[0]
-      return atLimitUp(quote) && best && best.price === quote.limitUp ? best.size : null
+      if (!atLimitUp(quote)) return null
+      const queued = quote.bids.filter((l) => l.price === 'market' || l.price === quote.limitUp)
+      return queued.length === 0 ? null : queued.reduce((sum, l) => sum + l.size, 0)
     },
   },
 ]

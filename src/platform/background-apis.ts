@@ -13,6 +13,15 @@ export async function ensureAlarm(name: string, periodInMinutes: number): Promis
   }
 }
 
+/**
+ * Runs on browser start and on install or update. Chrome may clear alarms on either (its alarms
+ * docs), and these events also wake a worker that has no alarm left to wake it (ADR 0009).
+ */
+export function onStartOrInstall(handler: () => void): void {
+  browser.runtime.onStartup.addListener(handler)
+  browser.runtime.onInstalled.addListener(() => handler())
+}
+
 export function onAlarm(name: string, handler: () => void): void {
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === name) handler()

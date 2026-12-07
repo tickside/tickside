@@ -8,6 +8,7 @@ import {
   notify,
   onAlarm,
   onNotificationClicked,
+  onStartOrInstall,
   openSidePanel,
   setBadge,
 } from '@/platform/background-apis'
@@ -48,6 +49,7 @@ function tick() {
 
 export default defineBackground(() => {
   void ensureAlarm(TICK, TICK_MINUTES)
+  onStartOrInstall(() => void ensureAlarm(TICK, TICK_MINUTES))
   // The badge text is lost when the browser restarts; show the last one until the next tick.
   void loadBackgroundState().then((state) => state.badge && setBadge(state.badge))
   onAlarm(TICK, tick)

@@ -122,6 +122,26 @@ describe('price limits', () => {
     expect(holds(thin, quote(109.5, { bids: [{ price: 109.5, size: 10 }] }))).toBe(false)
   })
 
+  it('counts market bids queued at the limit together with bids at the limit price', () => {
+    // Shapes recorded from MIS on 2026-12-07 (tests/fixtures/mis/stock-info-limit-up.json).
+    const thin: AlertCondition = { metric: 'limit-up-bid', op: 'lte', value: 500 }
+    const withMarket = quote(110, {
+      bids: [
+        { price: 'market', size: 1668 },
+        { price: 110, size: 188 },
+        { price: 109.5, size: 3 },
+      ],
+    })
+    expect(value(thin, withMarket)).toBe(1856)
+    expect(holds(thin, withMarket)).toBe(false)
+    // Traded at the limit but not locked: sellers wait at the limit, the best bid is lower.
+    const touched = quote(110, {
+      bids: [{ price: 109.5, size: 9 }],
+      asks: [{ price: 110, size: 1 }],
+    })
+    expect(value(thin, touched)).toBeNull()
+  })
+
   it('does not apply to instruments without limits or comparable volume', () => {
     const limitUp = [{ metric: 'at-limit-up', op: 'true' }] as const
     expect(conditionsApply(limitUp, 'tse:2330')).toBe(true)

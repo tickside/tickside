@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import limitUpFixture from '../../../../tests/fixtures/mis/stock-info-limit-up.json'
 import fixture from '../../../../tests/fixtures/mis/stock-info.json'
 import { SourceError } from '../../http/errors'
 import { fetchMisQuotes, normalizeStockInfo, stockInfoResponseSchema } from './stock-info'
@@ -24,6 +25,24 @@ describe('normalizeStockInfo (recorded response 2026-12-03, after close)', () =>
     const taiex = quotes['tse:t00']!
     expect(taiex.price).toBeCloseTo(42043.09)
     expect(taiex.bids).toEqual([])
+  })
+})
+
+describe('normalizeStockInfo (recorded response 2026-12-07 11:04, stocks at limit up)', () => {
+  const quotes = normalizeStockInfo(stockInfoResponseSchema.parse(limitUpFixture))
+
+  it('keeps market orders, which MIS lists first with price 0, as a market level', () => {
+    // 3051 locked at limit up: `b` = 0.0000_21.0500_…, `g` = 1668_188_…
+    const locked = quotes['tse:3051']!
+    expect(locked.bids.slice(0, 2)).toEqual([
+      { price: 'market', size: 1668 },
+      { price: 21.05, size: 188 },
+    ])
+    expect(locked.asks).toEqual([])
+  })
+
+  it('reads a limit-up queue without market orders as plain price levels', () => {
+    expect(quotes['tse:2314']!.bids[0]).toEqual({ price: 1.91, size: 890 })
   })
 })
 
