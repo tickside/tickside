@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { taipeiDate } from '@tickside/core/domain/market'
+import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import { useMarketCalendars } from '@/queries/calendars'
 import { useMarketInstitutional, type ListingMarket } from '@/queries/market-chips'
 import { trendClass } from '@/ui/format'
@@ -8,9 +10,13 @@ import { trendClass } from '@/ui/format'
 import ChipsState from './ChipsState.vue'
 import { formatSignedYi, formatYi, postCloseNote } from './chips-format'
 import { CHIPS_GRID as grid } from './grid'
+import InstitutionalHistory from './InstitutionalHistory.vue'
 import PostCloseHeading from './PostCloseHeading.vue'
 
-/** The three institutional groups' buying and selling on one exchange, NT$ 億元. */
+/**
+ * The three institutional groups' buying and selling on one exchange, NT$ 億元: the latest day,
+ * then the paged history by day, week or month.
+ */
 const props = defineProps<{ market: ListingMarket }>()
 
 const institutional = useMarketInstitutional(() => props.market)
@@ -25,6 +31,15 @@ const listing = computed(() => LISTING[props.market])
 const note = computed(() => {
   const data = institutional.data.value
   return data ? postCloseNote('institutional', data.date, new Date(), calendars.value.tse) : null
+})
+
+/** Where the daily history starts: the latest day, or the trading day before today if unknown. */
+const latestDay = computed(() => {
+  if (institutional.data.value) return institutional.data.value.date
+  if (institutional.isError.value) {
+    return previousTaiwanTradingDate(taipeiDate(new Date()), calendars.value.tse)
+  }
+  return null
 })
 
 const ROWS = [
@@ -79,5 +94,6 @@ const rows = computed(() => {
       :empty="`${listing.source}還沒有法人買賣資料`"
       @retry="institutional.refetch()"
     />
+    <InstitutionalHistory :market="market" :latest-day="latestDay" :source="listing.source" />
   </section>
 </template>

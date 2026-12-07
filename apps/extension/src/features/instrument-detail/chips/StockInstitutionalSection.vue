@@ -33,6 +33,17 @@ const note = computed(() => {
     : null
 })
 
+/**
+ * The holding's date when it is older than the trading figures (Yahoo fills it in later the same
+ * evening), so the row never passes yesterday's holding off as today's.
+ */
+const holdingLagDate = computed(() => {
+  const view = institutional.data.value
+  return view?.foreignHoldingDate && view.foreignHoldingDate !== view.summary.date
+    ? `${shortDate(view.foreignHoldingDate)} 資料`
+    : null
+})
+
 const GROUPS = [
   { key: 'foreign', label: '外資' },
   { key: 'trust', label: '投信' },
@@ -122,8 +133,9 @@ const dailyWan = computed(() => {
       >
         <span class="text-muted-foreground">外資持股</span>
         <span class="text-right">{{ formatRatio(institutional.data.value.foreignHolding) }}</span>
-        <span class="col-span-3 pl-2 text-2xs text-subtle-foreground">
-          較前日 {{ formatPointChange(institutional.data.value.foreignHoldingChange) }} 百分點
+        <span class="col-span-3 truncate pl-2 text-2xs text-subtle-foreground">
+          <template v-if="holdingLagDate">{{ holdingLagDate }} · </template>較前日
+          {{ formatPointChange(institutional.data.value.foreignHoldingChange) }} 百分點
         </span>
       </div>
 

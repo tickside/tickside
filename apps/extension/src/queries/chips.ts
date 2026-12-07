@@ -65,21 +65,27 @@ export interface InstitutionalView {
   /** Oldest first. */
   days: StockInstitutionalDay[]
   summary: InstitutionalSummary
-  /** Latest foreign holding (ratio) and its change over the previous day, both nullable. */
+  /**
+   * The latest foreign holding (ratio) Yahoo has, the day it describes and its change over the
+   * trading day before. Yahoo posts the day's trading first and the holding later (data-sources
+   * §11), so the holding can be a day behind `summary.date`; all `null` when no day has it.
+   */
   foreignHolding: number | null
+  foreignHoldingDate: string | null
   foreignHoldingChange: number | null
 }
 
 export function institutionalView(days: StockInstitutionalDay[]): InstitutionalView | null {
   const summary = summarizeInstitutional(days)
   if (!summary) return null
-  const holding = days.map((d) => d.foreignHolding)
-  const last = holding.at(-1) ?? null
-  const previous = holding.at(-2) ?? null
+  const at = days.findLastIndex((d) => d.foreignHolding !== null)
+  const last = days[at]?.foreignHolding ?? null
+  const previous = at > 0 ? (days[at - 1]?.foreignHolding ?? null) : null
   return {
     days,
     summary,
     foreignHolding: last,
+    foreignHoldingDate: at >= 0 ? (days[at]?.date ?? null) : null,
     foreignHoldingChange: last !== null && previous !== null ? last - previous : null,
   }
 }

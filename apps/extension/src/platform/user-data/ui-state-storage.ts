@@ -29,6 +29,8 @@ export interface UiState {
   stockChipsTab: string | null
   /** Last sub-tab of the market's 籌碼 tab (現貨, 期貨, 選擇權). */
   marketChipsTab: string | null
+  /** Period of the market institutional history (`d`, `w`, `m`). */
+  institutionalPeriod: string | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
 }
@@ -43,6 +45,7 @@ export const DEFAULT_UI_STATE: UiState = {
   chartPeriod: null,
   stockChipsTab: null,
   marketChipsTab: null,
+  institutionalPeriod: null,
   alertsSeenAt: null,
 }
 
@@ -62,6 +65,7 @@ const uiSchema = z.object({
   chartPeriod: text,
   stockChipsTab: text,
   marketChipsTab: text,
+  institutionalPeriod: text,
   alertsSeenAt: z.optional(z.nullable(z.number())),
 })
 
@@ -79,6 +83,7 @@ export async function loadUiState(): Promise<UiState> {
     chartPeriod: stored.chartPeriod ?? null,
     stockChipsTab: stored.stockChipsTab ?? null,
     marketChipsTab: stored.marketChipsTab ?? null,
+    institutionalPeriod: stored.institutionalPeriod ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
   }
 }

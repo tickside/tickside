@@ -13,6 +13,7 @@ import {
   inWan,
   postCloseNote,
   shortDate,
+  slashDate,
 } from './chips-format'
 
 const taipei = (iso: string) => new Date(`${iso}+08:00`)
@@ -77,6 +78,9 @@ describe('chips formatting', () => {
   it('shortens dates without leading zeros', () => {
     expect(shortDate('2026-12-04')).toBe('12/4')
     expect(shortDate('2026-01-15')).toBe('1/15')
+    // With the year, still without leading zeros: a source's start reads 2004/4/7.
+    expect(slashDate('2004-04-07')).toBe('2004/4/7')
+    expect(slashDate('2001-12-24')).toBe('2001/12/24')
   })
 })
 

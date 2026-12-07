@@ -144,6 +144,25 @@ describe('institutionalView', () => {
     expect(view?.foreignHoldingChange).toBeNull()
     expect(institutionalView([])).toBeNull()
   })
+
+  it('falls back to the latest day that has the holding, with its date, while Yahoo fills it in', () => {
+    const view = institutionalView([
+      tradeDay('2026-12-03', 1, 0.6754),
+      tradeDay('2026-12-04', 1, 0.6756),
+      tradeDay('2026-12-07', -3972, null),
+    ])
+    expect(view?.summary.date).toBe('2026-12-07')
+    expect(view?.foreignHolding).toBe(0.6756)
+    expect(view?.foreignHoldingDate).toBe('2026-12-04')
+    // The change is the holding day's over the day before it, not over a missing today.
+    expect(view?.foreignHoldingChange).toBeCloseTo(0.0002, 10)
+  })
+
+  it('has no holding or date when no day has one', () => {
+    const view = institutionalView([tradeDay('2026-12-04', 1, null)])
+    expect(view?.foreignHolding).toBeNull()
+    expect(view?.foreignHoldingDate).toBeNull()
+  })
 })
 
 const marginDay = (

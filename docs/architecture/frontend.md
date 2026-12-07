@@ -31,6 +31,7 @@
 - 需要 Dialog、Popover、Tooltip、Tabs、Select 等互動元件時，**先找 reka-ui 有沒有對應元件**，不要自己寫。
 - `ui/sparkline/`：清單用的迷你走勢，純 SVG，不依賴圖表庫。x 軸是時間區間，所以盤中只畫到現在的位置；顏色由 `trend`（即時漲跌）決定，與價格欄一致。
   - `BaselineSparkline.vue`：以零為基準的序列（例如期貨法人的未平倉淨額），零軸以上用漲色、以下用跌色填色；x 軸是索引（每個交易日一格），刻度一定包含零。會回報指標所在的索引（`hover`）並畫出 `highlight` 的十字線，所以多張圖可以共用一條十字線。幾何計算在 `baseline.ts`（有單元測試）。只在用到的 chunk 直接 import 這個檔，不從 `ui/sparkline/index.ts` 匯出，免得進到首頁的 chunk。
+  - `LineSparkline.vue`：沒有漲跌意義的序列（Put/Call 比）對一條參考水準（100%）的折線，中性色、刻度一定包含參考水準；`hover`／`highlight` 同上。幾何在 `line.ts`（有單元測試），同樣直接 import。
 - `ui/chart/`：lightweight-charts 的共用基礎。
   - `colors.ts`：`resolveColor('--token', alpha)` 把 oklch / color-mix token 轉成函式庫能解析的 rgba；`onThemeChange` 監看 `<html>` 的 class 與 `data-trend`。
   - `time.ts`：座標軸與十字線用商品所屬市場的時區顯示。
@@ -60,12 +61,15 @@
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
 - **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
 - **「目前群組」只有一個**（使用者裁決 2026-12-04）：就是自選頁選中的群組（`ui.activeGroupId`）。所有快速加入（市場清單的＋、搜尋列的＋與 Shift+Enter）都加到它；搜尋下拉底部的群組按鈕切換的也是它。右鍵（市場清單的列）與詳情頁星號開同一份選單（`MembershipItems.vue`：各群組勾選＋置頂），從選單加入某群組時，它就成為目前群組。
-- **盤後資料要標出它描述的交易日**（法人、資券、集保、主力、期貨與選擇權法人、Put/Call 比、選擇權未平倉）：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/chips/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；個股法人、資券與大盤法人金額另外用 `chips/chips-format.ts` 的 `postCloseNote`，依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」；其他區塊的來源還沒列進 `PUBLISHED_BY`，只標日期（roadmap M5）。
+- **盤後資料要標出它描述的交易日**（法人、資券、集保、主力、期貨與選擇權法人、Put/Call 比、選擇權未平倉）；同一張表裡某個值比其他值舊（個股外資持股晚於法人買賣出現），就在該值旁寫出它的日期：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/chips/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；個股法人、資券與大盤法人金額另外用 `chips/chips-format.ts` 的 `postCloseNote`，依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」；其他區塊的來源還沒列進 `PUBLISHED_BY`，只標日期（roadmap M5）。
   - 上市、上櫃法人金額不帶日期查詢；萬一查不到（櫃買公布前的行為未驗證），改查前一個交易日（core 的 `services/institutional-totals.ts`）；選擇權未平倉結構不列已結算的到期日（`openExpiries`）。
 - **籌碼分頁**（[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）：程式在 `features/instrument-detail/chips/`。台股個股與 ETF 是該檔的籌碼（`StockChipsPanel.vue`），加權指數與台指期近月是大盤的籌碼（`MarketChipsPanel.vue`），櫃買指數是上櫃法人金額（直接掛 `MarketInstitutionalSection.vue`），其他商品沒有這個分頁；判斷在 `queries/chips-scope.ts`。
   - 分頁內是 reka Tabs 的子分頁（個股：法人、資券、集保、主力；大盤：現貨、期貨、選擇權），只掛載選中的子分頁，所以只有它的 query 會啟動；上次的子分頁存在 `ui.stockChipsTab`、`ui.marketChipsTab`。
   - 每個區塊是一個元件（`Stock*Section.vue`、`FuturesSection.vue`、`Options*Section.vue`…），自己呼叫自己的 query；共用的格線、小標題與展開列的 class 在 `grid.ts`，載入、失敗、沒有資料三種狀態用 `ChipsState.vue`。新增區塊時沿用這個結構，掛到對應的子分頁。
   - 資料各自走 `queries/` 的獨立 query，不呼叫 core 的 `services/stock-chips`、`services/market-overview`、`services/derivatives` 的組合函式：擴充功能要讓每個區塊各自出現、各自快取；services 把失敗收成字串（`Part`），區塊的 `ErrorState` 需要原本的 `SourceError` 才能說出是哪個來源出錯；大盤快照裡的即時報價頁面已經在輪詢（ADR 0013 允許使用端直接用 `data/`）。例外是 `services/derivatives` 的 `fetchOptionsStructure`：它只負責「往回找最近一個有資料的交易日」，錯誤會原樣拋出，所以直接用。衍生數字（集中度、分點排行、期貨分位）一律用 core 的 `compute/`，擴充功能只做組合與顯示用的切片（`queries/chips.ts` 的 `brokersView`、`brokerRanking`，`queries/market-chips.ts` 的 `futuresPositioningView`、`optionsPositioningView`、`expiryLabel`，都有單元測試）。
+  - **往回載入的歷史**（vision.md「資料的深度」）：先給第一段，使用者按「載入更早」再一段一段往回，直到來源起點；不在某個天數封死。
+    - 每一期（或每一段）是一個 query，用 `useQueries` 依「要顯示幾期」算出的錨點清單建立，所以資料邊到邊出現，切換期間或離開分頁時，排在限流器裡還沒送出的請求會被取消。範例：`queries/institutional-history.ts`（大盤法人，一期一個請求）、`queries/market-chips.ts` 的 `usePutCallHistory`（Put/Call 比，60 天一頁，頁界由日期固定，只有最新一頁會重抓）。
+    - 底部的載入列、進度與起點說明統一用 `chips/HistoryFooter.vue`。
   - 載入與快取見 performance.md「籌碼分頁」「大型資料」。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 

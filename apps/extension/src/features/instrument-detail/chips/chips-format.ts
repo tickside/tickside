@@ -86,6 +86,11 @@ export function formatChangeStreak(streak: number): string {
   return `${streak > 0 ? '連增' : '連減'} ${Math.abs(streak)}`
 }
 
+/** `2004-04-07` → `2004/4/7`, for dates outside the current year. */
+export function slashDate(iso: string): string {
+  return `${iso.slice(0, 4)}/${shortDate(iso)}`
+}
+
 /** `2026-12-04` → `12/4`. */
 export function shortDate(iso: string): string {
   return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`
