@@ -552,12 +552,17 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 | Yahoo 日線只有約 1.5 年 | 低 | 長週期改用週、月線；需要時再找其他日線來源 |
 | 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
-| 來源的爬蟲政策（見下） | 待使用者裁決 | 見「robots.txt」 |
+| 來源的使用政策（見下） | 待使用者裁決 | 見「來源的使用政策」 |
 
-### robots.txt
+### 來源的使用政策
 
 - [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12）全部在 `/_td-stock` 底下。
 - [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
+- [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：
+  - 「基於任何未獲本公司明確事前允許的目的，以任何自動化方式、裝置、程式、演算法或方法（包括但不限於機器人、網路爬蟲、網頁抓取器、資料探勘工具或資料收集/擷取工具）實際或嘗試存取或收集我們服務中的資料。」
+  - 使用本服務的資料「建立任何與本服務或我們的資料供應者所提供服務存在競爭關係或構成其實質替代的資料庫、檔案封存、行動裝置應用程式、資料摘要、小工具或其他彙整式資料來源」。
+  - 未經書面允許，為商業目的利用本服務。
+  - 這些條款不區分營利與否（商業目的那一條除外）。
 - [推論] robots.txt 規範的是自動爬取（RFC 9309 的對象是 crawler，並明說它不是存取授權機制）。tickside 的請求由使用者的操作觸發、只為單一使用者、頻率自我限制，性質和 Yahoo 自己的網頁在瀏覽器裡呼叫同一批端點相近；但 MCP 由 LLM 代為呼叫，背景累積是排程觸發，這兩種比較接近自動化。是否繼續使用、要加哪些限制，等使用者裁決。
 
 ## 契約測試
