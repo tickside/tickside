@@ -10,7 +10,7 @@ import type {
 import { loadHolderSlice, saveHolderSlice } from '@/platform/user-data/holders-cache-storage'
 
 import { holderSliceFresh, institutionalView, loadHolders, marginView } from './chips'
-import { hasMarketChips, hasStockChips, hasTpexChips } from './chips-scope'
+import { hasStockChips } from './chips-scope'
 
 const fetchTable = vi.hoisted(() => vi.fn<() => Promise<Map<string, ShareholderDistribution>>>())
 vi.mock('@tickside/core/data/sources/tdcc/distribution', () => ({
@@ -32,20 +32,14 @@ beforeEach(() => {
   fetchTable.mockReset()
 })
 
-describe('hasStockChips / hasMarketChips', () => {
-  it('gives stocks and ETFs their own chips, TAIEX and its futures the market’s, others none', () => {
+describe('hasStockChips', () => {
+  it('serves Taiwan stocks and ETFs, not indices, futures or US securities', () => {
     expect(hasStockChips('tse:2330')).toBe(true)
     expect(hasStockChips('otc:6488')).toBe(true)
     expect(hasStockChips('tse:0050')).toBe(true)
     expect(hasStockChips('tse:t00')).toBe(false)
     expect(hasStockChips('fut:WTX&')).toBe(false)
     expect(hasStockChips('us:AAPL')).toBe(false)
-    expect(hasMarketChips('tse:t00')).toBe(true)
-    expect(hasMarketChips('fut:WTX&')).toBe(true)
-    expect(hasMarketChips('otc:o00')).toBe(false)
-    expect(hasTpexChips('otc:o00')).toBe(true)
-    expect(hasTpexChips('tse:t00')).toBe(false)
-    expect(hasTpexChips('otc:6488')).toBe(false)
   })
 })
 

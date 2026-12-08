@@ -6,6 +6,7 @@ import {
   DEFAULT_TABS,
   DETAIL_KINDS,
   detailKindOf,
+  remember,
   resolveLayout,
   TABS,
   zoneHeights,
@@ -23,8 +24,8 @@ const SAMPLES: Record<DetailKind, InstrumentId> = {
   usIndex: 'us:^SOX',
 }
 
-// Available height = page − header 58 − upper tabs 36 − lower tabs 37 − status bar 32.
-const available = (page: number) => page - 58 - 36 - 37 - 32
+// Available height = page − header 58 − upper tabs 36 − lower tabs 37 − status bar 36 (measured).
+const available = (page: number) => page - 58 - 36 - 37 - 36
 const ids = (tabs: readonly { id: string }[]) => tabs.map((tab) => tab.id)
 
 describe('detailKindOf', () => {
@@ -139,15 +140,46 @@ describe('resolveLayout: the tabs of each kind (ADR 0017)', () => {
 
 describe('zoneHeights', () => {
   it.each([
-    ['popup 560', 560, 218, 179],
-    ['side panel 900', 900, 442, 295],
-    ['side panel 800', 800, 382, 255],
-    ['short side panel 480', 480, 174, 143],
+    ['popup 560 (on the 45% floor)', 560, 216, 177],
+    ['side panel 900', 900, 440, 293],
+    ['side panel 800', 800, 380, 253],
+    ['short side panel 480', 480, 172, 141],
   ])('%s', (_, page, upper, lower) => {
     expect(zoneHeights(available(page))).toEqual({ upper, lower })
   })
 
   it('caps the lower zone at 300 px on a tall page', () => {
     expect(zoneHeights(1200).lower).toBe(300)
+  })
+})
+
+describe('remember: the tabs a device keeps per kind', () => {
+  it('records a row’s tab for its kind only, keeping the other row and other kinds', () => {
+    const before = { stock: { upper: 'chips', lower: 'news' }, taiex: { upper: 'technical' } }
+    const after = remember(before, 'stock', { zone: 'upper', tab: 'fundamentals' })
+    expect(after).toEqual({
+      stock: { upper: 'fundamentals', lower: 'news' },
+      taiex: { upper: 'technical' },
+    })
+    expect(before.stock.upper).toBe('chips')
+  })
+
+  it('records a sub-tab under its upper tab, keeping the other upper tabs’ sub-tabs', () => {
+    const before = { stock: { upper: 'chips', subs: { chips: 'margin' } } }
+    expect(remember(before, 'stock', { sub: 'valuation', of: 'fundamentals' })).toEqual({
+      stock: { upper: 'chips', subs: { chips: 'margin', fundamentals: 'valuation' } },
+    })
+  })
+
+  it('starts from nothing, and what it records is what the layout reopens on', () => {
+    const memory = remember(remember(null, 'etf', { zone: 'lower', tab: 'oddLot' }), 'etf', {
+      sub: 'dividends',
+      of: 'fundamentals',
+    })
+    const layout = resolveLayout('tse:0050', memory.etf)
+    expect(layout.lowerTab).toBe('oddLot')
+    expect(layout.subOf('fundamentals')).toBe('dividends')
+    // A stock is another kind: it still opens on its defaults.
+    expect(resolveLayout('tse:2330', memory.stock).lowerTab).toBe(DEFAULT_TABS.stock.lower)
   })
 })

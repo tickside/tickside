@@ -33,6 +33,9 @@ const days = computed(() => {
   return showAll.value ? all : all.slice(0, SHORT)
 })
 const dayCount = computed(() => positioning.data.value?.days.length ?? 0)
+
+/** `compact`: a half zone of the detail page, the first table only (ADR 0017). */
+defineProps<{ compact?: boolean }>()
 </script>
 
 <template>
@@ -58,47 +61,54 @@ const dayCount = computed(() => positioning.data.value?.days.length ?? 0)
         </span>
       </div>
 
-      <h3 :class="CHIPS_SUBHEADING" class="mt-1">未平倉口數</h3>
-      <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
-        <span class="col-span-2">單位 口</span>
-        <span class="text-right">買權淨額</span>
-        <span class="text-right">賣權淨額</span>
-      </div>
-      <div v-for="g in GROUPS" :key="g.key" :class="grid" class="h-6 text-xs">
-        <span class="col-span-2 text-muted-foreground">{{ g.label }}</span>
-        <span class="text-right">{{ formatSignedCount(latest[g.key].callOpenNet) }}</span>
-        <span class="text-right">{{ formatSignedCount(latest[g.key].putOpenNet) }}</span>
-      </div>
+      <template v-if="!compact">
+        <h3 :class="CHIPS_SUBHEADING" class="mt-1">未平倉口數</h3>
+        <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
+          <span class="col-span-2">單位 口</span>
+          <span class="text-right">買權淨額</span>
+          <span class="text-right">賣權淨額</span>
+        </div>
+        <div v-for="g in GROUPS" :key="g.key" :class="grid" class="h-6 text-xs">
+          <span class="col-span-2 text-muted-foreground">{{ g.label }}</span>
+          <span class="text-right">{{ formatSignedCount(latest[g.key].callOpenNet) }}</span>
+          <span class="text-right">{{ formatSignedCount(latest[g.key].putOpenNet) }}</span>
+        </div>
 
-      <h3 :class="CHIPS_SUBHEADING" class="mt-1">每日偏多偏空</h3>
-      <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
-        <span>單位 億元</span>
-        <span class="text-right">外資</span>
-        <span class="text-right">投信</span>
-        <span class="text-right">自營商</span>
-        <span class="text-right">合計</span>
-      </div>
-      <div v-for="day in days" :key="day.date" :class="grid" class="h-6 text-xs">
-        <span class="text-muted-foreground">{{ shortDate(day.date) }}</span>
-        <span
-          v-for="g in GROUPS"
-          :key="g.key"
-          class="text-right"
-          :class="trendClass(day[g.key].bullishValue)"
+        <h3 :class="CHIPS_SUBHEADING" class="mt-1">每日偏多偏空</h3>
+        <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
+          <span>單位 億元</span>
+          <span class="text-right">外資</span>
+          <span class="text-right">投信</span>
+          <span class="text-right">自營商</span>
+          <span class="text-right">合計</span>
+        </div>
+        <div v-for="day in days" :key="day.date" :class="grid" class="h-6 text-xs">
+          <span class="text-muted-foreground">{{ shortDate(day.date) }}</span>
+          <span
+            v-for="g in GROUPS"
+            :key="g.key"
+            class="text-right"
+            :class="trendClass(day[g.key].bullishValue)"
+          >
+            {{ formatSignedYi(day[g.key].bullishValue) }}
+          </span>
+          <span class="text-right" :class="trendClass(total(day))">
+            {{ formatSignedYi(total(day)) }}
+          </span>
+        </div>
+        <button
+          v-if="dayCount > SHORT"
+          type="button"
+          :class="CHIPS_MORE"
+          @click="showAll = !showAll"
         >
-          {{ formatSignedYi(day[g.key].bullishValue) }}
-        </span>
-        <span class="text-right" :class="trendClass(total(day))">
-          {{ formatSignedYi(total(day)) }}
-        </span>
-      </div>
-      <button v-if="dayCount > SHORT" type="button" :class="CHIPS_MORE" @click="showAll = !showAll">
-        {{ showAll ? `只看近 ${SHORT} 日` : `顯示近 ${dayCount} 日` }}
-      </button>
-      <p class="px-3 pt-2 text-2xs text-subtle-foreground">
-        金額是未平倉的權利金價值，不是契約名目金額。偏多偏空 = 買權淨額 −
-        賣權淨額，正數偏多；這是坊間的讀法，不是期交所的指標。
-      </p>
+          {{ showAll ? `只看近 ${SHORT} 日` : `顯示近 ${dayCount} 日` }}
+        </button>
+        <p class="px-3 pt-2 text-2xs text-subtle-foreground">
+          金額是未平倉的權利金價值，不是契約名目金額。偏多偏空 = 買權淨額 −
+          賣權淨額，正數偏多；這是坊間的讀法，不是期交所的指標。
+        </p>
+      </template>
     </template>
     <ChipsState
       v-else

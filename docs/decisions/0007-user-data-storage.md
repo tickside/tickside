@@ -26,7 +26,7 @@
 | local | `background` | `{ v: 1, samples, held, holidays, badge }`：背景的暫存狀態（提醒用的近期樣本與成立狀態、休市日快取、最後的 badge） |
 | local | `alerts.log` | `{ v: 1, entries }`：提醒的觸發紀錄，只有背景寫入（ADR 0011） |
 | local | `navigation.pending` | `InstrumentId` 或 `alerts`：通知被點擊後要打開的商品或提醒總覽，App 讀取後刪除 |
-| local | `ui` | `{ v: 1, activeGroupId, watchlistSort, section, rankingKind, twMarket, detailTab, chartPeriod, alertsSeenAt }`：目前群組、表頭排序、區塊、排行種類、上市／上櫃、詳情分頁、K 線週期、提醒紀錄的已讀時間點（各裝置各自記住；`stores/ui.ts`） |
+| local | `ui` | `{ v: 1, activeGroupId, watchlistSort, section, rankingKind, twMarket, detailLayout, chartPeriod, alertsSeenAt }`：目前群組、表頭排序、區塊、排行種類、上市／上櫃、詳情頁依商品類型記住的分頁（ADR 0017）、K 線週期、提醒紀錄的已讀時間點（各裝置各自記住；`stores/ui.ts`） |
 | local | `query-cache` | `{ v, entries: [{ key, data, updatedAt }] }`：TanStack Query 快照（報價、1 分 K、證券清單），約 140 KB |
 | local | （之後）集保等參考資料 | 可以很大，不同步 |
 

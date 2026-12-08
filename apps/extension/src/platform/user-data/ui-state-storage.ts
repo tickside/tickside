@@ -32,8 +32,6 @@ export interface UiState {
   rankingKind: string | null
   /** `tse` or `otc`, shared by rankings and sectors. */
   twMarket: string | null
-  /** Last tab of the detail page (falls back when an instrument lacks it). */
-  detailTab: string | null
   /**
    * Last tabs of the detail page, per kind of instrument (stock, ETF, index, future…). Saved as
    * one field: if two open pages each change a different kind, the later save wins for both.
@@ -41,10 +39,6 @@ export interface UiState {
   detailLayout: Readonly<Record<string, DetailMemory>> | null
   /** Last candle period of the technical chart. */
   chartPeriod: string | null
-  /** Last sub-tab of a stock's 籌碼 tab (法人, 資券, 集保, 主力). */
-  stockChipsTab: string | null
-  /** Last sub-tab of the market's 籌碼 tab (現貨, 期貨, 選擇權). */
-  marketChipsTab: string | null
   /** Period of the market institutional history (`d`, `w`, `m`). */
   institutionalPeriod: string | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
@@ -62,11 +56,8 @@ export const DEFAULT_UI_STATE: UiState = {
   section: null,
   rankingKind: null,
   twMarket: null,
-  detailTab: null,
   detailLayout: null,
   chartPeriod: null,
-  stockChipsTab: null,
-  marketChipsTab: null,
   institutionalPeriod: null,
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
@@ -89,11 +80,8 @@ const uiSchema = z.object({
   section: text,
   rankingKind: text,
   twMarket: text,
-  detailTab: text,
   detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
-  stockChipsTab: text,
-  marketChipsTab: text,
   institutionalPeriod: text,
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
@@ -109,11 +97,8 @@ export async function loadUiState(): Promise<UiState> {
     section: stored.section ?? null,
     rankingKind: stored.rankingKind ?? null,
     twMarket: stored.twMarket ?? null,
-    detailTab: stored.detailTab ?? null,
     detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
-    stockChipsTab: stored.stockChipsTab ?? null,
-    marketChipsTab: stored.marketChipsTab ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,

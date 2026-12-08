@@ -26,6 +26,8 @@ const props = defineProps<{
   end: number
   timeZone: string
   formatPrice: (price: number) => string
+  /** Pixels kept free above the line for a legend laid over the chart. */
+  topInset?: number
 }>()
 
 /** Bar time (epoch seconds) under the crosshair; `null` off the data or when the pointer leaves. */
@@ -36,6 +38,7 @@ let chart: IChartApi | null = null
 let price: ISeriesApi<'Baseline'> | null = null
 let volume: ISeriesApi<'Histogram'> | null = null
 let stopThemeWatch: (() => void) | null = null
+let resizeObserver: ResizeObserver | null = null
 
 const STEP = 60
 
@@ -112,13 +115,24 @@ onMounted(() => {
     lastValueVisible: false,
   })
   chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
-  price.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.25 } })
+  applyTopInset()
+  resizeObserver = new ResizeObserver(applyTopInset)
+  resizeObserver.observe(container.value!)
   chart.subscribeCrosshairMove(onCrosshairMove)
   stopThemeWatch = onThemeChange(applyTheme)
   applyTheme()
 })
 
 watch(() => [props.bars, props.prevClose, props.start, props.end], render)
+watch(() => props.topInset, applyTopInset)
+
+/** Scale margins are fractions of the pane, so the legend's px height is converted. */
+function applyTopInset() {
+  if (!price || !container.value) return
+  const height = Math.max(container.value.clientHeight, 1)
+  const top = props.topInset ? Math.min(0.4, (props.topInset + 6) / height) : 0.1
+  price.priceScale().applyOptions({ scaleMargins: { top, bottom: 0.25 } })
+}
 
 function onCrosshairMove(param: MouseEventParams) {
   const hasData = price !== null && param.point !== undefined && param.seriesData.has(price)
@@ -126,6 +140,7 @@ function onCrosshairMove(param: MouseEventParams) {
 }
 
 onBeforeUnmount(() => {
+  resizeObserver?.disconnect()
   chart?.unsubscribeCrosshairMove(onCrosshairMove)
   stopThemeWatch?.()
   chart?.remove()

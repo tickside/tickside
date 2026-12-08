@@ -1,116 +1,101 @@
 <script setup lang="ts">
-import { useIntervalFn, useNow } from '@vueuse/core'
-import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import { computed, defineAsyncComponent, h, onBeforeUnmount, ref, watch } from 'vue'
+import { useElementSize, useEventListener, useIntervalFn, useNow } from '@vueuse/core'
+import { TabsContent, TabsRoot } from 'reka-ui'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import { intradayFigures } from '@tickside/core/compute/quote-metrics'
-import { week52Range } from '@tickside/core/compute/technical'
 import { displayLabel } from '@tickside/core/domain/directory'
 import { spreadPeersOf } from '@tickside/core/domain/futures'
-import { isEtf, isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
-import { hasNewsFeed } from '@tickside/core/domain/news'
 import { change, changeRatio } from '@tickside/core/domain/quote'
 import { useMarketCalendars } from '@/queries/calendars'
-import { hasOddLots } from '@/queries/odd-lot'
-import { hasMarketChips, hasStockChips, hasTpexChips } from '@/queries/chips-scope'
-import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
-import { useMarketPhases } from '@/queries/market-phase'
 import { describeFailure } from '@/queries/errors'
+import { useQuoteExtras } from '@/queries/fundamentals'
+import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
-import { useDailyReferences } from '@/queries/technical'
 import { useAlerts } from '@/stores/alerts'
 import { useUi } from '@/stores/ui'
 import { extendedView } from '@/ui/extended-hours'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
-import Spinner from '@/ui/loading/Spinner.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 
-import AlertsSection from './AlertsSection.vue'
-import BreadthSection from './BreadthSection.vue'
-import EtfNavSection from './EtfNavSection.vue'
-import NewsSection from './NewsSection.vue'
-import OddLotAfterHoursSection from './OddLotAfterHoursSection.vue'
-import OddLotSection from './OddLotSection.vue'
-import OrderBook from './OrderBook.vue'
-import OrderFlowSection from './OrderFlowSection.vue'
-import QuoteStats from './QuoteStats.vue'
-import SpreadSection from './SpreadSection.vue'
-import ValuationSection from './ValuationSection.vue'
+import { detailKeyAction, type DetailKeyState } from './keys'
+import {
+  detailKindOf,
+  remember,
+  resolveLayout,
+  zoneHeights,
+  type MemoryChange,
+  type Zone,
+} from './layout'
+import LowerZone from './LowerZone.vue'
+import UpperZone from './UpperZone.vue'
 import WatchlistMenu from './WatchlistMenu.vue'
-
-// lightweight-charts (~55 KB gzip) loads after the header and stats are on screen.
-const loading = () => h(Spinner, { class: 'h-56' })
-const IntradayPanel = defineAsyncComponent({
-  loader: () => import('./IntradayPanel.vue'),
-  loadingComponent: () => h('div', { class: 'h-62' }, h(Spinner)),
-  delay: 0,
-})
-const TechnicalPanel = defineAsyncComponent({
-  loader: () => import('./TechnicalPanel.vue'),
-  loadingComponent: loading,
-  delay: 0,
-})
-// 籌碼: a stock's own chips, the market's for TAIEX and its futures, TPEx's totals for its index.
-// Lazy like the charts.
-const StockChipsPanel = defineAsyncComponent({
-  loader: () => import('./chips/StockChipsPanel.vue'),
-  loadingComponent: loading,
-  delay: 0,
-})
-const MarketChipsPanel = defineAsyncComponent({
-  loader: () => import('./chips/MarketChipsPanel.vue'),
-  loadingComponent: loading,
-  delay: 0,
-})
-const TpexChipsPanel = defineAsyncComponent({
-  loader: () => import('./chips/MarketInstitutionalSection.vue'),
-  loadingComponent: loading,
-  delay: 0,
-})
+import ZoneTabRow from './ZoneTabRow.vue'
 
 /**
- * One instrument, in tabs (owner ruling 2026-12-04): 走勢 (intraday, quote, depth), 技術
- * (candles and indicator panes), 基本, 籌碼, 新聞, 提醒. Tabs without content for this instrument are
- * hidden; the last tab is remembered per device. Only the open tab is mounted, so a closed tab
- * fetches nothing.
+ * One instrument in two zones (ADR 0017): under the header, an upper row of tabs over charts and
+ * analysis and a lower row over the order book, live figures and the user's own things. Which
+ * tabs an instrument has comes from `layout.ts` by its kind; which components a tab shows is
+ * decided in `UpperZone` / `LowerZone`. Only the shown tabs are mounted, so the others fetch
+ * nothing. Either zone can be expanded over the other; the technical chart can also go full
+ * screen (header and tab rows folded away). The tabs are remembered per kind, per device.
  */
 const props = defineProps<{ instrumentId: InstrumentId }>()
 const emit = defineEmits<{ back: []; editAlert: [alertId?: string]; allAlerts: [] }>()
 
-const isStock = computed(() => {
-  const venue = venueOf(props.instrumentId)
-  return !isIndex(props.instrumentId) && (venue === 'tse' || venue === 'otc' || venue === 'us')
-})
-const isTaiwanStock = computed(() => isStock.value && venueOf(props.instrumentId) !== 'us')
-
-const tabs = computed(() => [
-  { id: 'intraday', label: '走勢' },
-  { id: 'technical', label: '技術' },
-  ...(isStock.value ? [{ id: 'fundamentals', label: '基本' }] : []),
-  ...(hasStockChips(props.instrumentId) ||
-  hasMarketChips(props.instrumentId) ||
-  hasTpexChips(props.instrumentId)
-    ? [{ id: 'chips', label: '籌碼' }]
-    : []),
-  ...(hasNewsFeed(props.instrumentId) ? [{ id: 'news', label: '新聞' }] : []),
-  { id: 'alerts', label: '提醒' },
-])
 const ui = useUi()
-const tab = computed({
-  get: () => tabs.value.find((t) => t.id === ui.state.value.detailTab)?.id ?? 'intraday',
-  set: (id: string) => ui.set('detailTab', id),
+const kind = computed(() => detailKindOf(props.instrumentId))
+const layout = computed(() =>
+  resolveLayout(props.instrumentId, ui.state.value.detailLayout?.[kind.value] ?? null),
+)
+
+const save = (update: MemoryChange) =>
+  ui.set('detailLayout', remember(ui.state.value.detailLayout, kind.value, update))
+const upperTab = computed({
+  get: () => layout.value.upperTab,
+  set: (tab: string) => save({ zone: 'upper', tab }),
+})
+const lowerTab = computed({
+  get: () => layout.value.lowerTab,
+  set: (tab: string) => save({ zone: 'lower', tab }),
+})
+const upperSubs = computed(() => layout.value.subsOf(upperTab.value))
+const upperSub = computed({
+  get: () => layout.value.subOf(upperTab.value),
+  set: (sub: string | undefined) => {
+    if (sub) save({ sub, of: upperTab.value })
+  },
 })
 
-// A future's 價差 (in 走勢) compares it with its index and other month: they join this one
-// request, so the contract is fetched once and the spread uses the same price as the header.
+// Expanding is not remembered: a page always opens with both zones.
+const expanded = ref<Zone | null>(null)
+const fullscreen = ref(false)
+const toggle = (zone: Zone) => (expanded.value = expanded.value === zone ? null : zone)
+
+// Expanding unmounts the other zone, and 放大看… removes itself: when the focus went with them,
+// it lands on the toggle of the zone that changed, not on the page's body.
+const upperRow = useTemplateRef<InstanceType<typeof ZoneTabRow>>('upperRow')
+const lowerRow = useTemplateRef<InstanceType<typeof ZoneTabRow>>('lowerRow')
+watch(expanded, (now, before) =>
+  nextTick(() => {
+    const active = document.activeElement
+    if (active && active !== document.body && page.value?.contains(active)) return
+    const zone = now ?? before
+    ;(zone === 'lower' ? lowerRow : upperRow).value?.focusToggle()
+  }),
+)
+
+// A future's 價差 compares it with its index and other month: while that tab is shown they join
+// this one request, so the contract is fetched once and the spread uses the header's price.
+const spreadShown = computed(
+  () => lowerTab.value === 'spread' && expanded.value !== 'upper' && !fullscreen.value,
+)
 const quotes = useQuotes(
-  () => [
-    props.instrumentId,
-    ...(tab.value === 'intraday' ? spreadPeersOf(props.instrumentId) : []),
-  ],
+  () => [props.instrumentId, ...(spreadShown.value ? spreadPeersOf(props.instrumentId) : [])],
   // A US security's header shows its last extended-hours trade (ADR 0016).
   { extended: true },
 )
@@ -119,27 +104,8 @@ const label = computed(() => displayLabel(props.instrumentId, quote.value?.name)
 const market = computed(() => marketOf(props.instrumentId))
 const phaseOf = useMarketPhases()
 const extras = useQuoteExtras(() => props.instrumentId)
-const valuation = useValuation(() => props.instrumentId)
-const exRights = useExRights(() => props.instrumentId)
 const alerts = useAlerts()
 const armedAlerts = computed(() => alerts.activeCount(props.instrumentId))
-
-// The technical chart can take the whole height: header and tabs fold away until Esc or the
-// restore button. Esc is consumed here first (this listener predates the navigation's
-// end-of-dispatch check), unless a menu is open and should close instead.
-const maximized = ref(false)
-function onEscape(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.defaultPrevented) return
-  if (document.querySelector('[data-dismissable-layer]')) return
-  event.preventDefault()
-  maximized.value = false
-}
-watch(maximized, (on) =>
-  on
-    ? window.addEventListener('keydown', onEscape)
-    : window.removeEventListener('keydown', onEscape),
-)
-onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 
 // Shown only while there is no quote at all; a stale quote stays on screen instead.
 const quoteError = computed(() =>
@@ -167,7 +133,6 @@ const extended = computed(() =>
 const phase = computed(() =>
   phaseOf.value(props.instrumentId, { extended: extended.value !== null }),
 )
-
 const figures = computed(() =>
   extras.data.value
     ? intradayFigures(
@@ -180,29 +145,57 @@ const figures = computed(() =>
     : null,
 )
 
-// 52週高低 for Taiwan stocks and indices: daily history reduced to a few numbers, cached for half
-// an hour (shared with nothing else, persisted like the watchlist's), only while 走勢 is open.
-const hasYearRange = computed(() => {
-  const venue = venueOf(props.instrumentId)
-  return venue === 'tse' || venue === 'otc'
-})
-const daily = useDailyReferences(
-  () => [props.instrumentId],
-  () => hasYearRange.value && tab.value === 'intraday',
+// The split depends on the page's height only (`zoneHeights`), so switching tabs never moves it.
+// The header is measured: a US security's extended-hours line makes it taller.
+const page = useTemplateRef<HTMLElement>('page')
+const head = useTemplateRef<HTMLElement>('head')
+const { height: pageHeight } = useElementSize(page, undefined, { box: 'border-box' })
+const { height: headHeight } = useElementSize(head, undefined, { box: 'border-box' })
+const UPPER_TABS = 36
+const LOWER_TABS = 37
+const heights = computed(() =>
+  zoneHeights(Math.max(0, pageHeight.value - headHeight.value - UPPER_TABS - LOWER_TABS)),
 )
-const week52 = computed(() => {
-  const reference = daily.data.value?.[props.instrumentId]
-  return reference && quote.value && hasYearRange.value
-    ? week52Range(reference, quote.value, market.value.timeZone)
-    : null
+
+// Keyboard (ADR 0017): 1–9 / Shift+1–9 pick a tab in the upper / lower row, [ ] step the upper
+// zone's sub-tabs (or the chart's periods), Z / Shift+Z expand, Esc folds back one step.
+const keyState = computed<DetailKeyState>(() => ({
+  upper: layout.value.upper.map((tab) => tab.id),
+  lower: layout.value.lower.map((tab) => tab.id),
+  upperTab: upperTab.value,
+  subs: upperSubs.value.map((sub) => sub.id),
+  sub: upperSub.value,
+  period: ui.state.value.chartPeriod,
+  expanded: expanded.value,
+  fullscreen: fullscreen.value,
+}))
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.defaultPrevented) return
+  const target = event.target
+  if (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  )
+    return
+  // A menu or dialog is open: its keys are its own, and it closes on Esc first.
+  if (document.querySelector('[data-dismissable-layer]')) return
+  const action = detailKeyAction(event, keyState.value)
+  if (!action) return
+  event.preventDefault()
+  if (action.fullscreen !== undefined) fullscreen.value = action.fullscreen
+  if (action.expanded !== undefined) expanded.value = action.expanded
+  if (action.upperTab) upperTab.value = action.upperTab
+  if (action.lowerTab) lowerTab.value = action.lowerTab
+  if (action.sub) upperSub.value = action.sub
+  if (action.period) ui.set('chartPeriod', action.period)
 })
 </script>
 
 <template>
-  <TabsRoot v-model="tab" as="article" class="flex min-h-full flex-col">
-    <!-- Header and tabs stay in view while a tab's content scrolls. -->
+  <article ref="page" class="flex h-full min-h-0 flex-col overflow-hidden">
     <!-- pt-2: with the search bar folded away, the header would otherwise touch the top edge. -->
-    <div v-show="!maximized" class="@container/header sticky top-0 z-[2] bg-background pt-2">
+    <div v-show="!fullscreen" ref="head" class="@container/header shrink-0 bg-background pt-2">
       <PageHeader :title="label.name" @back="emit('back')">
         <template #subtitle>
           <span>{{ label.code }}</span>
@@ -235,147 +228,90 @@ const week52 = computed(() => {
         </div>
         <WatchlistMenu :instrument-id="instrumentId" :label="label.name" />
       </PageHeader>
-      <TabsList class="flex h-9 items-end gap-4 border-b px-3 text-xs" aria-label="詳情分頁">
-        <TabsTrigger
-          v-for="t in tabs"
-          :key="t.id"
-          :value="t.id"
-          class="-mb-px flex h-9 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground"
-        >
-          {{ t.label }}
-          <span
-            v-if="t.id === 'alerts' && armedAlerts > 0"
-            class="text-2xs text-primary"
-            :aria-label="`${armedAlerts} 個監看中`"
-            >{{ armedAlerts }}</span
-          >
-        </TabsTrigger>
-      </TabsList>
+      <ErrorState
+        v-if="quoteError"
+        class="h-auto"
+        title="無法取得報價"
+        :detail="describeFailure(quoteError)"
+        @retry="quotes.refetch()"
+      />
     </div>
 
-    <ErrorState
-      v-if="quoteError"
-      class="h-auto"
-      title="無法取得報價"
-      :detail="describeFailure(quoteError)"
-      @retry="quotes.refetch()"
-    />
-
-    <TabsContent value="intraday" class="pb-3">
-      <IntradayPanel :instrument-id="instrumentId" :quote="quote" />
-      <section aria-labelledby="detail-stats" class="border-t">
-        <h2
-          id="detail-stats"
-          class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
-        >
-          報價
-        </h2>
-        <QuoteStats
-          v-if="quote"
-          class="px-3"
+    <TabsRoot
+      v-if="expanded !== 'lower'"
+      v-model="upperTab"
+      as="section"
+      aria-label="上半區"
+      class="flex min-h-0 flex-col"
+      :class="expanded === 'upper' || fullscreen ? 'flex-1' : 'shrink-0'"
+    >
+      <ZoneTabRow
+        v-show="!fullscreen"
+        ref="upperRow"
+        zone="upper"
+        :tabs="layout.upper"
+        :selected="upperTab"
+        :expanded="expanded === 'upper'"
+        @toggle="toggle('upper')"
+      />
+      <TabsContent
+        :value="upperTab"
+        class="flex min-h-0 flex-col overflow-hidden"
+        :class="expanded === 'upper' || fullscreen ? 'flex-1' : ''"
+        :style="expanded === 'upper' || fullscreen ? undefined : { height: `${heights.upper}px` }"
+      >
+        <UpperZone
+          v-model:fullscreen="fullscreen"
           :instrument-id="instrumentId"
+          :kind="kind"
+          :tab="upperTab"
+          :subs="upperSubs"
+          :sub="upperSub"
+          :expanded="expanded === 'upper'"
           :quote="quote"
           :extras="extras.data.value"
+          :extras-loading="extras.isLoading.value"
           :figures="figures"
-          :week52="week52"
+          :summary="summary"
+          @update:sub="upperSub = $event"
+          @expand="expanded = 'upper'"
         />
-        <div v-else class="grid grid-cols-2 gap-x-6 gap-y-2.5 px-3 py-0.5" aria-label="載入中">
-          <div v-for="n in 8" :key="n" class="flex justify-between gap-2">
-            <Skeleton class="h-3 w-8" />
-            <Skeleton class="h-3 w-14" />
-          </div>
-        </div>
-      </section>
-      <!-- Mounted only while 走勢 is open and the instrument has them: each fetches its own. -->
-      <EtfNavSection
-        v-if="isEtf(instrumentId)"
-        class="mt-3"
-        :instrument-id="instrumentId"
-        :quote="quote"
+      </TabsContent>
+    </TabsRoot>
+
+    <TabsRoot
+      v-if="expanded !== 'upper' && !fullscreen"
+      v-model="lowerTab"
+      as="section"
+      aria-label="下半區"
+      class="flex min-h-0 flex-1 flex-col"
+    >
+      <ZoneTabRow
+        ref="lowerRow"
+        zone="lower"
+        :tabs="layout.lower"
+        :selected="lowerTab"
+        :expanded="expanded === 'lower'"
+        :alerts="armedAlerts"
+        @toggle="toggle('lower')"
       />
-      <SpreadSection
-        v-if="venueOf(instrumentId) === 'fut'"
-        class="mt-3"
-        :instrument-id="instrumentId"
-        :quotes="quotes.data.value"
-      />
-      <BreadthSection
-        v-if="extras.data.value?.breadth"
-        class="mt-3"
-        :breadth="extras.data.value.breadth"
-      />
-      <OrderFlowSection
-        v-if="extras.data.value?.orderFlow"
-        class="mt-3"
-        :instrument-id="instrumentId"
-        :flow="extras.data.value.orderFlow"
-        :as-of="quote?.time"
-      />
-      <section
-        v-if="quote && (quote.bids.length > 0 || quote.asks.length > 0)"
-        aria-labelledby="detail-depth"
-        class="mt-3 border-t"
-      >
-        <h2
-          id="detail-depth"
-          class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
-        >
-          最佳五檔
-        </h2>
-        <OrderBook
-          class="px-3"
+      <TabsContent :value="lowerTab" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <LowerZone
           :instrument-id="instrumentId"
+          :tab="lowerTab"
+          :expanded="expanded === 'lower'"
+          :height="heights.lower"
+          :name="label.name"
           :quote="quote"
-          :unit="market.volumeUnit"
+          :quotes="quotes.data.value"
+          :quotes-loading="quotes.isLoading.value"
+          :extras="extras.data.value"
+          :extras-loading="extras.isLoading.value"
+          :figures="figures"
+          @edit-alert="emit('editAlert', $event)"
+          @all-alerts="emit('allAlerts')"
         />
-      </section>
-      <template v-if="hasOddLots(instrumentId)">
-        <OddLotSection class="mt-3" :instrument-id="instrumentId" />
-        <OddLotAfterHoursSection class="mt-3" :instrument-id="instrumentId" />
-      </template>
-    </TabsContent>
-
-    <TabsContent value="technical" class="flex flex-1 flex-col">
-      <TechnicalPanel
-        v-model:maximized="maximized"
-        :instrument-id="instrumentId"
-        :summary="summary"
-      />
-    </TabsContent>
-
-    <TabsContent value="fundamentals">
-      <ValuationSection
-        :instrument-id="instrumentId"
-        :valuation="valuation.data.value"
-        :ex-rights="exRights.data.value"
-        :extras="extras.data.value"
-        :taiwan="isTaiwanStock"
-        :loading="
-          isTaiwanStock
-            ? valuation.isLoading.value || exRights.isLoading.value
-            : extras.isLoading.value
-        "
-      />
-    </TabsContent>
-
-    <TabsContent value="chips">
-      <StockChipsPanel v-if="hasStockChips(instrumentId)" :instrument-id="instrumentId" />
-      <!-- One section, no sub-tabs; pt-2 stands in for the sub-tab row's space above it. -->
-      <TpexChipsPanel v-else-if="hasTpexChips(instrumentId)" market="tpex" class="pt-2 pb-3" />
-      <MarketChipsPanel v-else />
-    </TabsContent>
-
-    <TabsContent value="news">
-      <NewsSection :instrument-id="instrumentId" />
-    </TabsContent>
-
-    <TabsContent value="alerts">
-      <AlertsSection
-        :instrument-id="instrumentId"
-        :name="label.name"
-        @edit="emit('editAlert', $event)"
-        @all="emit('allAlerts')"
-      />
-    </TabsContent>
-  </TabsRoot>
+      </TabsContent>
+    </TabsRoot>
+  </article>
 </template>

@@ -74,13 +74,17 @@ function twMarket(id: InstrumentId): 'tse' | 'otc' | null {
  * persisted across popup opens: the snapshot is rewritten on every quote refresh, and these
  * tables would double its size.
  */
-export function useValuation(id: MaybeRefOrGetter<InstrumentId>) {
+/** `enabled`: only while a view shows it (an ETF's 〔配息〕 needs no P/E table). */
+export function useValuation(
+  id: MaybeRefOrGetter<InstrumentId>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const market = computed(() => twMarket(toValue(id)))
   const table = useQuery({
     queryKey: computed(() => ['valuation', market.value] as const),
     queryFn: ({ signal }) =>
       market.value === 'otc' ? fetchTpexValuation(signal) : fetchTwseValuation(signal),
-    enabled: computed(() => market.value !== null),
+    enabled: computed(() => market.value !== null && toValue(enabled)),
     staleTime: DAILY_STALE_MS,
   })
   return {
@@ -90,13 +94,17 @@ export function useValuation(id: MaybeRefOrGetter<InstrumentId>) {
   }
 }
 
-export function useExRights(id: MaybeRefOrGetter<InstrumentId>) {
+/** `enabled`: only while a view shows it (an ETF's 〔概況〕 needs no ex-rights table). */
+export function useExRights(
+  id: MaybeRefOrGetter<InstrumentId>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
   const market = computed(() => twMarket(toValue(id)))
   const table = useQuery({
     queryKey: computed(() => ['exrights', market.value] as const),
     queryFn: ({ signal }) =>
       market.value === 'otc' ? fetchTpexExRights(signal) : fetchTwseExRights(signal),
-    enabled: computed(() => market.value !== null),
+    enabled: computed(() => market.value !== null && toValue(enabled)),
     staleTime: DAILY_STALE_MS,
   })
   return {

@@ -9,6 +9,7 @@ import { monthPairOf, spotIndexOf } from '@tickside/core/domain/futures'
 import { basisLabel } from '@/queries/futures-basis'
 import { useMarketPhases } from '@/queries/market-phase'
 import { formatChangeOf, formatSigned } from '@/ui/format'
+import Spinner from '@/ui/loading/Spinner.vue'
 
 /**
  * 價差 of a futures contract: against its index (期現價差, TAIEX family only) and between the near
@@ -19,6 +20,8 @@ const props = defineProps<{
   instrumentId: InstrumentId
   /** The page's quotes, which include this contract's spread peers (`spreadPeersOf`). */
   quotes: Readonly<Partial<Record<InstrumentId, Quote>>>
+  /** The page's quote request is still on its first answer for these peers. */
+  loading?: boolean
 }>()
 
 const spotId = computed(() => spotIndexOf(props.instrumentId))
@@ -79,6 +82,14 @@ const rows = computed(() => {
   return result
 })
 
+/** With no spread to show, which prices are missing (the tab would otherwise be blank). */
+const missing = computed(() => {
+  const ids = [spotId.value, pair.value?.near ?? null, pair.value?.next ?? null]
+  return [...new Set(ids)]
+    .filter((id): id is InstrumentId => id !== null && props.quotes[id]?.price == null)
+    .map((id) => tileLabel(id, props.quotes[id]?.name))
+})
+
 /** Shown under the figures while the index is not trading: what the first figure is instead. */
 const spotClosed = computed(() => {
   const id = spotId.value
@@ -91,14 +102,20 @@ const spotClosed = computed(() => {
 </script>
 
 <template>
-  <section v-if="rows.length > 0" aria-labelledby="detail-spread" class="border-t">
+  <section aria-labelledby="detail-spread" class="border-t">
     <h2
       id="detail-spread"
       class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
     >
       價差
     </h2>
-    <div class="@container px-3 pb-3">
+    <Spinner v-if="rows.length === 0 && loading" class="h-24" />
+    <p v-else-if="rows.length === 0" class="px-3 pb-3 text-xs text-muted-foreground">
+      目前算不出價差：{{
+        missing.length > 0 ? `${missing.join('、')}沒有價格` : '缺少報價'
+      }}。報價更新後會自動補上。
+    </p>
+    <div v-else class="@container px-3 pb-3">
       <dl class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4">
         <div
           v-for="row in rows"

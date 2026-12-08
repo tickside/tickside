@@ -20,8 +20,24 @@ import Spinner from '@/ui/loading/Spinner.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 
-/** Today's session as a line against the previous close, with a crosshair legend. */
-const props = defineProps<{ instrumentId: InstrumentId; quote?: Quote }>()
+/**
+ * Today's session as a line against the previous close, with a crosshair legend. In a half zone
+ * the chart fills the zone and the legend is laid over its top-left corner (ADR 0017); expanded
+ * zones give it a fixed height and its own legend row.
+ */
+const props = withDefaults(
+  defineProps<{
+    instrumentId: InstrumentId
+    quote?: Quote
+    /** Chart height in px, or `fill` for the height the parent gives. */
+    height?: number | 'fill'
+    /** The crosshair legend: its own 24 px row, or one line over the chart's top-left. */
+    legendAt?: 'row' | 'overlay'
+  }>(),
+  { quote: undefined, height: 224, legendAt: 'row' },
+)
+// The overlaid legend is one 20 px line; the price line keeps clear of it.
+const LEGEND_INSET = 20
 
 const candles = useCandles(() => [props.instrumentId], '1m')
 const bars = computed(() => candles.data.value?.[props.instrumentId] ?? [])
@@ -60,8 +76,17 @@ const legend = computed(() => {
 </script>
 
 <template>
-  <section aria-label="分時走勢">
-    <div class="flex h-6 items-center gap-x-2 overflow-hidden px-3 text-2xs whitespace-nowrap">
+  <section
+    aria-label="分時走勢"
+    class="relative"
+    :class="height === 'fill' && 'flex h-full min-h-0 flex-col'"
+  >
+    <div
+      class="flex items-center gap-x-2 overflow-hidden px-3 text-2xs whitespace-nowrap"
+      :class="
+        legendAt === 'overlay' ? 'pointer-events-none absolute inset-x-0 top-0 z-[3] h-5' : 'h-6'
+      "
+    >
       <template v-if="legend">
         <span class="text-subtle-foreground">{{ legend.time }}</span>
         <span class="inline-flex gap-1">
@@ -75,7 +100,10 @@ const legend = computed(() => {
         </span>
       </template>
     </div>
-    <div class="h-56">
+    <div
+      :class="height === 'fill' && 'min-h-0 flex-1'"
+      :style="height === 'fill' ? undefined : { height: `${height}px` }"
+    >
       <IntradayChart
         v-if="bars.length > 0 && session"
         :bars="bars"
@@ -84,6 +112,7 @@ const legend = computed(() => {
         :end="session.end"
         :time-zone="market.timeZone"
         :format-price="priceFormatter"
+        :top-inset="legendAt === 'overlay' ? LEGEND_INSET : undefined"
         @hover="hoveredTime = $event"
       />
       <Spinner v-else-if="candles.isFetching.value" />

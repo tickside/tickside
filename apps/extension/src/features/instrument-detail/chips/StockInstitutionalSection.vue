@@ -21,7 +21,8 @@ import { CHIPS_GRID as grid, CHIPS_MORE, CHIPS_SUBHEADING } from './grid'
 import PostCloseHeading from './PostCloseHeading.vue'
 
 /** A stock's 三大法人: today's net, streaks, 5- and 20-day sums, foreign holding, daily list. */
-const props = defineProps<{ instrumentId: InstrumentId }>()
+/** `compact`: a half zone of the detail page, the first table only (ADR 0017). */
+const props = defineProps<{ instrumentId: InstrumentId; compact?: boolean }>()
 
 const institutional = useStockInstitutional(() => props.instrumentId)
 const calendars = useMarketCalendars()
@@ -126,41 +127,43 @@ const dailyWan = computed(() => {
           }}
         </span>
       </div>
-      <div
-        v-if="institutional.data.value.foreignHolding !== null"
-        :class="grid"
-        class="h-7 text-xs"
-      >
-        <span class="text-muted-foreground">外資持股</span>
-        <span class="text-right">{{ formatRatio(institutional.data.value.foreignHolding) }}</span>
-        <span class="col-span-3 truncate pl-2 text-2xs text-subtle-foreground">
-          <template v-if="holdingLagDate">{{ holdingLagDate }} · </template>較前日
-          {{ formatPointChange(institutional.data.value.foreignHoldingChange) }} 百分點
-        </span>
-      </div>
+      <template v-if="!compact">
+        <div
+          v-if="institutional.data.value.foreignHolding !== null"
+          :class="grid"
+          class="h-7 text-xs"
+        >
+          <span class="text-muted-foreground">外資持股</span>
+          <span class="text-right">{{ formatRatio(institutional.data.value.foreignHolding) }}</span>
+          <span class="col-span-3 truncate pl-2 text-2xs text-subtle-foreground">
+            <template v-if="holdingLagDate">{{ holdingLagDate }} · </template>較前日
+            {{ formatPointChange(institutional.data.value.foreignHoldingChange) }} 百分點
+          </span>
+        </div>
 
-      <h3 :class="CHIPS_SUBHEADING" class="mt-1">每日買賣超</h3>
-      <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
-        <span>日期</span>
-        <span class="text-right">外資</span>
-        <span class="text-right">投信</span>
-        <span class="text-right">自營商</span>
-        <span class="text-right">合計</span>
-      </div>
-      <div v-for="day in daily" :key="day.date" :class="grid" class="h-6 text-xs">
-        <span class="text-muted-foreground">{{ shortDate(day.date) }}</span>
-        <span v-for="key in KEYS" :key="key" class="text-right" :class="trendClass(day[key].net)">
-          {{ formatSignedCount(day[key].net, dailyWan[key]) }}
-        </span>
-      </div>
-      <button
-        v-if="dailyCount > DAILY_SHORT"
-        type="button"
-        :class="CHIPS_MORE"
-        @click="showAllDays = !showAllDays"
-      >
-        {{ showAllDays ? `只看近 ${DAILY_SHORT} 日` : `顯示近 ${dailyCount} 日` }}
-      </button>
+        <h3 :class="CHIPS_SUBHEADING" class="mt-1">每日買賣超</h3>
+        <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
+          <span>日期</span>
+          <span class="text-right">外資</span>
+          <span class="text-right">投信</span>
+          <span class="text-right">自營商</span>
+          <span class="text-right">合計</span>
+        </div>
+        <div v-for="day in daily" :key="day.date" :class="grid" class="h-6 text-xs">
+          <span class="text-muted-foreground">{{ shortDate(day.date) }}</span>
+          <span v-for="key in KEYS" :key="key" class="text-right" :class="trendClass(day[key].net)">
+            {{ formatSignedCount(day[key].net, dailyWan[key]) }}
+          </span>
+        </div>
+        <button
+          v-if="dailyCount > DAILY_SHORT"
+          type="button"
+          :class="CHIPS_MORE"
+          @click="showAllDays = !showAllDays"
+        >
+          {{ showAllDays ? `只看近 ${DAILY_SHORT} 日` : `顯示近 ${dailyCount} 日` }}
+        </button>
+      </template>
     </template>
     <ChipsState
       v-else

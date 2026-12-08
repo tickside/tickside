@@ -6,6 +6,8 @@ import { computed, ref } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 
+import Spinner from '@/ui/loading/Spinner.vue'
+
 import SpreadSection from './SpreadSection.vue'
 
 const quote = (id: InstrumentId, price: number): Quote => ({
@@ -66,5 +68,21 @@ describe('SpreadSection', () => {
     expect(first!.value).toBe('+159.19')
     expect(first!.hint).toContain('不是期現價差')
     expect(wrapper.get('p').text()).toContain('加權指數收盤')
+  })
+
+  it('says which prices are missing instead of leaving the tab blank', () => {
+    spotTrading.value = true
+    const onlySelf = { 'fut:WTX&': quotes['fut:WTX&'] }
+    const wrapper = mount(SpreadSection, { props: { instrumentId: 'fut:WTX&', quotes: onlySelf } })
+    expect(rowsOf(wrapper)).toEqual([])
+    expect(wrapper.get('p').text()).toMatch(/^目前算不出價差：加權、台指期次月沒有價格/)
+  })
+
+  it('shows it is loading while the first answer is on its way', () => {
+    const wrapper = mount(SpreadSection, {
+      props: { instrumentId: 'fut:WTX&', quotes: {}, loading: true },
+    })
+    expect(wrapper.findComponent(Spinner).exists()).toBe(true)
+    expect(wrapper.find('p').exists()).toBe(false)
   })
 })

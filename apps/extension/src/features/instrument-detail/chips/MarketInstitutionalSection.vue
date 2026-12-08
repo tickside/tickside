@@ -17,7 +17,8 @@ import PostCloseHeading from './PostCloseHeading.vue'
  * The three institutional groups' buying and selling on one exchange, NT$ 億元: the latest day,
  * then the paged history by day, week or month.
  */
-const props = defineProps<{ market: ListingMarket }>()
+/** `compact`: a half zone of the detail page, the first table only (ADR 0017). */
+const props = defineProps<{ market: ListingMarket; compact?: boolean }>()
 
 const institutional = useMarketInstitutional(() => props.market)
 const calendars = useMarketCalendars()
@@ -94,6 +95,11 @@ const rows = computed(() => {
       :empty="`${listing.source}還沒有法人買賣資料`"
       @retry="institutional.refetch()"
     />
-    <InstitutionalHistory :market="market" :latest-day="latestDay" :source="listing.source" />
+    <InstitutionalHistory
+      v-if="!compact"
+      :market="market"
+      :latest-day="latestDay"
+      :source="listing.source"
+    />
   </section>
 </template>

@@ -152,6 +152,26 @@ export interface DetailMemory {
   subs?: Readonly<Record<string, string>>
 }
 
+/** What changed on the page: a row's tab, or the sub-tab of an upper tab. */
+export type MemoryChange = { zone: Zone; tab: string } | { sub: string; of: string }
+
+/**
+ * The device's memory after a change on a page of `kind`; other kinds are left as they were, and
+ * so are this kind's other fields (the lower row's tab survives a change of the upper one).
+ */
+export function remember(
+  all: Readonly<Record<string, DetailMemory>> | null,
+  kind: DetailKind,
+  change: MemoryChange,
+): Record<string, DetailMemory> {
+  const current = all?.[kind] ?? {}
+  const next: DetailMemory =
+    'zone' in change
+      ? { ...current, [change.zone]: change.tab }
+      : { ...current, subs: { ...current.subs, [change.of]: change.sub } }
+  return { ...all, [kind]: next }
+}
+
 export interface ResolvedLayout {
   kind: DetailKind
   upper: readonly TabDef[]

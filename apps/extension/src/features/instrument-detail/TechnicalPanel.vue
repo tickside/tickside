@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { Maximize2, Minimize2 } from '@lucide/vue'
+import { Maximize, Minimize } from '@lucide/vue'
 import type { UTCTimestamp } from 'lightweight-charts'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
-import type { CandlePeriod } from '@tickside/core/domain/candle'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { useCandles } from '@/queries/candles'
@@ -27,34 +26,27 @@ import {
   type ResolvedPane,
 } from './indicators'
 import PaneMenu from './PaneMenu.vue'
+import { PERIODS, periodOf } from './periods'
 
 /**
  * Candles with overlays and a stack of indicator panes that the user adds, reorders, swaps and
  * resizes (dragging a divider); the layout is synced in settings. Legends sit over each pane.
  * The panel fills the height it is given.
+ *
+ * In a half zone of the detail page it is a preview (ADR 0017): the candles and the volume pane
+ * only, without pane menus; the user's other panes appear once the zone is expanded.
  */
 const props = defineProps<{
   instrumentId: InstrumentId
-  /** Name and price, shown over the chart while maximized (the header is hidden then). */
+  /** Name and price, shown over the chart in full screen (the header is hidden then). */
   summary?: { name: string; price: string; change: string; tone: string }
+  preview?: boolean
 }>()
-/** Maximized: the detail page hides its header and tabs so the chart takes the height. */
-const maximized = defineModel<boolean>('maximized', { default: false })
-
-// Native Yahoo periods (data-sources.md §2.1). Minute ranges reach back 1 week to ~3.5 months.
-const PERIODS: { label: string; period: CandlePeriod }[] = [
-  { label: '5分', period: '5m' },
-  { label: '15分', period: '15m' },
-  { label: '60分', period: '60m' },
-  { label: '日', period: 'd' },
-  { label: '週', period: 'w' },
-  { label: '月', period: 'm' },
-]
+/** Full screen (formerly 最大化): the detail page hides its header and tab rows. */
+const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 
 const ui = useUi()
-const period = computed(
-  () => PERIODS.find((p) => p.period === ui.state.value.chartPeriod)?.period ?? 'd',
-)
+const period = computed(() => periodOf(ui.state.value.chartPeriod))
 const minuteBars = computed(() => period.value.endsWith('m') && period.value !== 'm')
 
 const candles = useCandles(() => [props.instrumentId], period)
@@ -72,8 +64,12 @@ const overlayDefs = computed(() => resolveOverlays(settings.settings.value?.char
 const paneDefs = computed(() => resolvePanes(settings.settings.value?.chartPanes ?? null))
 const mainWeight = computed(() => settings.settings.value?.chartMainWeight ?? DEFAULT_MAIN_WEIGHT)
 const overlays = computed(() => overlayDefs.value.flatMap((def) => def.compute(bars.value)))
+// The preview keeps the volume pane only, if the user has one.
+const shownPaneDefs = computed(() =>
+  props.preview ? paneDefs.value.filter(({ def }) => def.id === 'volume') : paneDefs.value,
+)
 const panes = computed(() =>
-  paneDefs.value.map(
+  shownPaneDefs.value.map(
     ({ def, weight }): ChartPane & { lines: LegendLine[]; resolved: ResolvedPane } => ({
       key: def.id,
       lines: def.compute(bars.value),
@@ -89,6 +85,8 @@ function savePanes(next: ReturnType<typeof paneLayout.add>) {
   settings.set('chartPanes', next)
 }
 function onResize(weights: number[]) {
+  // The preview shows a subset of the panes: its proportions are not the user's layout.
+  if (props.preview) return
   const [main, ...rest] = weights
   if (main) settings.set('chartMainWeight', main)
   savePanes(paneLayout.reweigh(paneDefs.value, rest))
@@ -139,7 +137,7 @@ let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {
     const height = Math.ceil(entry?.contentRect.height ?? 0)
-    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${maximized.value}|${overlays.value.map((l) => l.id).join()}`
+    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${fullscreen.value}|${props.preview}|${overlays.value.map((l) => l.id).join()}`
     legendHeight.value = key === reservedFor ? Math.max(legendHeight.value, height) : height
     reservedFor = key
   })
@@ -158,7 +156,7 @@ const tab = (active: boolean) =>
 
 <template>
   <section class="flex min-h-0 flex-1 flex-col" aria-label="技術線圖">
-    <nav class="flex h-10 shrink-0 items-center gap-1 px-3" aria-label="週期">
+    <nav class="flex h-8 shrink-0 items-center gap-1 px-3" aria-label="週期">
       <button
         v-for="p in PERIODS"
         :key="p.period"
@@ -173,18 +171,18 @@ const tab = (active: boolean) =>
       <IndicatorMenu />
       <button
         type="button"
-        :aria-pressed="maximized"
-        :aria-label="maximized ? '還原' : '最大化'"
-        :title="maximized ? '還原（Esc）' : '最大化'"
+        :aria-pressed="fullscreen"
+        :aria-label="fullscreen ? '離開全螢幕' : '全螢幕'"
+        :title="fullscreen ? '離開全螢幕（Esc）' : '全螢幕（收起標題列與分頁列）'"
         class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="maximized = !maximized"
+        @click="fullscreen = !fullscreen"
       >
-        <Minimize2 v-if="maximized" class="size-3.5" />
-        <Maximize2 v-else class="size-3.5" />
+        <Minimize v-if="fullscreen" class="size-3.5" />
+        <Maximize v-else class="size-3.5" />
       </button>
     </nav>
 
-    <div class="relative min-h-72 flex-1 border-t">
+    <div class="relative flex-1 border-t" :class="preview ? 'min-h-0' : 'min-h-72'">
       <CandleChart
         v-if="bars.length > 0"
         :key="period"
@@ -223,7 +221,7 @@ const tab = (active: boolean) =>
         ref="mainLegend"
         class="pointer-events-none absolute inset-x-0 top-0 z-[3] pt-1 pr-14 pl-3 text-2xs"
       >
-        <div v-if="maximized && summary" class="flex items-baseline gap-2 pb-0.5 text-xs">
+        <div v-if="fullscreen && summary" class="flex items-baseline gap-2 pb-0.5 text-xs">
           <span class="font-medium text-foreground">{{ summary.name }}</span>
           <span class="font-semibold" :class="summary.tone">{{ summary.price }}</span>
           <span :class="summary.tone">{{ summary.change }}</span>
@@ -235,7 +233,8 @@ const tab = (active: boolean) =>
             <span :class="field.tone">{{ field.value }}</span>
           </span>
         </div>
-        <div class="flex flex-wrap gap-x-3 whitespace-nowrap">
+        <!-- The preview keeps the chart's height for the candles: no overlay legend line. -->
+        <div v-if="!preview" class="flex flex-wrap gap-x-3 whitespace-nowrap">
           <!-- Series colour on a line swatch, text in neutrals: series colours as 11 px text fall
                to 2.7:1 in the light theme (design review F12). -->
           <span v-for="line in overlays" :key="line.id" class="inline-flex items-center gap-1">
@@ -262,7 +261,11 @@ const tab = (active: boolean) =>
           class="pointer-events-none absolute left-1 z-[3] flex max-w-[calc(100%-4rem)] items-center gap-x-2 overflow-hidden rounded-sm bg-background/85 pr-1.5 pl-1 text-2xs whitespace-nowrap"
           :style="{ top: `${boxes[index + 1]!.top + 2}px` }"
         >
+          <span v-if="preview" class="font-medium text-muted-foreground">{{
+            pane.resolved.def.label
+          }}</span>
           <PaneMenu
+            v-else
             :panes="paneDefs"
             :index="index"
             @replace="savePanes(paneLayout.replace(paneDefs, index, $event))"

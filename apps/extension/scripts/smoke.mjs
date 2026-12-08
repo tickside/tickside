@@ -78,48 +78,35 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.close()
 }
 
-// A chart scrolled under the sticky detail header must stay under it: lightweight-charts gives
-// its canvases z-index 2, which once painted the crosshair over the header and ate its clicks.
+// The detail page (ADR 0017): two zones under the header, each with its own row of tabs, filling
+// the page without scrolling it; both zones keep a usable height in the popup.
 {
   const page = await context.newPage()
-  await page.setViewportSize({ width: 380, height: 420 })
+  await page.setViewportSize({ width: 400, height: 560 })
   const errors = []
-  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/popup.html`)
   await page.waitForLoadState('networkidle')
   await page.locator('[aria-label="置頂"] button').first().click()
-  await page.waitForSelector('canvas', { timeout: 15000 })
-  await page.waitForTimeout(1500) // let the detail page settle its layout before measuring
-  const hits = await page.evaluate(async () => {
-    const canvas = document.querySelector('canvas')
-    const tab = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === '走勢',
-    )
-    if (!canvas || !tab) return ['missing chart or tab']
-    let scroller = canvas.parentElement
-    while (
-      scroller &&
-      !(
-        scroller.scrollHeight > scroller.clientHeight + 1 &&
-        getComputedStyle(scroller).overflowY !== 'visible'
-      )
-    )
-      scroller = scroller.parentElement
-    scroller ??= document.scrollingElement
-    scroller.scrollTop = canvas.getBoundingClientRect().top - tab.getBoundingClientRect().top + 10
-    await new Promise((done) => setTimeout(done, 300))
-    const r = tab.getBoundingClientRect()
-    const c = canvas.getBoundingClientRect()
-    if (c.top > r.top || c.bottom < r.bottom)
-      return [
-        `chart did not scroll under the header (chart ${c.top}–${c.bottom}, tab ${r.top}–${r.bottom})`,
-      ]
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    return hit && tab.contains(hit) ? [] : [`header tab covered by <${hit?.tagName.toLowerCase()}>`]
+  await page.waitForSelector('[aria-label="下半區分頁"]', { timeout: 15000 })
+  await page.waitForTimeout(1500) // let the zones measure the page and the chart draw
+  const problems = await page.evaluate(() => {
+    const out = []
+    const main = document.querySelector('main')
+    if (main && main.scrollHeight > main.clientHeight + 1)
+      out.push('the detail page scrolls as a whole')
+    const panels = [...document.querySelectorAll('section[aria-label$="區"] > [role="tabpanel"]')]
+    if (panels.length !== 2) out.push(`expected two zones, found ${panels.length}`)
+    for (const panel of panels) {
+      const height = panel.getBoundingClientRect().height
+      if (height < 150) out.push(`a zone is only ${Math.round(height)} px tall`)
+    }
+    return out
   })
-  errors.push(...hits)
-  const file = join(OUT, `detail-scrolled${dark ? '-dark' : ''}-${RUN}.png`)
+  errors.push(...problems)
+  const file = join(OUT, `detail${dark ? '-dark' : ''}-${RUN}.png`)
   await page.screenshot({ path: file })
-  report.push({ page: 'detail-scrolled', loadMs: 0, screenshot: file, errors })
+  report.push({ page: 'detail', loadMs: 0, screenshot: file, errors })
   await page.close()
 }
 

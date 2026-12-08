@@ -25,6 +25,8 @@ const props = defineProps<{
   /** Taiwan stocks list ex-rights events (an empty list then means "none announced"). */
   taiwan: boolean
   loading: boolean
+  /** An ETF splits them across 基本〔概況〕 and 〔配息〕 (ADR 0017). */
+  part?: 'all' | 'valuation' | 'exRights'
 }>()
 
 const fixed = (value: number | null, digits = 2) => (value === null ? '—' : value.toFixed(digits))
@@ -86,7 +88,7 @@ const events = computed(() =>
 </script>
 
 <template>
-  <section aria-labelledby="detail-valuation">
+  <section v-if="part !== 'exRights'" aria-labelledby="detail-valuation">
     <h2
       id="detail-valuation"
       class="flex h-8 items-center justify-between px-3 text-2xs font-medium text-muted-foreground"
@@ -119,7 +121,11 @@ const events = computed(() =>
       <p v-else class="text-xs text-muted-foreground">沒有評價資料</p>
     </div>
   </section>
-  <section v-if="taiwan" aria-labelledby="detail-exrights" class="border-t">
+  <section
+    v-if="taiwan && part !== 'valuation'"
+    aria-labelledby="detail-exrights"
+    :class="part !== 'exRights' && 'border-t'"
+  >
     <h2
       id="detail-exrights"
       class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
