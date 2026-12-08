@@ -25,6 +25,7 @@ import {
   formatCount,
   formatPointChange,
   formatRatio,
+  formatRemaining,
   shortDate,
   slashDate,
 } from './chips-format'
@@ -98,22 +99,23 @@ const progress = computed(() => {
   const batch = rows.value.slice(batchStart.value)
   return { done: batch.filter((r) => r.state !== 'pending').length, total: batch.length }
 })
-const why = `集保一次只能查一週，約 ${SECONDS_PER_WEEK} 秒一次`
-const loadingText = computed(
-  () => `載入中 ${progress.value.done}／${progress.value.total} · ${why}`,
-)
+const why = '集保要一週一週查'
+const loadingText = computed(() => {
+  const { done, total } = progress.value
+  return `載入中 ${done}／${total}，${formatRemaining((total - done) * SECONDS_PER_WEEK)}（${why}）`
+})
 /** Past TDCC's list an empty week is tried Friday back to Monday before the end is taken. */
-const checkingText = '集保查無這週，正在確認是否已到集保的起點（逐日試查，約 35 秒）'
+const checkingText = '集保沒有這週的資料，正在確認是不是已經到最早的一週，約 35 秒'
 
 const footer = computed(() => {
   const h = history.value
   if (h.checkingEnd) return { state: 'loading' as const, status: checkingText }
   if (h.pending > 0) return { state: 'loading' as const, status: loadingText.value }
   if (h.atStart) {
-    const reach = h.start ? `集保只提供到 ${slashDate(h.start)}` : '集保沒有更早的資料'
+    const reach = h.start ? `集保最早只到 ${slashDate(h.start)}` : '集保沒有更早的資料'
     return {
       state: 'start' as const,
-      status: hasMajor.value ? `${reach}；更早只有千張大戶（上方）` : `${reach}；更早的沒有來源`,
+      status: hasMajor.value ? `${reach}，更早只看得到上方的千張大戶` : `${reach}，更早的查不到`,
     }
   }
   return { state: 'load' as const, status: '' }
@@ -200,9 +202,9 @@ const newest = computed(() => rows.value.find((r) => r.state === 'ready') ?? nul
       <p class="pt-2 text-2xs text-subtle-foreground" aria-live="polite">
         <template v-if="declined">沒有取得授權，所以沒有向集保查詢。想看時再按一次。</template>
         <template v-else>
-          {{ why }}，{{ DISTRIBUTION_FIRST }} 週約
-          {{ Math.round((DISTRIBUTION_FIRST * SECONDS_PER_WEEK) / 10) * 10 }}
-          秒。<template v-if="!access.granted.value"
+          {{ DISTRIBUTION_FIRST }} 週{{
+            formatRemaining(DISTRIBUTION_FIRST * SECONDS_PER_WEEK)
+          }}（{{ why }}）。<template v-if="!access.granted.value"
             >不授權也能看上方的最新一週與大戶歷史。</template
           >
         </template>
@@ -344,7 +346,7 @@ const newest = computed(() => rows.value.find((r) => r.state === 'ready') ?? nul
           </div>
         </div>
         <p class="px-3 pt-2 text-2xs text-subtle-foreground" aria-live="polite">
-          連到集保查詢頁 · {{ why }}
+          正在連到集保查詢頁
         </p>
       </template>
     </template>

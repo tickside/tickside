@@ -7,6 +7,7 @@ import {
   formatPercentile,
   formatPointChange,
   formatRatio,
+  formatRemaining,
   formatSignedRatio,
   formatSignedCount,
   formatSignedYi,
@@ -127,5 +128,18 @@ describe('holder levels and week labels', () => {
   it('writes the year only outside the current one', () => {
     expect(datedIn('2026-12-04', '2026')).toBe('12/4')
     expect(datedIn('2025-12-05', '2026')).toBe('2025/12/5')
+  })
+})
+
+describe('formatRemaining', () => {
+  it('rounds the wait up so it is never promised shorter than it is', () => {
+    expect(formatRemaining(0)).toBe('幾秒')
+    expect(formatRemaining(4.9)).toBe('幾秒')
+    expect(formatRemaining(5)).toBe('約 5 秒')
+    expect(formatRemaining(11)).toBe('約 15 秒')
+    expect(formatRemaining(55)).toBe('約 55 秒')
+    expect(formatRemaining(56)).toBe('約 1 分鐘')
+    expect(formatRemaining(60)).toBe('約 1 分鐘')
+    expect(formatRemaining(61)).toBe('約 2 分鐘')
   })
 })

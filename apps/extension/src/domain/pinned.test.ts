@@ -5,6 +5,7 @@ import {
   MAX_PINNED,
   movePinned,
   pin,
+  pinAt,
   PinnedError,
   resolvePinned,
   shiftPinned,
@@ -35,6 +36,25 @@ describe('pinned strip', () => {
     expect(movePinned(list, 0, 2)).toEqual(['tse:2', 'tse:3', 'tse:1'])
     expect(movePinned(list, 2, 0)).toEqual(['tse:3', 'tse:1', 'tse:2'])
     expect(movePinned(list, 0, 9)).toEqual(list)
+  })
+
+  it('pins a dropped row in front of the tile it lands on, or moves it if already pinned', () => {
+    const list = ['tse:1', 'tse:2', 'tse:3'] as const
+    expect(pinAt(list, 'tse:9', 0)).toEqual(['tse:9', 'tse:1', 'tse:2', 'tse:3'])
+    expect(pinAt(list, 'tse:9', 2)).toEqual(['tse:1', 'tse:2', 'tse:9', 'tse:3'])
+    expect(pinAt(list, 'tse:9', 3)).toEqual(['tse:1', 'tse:2', 'tse:3', 'tse:9'])
+    expect(pinAt([], 'tse:9', 0)).toEqual(['tse:9'])
+    // Already pinned: moves in front of the target, either direction; onto itself is a no-op.
+    expect(pinAt(list, 'tse:3', 0)).toEqual(['tse:3', 'tse:1', 'tse:2'])
+    expect(pinAt(list, 'tse:1', 3)).toEqual(['tse:2', 'tse:3', 'tse:1'])
+    expect(pinAt(list, 'tse:1', 2)).toEqual(['tse:2', 'tse:1', 'tse:3'])
+    expect(pinAt(list, 'tse:2', 1)).toEqual(list)
+  })
+
+  it('refuses a new tile when full, but still moves a pinned one', () => {
+    const full = Array.from({ length: MAX_PINNED }, (_, i) => `tse:${1000 + i}` as const)
+    expect(() => pinAt(full, 'tse:2330', 0)).toThrow(PinnedError)
+    expect(pinAt(full, full[5]!, 0)[0]).toBe(full[5])
   })
 
   it('shifts a tile one place, staying put at the edges', () => {

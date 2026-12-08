@@ -156,3 +156,14 @@ const BRACKETS = [
 export function bracketLabel(level: number): string {
   return BRACKETS[level - 1] ?? `第 ${level} 級`
 }
+
+/**
+ * How long a throttled load still takes, as people read it (DESIGN.md 提示與可發現性 5: the wait,
+ * not the rate limit): under 5 s "幾秒", then 5 s steps, then whole minutes.
+ */
+export function formatRemaining(seconds: number): string {
+  if (seconds < 5) return '幾秒'
+  const rounded = Math.ceil(seconds / 5) * 5
+  if (rounded < 60) return `約 ${rounded} 秒`
+  return `約 ${Math.ceil(seconds / 60)} 分鐘`
+}

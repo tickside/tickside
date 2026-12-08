@@ -60,6 +60,7 @@
 - **相鄰的子選單入口**要用 `ui/menu/submenu-intent.ts` 控制開關。reka 會忽略「往已開子選單移動途中」的指標事件；子選單很高時，這個範圍會蓋住相鄰的入口，結果是指標停在第二個入口上卻什麼都不發生（已用 Playwright 重現，2026-12-04）。範例：`RowMenu.vue`。
 - **清單列的選單**只建立一個實例（`RowMenu.vue`，第一次使用才載入），用 reka `DropdownMenuContent` 的 `reference` 錨定在 ⋯ 按鈕，或右鍵時錨定在游標位置的虛擬元素。不要每列各放一個選單元件。
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
+- **跨區拖放**（`ui/instrument-drag.ts`）：自選列與置頂格可以互相拖放。各區仍用自己的索引排序，這個模組只放「同一頁正在拖的商品」（模組層級的 `shallowRef`，popup 與側欄是不同文件，各有一份），讓另一區在 `dragover`（還讀不到 `DataTransfer` 內容時）決定要不要接受、落點畫在哪。離開一區要用 `leftArea(event)` 判斷，不要用 `@dragleave.self`：從子元素離開時 `.self` 收不到，落點線會殘留。加入群組的回饋集中在 `features/watchlist/actions.ts` 的 `dropIntoGroup`。和 toast 一樣是 `ui/` 裡少數帶狀態的模組；要再加第三個可拖放的區域時沿用它。
 - **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
 - **「目前群組」只有一個**（使用者裁決 2026-12-04）：就是自選頁選中的群組（`ui.activeGroupId`）。所有快速加入（市場清單的＋、搜尋列的＋與 Shift+Enter）都加到它；搜尋下拉底部的群組按鈕切換的也是它。右鍵（市場清單的列）與詳情頁星號開同一份選單（`MembershipItems.vue`：各群組勾選＋置頂），從選單加入某群組時，它就成為目前群組。
 - **盤後資料要標出它描述的交易日**（法人、資券、集保、主力、期貨與選擇權法人、Put/Call 比、選擇權未平倉）；同一張表裡某個值比其他值舊（個股外資持股晚於法人買賣出現），就在該值旁寫出它的日期：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/chips/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；個股法人、資券與大盤法人金額另外用 `chips/chips-format.ts` 的 `postCloseNote`，依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」；其他區塊的來源還沒列進 `PUBLISHED_BY`，只標日期（roadmap M5）。

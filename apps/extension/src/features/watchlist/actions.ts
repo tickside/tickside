@@ -32,6 +32,28 @@ export function addToGroup(id: InstrumentId, groupId: string, label: string): vo
   })
 }
 
+/**
+ * A pinned tile dropped on the watchlist: joins the current group in front of the item now at
+ * `before` (`null` = the list is sorted, so the end). Dropped on an item already in the group it
+ * moves there, but not while sorted: moving to the end of an order nobody sees would be a silent
+ * change, so it only says it is already there.
+ */
+export function dropIntoGroup(id: InstrumentId, label: string, before: number | null): void {
+  const watchlist = useWatchlist()
+  const group = watchlist.activeGroup.value
+  if (!group) return
+  const isNew = !group.items.includes(id)
+  if (!isNew && before === null) {
+    toast(`「${group.name}」已經有${label}`)
+    return
+  }
+  if (!attempt(() => watchlist.insertAt(id, before ?? group.items.length, group.id)) || !isNew)
+    return
+  toast(`已把${label}加入「${group.name}」`, {
+    action: { label: '復原', run: () => watchlist.remove(id, group.id) },
+  })
+}
+
 export function removeFromGroup(id: InstrumentId, groupId: string, label: string): void {
   const watchlist = useWatchlist()
   const group = watchlist.groups.value?.find((g) => g.id === groupId)

@@ -5,6 +5,7 @@ import {
   addItem,
   createGroup,
   deleteGroup,
+  insertItem,
   moveGroup,
   moveItem,
   pinItem,
@@ -67,6 +68,10 @@ export function createWatchlistStore(ui: UiStore = createUiStore()) {
     },
     add(id: InstrumentId, groupId?: string) {
       updateGroup(requireGroup(groupId), (group) => addItem(group, id))
+    },
+    /** Puts `id` in front of the item now at `before` (a pinned tile dropped on the list). */
+    insertAt(id: InstrumentId, before: number, groupId?: string) {
+      updateGroup(requireGroup(groupId), (group) => insertItem(group, id, before))
     },
     remove(id: InstrumentId, groupId?: string) {
       updateGroup(requireGroup(groupId), (group) => removeItem(group, id))

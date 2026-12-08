@@ -74,6 +74,43 @@ function addGroup() {
   attempt(() => watchlist.createGroup(`群組${(watchlist.groups.value?.length ?? 0) + 1}`))
 }
 
+// Right-click (or the menu key) on a tab makes it current and opens the group menu there, so
+// rename and delete are reachable from every tab, not only through the current one's ⋯.
+const contextMenu = ref<{
+  reference: Element | { getBoundingClientRect: () => DOMRect }
+  returnFocus: HTMLElement
+} | null>(null)
+
+function openContextMenu(event: MouseEvent, groupId: string) {
+  const tab = event.currentTarget as HTMLElement
+  watchlist.setActiveGroup(groupId)
+  const { clientX: x, clientY: y } = event
+  contextMenu.value = {
+    reference: { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
+    returnFocus: tab,
+  }
+}
+
+/**
+ * The menu key or Shift+F10 on a focused tab opens the menu under the tab (keyboard-triggered
+ * context menus carry a meaningless pointer position), as on watchlist rows and pinned tiles.
+ */
+function onTabKeydown(event: KeyboardEvent, groupId: string) {
+  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+  event.preventDefault()
+  const tab = event.currentTarget as HTMLElement
+  watchlist.setActiveGroup(groupId)
+  contextMenu.value = { reference: tab, returnFocus: tab }
+}
+
+/** After the menu closes; a deleted group's tab is gone, so focus goes to the current tab. */
+async function onContextMenuClose() {
+  contextMenu.value = null
+  await nextTick()
+  if (document.activeElement === document.body || !document.activeElement)
+    strip.value?.querySelector<HTMLElement>('button[data-active]')?.focus()
+}
+
 function deleteActive() {
   const id = activeId.value
   if (id) deleteGroupWithUndo(id)
@@ -113,6 +150,8 @@ function deleteActive() {
           :data-active="group.id === activeId || undefined"
           @click="watchlist.setActiveGroup(group.id)"
           @dblclick="group.id === activeId && startRename()"
+          @contextmenu.prevent="openContextMenu($event, group.id)"
+          @keydown="onTabKeydown($event, group.id)"
         >
           {{ group.name }}
         </button>
@@ -120,6 +159,7 @@ function deleteActive() {
       <button
         type="button"
         aria-label="新增群組"
+        title="新增群組"
         class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
         @click="addGroup"
       >
@@ -132,6 +172,16 @@ function deleteActive() {
       @rename="startRename"
       @delete="deleteActive"
       @manage="emit('manage')"
+    />
+    <GroupMenu
+      v-if="contextMenu"
+      :can-delete="canDelete"
+      :reference="contextMenu.reference"
+      :return-focus="contextMenu.returnFocus"
+      @rename="startRename"
+      @delete="deleteActive"
+      @manage="emit('manage')"
+      @close="onContextMenuClose"
     />
   </nav>
 </template>

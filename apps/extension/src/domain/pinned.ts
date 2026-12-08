@@ -32,6 +32,24 @@ export function pin(list: readonly InstrumentId[], id: InstrumentId): Instrument
   return [...list, id]
 }
 
+/**
+ * Pins `id` in front of the tile now at `before` (`list.length` = at the end): a watchlist row
+ * dropped on the strip. An already pinned id moves there instead; a full strip throws.
+ */
+export function pinAt(
+  list: readonly InstrumentId[],
+  id: InstrumentId,
+  before: number,
+): InstrumentId[] {
+  if (!list.includes(id) && list.length >= MAX_PINNED)
+    throw new PinnedError(`置頂最多 ${MAX_PINNED} 個`)
+  const target = list[before]
+  if (target === id) return [...list]
+  const rest = list.filter((item) => item !== id)
+  rest.splice(target === undefined ? rest.length : rest.indexOf(target), 0, id)
+  return rest
+}
+
 export function unpin(list: readonly InstrumentId[], id: InstrumentId): InstrumentId[] {
   return list.filter((item) => item !== id)
 }

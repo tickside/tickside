@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowDown, ArrowUp, Bell, Ellipsis } from '@lucide/vue'
-import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
+import { ArrowDown, ArrowUp, ArrowUpDown, Bell, Ellipsis } from '@lucide/vue'
+import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 
 import type { TechnicalSnapshot } from '@tickside/core/compute/technical'
 import type { Candle } from '@tickside/core/domain/candle'
@@ -12,8 +12,16 @@ import { useMarketPhases } from '@/queries/market-phase'
 import { useAlerts } from '@/stores/alerts'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import {
+  endInstrumentDrag,
+  instrumentDrag,
+  isForeignDrag,
+  leftArea,
+  startInstrumentDrag,
+} from '@/ui/instrument-drag'
 
 import type { ColumnDef } from './columns'
+import { dropIntoGroup } from './actions'
 import { nextSort } from './sort'
 import WatchlistCell from './WatchlistCell.vue'
 
@@ -26,7 +34,10 @@ const props = defineProps<{
   quotes: Partial<Record<InstrumentId, Quote>>
   intraday?: Partial<Record<InstrumentId, Candle[]>>
   technical?: Partial<Record<InstrumentId, TechnicalSnapshot>>
-  /** Active header sort; while set, `items` is in display order and dragging is off. */
+  /**
+   * Active header sort; while set, `items` is in display order and rows cannot be reordered
+   * (they can still be dragged onto the pinned strip, and a dropped tile goes to the end).
+   */
   sort: WatchlistSort | null
   /** Quotes are still loading: cells without one show a skeleton instead of a dash. */
   loading?: boolean
@@ -102,32 +113,58 @@ function openMenuFrom(event: MouseEvent, row: { id: InstrumentId; name: string }
 }
 
 // Native drag and drop: no library, ~0 KB. The drop indicator is the row's top or bottom edge.
+// Rows also drag onto the pinned strip, and pinned tiles drop here (src/ui/instrument-drag.ts).
 const dragFrom = ref<number | null>(null)
 const dropAt = ref<number | null>(null)
+// A pinned tile over the list lands in front of this row index (items.length = at the end),
+// chosen by which half of the row the pointer is on.
+const insertBefore = ref<number | null>(null)
+const tileOver = computed(() => isForeignDrag('watchlist'))
+watch(tileOver, (over) => over || (insertBefore.value = null))
 
-function onDragStart(event: DragEvent, index: number) {
+function onDragStart(event: DragEvent, index: number, row: { id: InstrumentId; name: string }) {
   dragFrom.value = index
-  event.dataTransfer?.setData('text/plain', props.items[index] ?? '')
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
+  startInstrumentDrag(event, { id: row.id, label: row.name, source: 'watchlist' })
 }
 
 function onDragOver(event: DragEvent, index: number) {
-  if (dragFrom.value === null) return
-  event.preventDefault()
-  dropAt.value = index
+  if (dragFrom.value !== null) {
+    if (props.sort !== null) return
+    event.preventDefault()
+    dropAt.value = index
+  } else if (tileOver.value) {
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    insertBefore.value = event.clientY < rect.top + rect.height / 2 ? index : index + 1
+  }
 }
 
 function onDrop() {
+  const drag = instrumentDrag.value
   if (dragFrom.value !== null && dropAt.value !== null) watchlist.move(dragFrom.value, dropAt.value)
+  else if (drag && tileOver.value)
+    dropIntoGroup(
+      drag.id,
+      drag.label,
+      props.sort === null ? (insertBefore.value ?? props.items.length) : null,
+    )
   onDragEnd()
 }
 
 function onDragEnd() {
   dragFrom.value = null
   dropAt.value = null
+  insertBefore.value = null
+  endInstrumentDrag()
 }
 
 const indicator = computed(() => {
+  const before = insertBefore.value
+  if (before !== null && props.sort === null) {
+    if (before < props.items.length) return { index: before, edge: 'top' }
+    return { index: props.items.length - 1, edge: 'bottom' }
+  }
   const from = dragFrom.value
   const to = dropAt.value
   if (from === null || to === null || from === to) return null
@@ -139,7 +176,7 @@ const indicator = computed(() => {
   <div role="table" aria-label="自選清單" class="@container">
     <div
       role="row"
-      class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+      class="group/header sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
     >
       <div role="columnheader" class="min-w-0 flex-1">名稱</div>
       <div
@@ -172,17 +209,19 @@ const indicator = computed(() => {
             class="size-3"
           />
           <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
+          <!-- Unsorted: the header row's hover shows every sortable column at once (DESIGN.md 提示與可發現性). -->
+          <ArrowUpDown v-else aria-hidden="true" class="hidden size-3 group-hover/header:block" />
           {{ column.label }}
         </button>
         <template v-else>{{ column.label }}</template>
       </div>
     </div>
-    <ul class="divide-y" @dragleave.self="dropAt = null">
+    <ul class="divide-y" @dragleave="leftArea($event) && (dropAt = insertBefore = null)">
       <li
         v-for="(row, index) in rows"
         :key="row.id"
         role="row"
-        :draggable="sort === null"
+        draggable="true"
         tabindex="0"
         :aria-label="row.name"
         :class="
@@ -197,7 +236,7 @@ const indicator = computed(() => {
               'shadow-[inset_0_-2px_0_var(--ring)]',
           )
         "
-        @dragstart="onDragStart($event, index)"
+        @dragstart="onDragStart($event, index, row)"
         @dragover="onDragOver($event, index)"
         @drop.prevent="onDrop"
         @dragend="onDragEnd"

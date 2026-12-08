@@ -5,6 +5,7 @@ import {
   canDeleteGroup,
   createGroup,
   deleteGroup,
+  insertItem,
   MAX_GROUP_NAME_LENGTH,
   MAX_GROUPS,
   MAX_ITEMS_PER_GROUP,
@@ -56,6 +57,45 @@ describe('moveItem', () => {
   it('ignores out-of-range indices instead of corrupting the list', () => {
     expect(moveItem(g, 0, 4)).toBe(g)
     expect(moveItem(g, -1, 1)).toBe(g)
+  })
+})
+
+describe('insertItem', () => {
+  const g = group(['tse:1101', 'tse:2330', 'us:AAPL'])
+
+  it('puts a new id in front of the item it lands on, or at the end', () => {
+    expect(insertItem(g, 'fut:WTX&', 0).items).toEqual([
+      'fut:WTX&',
+      'tse:1101',
+      'tse:2330',
+      'us:AAPL',
+    ])
+    expect(insertItem(g, 'fut:WTX&', 2).items).toEqual([
+      'tse:1101',
+      'tse:2330',
+      'fut:WTX&',
+      'us:AAPL',
+    ])
+    expect(insertItem(g, 'fut:WTX&', 3).items).toEqual([
+      'tse:1101',
+      'tse:2330',
+      'us:AAPL',
+      'fut:WTX&',
+    ])
+    expect(insertItem(group(), 'fut:WTX&', 0).items).toEqual(['fut:WTX&'])
+  })
+
+  it('moves an id already in the group instead of duplicating it', () => {
+    expect(insertItem(g, 'us:AAPL', 0).items).toEqual(['us:AAPL', 'tse:1101', 'tse:2330'])
+    expect(insertItem(g, 'tse:1101', 3).items).toEqual(['tse:2330', 'us:AAPL', 'tse:1101'])
+    expect(insertItem(g, 'tse:2330', 1)).toBe(g)
+  })
+
+  it('enforces the group size limit for new ids', () => {
+    const full = group(
+      Array.from({ length: MAX_ITEMS_PER_GROUP }, (_, i) => `tse:${1000 + i}` as const),
+    )
+    expect(() => insertItem(full, 'tse:9999', 0)).toThrow(/最多/)
   })
 })
 

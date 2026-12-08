@@ -38,6 +38,22 @@ export function addItem(group: WatchlistGroup, id: InstrumentId): WatchlistGroup
   return { ...group, items: [...group.items, id] }
 }
 
+/**
+ * Puts `id` in front of the item now at `before` (`items.length` = at the end): a pinned tile
+ * dropped on the list. An id already in the group moves there; a full group throws.
+ */
+export function insertItem(
+  group: WatchlistGroup,
+  id: InstrumentId,
+  before: number,
+): WatchlistGroup {
+  const target = group.items[before]
+  if (target === id) return group
+  const rest = addItem(group, id).items.filter((item) => item !== id)
+  rest.splice(target === undefined ? rest.length : rest.indexOf(target), 0, id)
+  return { ...group, items: rest }
+}
+
 export function removeItem(group: WatchlistGroup, id: InstrumentId): WatchlistGroup {
   return group.items.includes(id) ? { ...group, items: group.items.filter((i) => i !== id) } : group
 }

@@ -1,21 +1,31 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, shallowRef } from 'vue'
+import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 
-import { tileLabel } from '@tickside/core/domain/directory'
+import { displayLabel, tileLabel } from '@tickside/core/domain/directory'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import { change, changeRatio } from '@tickside/core/domain/quote'
+import { change, changeRatio, type Quote } from '@tickside/core/domain/quote'
+import { PinnedError } from '@/domain/pinned'
 import { useMarketPhases } from '@/queries/market-phase'
 import { quoteSourceOf, useQuotes } from '@/queries/quotes'
 import { usePinned } from '@/stores/pinned'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
+import {
+  endInstrumentDrag,
+  instrumentDrag,
+  isForeignDrag,
+  leftArea,
+  startInstrumentDrag,
+} from '@/ui/instrument-drag'
+import { toast } from '@/ui/toast/toast'
 
 // Loaded on the first right-click (reka's menu lives in a shared lazy chunk).
 const PinnedMenu = defineAsyncComponent(() => import('./PinnedMenu.vue'))
 
 /**
  * Pinned instruments above every section: indices by default, any instrument the user pins.
- * Drag a tile to reorder; right-click (or the menu key) to move or unpin; pin from a row menu or
- * the detail page. An empty strip takes no space.
+ * Drag a tile to reorder, or drop a watchlist row on it to pin that row there; right-click (or
+ * the menu key) to move or unpin; pin from a row menu or the detail page. An empty strip takes no
+ * space, except as a drop target while a row is being dragged.
  */
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
@@ -70,14 +80,81 @@ function openMenuAt(event: MouseEvent, tile: { id: InstrumentId; label: string }
 // or right edge.
 const dragFrom = ref<number | null>(null)
 const dropAt = ref<number | null>(null)
-function onDrop() {
-  if (dragFrom.value !== null && dropAt.value !== null) pinned.move(dragFrom.value, dropAt.value)
-  dragFrom.value = dropAt.value = null
+// A watchlist row over the strip lands in front of this tile index (tiles.length = at the end),
+// chosen by which half of the tile the pointer is on.
+const insertBefore = ref<number | null>(null)
+const rowOver = computed(() => isForeignDrag('pinned'))
+watch(rowOver, (over) => over || (insertBefore.value = null))
+
+function onDragStart(event: DragEvent, index: number, tile: { id: InstrumentId; quote?: Quote }) {
+  dragFrom.value = index
+  // The toast names it as the list does (那斯達克), not by the tile's short label (那指).
+  const label = displayLabel(tile.id, tile.quote?.name).name
+  startInstrumentDrag(event, { id: tile.id, label, source: 'pinned' })
 }
+
+function onDragOver(event: DragEvent, index: number) {
+  if (dragFrom.value !== null) {
+    event.preventDefault()
+    dropAt.value = index
+  } else if (rowOver.value) {
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    insertBefore.value = event.clientX < rect.left + rect.width / 2 ? index : index + 1
+  }
+}
+
+function onDrop() {
+  const drag = instrumentDrag.value
+  if (dragFrom.value !== null && dropAt.value !== null) pinned.move(dragFrom.value, dropAt.value)
+  else if (drag && rowOver.value) pinRow(drag, insertBefore.value ?? tiles.value.length)
+  onDragEnd()
+}
+
+function onDragEnd() {
+  dragFrom.value = dropAt.value = insertBefore.value = null
+  endInstrumentDrag()
+}
+
+function pinRow(drag: { id: InstrumentId; label: string }, before: number) {
+  const previous = [...pinned.list.value]
+  try {
+    pinned.pinAt(drag.id, before)
+  } catch (error) {
+    if (!(error instanceof PinnedError)) throw error
+    toast(error.message, { tone: 'warning' })
+    return
+  }
+  if (!previous.includes(drag.id))
+    toast(`已把${drag.label}置頂`, {
+      action: { label: '復原', run: () => pinned.replace(previous) },
+    })
+}
+
 function dropEdge(index: number) {
+  const before = insertBefore.value
+  if (before !== null) {
+    if (before === index) return 'left'
+    return before === tiles.value.length && index === before - 1 ? 'right' : null
+  }
   const from = dragFrom.value
   if (from === null || dropAt.value !== index || from === index) return null
   return index > from ? 'right' : 'left'
+}
+
+/** Hover text: what the tile leaves out at this width (the change in points), and what it does. */
+function tileTitle(tile: {
+  id: InstrumentId
+  label: string
+  quote?: Quote
+  phase: { label: string }
+}) {
+  const { id, quote } = tile
+  const figures = quote
+    ? ` ${formatPriceOf(id, quote.price)} ${formatChangeOf(id, change(quote), quote.prevClose)}（${formatPercent(changeRatio(quote))}）`
+    : ''
+  return `${tile.label}${figures} · ${tile.phase.label}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
 }
 
 function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string }) {
@@ -92,7 +169,11 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
 <template>
   <!-- Hairlines between tiles come from the 1px grid gap. -->
   <section v-if="tiles.length > 0" class="@container border-b" aria-label="置頂">
-    <div class="grid gap-px bg-border" :class="COLUMNS[tiles.length]">
+    <div
+      class="grid gap-px bg-border"
+      :class="COLUMNS[tiles.length]"
+      @dragleave="leftArea($event) && (dropAt = insertBefore = null)"
+    >
       <button
         v-for="(tile, index) in tiles"
         :key="tile.id"
@@ -103,11 +184,11 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
           'relative min-w-0 bg-background py-2 pr-2 pl-3 text-left transition-colors hover:bg-accent',
           dragFrom === index && 'opacity-50',
         ]"
-        :title="`${tile.label}（拖曳調整順序，右鍵取消置頂）`"
-        @dragstart="dragFrom = index"
-        @dragover.prevent="dragFrom !== null && (dropAt = index)"
-        @drop="onDrop"
-        @dragend="dragFrom = dropAt = null"
+        :title="tileTitle(tile)"
+        @dragstart="onDragStart($event, index, tile)"
+        @dragover="onDragOver($event, index)"
+        @drop.prevent="onDrop"
+        @dragend="onDragEnd"
         @click="emit('open', tile.id)"
         @contextmenu.prevent="openMenuAt($event, tile)"
         @keydown="onKeydown($event, tile)"
@@ -150,14 +231,29 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
         </div>
       </button>
     </div>
-    <PinnedMenu
-      v-if="menu"
-      :key="menu.id"
-      :instrument-id="menu.id"
-      :label="menu.label"
-      :reference="menu.reference"
-      :return-focus="menu.returnFocus"
-      @close="menu = null"
-    />
   </section>
+  <!-- No tiles: while a row is dragged, a drop target floats over the top of the page instead of
+       pushing everything down under the pointer (which moved the row being reordered). -->
+  <div v-else-if="rowOver" class="relative h-0">
+    <div
+      class="absolute inset-x-0 top-0 z-10 grid h-11 place-items-center border-b text-xs text-muted-foreground"
+      :class="insertBefore === null ? 'bg-surface-sunken' : 'bg-accent'"
+      @dragover.prevent="insertBefore = 0"
+      @dragleave="leftArea($event) && (insertBefore = null)"
+      @drop.prevent="onDrop"
+    >
+      拖到這裡置頂
+    </div>
+  </div>
+  <!-- Outside the strip: unpinning the last tile from this menu unmounts the strip, and a menu
+       inside it never closed, then reopened at its old spot the next time the strip appeared. -->
+  <PinnedMenu
+    v-if="menu"
+    :key="menu.id"
+    :instrument-id="menu.id"
+    :label="menu.label"
+    :reference="menu.reference"
+    :return-focus="menu.returnFocus"
+    @close="menu = null"
+  />
 </template>

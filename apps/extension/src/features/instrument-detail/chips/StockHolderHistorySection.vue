@@ -89,7 +89,7 @@ const extremes = (m: HolderMetric) => {
   const gaps = series(m).length - values.length
   return (
     `最低 ${METRICS[m].format(Math.min(...values))}，最高 ${METRICS[m].format(Math.max(...values))}` +
-    (gaps > 0 ? `，${gaps} 週來源缺資料` : '')
+    (gaps > 0 ? `，${gaps} 週沒有資料` : '')
   )
 }
 
@@ -176,7 +176,7 @@ const loadMore = () => {
           <span
             v-if="shownWeek && shownWeek[m] === null"
             class="text-right text-2xs text-subtle-foreground"
-            >來源缺資料</span
+            >沒有資料</span
           >
           <span v-else class="text-right">{{ METRICS[m].format(shownWeek?.[m] ?? null) }}</span>
         </div>
@@ -202,7 +202,7 @@ const loadMore = () => {
             v-if="blank(week)"
             class="text-right text-2xs text-subtle-foreground"
             :style="{ gridColumn: `span ${metrics.length}` }"
-            >來源缺資料</span
+            >沒有資料</span
           >
           <template v-else>
             <span

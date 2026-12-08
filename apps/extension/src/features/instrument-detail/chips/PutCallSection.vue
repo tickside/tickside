@@ -7,7 +7,7 @@ import { usePutCallHistory } from '@/queries/market-chips'
 import LineSparkline from '@/ui/sparkline/LineSparkline.vue'
 
 import ChipsState from './ChipsState.vue'
-import { formatCount, formatRatio, shortDate, slashDate } from './chips-format'
+import { formatCount, formatRatio, formatRemaining, shortDate, slashDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_SUBHEADING } from './grid'
 import HistoryFooter from './HistoryFooter.vue'
 import PostCloseHeading from './PostCloseHeading.vue'
@@ -60,11 +60,12 @@ const daily = computed(() => {
 const yearOf = (iso: string) => iso.slice(0, 4)
 
 /**
- * What is loading and why it is slow (vision.md: say the limits people feel): TAIFEX takes two
- * queries every three seconds, shared with the open-interest report on this sub-tab.
+ * What is loading and how long it takes (vision.md: say the limits people feel, not the
+ * mechanism): TAIFEX takes two queries every three seconds, one per 60-day segment, shared with
+ * the open-interest report on this sub-tab.
  */
 const loading = computed(
-  () => `載入中，還有 ${history.value.remaining} 段（每段 60 天）· 期交所每 3 秒只接受 2 個查詢`,
+  () => `載入中，${formatRemaining(history.value.remaining * 1.5)}（受期交所查詢頻率限制）`,
 )
 
 const footer = computed(() => {

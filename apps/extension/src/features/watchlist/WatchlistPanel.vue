@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { technicalSnapshot, type TechnicalSnapshot } from '@tickside/core/compute/technical'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
@@ -9,7 +9,9 @@ import { useQuotes } from '@/queries/quotes'
 import { useDailyReferences } from '@/queries/technical'
 import { useSettings } from '@/stores/settings'
 import { useWatchlist } from '@/stores/watchlist'
+import { endInstrumentDrag, instrumentDrag, isForeignDrag, leftArea } from '@/ui/instrument-drag'
 
+import { dropIntoGroup } from './actions'
 import { columnsNeed, resolveView, viewColumns, type RowData } from './columns'
 import GroupTabs from './GroupTabs.vue'
 import { sortItems } from './sort'
@@ -56,13 +58,36 @@ const sort = computed(() => {
   return current && columns.value.some((column) => column.id === current.column) ? current : null
 })
 const rows = computed(() => sortItems(items.value, sort.value, rowOf))
+
+// An empty group still takes a pinned tile dragged onto it (the table that normally does is not
+// rendered).
+const tileOver = ref(false)
+function onEmptyDragOver(event: DragEvent) {
+  if (!isForeignDrag('watchlist')) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  tileOver.value = true
+}
+function onEmptyDrop() {
+  const drag = instrumentDrag.value
+  tileOver.value = false
+  if (drag && isForeignDrag('watchlist')) dropIntoGroup(drag.id, drag.label, 0)
+  endInstrumentDrag()
+}
 </script>
 
 <template>
   <section>
     <GroupTabs :view-label="view.label" @manage="emit('manage')" />
-    <p v-if="items.length === 0" class="px-3 py-10 text-center text-xs text-muted-foreground">
-      這個群組還是空的。用上方的搜尋加入股票、期貨或美股。
+    <p
+      v-if="items.length === 0"
+      class="px-3 py-10 text-center text-xs text-muted-foreground transition-colors"
+      :class="tileOver && 'bg-accent'"
+      @dragover="onEmptyDragOver"
+      @dragleave="leftArea($event) && (tileOver = false)"
+      @drop.prevent="onEmptyDrop"
+    >
+      這個群組還是空的。用上方的搜尋加入股票、期貨或美股，或把置頂的商品拖到這裡。
     </p>
     <WatchlistTable
       v-else

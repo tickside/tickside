@@ -21,7 +21,7 @@ import { cn } from '@/ui/cn'
 import { trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
-import { formatSignedYi, formatYi, shortDate, slashDate } from './chips-format'
+import { formatRemaining, formatSignedYi, formatYi, shortDate, slashDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_SEGMENT, CHIPS_SUBHEADING } from './grid'
 import HistoryFooter from './HistoryFooter.vue'
 
@@ -82,7 +82,8 @@ const footer = computed(() => {
     return {
       state: 'loading' as const,
       status:
-        `載入中 ${done}／${total} · ${props.source}每 10 秒只接受 ${REQUESTS_PER_10S} 個查詢` +
+        `載入中 ${done}／${total}，${formatRemaining(((total - done) / REQUESTS_PER_10S) * 10)}` +
+        `（受${props.source}查詢頻率限制）` +
         (period.value === 'd' ? '；看長期改用週、月較快' : ''),
     }
   }
@@ -99,7 +100,7 @@ const startNotice = (start: string) => {
   const day = slashDate(start)
   if (period.value === 'd') return `已到${props.source}資料的起點（${day}）`
   const first = period.value === 'w' ? '第一週' : '第一個月'
-  return `已到起點：${props.source}資料從 ${day} 起，不完整的${first}不列`
+  return `已到${props.source}資料的起點（${day}）；${first}不完整，所以不列`
 }
 const loadMore = () => {
   batchStart.value = history.value.rows.length

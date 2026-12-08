@@ -8,35 +8,63 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from 'reka-ui'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 
-defineProps<{ canDelete: boolean }>()
-const emit = defineEmits<{ rename: []; delete: []; manage: [] }>()
+/**
+ * The current group's menu. Without `reference` it is the ⋯ button; with one it is the tab's
+ * right-click menu, open while rendered and anchored at the pointer (or the tab, from the keyboard).
+ */
+const props = defineProps<{
+  canDelete: boolean
+  reference?: Element | { getBoundingClientRect: () => DOMRect }
+  returnFocus?: HTMLElement | null
+}>()
+const emit = defineEmits<{ rename: []; delete: []; manage: []; close: [] }>()
 
 // Rename is emitted only after the menu has closed and skipped returning focus to its trigger;
 // otherwise the restored focus would immediately blur the rename input.
 const renameRequested = ref(false)
 
+// The right-click menu stays mounted until its close has finished, so the rename above still
+// runs after it; a new right-click while it is closing reopens it at the new spot.
+const contextOpen = ref(true)
+watch(
+  () => props.reference,
+  () => (contextOpen.value = true),
+)
+
 function onCloseAutoFocus(event: Event) {
-  if (!renameRequested.value) return
-  renameRequested.value = false
-  event.preventDefault()
-  emit('rename')
+  if (renameRequested.value) {
+    renameRequested.value = false
+    event.preventDefault()
+    emit('rename')
+  } else if (props.reference) {
+    event.preventDefault()
+    // A deleted group's tab is gone; the parent focuses the current tab on `close` instead.
+    if (props.returnFocus?.isConnected) props.returnFocus.focus()
+  }
+  if (props.reference) emit('close')
 }
 </script>
 
 <template>
-  <DropdownMenuRoot>
+  <DropdownMenuRoot
+    :open="reference ? contextOpen : undefined"
+    @update:open="reference && !$event && (contextOpen = false)"
+  >
     <DropdownMenuTrigger
+      v-if="!reference"
       aria-label="群組選項"
+      title="群組選項"
       class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
     >
       <Ellipsis class="size-3.5" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent
-        align="end"
-        :side-offset="4"
+        :reference="reference"
+        :align="reference ? 'start' : 'end'"
+        :side-offset="reference ? 2 : 4"
         :collision-padding="8"
         class="z-20 max-h-(--reka-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
         @close-auto-focus="onCloseAutoFocus"
