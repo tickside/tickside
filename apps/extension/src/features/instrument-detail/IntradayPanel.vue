@@ -9,6 +9,7 @@ import { useCandles } from '@/queries/candles'
 import IntradayChart from '@/ui/chart/IntradayChart.vue'
 import { marketTimeFormat } from '@/ui/chart/time'
 import {
+  formatChangeOf,
   formatCompact,
   formatPercent,
   formatPriceOf,
@@ -50,7 +51,9 @@ const legend = computed(() => {
     time: marketTimeFormat(market.value.timeZone, true).timeFormatter(bar.time as UTCTimestamp),
     price: formatPriceOf(props.instrumentId, bar.close),
     tone: trendClass(move),
-    change: base === null || move === null ? '—' : formatPercent(move / base),
+    // Points and percent, as in the header.
+    points: base === null || move === null ? '—' : formatChangeOf(props.instrumentId, move, base),
+    percent: base === null || move === null ? '—' : formatPercent(move / base),
     volume: formatCompact(bar.volume),
   }
 })
@@ -64,7 +67,8 @@ const legend = computed(() => {
         <span class="inline-flex gap-1">
           <span class="text-subtle-foreground">價</span>
           <span :class="legend.tone">{{ legend.price }}</span>
-          <span :class="legend.tone">{{ legend.change }}</span>
+          <span :class="legend.tone">{{ legend.points }}</span>
+          <span :class="legend.tone">{{ legend.percent }}</span>
         </span>
         <span class="inline-flex gap-1">
           <span class="text-subtle-foreground">量</span>{{ legend.volume }}
