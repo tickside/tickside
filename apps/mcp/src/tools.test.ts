@@ -354,7 +354,7 @@ describe('get_ranking', () => {
       limitUpOpened: true,
       limitDownOpened: false,
     }
-    const ranking = vi.fn(async () => ({ asOf: 0, entries: [entry] }))
+    const ranking = vi.fn<MarketData['ranking']>(async () => ({ asOf: 0, entries: [entry] }))
     const result = (
       await call(fakeData({ ranking }), 'get_ranking', { kind: 'gainers', market: 'all' })
     ).json()

@@ -208,10 +208,11 @@ describe('normalizeQuoteExtras: order flow and previous volume (recorded 2026-12
   })
 })
 
+const symbolsIn = (url: string) => /symbols=([^&]*)/.exec(url)![1]!.split(',')
+
 describe('stockList batching (at most 50 symbols per request; 100 is HTTP 400)', () => {
   afterEach(() => vi.unstubAllGlobals())
   const ids = Array.from({ length: 120 }, (_, i) => `tse:${1100 + i}` as const)
-  const symbolsIn = (url: string) => /symbols=([^&]*)/.exec(url)![1]!.split(',')
 
   for (const [name, fetchAll] of [
     ['quotes', fetchYahooQuotes],
