@@ -291,7 +291,7 @@
    - 資產類別可以從 Yahoo 台灣 `stockList` 的 `holdingType` 取得：`[已驗證]` AAPL、JPM 是 `EQUITY`，SPY 是 `ETF`（ES=F 是 `FUTURE`、USDTWD=X 是 `CURRENCY`）。`[未驗證]` ADR、封閉式基金、槓桿 ETN 在 Nasdaq 那邊算 `stocks` 還是 `etf`。
 3. **報價加 `extended` 欄位並顯示**：自選列的第二行與詳情標題。值得做 UI，這是使用者裁決的必做項目。
 4. **CNBC 當備援，並提供全時段分時圖**：`restQuote` 是 Nasdaq 的報價備援；`1D.json` 給詳情的「延長時段」分時圖，這是唯一有夜間 OHLC 的來源。Node 端要帶 UA。
-5. **提醒的「含延長時段」選項**與 `marketDate('us')` 的夜間規則。等 1、3 完成後再做。
+5. **提醒的「含延長時段」選項**與 `marketDate('us')` 的夜間規則。（2026-12-08 完成，規則見 ADR 0016「提醒」）
 6. **`USDTWD=X`、`ES=F` 的 venue 決定**（M6）：資料已經可用，只差模型。`[推論]` 可以給一個 `fx`、`cme` 之類的 venue，或一個不參與交易時段判斷的「參考指標」類別。
 7. 不建議：英文 Yahoo 的 crumb 流程、`meta.fulldayPrice`。
 
