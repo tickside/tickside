@@ -1,4 +1,5 @@
 import type { FuturesInstitutional, FuturesPosition, PutCallRatio } from '../../../domain/chips'
+import { taipeiDate } from '../../../domain/market'
 import type { OptionSeries, OptionsDaily, OptionsInstitutional } from '../../../domain/options'
 import { SourceError } from '../../http/errors'
 import { requestBytes } from '../../http/request'
@@ -60,6 +61,46 @@ export function parseCsv(text: string, expected: readonly string[]): string[][] 
   return lines
     .filter((line) => line.trim() !== '')
     .map((line) => line.split(',').map((c) => c.trim()))
+}
+
+const DAY_MS = 86_400_000
+const shiftDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+const previousWeekday = (date: string) => {
+  let day = shiftDays(date, -1)
+  while ([0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) day = shiftDays(day, -1)
+  return day
+}
+
+/** How far back from today a refused end is stepped: Lunar New Year closes for about nine days. */
+const LATEST_LOOKBACK_DAYS = 14
+
+/**
+ * A download from `from` to `to`, or to the newest day TAIFEX has posted when `to` is later. The
+ * institutional downloads refuse an end after their newest posted day with 日期時間錯誤 (verified
+ * 2026-12-08 10:16: an end of 12/08, before that day's figures, was refused and 12/07 answered;
+ * data-sources §12), the same alert as a start past their three years. So only a recent end is
+ * stepped back, a weekday at a time, at most {@link LATEST_LOOKBACK_DAYS} days before today and
+ * never before `from`; one more request per step.
+ */
+async function downloadUpToLatest(
+  path: string,
+  form: (from: string, to: string) => Record<string, string>,
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+  now: Date = new Date(),
+) {
+  const floor = shiftDays(taipeiDate(now), -LATEST_LOOKBACK_DAYS)
+  for (let end = to; ; end = previousWeekday(end)) {
+    try {
+      return await download(path, form(from, end), signal)
+    } catch (error) {
+      const refused = error instanceof SourceError && error.message.includes('日期時間錯誤')
+      const next = previousWeekday(end)
+      if (!refused || next < floor || next < from) throw error
+    }
+  }
 }
 
 async function download(path: string, form: Record<string, string>, signal?: AbortSignal) {
@@ -286,16 +327,25 @@ export async function fetchTaifexPutCallHistory(
 /** TAIFEX futures codes on the download form. */
 export type FuturesCommodity = 'TXF' | 'MXF' | 'TMF'
 
-/** Institutional positions in one futures contract between two dates (`YYYY-MM-DD`), oldest first. */
+/**
+ * Institutional positions in one futures contract between two dates (`YYYY-MM-DD`), oldest
+ * first; an end after TAIFEX's newest posted day reads as that day (`downloadUpToLatest`).
+ */
 export async function fetchTaifexFuturesInstitutionalHistory(
   commodity: FuturesCommodity,
   from: string,
   to: string,
   signal?: AbortSignal,
 ): Promise<FuturesInstitutional[]> {
-  const text = await download(
+  const text = await downloadUpToLatest(
     'futContractsDateDown',
-    { queryStartDate: formDate(from), queryEndDate: formDate(to), commodityId: commodity },
+    (start, end) => ({
+      queryStartDate: formDate(start),
+      queryEndDate: formDate(end),
+      commodityId: commodity,
+    }),
+    from,
+    to,
     signal,
   )
   return normalizeFuturesInstitutionalCsv(text)
@@ -307,9 +357,15 @@ export async function fetchTaifexOptionsInstitutionalHistory(
   to: string,
   signal?: AbortSignal,
 ): Promise<OptionsInstitutional[]> {
-  const text = await download(
+  const text = await downloadUpToLatest(
     'callsAndPutsDateDown',
-    { queryStartDate: formDate(from), queryEndDate: formDate(to), commodityId: 'TXO' },
+    (start, end) => ({
+      queryStartDate: formDate(start),
+      queryEndDate: formDate(end),
+      commodityId: 'TXO',
+    }),
+    from,
+    to,
     signal,
   )
   return normalizeOptionsInstitutionalCsv(text)

@@ -535,6 +535,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
   - [已驗證 2026-12-07，Chrome 158 擴充功能頁] 擴充功能直接 `fetch` POST 下載端點可用，不帶 cookie；host 已加進 `apps/extension/wxt.config.ts` 的 `DATA_SOURCE_HOSTS`。
   - [已驗證 2026-12-07] 法人 CSV 的金額欄單位是千元；`optDataDown` 的未平倉只在 `一般` 交易時段的列有值，`盤後` 的列是 `-`。
   - [已驗證 2026-12-07] 查沒有資料的日子（週末、還沒公布）時回傳只有表頭的 CSV，不是錯誤頁；`fetchTaifexOptionsDaily` 回 `null`。
+  - [已驗證 2026-12-08 10:16，curl] 法人下載（`futContractsDateDown`、`callsAndPutsDateDown`）的**結束日不能晚於最新已公布的交易日**：當天資料公布前（約 14:45），結束日填今天或之後會回 `alert("日期時間錯誤 DateTime error")`，填前一個交易日就正常。開始日超過三年也是同一句訊息。`dlPcRatioDown` 與 `optDataDown` 沒有這個限制。tickside 的做法：只有結束日在最近兩週內時，被拒絕才往前退一個工作日重查（`downloads.ts` 的 `downloadUpToLatest`）。
 - 櫃買 `insti/summary?type=Daily&response=json`：`packages/core/src/data/sources/tpex/institutional-totals.ts`。
   - [已驗證 2026-12-07] 子項目的名稱前面用全形空白（U+3000）縮排，合計列是 `三大法人合計*`；還沒公布時 `tables[0].data` 是空陣列。
   - [已驗證 2026-12-07，單日觀測] 12/07 的資料 15:11 已經出現。
