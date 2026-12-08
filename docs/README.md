@@ -64,6 +64,7 @@ ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢�
 | [research/chips-frontier.md](research/chips-frontier.md) | 籌碼方向的能力邊界：免費資料能做到哪（`tickside-scout` 產出） |
 | [research/tdcc-history-frontier.md](research/tdcc-history-frontier.md) | 集保股權分散表的歷史週別：來源、補抓與累積的建議、補不回來的缺口（`tickside-scout` 產出） |
 | [research/core-surfaces-frontier.md](research/core-surfaces-frontier.md) | 高頻畫面（自選、詳情、大盤、類股、排行）的能力邊界：沒用到的欄位、基本分頁、盤中深度（`tickside-scout` 產出） |
+| [research/us-extended-hours-frontier.md](research/us-extended-hours-frontier.md) | 美股盤前、盤後與 23/5 夜間時段：官方時段、免費即時來源（Nasdaq、CNBC、英文 Yahoo）、對 `MARKETS` 與報價模型的影響（`tickside-scout` 產出） |
 
 ## 標記慣例
 
