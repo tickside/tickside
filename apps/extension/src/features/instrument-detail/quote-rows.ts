@@ -31,22 +31,8 @@ export interface QuoteRowsInput {
   premium?: { value: number | null; live: boolean } | null
 }
 
-/** The figures a half zone keeps (ADR 0017); the rest wait for the expanded zone. */
-const COMPACT = new Set([
-  '開盤',
-  '最高',
-  '最低',
-  '昨收',
-  '均價',
-  '成交量',
-  '今/昨量',
-  '振幅',
-  '未平倉',
-  '折溢價',
-])
-
-/** Every figure of the 報價 grid, in order; `compact` keeps the everyday ones. */
-export function quoteRows(input: QuoteRowsInput, compact = false): QuoteRow[] {
+/** Every figure of the 報價 grid, in order. */
+export function quoteRows(input: QuoteRowsInput): QuoteRow[] {
   const { instrumentId, quote: q, extras: x, figures: f } = input
   const price = (value: number | null) => formatPriceOf(instrumentId, value)
   const unit = marketOf(instrumentId).volumeUnit
@@ -115,20 +101,5 @@ export function quoteRows(input: QuoteRowsInput, compact = false): QuoteRow[] {
     rows.push({ label: '52週高', value: price(year.high), hint: `${hint}最高價` })
     rows.push({ label: '52週低', value: price(year.low), hint: `${hint}最低價` })
   }
-  return compact ? rows.filter((row) => COMPACT.has(row.label)) : rows
-}
-
-/**
- * Whether every figure fits in `fit` cells, counting the late ones (52週高低 from daily history,
- * an ETF's premium from its NAV) as present whether or not they have arrived. Decided without
- * them, so the grid does not switch from full to compact when they land, and the daily history
- * is fetched only when the full grid will show it.
- */
-export function fitsAllFigures(
-  input: Omit<QuoteRowsInput, 'week52' | 'premium'>,
-  fit: number,
-  expect: { week52: boolean; premium: boolean },
-): boolean {
-  const late = (expect.week52 ? 2 : 0) + (expect.premium ? 1 : 0)
-  return quoteRows(input).length + late <= fit
+  return rows
 }

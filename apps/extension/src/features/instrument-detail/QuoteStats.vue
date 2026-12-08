@@ -20,12 +20,10 @@ const props = defineProps<{
   week52?: { high: number; low: number } | null
   /** An ETF's premium over its estimated NAV (core `navPremium`), kept from the 淨值 block. */
   premium?: { value: number | null; live: boolean } | null
-  /** The everyday figures only (a half zone without room for all, the expanded 走勢's summary). */
-  compact?: boolean
 }>()
 
 const unit = computed(() => marketOf(props.instrumentId).volumeUnit)
-const stats = computed(() => quoteRows(props, props.compact))
+const stats = computed(() => quoteRows(props))
 </script>
 
 <template>

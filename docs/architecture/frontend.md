@@ -71,10 +71,10 @@
   - 新增分頁或子分頁：在 `TABS` 加一筆（穩定的 id、區、適用類型），再在 view 裡把 id 對應到元件。分頁只依類型決定；個別商品缺某個非預設分頁時才用 `only`。
   - 記憶存在 `ui.detailLayout[kind]`（`platform/user-data/ui-state-storage.ts`），每台電腦各自記住，id 由 `resolveLayout` 檢查，不存在就退回預設；寫入用 `remember(all, kind, change)`，只改這個類型的這一欄。
   - **view**：`InstrumentDetail.vue` 是標題列與兩個 `TabsRoot`（各一個 `ZoneTabRow.vue` 與一個 `TabsContent`），量測頁面與標題列的高度後用 `zoneHeights` 分配；`UpperZone.vue`、`LowerZone.vue` 把分頁 id 對應到元件（基本是 `FundamentalsZone.vue`，籌碼是 `chips/ChipsZone.vue`）。放大（`expanded`）與全螢幕（`fullscreen`）是頁面自己的狀態，不記住。一般與放大是兩組內容：元件收到 `compact`（或 `preview`、`height`）決定顯示哪一組，只掛載看得見的區塊。
-  - **只在看得見時才發的請求**放在那個區塊裡：本益比與除權息表在 `FundamentalsZone`；52 週高低的日 K 與 ETF 的預估淨值（折溢價）在 `QuoteBlock.vue`；期貨價差要比的商品（`spreadPeersOf`）只在「價差」分頁看得見時，才併進標題列的報價請求。籌碼〔期貨〕的期現價差只在放大版顯示，所以精簡版不抓加權與台指期的報價。
+  - **只在看得見時才發的請求**放在那個區塊裡：本益比與除權息表在 `FundamentalsZone`；52 週高低的日 K 與 ETF 的預估淨值（折溢價）在 `QuoteBlock.vue`；期貨價差要比的商品（`spreadPeersOf`）只在「價差」分頁看得見時，才併進標題列的報價請求。
   - **鍵盤**是 `keys.ts` 的純函式 `detailKeyAction`（有單元測試），頁面只負責略過輸入框與開著的選單，再套用結果；`Esc` 的順序靠它在 `window` 的冒泡階段先處理並 `preventDefault`，`app/navigation.ts` 看到已處理就不返回。
 - **籌碼分頁**：程式在 `features/instrument-detail/chips/`。台股個股與 ETF 是該檔的籌碼，加權指數與台指期近月是大盤的籌碼，櫃買指數是上櫃法人金額；哪類有、有哪些子分頁寫在 `layout.ts`。
-  - `chips/ChipsZone.vue` 把子分頁 id 對應到區塊；子分頁列由 `UpperZone.vue` 畫。只掛載選中的子分頁，所以只有它的 query 會啟動。半區的精簡版由區塊的 `compact` prop 藏起第一張表以外的內容（往回載入的歷史也不掛載）。
+  - `chips/ChipsZone.vue` 把子分頁 id 對應到區塊；子分頁列由 `UpperZone.vue` 畫。只掛載選中的子分頁，所以只有它的 query 會啟動。半區與放大顯示同樣的內容（使用者 2026-12-09），區塊不分精簡版。
   - 每個區塊是一個元件（`Stock*Section.vue`、`FuturesSection.vue`、`Options*Section.vue`…），自己呼叫自己的 query；共用的格線、小標題與展開列的 class 在 `grid.ts`，載入、失敗、沒有資料三種狀態用 `ChipsState.vue`。新增區塊時沿用這個結構，掛到對應的子分頁。
   - 資料各自走 `queries/` 的獨立 query，不呼叫 core 的 `services/stock-chips`、`services/market-overview`、`services/derivatives` 的組合函式：擴充功能要讓每個區塊各自出現、各自快取；services 把失敗收成字串（`Part`），區塊的 `ErrorState` 需要原本的 `SourceError` 才能說出是哪個來源出錯；大盤快照裡的即時報價頁面已經在輪詢（ADR 0013 允許使用端直接用 `data/`）。例外是 `services/derivatives` 的 `fetchOptionsStructure`：它只負責「往回找最近一個有資料的交易日」，錯誤會原樣拋出，所以直接用。衍生數字（集中度、分點排行、期貨分位）一律用 core 的 `compute/`，擴充功能只做組合與顯示用的切片（`queries/chips.ts` 的 `brokersView`、`brokerRanking`，`queries/market-chips.ts` 的 `futuresPositioningView`、`optionsPositioningView`、`expiryLabel`，都有單元測試）。
   - **往回載入的歷史**（vision.md「資料的深度」）：先給第一段，使用者按「載入更早」再一段一段往回，直到來源起點；不在某個天數封死。

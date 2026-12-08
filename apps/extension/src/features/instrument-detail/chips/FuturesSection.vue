@@ -24,13 +24,9 @@ import PostCloseHeading from './PostCloseHeading.vue'
  * pointing at one shows every group's net on that day in the percentile column. Below, the live
  * futures basis from the quotes the page already polls.
  */
-/** `compact`: a half zone of the detail page, the first table only (ADR 0017). */
-const props = defineProps<{ compact?: boolean }>()
-
 const positioning = useFuturesPositioning()
 // One of the pair is the page's own instrument, so this adds a single quote request per poll.
-// Only while the basis is on screen: the compact table does not show it.
-const quotes = useQuotes(() => (props.compact ? [] : [TAIEX, TX_NEAR]))
+const quotes = useQuotes([TAIEX, TX_NEAR])
 
 const GROUPS = [
   { key: 'foreign', label: '外資' },
@@ -97,67 +93,65 @@ const historyFrom = computed(() => {
         </span>
       </div>
 
-      <template v-if="!compact">
-        <h3 :class="CHIPS_SUBHEADING" class="mt-1">未平倉淨額增減</h3>
-        <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
-          <span>單位 口</span>
-          <span class="text-right">1 日</span>
-          <span class="text-right">5 日</span>
-          <span class="text-right">20 日</span>
-          <span class="text-right">連續</span>
-        </div>
-        <div v-for="g in GROUPS" :key="g.key" :class="grid" class="h-6 text-xs">
-          <span class="text-muted-foreground">{{ g.label }}</span>
-          <span
-            v-for="(change, i) in [
-              view.summary[g.key].openNetChange1,
-              view.summary[g.key].openNetChange5,
-              view.summary[g.key].openNetChange20,
-            ]"
-            :key="i"
-            class="text-right"
-            :class="trendClass(change)"
-          >
-            {{ formatSignedCount(change) }}
-          </span>
-          <span class="text-right text-muted-foreground">
-            {{ formatChangeStreak(view.summary[g.key].changeStreak) }}
-          </span>
-        </div>
+      <h3 :class="CHIPS_SUBHEADING" class="mt-1">未平倉淨額增減</h3>
+      <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
+        <span>單位 口</span>
+        <span class="text-right">1 日</span>
+        <span class="text-right">5 日</span>
+        <span class="text-right">20 日</span>
+        <span class="text-right">連續</span>
+      </div>
+      <div v-for="g in GROUPS" :key="g.key" :class="grid" class="h-6 text-xs">
+        <span class="text-muted-foreground">{{ g.label }}</span>
+        <span
+          v-for="(change, i) in [
+            view.summary[g.key].openNetChange1,
+            view.summary[g.key].openNetChange5,
+            view.summary[g.key].openNetChange20,
+          ]"
+          :key="i"
+          class="text-right"
+          :class="trendClass(change)"
+        >
+          {{ formatSignedCount(change) }}
+        </span>
+        <span class="text-right text-muted-foreground">
+          {{ formatChangeStreak(view.summary[g.key].changeStreak) }}
+        </span>
+      </div>
 
-        <h3 :class="CHIPS_SUBHEADING" class="mt-1">未平倉淨額近一年</h3>
-        <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
-          <span class="col-span-4">單位 口</span>
-          <span class="text-right" :class="hoveredPoint && 'text-foreground'">
-            {{ hoveredPoint ? shortDate(hoveredPoint.date) : '一年分位' }}
-          </span>
+      <h3 :class="CHIPS_SUBHEADING" class="mt-1">未平倉淨額近一年</h3>
+      <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
+        <span class="col-span-4">單位 口</span>
+        <span class="text-right" :class="hoveredPoint && 'text-foreground'">
+          {{ hoveredPoint ? shortDate(hoveredPoint.date) : '一年分位' }}
+        </span>
+      </div>
+      <div v-for="g in GROUPS" :key="g.key" :class="grid" class="h-8 text-xs">
+        <span class="text-muted-foreground">{{ g.label }}</span>
+        <div
+          class="col-span-3 h-6"
+          role="img"
+          :aria-label="`${g.label}近一年未平倉淨額，${yearRange(yearSeries[g.key])}，目前一年分位 ${formatPercentile(view.summary[g.key].percentile)}`"
+        >
+          <BaselineSparkline
+            :values="yearSeries[g.key]"
+            :highlight="hovered"
+            @hover="hovered = $event"
+          />
         </div>
-        <div v-for="g in GROUPS" :key="g.key" :class="grid" class="h-8 text-xs">
-          <span class="text-muted-foreground">{{ g.label }}</span>
-          <div
-            class="col-span-3 h-6"
-            role="img"
-            :aria-label="`${g.label}近一年未平倉淨額，${yearRange(yearSeries[g.key])}，目前一年分位 ${formatPercentile(view.summary[g.key].percentile)}`"
-          >
-            <BaselineSparkline
-              :values="yearSeries[g.key]"
-              :highlight="hovered"
-              @hover="hovered = $event"
-            />
-          </div>
-          <span v-if="hoveredPoint" class="text-right" :class="trendClass(hoveredPoint[g.key])">
-            {{ formatSignedCount(hoveredPoint[g.key]) }}
-          </span>
-          <span v-else class="text-right">{{
-            formatPercentile(view.summary[g.key].percentile)
-          }}</span>
-        </div>
-        <p class="px-3 pt-1 text-2xs text-subtle-foreground">
-          多單、空單是未平倉口數。走勢圖是 {{ historyFrom }} 起
-          {{ view.summary.historyDays }} 個交易日，各列刻度不同、都含零軸；分位 0%
-          是這段期間最空、100% 是最多。指向圖表看當天的淨額。
-        </p>
-      </template>
+        <span v-if="hoveredPoint" class="text-right" :class="trendClass(hoveredPoint[g.key])">
+          {{ formatSignedCount(hoveredPoint[g.key]) }}
+        </span>
+        <span v-else class="text-right">{{
+          formatPercentile(view.summary[g.key].percentile)
+        }}</span>
+      </div>
+      <p class="px-3 pt-1 text-2xs text-subtle-foreground">
+        多單、空單是未平倉口數。走勢圖是 {{ historyFrom }} 起
+        {{ view.summary.historyDays }} 個交易日，各列刻度不同、都含零軸；分位 0%
+        是這段期間最空、100% 是最多。指向圖表看當天的淨額。
+      </p>
     </template>
     <ChipsState
       v-else
@@ -170,7 +164,7 @@ const historyFrom = computed(() => {
     />
 
     <!-- Live, unlike the positions above: its own sub-heading so their date does not cover it. -->
-    <template v-if="basis && !compact">
+    <template v-if="basis">
       <h3 :class="CHIPS_SUBHEADING" class="mt-2">期現價差</h3>
       <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
         <span class="col-span-2">單位 點</span>

@@ -21,8 +21,7 @@ import PostCloseHeading from './PostCloseHeading.vue'
  * net and its share of the volume over 1, 5 and 20 days, then the branches over a chosen window.
  * Beyond one day a branch is seen only on the days it ranked, so those sums are approximate.
  */
-/** `compact`: a half zone of the detail page, the first table only (ADR 0017). */
-const props = defineProps<{ instrumentId: InstrumentId; compact?: boolean }>()
+const props = defineProps<{ instrumentId: InstrumentId }>()
 
 const brokers = useStockBrokers(() => props.instrumentId)
 
@@ -106,72 +105,65 @@ const rowWan = computed(() => {
         </span>
       </div>
 
-      <template v-if="!compact">
-        <div class="mt-1 flex h-8 items-center justify-between gap-2 pr-3">
-          <h3 :class="CHIPS_SUBHEADING" class="h-auto">分點排行</h3>
-          <div class="flex items-center gap-0.5" role="group" aria-label="期間">
-            <button
-              v-for="n in periods"
-              :key="n"
-              type="button"
-              :class="CHIPS_SEGMENT"
-              :aria-pressed="period === n"
-              @click="period = n"
-            >
-              {{ n }} 日
-            </button>
-          </div>
-        </div>
-        <template v-for="side in sides" :key="side.key">
-          <div
-            :class="[grid, side.key === 'sell' && 'mt-2']"
-            class="h-6 text-2xs text-subtle-foreground"
+      <div class="mt-1 flex h-8 items-center justify-between gap-2 pr-3">
+        <h3 :class="CHIPS_SUBHEADING" class="h-auto">分點排行</h3>
+        <div class="flex items-center gap-0.5" role="group" aria-label="期間">
+          <button
+            v-for="n in periods"
+            :key="n"
+            type="button"
+            :class="CHIPS_SEGMENT"
+            :aria-pressed="period === n"
+            @click="period = n"
           >
-            <template v-if="period === 1">
-              <span class="col-span-2">{{ side.label }}</span>
-              <span class="text-right">買進</span>
-              <span class="text-right">賣出</span>
-            </template>
-            <template v-else>
-              <span class="col-span-3">{{ side.label }}</span>
-              <span class="text-right">上榜</span>
-            </template>
-            <span class="text-right">買賣超</span>
-          </div>
-          <div v-for="row in side.rows" :key="row.name" :class="grid" class="h-6 text-xs">
-            <template v-if="period === 1">
-              <span class="col-span-2 truncate text-muted-foreground">{{ row.name }}</span>
-              <span class="text-right">{{ formatCount(row.buy, rowWan.buy) }}</span>
-              <span class="text-right">{{ formatCount(row.sell, rowWan.sell) }}</span>
-            </template>
-            <template v-else>
-              <span class="col-span-3 truncate text-muted-foreground">{{ row.name }}</span>
-              <span class="text-right text-muted-foreground">{{ row.days }} 天</span>
-            </template>
-            <span class="text-right" :class="trendClass(row.net)">
-              {{ formatSignedCount(row.net, rowWan.net) }}
-            </span>
-          </div>
-          <p v-if="side.rows.length === 0" class="px-3 pb-1 text-xs text-muted-foreground">
-            {{ side.key === 'buy' ? '沒有買超的分點' : '沒有賣超的分點' }}
-          </p>
-        </template>
-        <button
-          v-if="longest > SHORT"
-          type="button"
-          :class="CHIPS_MORE"
-          @click="showAll = !showAll"
-        >
-          {{ showAll ? `只看前 ${SHORT} 名` : `顯示前 ${Math.min(longest, LONG)} 名` }}
-        </button>
-        <div class="space-y-0.5 px-3 pt-2 text-2xs text-subtle-foreground">
-          <p>主力是每天買超、賣超各前 15 名的分點；集中度 = 主力買賣超 ÷ 同期成交量。</p>
-          <p v-if="period > 1">
-            多日合計只算分點擠進前 15 名的那幾天，是近似值，可能高估也可能低估。
-          </p>
-          <p v-if="brokers.data.value.volumeMissing">無法取得成交量，暫時算不出集中度。</p>
+            {{ n }} 日
+          </button>
         </div>
+      </div>
+      <template v-for="side in sides" :key="side.key">
+        <div
+          :class="[grid, side.key === 'sell' && 'mt-2']"
+          class="h-6 text-2xs text-subtle-foreground"
+        >
+          <template v-if="period === 1">
+            <span class="col-span-2">{{ side.label }}</span>
+            <span class="text-right">買進</span>
+            <span class="text-right">賣出</span>
+          </template>
+          <template v-else>
+            <span class="col-span-3">{{ side.label }}</span>
+            <span class="text-right">上榜</span>
+          </template>
+          <span class="text-right">買賣超</span>
+        </div>
+        <div v-for="row in side.rows" :key="row.name" :class="grid" class="h-6 text-xs">
+          <template v-if="period === 1">
+            <span class="col-span-2 truncate text-muted-foreground">{{ row.name }}</span>
+            <span class="text-right">{{ formatCount(row.buy, rowWan.buy) }}</span>
+            <span class="text-right">{{ formatCount(row.sell, rowWan.sell) }}</span>
+          </template>
+          <template v-else>
+            <span class="col-span-3 truncate text-muted-foreground">{{ row.name }}</span>
+            <span class="text-right text-muted-foreground">{{ row.days }} 天</span>
+          </template>
+          <span class="text-right" :class="trendClass(row.net)">
+            {{ formatSignedCount(row.net, rowWan.net) }}
+          </span>
+        </div>
+        <p v-if="side.rows.length === 0" class="px-3 pb-1 text-xs text-muted-foreground">
+          {{ side.key === 'buy' ? '沒有買超的分點' : '沒有賣超的分點' }}
+        </p>
       </template>
+      <button v-if="longest > SHORT" type="button" :class="CHIPS_MORE" @click="showAll = !showAll">
+        {{ showAll ? `只看前 ${SHORT} 名` : `顯示前 ${Math.min(longest, LONG)} 名` }}
+      </button>
+      <div class="space-y-0.5 px-3 pt-2 text-2xs text-subtle-foreground">
+        <p>主力是每天買超、賣超各前 15 名的分點；集中度 = 主力買賣超 ÷ 同期成交量。</p>
+        <p v-if="period > 1">
+          多日合計只算分點擠進前 15 名的那幾天，是近似值，可能高估也可能低估。
+        </p>
+        <p v-if="brokers.data.value.volumeMissing">無法取得成交量，暫時算不出集中度。</p>
+      </div>
     </template>
     <ChipsState
       v-else

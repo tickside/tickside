@@ -5,7 +5,7 @@ import type { QuoteExtras } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 
-import { fitsAllFigures, quoteRows } from './quote-rows'
+import { quoteRows } from './quote-rows'
 
 const quote = (id: InstrumentId): Quote => ({
   id,
@@ -69,32 +69,11 @@ describe('quoteRows', () => {
     ])
   })
 
-  it('keeps the everyday figures when compact, an ETF’s premium among them', () => {
-    const rows = quoteRows({ ...input('tse:0050'), premium: { value: 0.001, live: true } }, true)
-    expect(labels(rows)).toEqual([
-      '開盤',
-      '最高',
-      '最低',
-      '昨收',
-      '均價',
-      '成交量',
-      '今/昨量',
-      '振幅',
-      '折溢價',
-    ])
-  })
-})
-
-describe('fitsAllFigures', () => {
-  // 12 figures known up front, plus 52週高低 (2) that arrive later.
-  it('counts 52週高低 before the daily history arrives', () => {
-    expect(fitsAllFigures(input('tse:2330'), 14, { week52: true, premium: false })).toBe(true)
-    expect(fitsAllFigures(input('tse:2330'), 13, { week52: true, premium: false })).toBe(false)
-  })
-
-  // The case that used to fetch daily history and then shrink to compact: an ETF has 15.
-  it('counts an ETF’s premium too, so 14 cells are not enough for it', () => {
-    expect(fitsAllFigures(input('tse:0050'), 14, { week52: true, premium: true })).toBe(false)
-    expect(fitsAllFigures(input('tse:0050'), 15, { week52: true, premium: true })).toBe(true)
+  it('adds an ETF’s premium among the figures', () => {
+    const rows = quoteRows({ ...input('tse:0050'), premium: { value: 0.001, live: true } })
+    expect(rows.find((row) => row.label === '折溢價')).toMatchObject({
+      value: '+0.10%',
+      note: '溢價',
+    })
   })
 })

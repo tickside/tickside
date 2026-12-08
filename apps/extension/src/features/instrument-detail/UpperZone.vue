@@ -56,7 +56,7 @@ const props = defineProps<{
   figures?: IntradayFigures | null
   summary?: { name: string; price: string; change: string; tone: string }
 }>()
-const emit = defineEmits<{ 'update:sub': [sub: string]; expand: [] }>()
+const emit = defineEmits<{ 'update:sub': [sub: string] }>()
 const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 
 const subLabel = (tab: string) => (tab === 'chips' ? '籌碼分類' : '基本分類')
@@ -81,7 +81,6 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
             :quote="quote"
             :extras="extras"
             :figures="figures"
-            compact
           />
         </section>
       </div>
@@ -123,14 +122,7 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
         :value="sub"
         :class="scroll()"
       >
-        <ChipsZone
-          v-if="tab === 'chips'"
-          :instrument-id="instrumentId"
-          :kind="kind"
-          :sub="sub"
-          :compact="!expanded"
-          @expand="emit('expand')"
-        />
+        <ChipsZone v-if="tab === 'chips'" :instrument-id="instrumentId" :kind="kind" :sub="sub" />
         <FundamentalsZone
           v-else
           :instrument-id="instrumentId"

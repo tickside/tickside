@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { useElementSize } from '@vueuse/core'
-import { computed, defineAsyncComponent, h, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, h } from 'vue'
 
 import type { IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import type { QuoteExtras } from '@tickside/core/domain/fundamentals'
@@ -21,7 +20,7 @@ import OrderFlowSection from './OrderFlowSection.vue'
 import PressureBar from './PressureBar.vue'
 import QuoteBlock from './QuoteBlock.vue'
 import SpreadSection from './SpreadSection.vue'
-import { BOOK_PRESSURE_HEIGHT, PRICE_TABS, ZONE_COMPACT, ZONE_SCROLL } from './zone'
+import { PRICE_TABS, ZONE_COMPACT, ZONE_SCROLL } from './zone'
 
 // The chart an expanded lower zone opens with: the upper zone (and its 走勢) is hidden then.
 const IntradayPanel = defineAsyncComponent({
@@ -39,8 +38,6 @@ const props = defineProps<{
   instrumentId: InstrumentId
   tab: string
   expanded: boolean
-  /** The zone's height in px (normal state), for the blocks that grow when it is tall. */
-  height: number
   name: string
   quote?: Quote
   /** The page's quotes: this contract's spread peers ride on the header's request. */
@@ -57,21 +54,12 @@ const unit = computed(() => marketOf(props.instrumentId).volumeUnit)
 const hasBook = computed(
   () => (props.quote?.bids.length ?? 0) > 0 || (props.quote?.asks.length ?? 0) > 0,
 )
-const roomy = (height: number) => props.expanded || props.height >= height
-// 22 px rows under 8 px of top padding, over 內外盤 (34 px) and 12 px of bottom; the grid has
-// four columns from 30rem of its own width (the zone less its 12 px padding each side), else two.
-const root = useTemplateRef<HTMLElement>('root')
-const { width } = useElementSize(root)
-const columns = computed(() => (width.value - 24 >= 480 ? 4 : 2))
-const figuresThatFit = computed(
-  () => Math.max(0, Math.floor((props.height - 48) / 22)) * columns.value,
-)
 const scroll = computed(() => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT))
 const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground'
 </script>
 
 <template>
-  <div ref="root" :class="scroll">
+  <div :class="scroll">
     <IntradayPanel
       v-if="expanded && PRICE_TABS.has(tab)"
       :instrument-id="instrumentId"
@@ -98,7 +86,6 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
         :quote="quote"
         :extras="extras"
         :figures="figures"
-        :fit="figuresThatFit"
       />
     </template>
 
@@ -121,7 +108,6 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
           <Skeleton v-for="n in 5" :key="n" class="h-4 w-full" />
         </div>
         <PressureBar
-          v-if="roomy(BOOK_PRESSURE_HEIGHT)"
           class="mt-3"
           :inside="extras?.inside"
           :outside="extras?.outside"
@@ -159,7 +145,7 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
     </template>
 
     <template v-else-if="tab === 'oddLot'">
-      <OddLotSection :instrument-id="instrumentId" :compact="!expanded" />
+      <OddLotSection :instrument-id="instrumentId" />
       <OddLotAfterHoursSection class="mt-3" :instrument-id="instrumentId" />
     </template>
 

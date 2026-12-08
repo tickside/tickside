@@ -16,8 +16,7 @@ import { fullStamp, stampLabel } from './stamps'
  * 盤中零股: the intraday odd-lot session (09:00–13:30, matched about once a minute), a book of its
  * own quoted in shares. Same anatomy as 報價 and 最佳五檔 above it, with 股 written on every size.
  */
-/** `compact`: a half zone, the figures without the odd-lot book (it waits for the expanded zone). */
-const props = defineProps<{ instrumentId: InstrumentId; compact?: boolean }>()
+const props = defineProps<{ instrumentId: InstrumentId }>()
 
 const odd = useOddLotIntraday(() => props.instrumentId)
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -89,7 +88,7 @@ const hasDepth = computed(() => (book.value?.bids.length ?? 0) + (book.value?.as
           </div>
         </dl>
         <OrderBook
-          v-if="hasDepth && !compact"
+          v-if="hasDepth"
           class="mt-3"
           :instrument-id="instrumentId"
           :quote="book"

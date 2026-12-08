@@ -17,6 +17,3 @@ export const PRICE_TABS: ReadonlySet<string> = new Set([
   'orderFlow',
   'oddLot',
 ])
-
-/** At this zone height the order book also shows 內外盤 under it. */
-export const BOOK_PRESSURE_HEIGHT = 220

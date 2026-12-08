@@ -76,8 +76,8 @@ const expanded = ref<Zone | null>(null)
 const fullscreen = ref(false)
 const toggle = (zone: Zone) => (expanded.value = expanded.value === zone ? null : zone)
 
-// Expanding unmounts the other zone, and 放大看… removes itself: when the focus went with them,
-// it lands on the toggle of the zone that changed, not on the page's body.
+// Expanding unmounts the other zone: when the focus went with it, it lands on the selected tab
+// of the zone that changed, not on the page's body.
 const upperRow = useTemplateRef<InstanceType<typeof ZoneTabRow>>('upperRow')
 const lowerRow = useTemplateRef<InstanceType<typeof ZoneTabRow>>('lowerRow')
 watch(expanded, (now, before) =>
@@ -85,7 +85,7 @@ watch(expanded, (now, before) =>
     const active = document.activeElement
     if (active && active !== document.body && page.value?.contains(active)) return
     const zone = now ?? before
-    ;(zone === 'lower' ? lowerRow : upperRow).value?.focusToggle()
+    ;(zone === 'lower' ? lowerRow : upperRow).value?.focusSelected()
   }),
 )
 
@@ -274,7 +274,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           :figures="figures"
           :summary="summary"
           @update:sub="upperSub = $event"
-          @expand="expanded = 'upper'"
         />
       </TabsContent>
     </TabsRoot>
@@ -300,7 +299,6 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           :instrument-id="instrumentId"
           :tab="lowerTab"
           :expanded="expanded === 'lower'"
-          :height="heights.lower"
           :name="label.name"
           :quote="quote"
           :quotes="quotes.data.value"
