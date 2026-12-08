@@ -4,12 +4,19 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 
 import {
   buildCondition,
+  choiceOf,
+  choicesFor,
+  CONDITION_CHOICES,
+  comparatorOf,
   describeCondition,
   describeValue,
+  switchDirection,
+  TEMPLATE_CATEGORIES,
   TEMPLATES,
   templateOf,
   templatesFor,
   toInputValue,
+  type AlertTemplate,
   type ConditionFormat,
 } from './alert-templates'
 
@@ -152,5 +159,150 @@ describe('chip templates', () => {
     expect(offeredFor(['fut:WTX&'])).not.toContain('foreign-buy')
     expect(offeredFor(['us:AAPL'])).not.toContain('margin-up')
     expect(offeredFor(['tse:t00'])).not.toContain('trust-buy')
+  })
+})
+
+const directionIds = (choiceId: string) =>
+  CONDITION_CHOICES.find((c) => c.id === choiceId)!.directions.map((d) => d.template.id)
+
+describe('condition menu', () => {
+  it('lists every template exactly once, opposite pairs as one entry', () => {
+    const listed = CONDITION_CHOICES.flatMap((c) => c.directions.map((d) => d.template.id))
+    expect(listed.toSorted()).toEqual(TEMPLATES.map((t) => t.id).toSorted())
+    expect(new Set(CONDITION_CHOICES.map((c) => c.id)).size).toBe(CONDITION_CHOICES.length)
+    expect(CONDITION_CHOICES.length).toBeLessThanOrEqual(24)
+    // Categories keep their order, so the menu's groups read as before.
+    const order = CONDITION_CHOICES.map((c) => TEMPLATE_CATEGORIES.indexOf(c.category))
+    expect(order).toEqual(order.toSorted((a, b) => a - b))
+  })
+
+  it('pairs opposite directions of the same thing', () => {
+    expect(directionIds('change')).toEqual(['change-up', 'change-down'])
+    expect(directionIds('foreign-streak')).toEqual(['foreign-buy-streak', 'foreign-sell-streak'])
+    expect(directionIds('pullback')).toEqual(['drawdown', 'rebound'])
+    // Failures name the pair: each check is a list of [pair id, finding] that should be empty.
+    const pairs = CONDITION_CHOICES.filter((c) => c.directions.length > 1)
+    expect(pairs.filter((c) => c.directions.length !== 2).map((c) => c.id)).toEqual([])
+    const differ = pairs.flatMap((choice) => {
+      const a = choice.directions[0]!.template
+      const b = choice.directions[1]!.template
+      // Same group, number and window, so switching keeps what was typed.
+      const found: string[] = []
+      if (a.category !== b.category) found.push('category')
+      if (a.input?.unit !== b.input?.unit) found.push('unit')
+      if (a.param !== b.param) found.push('param')
+      // Offered for the same instruments: a switch never lands on a missing direction.
+      for (const id of ['tse:2330', 'tse:t00', 'fut:WTX&', 'us:AAPL'] as const) {
+        const offered = offeredFor([id])
+        if (offered.includes(a.id) !== offered.includes(b.id)) found.push(id)
+      }
+      // Each segment names its own direction, not the other one's: the label names it (跌幅 ≥),
+      // or else the hint does (以上 for 價格 ≥).
+      for (const [own, other] of [
+        [choice.directions[0]!, b],
+        [choice.directions[1]!, a],
+      ] as const) {
+        const field = own.template.label.includes(own.label) ? 'label' : 'hint'
+        if (!own.template[field].includes(own.label)) found.push(`${own.label} not in its ${field}`)
+        if (other[field].includes(own.label)) found.push(`${own.label} also names ${other.id}`)
+      }
+      return found.map((f) => [choice.id, f])
+    })
+    expect(differ).toEqual([])
+  })
+
+  it('restores a stored condition to its entry and direction', () => {
+    for (const t of TEMPLATES) {
+      const stored = buildCondition(t, 3, t.param?.default)
+      const template = templateOf(stored)!
+      const choice = choiceOf(template.id)!
+      expect(choice.directions.map((d) => d.template.id)).toContain(t.id)
+    }
+    expect(choiceOf(templateOf({ metric: 'change', op: 'lte', value: -0.05 })!.id)?.label).toBe(
+      '漲幅／跌幅',
+    )
+  })
+
+  it('names unpaired templates without the comparator, which moves to the number field', () => {
+    const volume = CONDITION_CHOICES.find((c) => c.id === 'volume')!
+    expect(volume.label).toBe('成交量')
+    expect(comparatorOf(volume.directions[0]!.template)).toBe('≥')
+    expect(CONDITION_CHOICES.find((c) => c.id === 'limit-up-thin')!.label).toBe('漲停委買')
+    expect(comparatorOf(byId('change-down'))).toBe('≥')
+    expect(comparatorOf(byId('rsi-low'))).toBe('≤')
+    expect(comparatorOf(byId('new-high'))).toBeNull()
+    // Every template with a number has a comparator to show, and only those.
+    const mismatched = TEMPLATES.filter(
+      (t) => (comparatorOf(t) !== null) !== (t.input !== undefined),
+    )
+    expect(mismatched.map((t) => t.id)).toEqual([])
+  })
+
+  it('offers only the directions that apply', () => {
+    const forIndex = choicesFor(templatesFor(['tse:t00']))
+    expect(forIndex.find((c) => c.id === 'limit')).toBeUndefined()
+    expect(forIndex.find((c) => c.id === 'change')!.directions).toHaveLength(2)
+    expect(choicesFor(templatesFor(['fut:WTX&'])).some((c) => c.category === '籌碼')).toBe(false)
+    // A direction missing from the offered list leaves the entry with the other one.
+    const one = choicesFor([byId('change-down')])
+    expect(one).toHaveLength(1)
+    expect(one[0]!.directions.map((d) => d.template.id)).toEqual(['change-down'])
+  })
+})
+
+const defaults = (t: AlertTemplate) =>
+  t.id === 'price-above' ? '2285' : t.id === 'price-below' ? '2235' : String(t.input?.default ?? '')
+
+describe('switchDirection', () => {
+  it('keeps a typed number and the window', () => {
+    expect(
+      switchDirection(byId('surge'), byId('plunge'), { input: '2.5', param: 3 }, defaults),
+    ).toEqual({ input: '2.5', param: 3 })
+    expect(
+      switchDirection(byId('ma-above'), byId('ma-below'), { input: '1', param: 60 }, defaults),
+    ).toEqual({ input: '1', param: 60 })
+    expect(
+      switchDirection(byId('range-high'), byId('range-low'), { input: '', param: 250 }, defaults),
+    ).toEqual({ input: '', param: 250 })
+    expect(
+      switchDirection(
+        byId('price-above'),
+        byId('price-below'),
+        { input: '2400', param: 5 },
+        defaults,
+      ).input,
+    ).toBe('2400')
+  })
+
+  it('moves an untouched default to the other direction’s default', () => {
+    expect(
+      switchDirection(byId('rsi-high'), byId('rsi-low'), { input: '70', param: 6 }, defaults),
+    ).toEqual({ input: '30', param: 6 })
+    expect(
+      switchDirection(
+        byId('price-above'),
+        byId('price-below'),
+        { input: '2285', param: 5 },
+        defaults,
+      ).input,
+    ).toBe('2235')
+    // An emptied field starts from the default again.
+    expect(
+      switchDirection(byId('change-up'), byId('change-down'), { input: ' ', param: 5 }, defaults)
+        .input,
+    ).toBe('3')
+  })
+
+  it('does not carry a number into a direction without one, or across units', () => {
+    expect(
+      switchDirection(byId('volume'), byId('limit-up'), { input: '900', param: 5 }, defaults),
+    ).toEqual({ input: '', param: 5 })
+    expect(
+      switchDirection(byId('volume'), byId('change-up'), { input: '900', param: 5 }, defaults),
+    ).toEqual({ input: '3', param: 5 })
+    // A window that is not the target's option falls back to its default.
+    expect(
+      switchDirection(byId('surge'), byId('ma-above'), { input: '1', param: 3 }, defaults).param,
+    ).toBe(20)
   })
 })

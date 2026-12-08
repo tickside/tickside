@@ -486,6 +486,141 @@ export const TEMPLATES: readonly AlertTemplate[] = [
   },
 ]
 
+/**
+ * The editor's condition menu. Most templates come in opposite pairs (漲幅 and 跌幅, 外資買超 and
+ * 賣超): a pair is one menu entry, and a segmented control picks the direction. Only the menu is
+ * merged; each direction is still its own template, stored as its own (metric, op).
+ */
+export interface ConditionChoice {
+  id: string
+  category: TemplateCategory
+  /** The menu entry: both directions for most pairs (`漲幅／跌幅`), else the bare name (`振幅`). */
+  label: string
+  /** One template, or two opposite ones in the order the switch shows them. */
+  directions: readonly ChoiceDirection[]
+}
+
+export interface ChoiceDirection {
+  template: AlertTemplate
+  /** The segment's text: a word of the template's label (`跌幅`) or hint (`以下`). */
+  label: string
+}
+
+type Pair = readonly [id: string, label: string, first: [string, string], second: [string, string]]
+
+const PAIRS: readonly Pair[] = [
+  ['price', '價格', ['price-above', '以上'], ['price-below', '以下']],
+  ['change', '漲幅／跌幅', ['change-up', '漲幅'], ['change-down', '跌幅']],
+  ['move', '急漲／急跌', ['surge', '急漲'], ['plunge', '急跌']],
+  ['gap', '開盤跳空', ['gap-up', '跳空漲'], ['gap-down', '跳空跌']],
+  ['day-extreme', '創今日新高／新低', ['new-high', '新高'], ['new-low', '新低']],
+  ['pullback', '高點回落／低點反彈', ['drawdown', '回落'], ['rebound', '反彈']],
+  ['ma', '高於／低於均線', ['ma-above', '高於'], ['ma-below', '低於']],
+  ['range', '創區間新高／新低', ['range-high', '新高'], ['range-low', '新低']],
+  ['prev-break', '突破昨高／跌破昨低', ['prev-high-break', '突破'], ['prev-low-break', '跌破']],
+  ['streak', '連漲／連跌', ['up-streak', '連漲'], ['down-streak', '連跌']],
+  ['kd', 'KD 交叉', ['kd-golden', '黃金交叉'], ['kd-dead', '死亡交叉']],
+  ['rsi', 'RSI', ['rsi-high', '以上'], ['rsi-low', '以下']],
+  ['bollinger', '觸及布林上軌／下軌', ['bb-upper', '上軌'], ['bb-lower', '下軌']],
+  ['limit', '觸及漲停／跌停', ['limit-up', '漲停'], ['limit-down', '跌停']],
+  ['foreign-net', '外資買超／賣超', ['foreign-buy', '買超'], ['foreign-sell', '賣超']],
+  [
+    'foreign-streak',
+    '外資連買／連賣',
+    ['foreign-buy-streak', '連買'],
+    ['foreign-sell-streak', '連賣'],
+  ],
+  ['trust-net', '投信買超／賣超', ['trust-buy', '買超'], ['trust-sell', '賣超']],
+  ['trust-streak', '投信連買／連賣', ['trust-buy-streak', '連買'], ['trust-sell-streak', '連賣']],
+  ['margin', '融資增加／減少', ['margin-up', '增加'], ['margin-down', '減少']],
+]
+
+/** `≥` or `≤` at the end of a template's label (`跌幅 ≥`), shown before the number field. */
+export function comparatorOf(template: AlertTemplate): '≥' | '≤' | null {
+  const last = template.label.at(-1)
+  return last === '≥' || last === '≤' ? last : null
+}
+
+function buildChoices(): ConditionChoice[] {
+  const byId = new Map(TEMPLATES.map((t) => [t.id, t]))
+  const pairOf = new Map<string, Pair>()
+  for (const pair of PAIRS) for (const [id] of [pair[2], pair[3]]) pairOf.set(id, pair)
+  const choices: ConditionChoice[] = []
+  const emitted = new Set<Pair>()
+  for (const template of TEMPLATES) {
+    const pair = pairOf.get(template.id)
+    if (!pair) {
+      const comparator = comparatorOf(template)
+      const label = comparator ? template.label.slice(0, -1).trimEnd() : template.label
+      choices.push({
+        id: template.id,
+        category: template.category,
+        label,
+        directions: [{ template, label }],
+      })
+      continue
+    }
+    if (emitted.has(pair)) continue
+    emitted.add(pair)
+    const [id, label, first, second] = pair
+    choices.push({
+      id,
+      category: template.category,
+      label,
+      directions: [first, second].map(([templateId, text]) => ({
+        template: byId.get(templateId)!,
+        label: text,
+      })),
+    })
+  }
+  return choices
+}
+
+export const CONDITION_CHOICES: readonly ConditionChoice[] = buildChoices()
+
+/** The menu over the offered templates: a pair keeps only its offered directions. */
+export function choicesFor(offered: readonly AlertTemplate[]): ConditionChoice[] {
+  const ids = new Set(offered.map((t) => t.id))
+  return CONDITION_CHOICES.map((choice) => ({
+    ...choice,
+    directions: choice.directions.filter((d) => ids.has(d.template.id)),
+  })).filter((choice) => choice.directions.length > 0)
+}
+
+/** The menu entry a template belongs to: how a stored condition is shown again. */
+export function choiceOf(templateId: string): ConditionChoice | undefined {
+  return CONDITION_CHOICES.find((c) => c.directions.some((d) => d.template.id === templateId))
+}
+
+/** What the editor holds besides the template: the typed number (as text) and the parameter. */
+export interface ConditionInput {
+  input: string
+  param: number
+}
+
+/**
+ * The number and parameter after switching from one direction to the other. The window (5 分鐘內,
+ * 20 日線) is kept; the number is kept unless it is still the old direction's default, which may
+ * mean the wrong thing the other way (RSI ≥ 70 becomes ≤ 30, a price above the quote one below).
+ * `defaultInput` is the editor's default for a template (a price default depends on the quote).
+ */
+export function switchDirection(
+  from: AlertTemplate,
+  to: AlertTemplate,
+  current: ConditionInput,
+  defaultInput: (template: AlertTemplate) => string,
+): ConditionInput {
+  const param =
+    to.param && from.param?.key === to.param.key && to.param.options.includes(current.param)
+      ? current.param
+      : (to.param?.default ?? current.param)
+  if (!to.input) return { input: '', param }
+  const typed = current.input.trim()
+  const keep =
+    from.input?.unit === to.input.unit && typed !== '' && typed !== defaultInput(from).trim()
+  return { input: keep ? current.input : defaultInput(to), param }
+}
+
 export function templateOf(condition: AlertCondition): AlertTemplate | undefined {
   return TEMPLATES.find((t) => t.metric === condition.metric && t.op === condition.op)
 }

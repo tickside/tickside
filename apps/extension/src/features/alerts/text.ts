@@ -1,4 +1,4 @@
-import { METRICS, metricValue, type MetricContext } from '@/compute/alert-metrics'
+import { isPostClose, METRICS, metricValue, type MetricContext } from '@/compute/alert-metrics'
 import type { Firing } from '@/compute/alerts'
 import { describeCondition, describeValue, type ConditionFormat } from '@/compute/alert-templates'
 import type { Alert, AlertCondition, AlertTarget, GroupMembers } from '@/domain/alerts'
@@ -57,8 +57,13 @@ export const REPEAT_LABELS: Record<Alert['repeat'], string> = {
   rearm: '每次重新成立',
 }
 
-export function repeatLabel(alert: Pick<Alert, 'repeat' | 'cooldownMinutes'>): string {
-  return alert.repeat === 'rearm'
+type RepeatOf = Pick<Alert, 'repeat' | 'cooldownMinutes' | 'conditions'>
+
+/** A post-close alert's 每次成立 counts data days, so it has no interval to show. */
+const hasCooldown = (alert: RepeatOf) => alert.repeat === 'rearm' && !isPostClose(alert.conditions)
+
+export function repeatLabel(alert: RepeatOf): string {
+  return hasCooldown(alert)
     ? `${REPEAT_LABELS.rearm}（間隔 ${alert.cooldownMinutes} 分鐘）`
     : REPEAT_LABELS[alert.repeat]
 }
@@ -69,10 +74,24 @@ export const REPEAT_SHORT: Record<Alert['repeat'], string> = {
   daily: '每天一次',
   rearm: '每次成立',
 }
-export const REPEAT_HINTS: Record<Alert['repeat'], string> = {
+const REPEAT_HINTS: Record<Alert['repeat'], string> = {
   once: '每一檔通知一次後停止，之後可以重新啟用。',
   daily: '每一檔每天最多通知一次，隔天自動繼續。',
   rearm: '先不成立、再成立才通知，兩次至少間隔',
+}
+/** Post-close alerts are judged once per data day (docs/plans/alerts-v2.md, D). */
+const POST_CLOSE_REPEAT_HINTS: Record<Alert['repeat'], string> = {
+  once: '每一檔通知一次後停止，之後可以重新啟用。',
+  daily: '每一檔在每個成立的資料日通知一次。',
+  rearm: '前一個資料日不成立、這個資料日成立才通知。',
+}
+
+/**
+ * The editor's line under the frequency switch. An intraday 每次成立 ends in `間隔` and the
+ * interval menu follows it; a post-close one has no interval.
+ */
+export function repeatHint(repeat: Alert['repeat'], postClose: boolean): string {
+  return (postClose ? POST_CLOSE_REPEAT_HINTS : REPEAT_HINTS)[repeat]
 }
 
 /**
@@ -82,7 +101,7 @@ export const REPEAT_HINTS: Record<Alert['repeat'], string> = {
 export function alertSentence(
   target: string,
   conditions: string,
-  alert: Pick<Alert, 'repeat' | 'cooldownMinutes'>,
+  alert: RepeatOf,
   many: boolean,
 ): string {
   const how =
@@ -92,7 +111,9 @@ export function alertSentence(
         : '只通知一次'
       : alert.repeat === 'daily'
         ? '每天最多一次'
-        : `每次重新成立都通知（間隔 ${alert.cooldownMinutes} 分鐘）`
+        : hasCooldown(alert)
+          ? `每次重新成立都通知（間隔 ${alert.cooldownMinutes} 分鐘）`
+          : '每次重新成立都通知'
   // A space after a number (`≥ 3% 時`), none after Chinese (`觸及漲停時`).
   const gap = /[\u4e00-\u9fff]$/u.test(conditions) ? '' : ' '
   // 任一檔 before Latin text (RSI, KD) keeps a space, as between any CJK and Latin text.

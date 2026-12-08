@@ -11,6 +11,9 @@ import {
 } from '@/compute/alert-metrics'
 import {
   buildCondition,
+  choicesFor,
+  comparatorOf,
+  switchDirection,
   TEMPLATE_CATEGORIES,
   TEMPLATES,
   templateOf,
@@ -43,7 +46,7 @@ import {
   formatTargetOf,
   instrumentName,
   previewValue,
-  REPEAT_HINTS,
+  repeatHint,
   REPEAT_SHORT,
   targetLabel,
 } from './text'
@@ -90,14 +93,44 @@ const offered = computed(() =>
 const template = computed<AlertTemplate>(
   () => offered.value.find((t) => t.id === templateId.value) ?? offered.value[0] ?? TEMPLATES[0]!,
 )
-const templateGroups = computed(() =>
+// The menu lists opposite pairs once (漲幅／跌幅); the switch next to it picks the direction.
+const choices = computed(() => choicesFor(offered.value))
+const choice = computed(
+  () =>
+    choices.value.find((c) => c.directions.some((d) => d.template.id === template.value.id)) ??
+    choices.value[0]!,
+)
+const choiceGroups = computed(() =>
   TEMPLATE_CATEGORIES.map((category) => ({
     label: category,
-    options: offered.value
-      .filter((t) => t.category === category)
-      .map((t) => ({ value: t.id, label: t.label })),
+    options: choices.value
+      .filter((c) => c.category === category)
+      .map((c) => ({ value: c.id, label: c.label })),
   })).filter((group) => group.options.length > 0),
 )
+// Another entry starts from its first direction, with that template's own number and window.
+const choiceId = computed({
+  get: () => choice.value.id,
+  set: (id) => {
+    const next = choices.value.find((c) => c.id === id)?.directions[0]?.template
+    if (next && next.id !== templateId.value) start(next)
+  },
+})
+/** The other direction keeps what was typed (see `switchDirection`). */
+function pickDirection(next: AlertTemplate) {
+  if (next.id === template.value.id) return
+  const carried = switchDirection(
+    template.value,
+    next,
+    { input: input.value, param: param.value },
+    defaultInput,
+  )
+  templateId.value = next.id
+  input.value = carried.input
+  param.value = carried.param
+}
+/** `≥` or `≤` before the number: the menu and the switch name the thing, the field the bound. */
+const comparator = computed(() => comparatorOf(template.value))
 const paramGroups = computed(() => {
   const p = template.value.param
   return [{ options: (p?.options ?? []).map((n) => ({ value: n, label: p!.optionLabel(n) })) }]
@@ -116,11 +149,12 @@ function defaultInput(t: AlertTemplate): string {
   )
 }
 
-// A new template starts from its own default number and window.
-watch(templateId, () => {
-  input.value = defaultInput(template.value)
-  param.value = template.value.param?.default ?? 5
-})
+/** A new template starts from its own default number and window. */
+function start(next: AlertTemplate) {
+  templateId.value = next.id
+  input.value = defaultInput(next)
+  param.value = next.param?.default ?? 5
+}
 
 // Fill the form once: from the alert being edited, else defaults (the price default needs the
 // quote, which may arrive later).
@@ -146,11 +180,9 @@ watch(
     const t = first ? templateOf(first) : undefined
     if (first && t) {
       templateId.value = t.id
-      void nextTick(() => {
-        const value = toInputValue(t, first.value)
-        input.value = value === null ? '' : String(value)
-        if (t.param) param.value = first.params?.[t.param.key] ?? t.param.default
-      })
+      const value = toInputValue(t, first.value)
+      input.value = value === null ? '' : String(value)
+      if (t.param) param.value = first.params?.[t.param.key] ?? t.param.default
     }
     extraConditions.value = rest
     repeat.value = alert.repeat
@@ -169,7 +201,7 @@ watch(
 )
 // The chosen template no longer applies to the picked instruments: fall back to the first.
 watch(offered, (list) => {
-  if (!list.some((t) => t.id === templateId.value) && list[0]) templateId.value = list[0].id
+  if (!list.some((t) => t.id === templateId.value) && list[0]) start(list[0])
 })
 
 onMounted(() => {
@@ -273,6 +305,15 @@ const previewSummary = computed(() => {
   return `目前 ${rows.length} 檔中已有 ${holding.length} 檔符合：${names}${more}${rest}`
 })
 const alreadyMet = computed(() => evaluated.value.some((row) => row.holds))
+// A new post-close alert is judged once on the latest data day (alerts-v2 D); an edited one is
+// judged again only when its condition changed, so it promises nothing.
+const metNote = computed(() =>
+  !postClose.value
+    ? '目前已經符合，盤中下一次檢查就會通知。'
+    : existing.value
+      ? '最近一個資料日已經符合。'
+      : '最近一個資料日已經符合，新增後下一次檢查就會通知。',
+)
 
 const REPEATS: AlertRepeat[] = ['once', 'daily', 'rearm']
 const cooldownGroups = [{ options: [5, 10, 30, 60].map((m) => ({ value: m, label: `${m} 分鐘` })) }]
@@ -362,36 +403,63 @@ const segment = (active: boolean) =>
 
         <span :class="label">條件</span>
         <div class="min-w-0 space-y-1.5">
-          <!-- Wraps in a narrow panel: the condition keeps a readable width, the numbers drop below. -->
+          <!-- Two halves that wrap as wholes in a narrow panel: what (and which way), then how much. -->
           <div class="flex flex-wrap gap-1.5">
-            <SelectField
-              v-model="templateId"
-              :groups="templateGroups"
-              label="條件"
-              class="min-w-28 flex-1"
-            />
-            <SelectField
-              v-if="template.param"
-              v-model="param"
-              :groups="paramGroups"
-              :label="template.param.label"
-              class="w-22 shrink-0"
-            />
-            <label v-if="template.input" :class="[field, 'w-24 shrink-0']">
-              <input
-                ref="valueInput"
-                :value="input"
-                type="number"
-                inputmode="decimal"
-                :min="template.input.unit === 'percent' ? undefined : 0"
-                step="any"
-                required
-                class="h-full min-w-0 flex-1 bg-transparent text-right text-sm outline-none"
-                :aria-label="`${template.label} 的數值`"
-                @input="onValueInput"
+            <!-- Sized by its content, so it wraps only when the menu's label and the switch need it;
+                 in the narrowest panel the switch itself drops below a long label. -->
+            <div class="flex min-w-0 flex-[1_1_auto] flex-wrap items-center gap-1.5">
+              <SelectField
+                v-model="choiceId"
+                :groups="choiceGroups"
+                label="條件"
+                class="min-w-28 flex-[1_1_auto]"
               />
-              <span v-if="suffix" class="text-xs text-muted-foreground">{{ suffix }}</span>
-            </label>
+              <div
+                v-if="choice.directions.length > 1"
+                class="flex shrink-0 gap-1"
+                role="radiogroup"
+                aria-label="方向"
+              >
+                <button
+                  v-for="d in choice.directions"
+                  :key="d.template.id"
+                  type="button"
+                  role="radio"
+                  :aria-checked="d.template.id === template.id"
+                  :class="segment(d.template.id === template.id)"
+                  @click="pickDirection(d.template)"
+                >
+                  {{ d.label }}
+                </button>
+              </div>
+            </div>
+            <div v-if="template.param || template.input" class="flex shrink-0 gap-1.5">
+              <SelectField
+                v-if="template.param"
+                v-model="param"
+                :groups="paramGroups"
+                :label="template.param.label"
+                class="w-22 shrink-0"
+              />
+              <label v-if="template.input" :class="[field, 'w-24 shrink-0']">
+                <span v-if="comparator" class="text-xs text-muted-foreground">{{
+                  comparator
+                }}</span>
+                <input
+                  ref="valueInput"
+                  :value="input"
+                  type="number"
+                  inputmode="decimal"
+                  :min="template.input.unit === 'percent' ? undefined : 0"
+                  step="any"
+                  required
+                  class="h-full min-w-0 flex-1 bg-transparent text-right text-sm outline-none"
+                  :aria-label="`${template.label} 的數值`"
+                  @input="onValueInput"
+                />
+                <span v-if="suffix" class="text-xs text-muted-foreground">{{ suffix }}</span>
+              </label>
+            </div>
           </div>
           <p :class="hint">{{ template.hint }}</p>
 
@@ -420,7 +488,7 @@ const segment = (active: boolean) =>
             role="status"
           >
             <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
-            目前已經符合，盤中下一次檢查就會通知。
+            {{ metNote }}
           </p>
         </div>
 
@@ -440,9 +508,10 @@ const segment = (active: boolean) =>
             </button>
           </div>
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p :class="hint">{{ REPEAT_HINTS[repeat] }}</p>
+            <p :class="hint">{{ repeatHint(repeat, postClose) }}</p>
+            <!-- Post-close alerts count data days, so an interval in minutes means nothing. -->
             <SelectField
-              v-if="repeat === 'rearm'"
+              v-if="repeat === 'rearm' && !postClose"
               v-model="cooldown"
               :groups="cooldownGroups"
               label="最短間隔"
