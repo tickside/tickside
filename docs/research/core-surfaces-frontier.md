@@ -138,7 +138,7 @@
 
 | 能力 | 端點 | 驗證與事實 | 畫面／頻率 | 類別 |
 |---|---|---|---|---|
-| **各月份合約、現貨、試撮、結算** | 期交所 MIS `POST futures/api/getQuoteList` | `[已驗證 2026-12-08]` `MarketType` `0` 是日盤、`1` 是夜盤（data-sources §6 原本是推論）。TXF 回 7 列：現貨（日盤 `TXF-S`、夜盤 `TXF-P`）加 6 個月份（12、1、2、3、6、9 月，代號 `TXFL6-F` 日盤、`TXFL6-M` 夜盤）。欄位有 `CLastPrice`、`CRefPrice`、`CTotalVolume`、`OpenInterest`、`SettlementPrice`、`CTestPrice`／`CTestTime`（試撮）、`CDiff`、`CAmpRate`。日盤 12 月合約 13:44:59 收 39,069、量 57,237 口；14:51 夜盤試撮 38,999 | 期貨／每天 | 新端點 |
+| **各月份合約、現貨、試撮、結算** | 期交所 MIS `POST futures/api/getQuoteList` | `[已驗證 2026-12-08]` `MarketType` `0` 是日盤、`1` 是夜盤（data-sources §6 原本是推論）。TXF 回 7 列：現貨（日盤 `TXF-S`、夜盤 `TXF-P`）加 6 個月份（12、1、2、3、6、9 月，代號 `TXFL6-F` 日盤、`TXFL6-M` 夜盤）。欄位有 `CLastPrice`、`CRefPrice`、`CTotalVolume`、`OpenInterest`、`SettlementPrice`、`CTestPrice`／`CTestTime`（試撮）、`CDiff`、`CAmpRate`。日盤 12 月合約 13:44:59 收 39,069、量 98,886 口（16:4x 重查 `CTotalVolume`，和 Yahoo 日 K 相同）；14:51 夜盤試撮 38,999 | 期貨／每天 | 新端點 |
 | 13:45–15:00 的空窗 | 同上，或保留 Yahoo 最後的報價 | `[已驗證 2026-12-08 14:51]` Yahoo `WTX&` 仍是 `"-"`，但期交所夜盤列已有參考價 39,043 與試撮價。所以空窗期可以顯示「日盤收 39,069、夜盤參考 39,043、試撮 38,999」 | 期貨／每天 | 新端點 |
 | **期現貨價差、近遠月價差** | `stockList` 一次批次 `WTX&`、`WTX@`、`^TWII` | `[已驗證]` 三者可同一請求。12/08 收盤：近一 39,069 − 現貨 38,976.81 = 92.19 | 期貨、置頂／每天 | 有資料缺 UI |
 | 委託筆數與口數 | `WTX&` 的 `indexMeta` | 見 2.1 | 期貨／每天 | 有資料缺 UI |

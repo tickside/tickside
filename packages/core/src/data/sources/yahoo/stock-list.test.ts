@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type * as RateLimiter from '../../http/rate-limiter'
+
 import { SP500, TAIEX, TPEX_INDEX, TX_NEAR, yahooLookup } from '../../../domain/instrument'
 
 import extrasFixture from '../../../../tests/fixtures/yahoo/stock-list-extras.json'
@@ -14,6 +16,15 @@ import {
   stockListExtrasSchema,
   stockListResponseSchema,
 } from './stock-list'
+
+// Requests are what is counted here, not the source's pace.
+vi.mock('../../http/rate-limiter', async (importOriginal) => {
+  const original = await importOriginal<typeof RateLimiter>()
+  return {
+    ...original,
+    createRateLimiter: () => original.createRateLimiter({ limit: 1000, windowMs: 1000 }),
+  }
+})
 
 const IDS = [TX_NEAR, 'us:AAPL', SP500, TAIEX] as const
 
@@ -230,15 +241,22 @@ describe('stockList batching (at most 50 symbols per request; 100 is HTTP 400)',
     })
   }
 
-  it('merges the batches into one record', async () => {
-    const two = stockListExtrasSchema.parse(orderFlowFixture).filter((r) => r.symbol === '2330.TW')
+  it('merges every batch into one record, not just one of them', async () => {
+    const rows = stockListExtrasSchema.parse(orderFlowFixture)
+    const stock = rows.filter((r) => r.symbol === '2330.TW')
+    const index = rows.filter((r) => r.symbol === '^TWII')
+    // ^TWII leads the first batch of 50; 2330 sits alone in the second.
     vi.stubGlobal(
       'fetch',
-      vi.fn(
-        async (url: string) => new Response(JSON.stringify(url.includes('2330.TW') ? two : [])),
-      ),
+      vi.fn(async (url: string) => {
+        const body = url.includes('%5ETWII') ? index : url.includes('2330.TW') ? stock : []
+        return new Response(JSON.stringify(body))
+      }),
     )
-    const result = await fetchYahooQuoteExtras([...ids.slice(0, 60), 'tse:2330'])
-    expect(Object.keys(result)).toEqual(['tse:2330'])
+    const result = await fetchYahooQuoteExtras([TAIEX, ...ids.slice(0, 49), 'tse:2330'])
+    expect(Object.keys(result).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      'tse:2330',
+      'tse:t00',
+    ])
   })
 })

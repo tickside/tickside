@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import gainers from '../../../../tests/fixtures/yahoo/rank-change-up-tai.json'
 import all from '../../../../tests/fixtures/yahoo/rank-all-gainers.json'
+import losers from '../../../../tests/fixtures/yahoo/rank-all-losers.json'
 import foreign from '../../../../tests/fixtures/yahoo/rank-foreign-tai.json'
 import { normalizeRank, yahooRankSchema } from './rank'
 
@@ -76,9 +77,38 @@ describe('normalizeRank: gainers across TWSE and TPEx (exchange=ALL, recorded 20
   })
 })
 
+describe('normalizeRank: losers across TWSE and TPEx (recorded 2026-12-08 after close)', () => {
+  const ranking = normalizeRank(yahooRankSchema.parse(losers))
+
+  it('flags stocks that hit limit-down today but have left it (跌停打開)', () => {
+    expect(ranking.entries.filter((e) => e.limitDownOpened).map((e) => e.id)).toEqual([
+      'tse:6614',
+      'otc:7767',
+      'tse:2471',
+      'otc:6148',
+      'otc:8272',
+      'tse:6467',
+      'otc:3581',
+      'tse:2923',
+    ])
+    expect(ranking.entries.find((e) => e.id === 'otc:8155')).toMatchObject({
+      limitDown: true,
+      limitDownOpened: false,
+    })
+    expect(ranking.entries.some((e) => e.limitUpOpened)).toBe(false)
+  })
+})
+
 describe('normalizeRank: institutional rankings', () => {
   it('never flags a limit as opened: those flags describe a session the list does not show', () => {
-    const ranking = normalizeRank(yahooRankSchema.parse(foreign))
+    const parsed = yahooRankSchema.parse(foreign)
+    // Institutional rows have no live price; give one the day-high flag a live row would carry.
+    const flagged = {
+      ...parsed,
+      list: parsed.list.map((row) => ({ ...row, dayHighLimitUp: true, dayLowLimitDown: true })),
+    }
+    expect(flagged.list[0]!.price ?? null).toBeNull()
+    const ranking = normalizeRank(flagged)
     expect(ranking.entries.some((e) => e.limitUpOpened || e.limitDownOpened)).toBe(false)
   })
 })

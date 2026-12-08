@@ -420,7 +420,7 @@ export function overviewView(
       futures: '口；openNet 為未平倉淨多單（負數為淨空單）；openNetValue億元 是淨未平倉的契約金額',
       percent: '百分比',
       orderFlow:
-        '本時段累計委買／委賣筆數與量：指數是全市場（張），期貨是該合約（口，日盤與夜盤各自累計）；trades 是成交筆數',
+        '本時段累計委買／委賣筆數與量：指數是全市場（張），期貨是該合約（口，日盤與夜盤各自累計；13:45 日盤收盤後就歸零重算，所以 13:45–15:00 與夜盤的數字只代表夜盤，不能和指數的全天數字比較）；trades 是成交筆數',
     },
     taiwan: {
       indices: [TAIEX, TPEX_INDEX].map((id) => {

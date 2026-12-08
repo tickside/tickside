@@ -28,8 +28,9 @@ export function rawNumber(value: z.infer<typeof yahooNumber> | string | number):
 }
 
 /**
- * `stockList` takes at most somewhere between 50 and 100 symbols: 100 returns HTTP 400
- * (core-surfaces-frontier §2.1, verified 2026-12-08). Callers split larger lists into batches.
+ * `stockList` takes at most about 70 symbols: 70 works, 75 returns HTTP 400 (verified
+ * 2026-12-08, data-sources §1.3). Callers split larger lists into batches; the fixed sector
+ * table (53 symbols) fits in one.
  */
 export const STOCK_LIST_BATCH = 50
 

@@ -87,7 +87,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
   - 五檔：`orderbook[]`，每檔有 `bid`、`ask`、`bidVol`、`askVol`、`bidVolK`、`askVolK`
   - 其他：`sectorName`、`marketStatus`、`exchange`（TAI / TWO / TFE / NMS…）、`holdingType`、`openInterest`（期貨）
   - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
-- **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。[已驗證 2026-12-08] 上限介於 50 與 100 之間（50 檔正常、100 檔 HTTP 400），所以 core 每 50 檔切一個請求（`STOCK_LIST_BATCH`）。
+- **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。[已驗證 2026-12-08] 上限依檔數而定、不是 URL 長度：70 檔正常、75 檔以上 HTTP 400（64 檔長代號也正常）。core 保守地每 50 檔切一個請求（`STOCK_LIST_BATCH`）。
 
 ## 2. 走勢與 K 線
 
@@ -403,7 +403,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;sy
 收盤後實測值：加權 1124 家上漲、47 家漲停、168 家下跌；櫃買 910 家上漲、189 家下跌。
 
 - [已驗證 2026-12-04] 盤中也有值（加權 273 漲、1007 跌）。同一個回應的 `turnoverM` 是指數的成交值（百萬元），`bidVolumeK` 等的單位是張。
-- [已驗證 2026-12-08] **期貨也有 `indexMeta`**：漲跌家數全是 0，但 `bidCount`、`askCount`、`bidVolumeK`、`askVolumeK`、`dealVolumeK` 是該合約本時段的委託筆數與千口（`WTX&` 夜盤 16:36：委買 2,545 筆、3.937 千口）；`dealCount` 是 null。日盤與夜盤各自從 0 累計。core 解析成 `QuoteExtras.orderFlow`（指數為張、期貨為口）。
+- [已驗證 2026-12-08] **期貨也有 `indexMeta`**：漲跌家數全是 0，`bidCount`、`askCount`、`bidVolumeK`、`askVolumeK`、`dealVolumeK` 有值，日盤與夜盤各自從 0 累計（13:45 收盤後、15:00 夜盤開盤前就重新起算）。欄位語意 [推論，依名稱]：該合約本時段的委託筆數與千口（`WTX&` 夜盤 16:36：委買 2,545 筆、3.937 千口）；`dealCount` 是 null。core 解析成 `QuoteExtras.orderFlow`（指數為張、期貨為口）。
 - 個股的 `previousVolume` 是前一交易日的量（股；2330 12/08 為 31,143,000，等於 12/07 日 K），期貨是口，指數是空的。期貨在夜盤時，前一交易日是當天日盤（`WTX&` 16:36 為 98,886）。
 - tickside 用法：`fetchYahooQuoteExtras` 的 `breadth`，在加權、櫃買指數的詳情頁顯示。
 
@@ -478,6 +478,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
   - `limit` / `offset`：分頁。
   - `period`：`1D`。
   - `sortBy`：欄位名稱，前面加 `-` 表示遞減。
+- [已驗證 2026-12-08] 每列有 `dayHighLimitUp`、`dayLowLimitDown`（今天曾觸及漲停、跌停）。和 `limitUp: false` 一起就是「漲停打開」：12/04 13:19 的漲幅排行有 8 檔（例如 6533 最高 251 碰到漲停、現價 248）；12/08 上市櫃合併的跌幅排行有 8 檔跌停打開（例如 8272 跌停價 103.0 等於當日最低）。core 解析成 `limitUpOpened`／`limitDownOpened`，法人排行（前一交易日）一律是 false。
 - 已實測的 `sortBy`：
 
 | sortBy | 排行 | 資料時間 |
@@ -567,7 +568,6 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 | 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
 | 來源的使用政策（見下） | 使用者已裁決 | 照常使用（vision.md「上架與來源的使用條款」） |
-- [已驗證 2026-12-08] 每列有 `dayHighLimitUp`、`dayLowLimitDown`（今天曾觸及漲停、跌停）。和 `limitUp: false` 一起就是「漲停打開」：12/04 13:19 的漲幅排行有 8 檔（例如 6533 最高 251 碰到漲停、現價 248）。core 解析成 `limitUpOpened`／`limitDownOpened`，法人排行（前一交易日）一律是 false。
 
 ### 來源的使用政策
 

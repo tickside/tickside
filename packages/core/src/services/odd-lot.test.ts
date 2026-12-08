@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import type * as RateLimiter from '../data/http/rate-limiter'
+
 import afterHours from '../../tests/fixtures/mis/stock-info-after-hours-odd.json'
 import intraday from '../../tests/fixtures/mis/odd-info.json'
 import { fetchOddLot, hasOddLots } from './odd-lot'
+
+// Requests are what is counted here, not the source's pace.
+vi.mock('../data/http/rate-limiter', async (importOriginal) => {
+  const original = await importOriginal<typeof RateLimiter>()
+  return {
+    ...original,
+    createRateLimiter: () => original.createRateLimiter({ limit: 1000, windowMs: 1000 }),
+  }
+})
 
 describe('hasOddLots', () => {
   it('is true for TWSE / TPEx securities and false for indices, futures and US', () => {
