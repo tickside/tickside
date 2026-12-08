@@ -4,16 +4,17 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { describeFailure } from '@/queries/errors'
 import { useOddLotAfterHours } from '@/queries/odd-lot'
-import { formatCompact, formatPriceOf } from '@/ui/format'
+import { formatCompact, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
+import { auctionMove } from './odd-lot-move'
 import { auctionNote } from './stamps'
 
 /**
  * 盤後零股: the single 14:30 auction. Post-close data, so the heading always carries the day it
- * describes, and until today's auction it is visibly an earlier day's. The price stays neutral:
- * which reference the auction's change is quoted against is not verified (DESIGN.md「詳情頁」).
+ * describes, and until today's auction it is visibly an earlier day's. The match price moves
+ * against the day's reference price (昨收), the base of its price limits, like the regular session.
  */
 const props = defineProps<{ instrumentId: InstrumentId }>()
 
@@ -26,19 +27,27 @@ const price = (value: number | null) => formatPriceOf(props.instrumentId, value)
 const stats = computed(() => {
   const a = auction.value
   if (!a) return []
+  const move = auctionMove(a)
   return [
     {
       label: '成交',
       value: a.price === null ? '沒有成交' : price(a.price),
-      hint: '14:30 撮合的成交價',
+      change: move ? formatPercent(move.ratio) : '',
+      tone: trendClass(move?.points),
+      hint:
+        a.prevClose === null
+          ? '14:30 撮合的成交價'
+          : `14:30 撮合的成交價；漲跌幅對當日開盤參考價 ${price(a.prevClose)}，和盤中的漲跌停同一個基準`,
     },
     {
       label: '成交量',
       value: a.volume === null ? '—' : `${formatCompact(a.volume)} 股`,
+      change: '',
+      tone: '',
       hint: '撮合成交的股數',
     },
-    { label: '委買價', value: price(a.bid), hint: '撮合後剩下的最高委買價' },
-    { label: '委賣價', value: price(a.ask), hint: '撮合後剩下的最低委賣價' },
+    { label: '委買價', value: price(a.bid), change: '', tone: '', hint: '撮合後剩下的最高委買價' },
+    { label: '委賣價', value: price(a.ask), change: '', tone: '', hint: '撮合後剩下的最低委賣價' },
   ]
 })
 
@@ -75,7 +84,10 @@ const emptyText = computed(() =>
           :title="stat.hint"
         >
           <dt class="text-muted-foreground">{{ stat.label }}</dt>
-          <dd>{{ stat.value }}</dd>
+          <dd class="whitespace-nowrap" :class="stat.tone">
+            {{ stat.value }}
+            <span v-if="stat.change" class="text-2xs">{{ stat.change }}</span>
+          </dd>
         </div>
       </dl>
       <ErrorState

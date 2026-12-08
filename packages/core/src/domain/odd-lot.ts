@@ -26,6 +26,12 @@ export interface OddLotIntraday {
 export interface OddLotAfterHours {
   /** The match price; `null` when nothing matched. */
   price: number | null
+  /**
+   * The auction's reference price: the day's opening reference (the previous close). Its price
+   * limits are the regular session's, around that same reference (TWSE introduce008, verified
+   * 2026-12-08), so its change is quoted against it, not against the day's close.
+   */
+  prevClose: number | null
   /** Shares matched. */
   volume: number | null
   /** Best bid and ask left after the match. */

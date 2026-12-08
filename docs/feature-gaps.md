@@ -46,6 +46,7 @@
 | B20 | 法人與資券的週、月彙總（月資料回到 2017 年）、法人持股成本估算 | 無 | Yahoo `period=week`／`month` | [已驗證 2026-12-07]；`limit` 過大會靜默截掉最新資料 |
 | B21 | 當沖率、借券費率、外資持股與上限、大盤融資維持率 | 無 | 證交所 `TWTB4U`、`t13sa710`、`MI_QFIIS`、`MI_MARGN` | [已驗證 2026-12-07] |
 | B22 | 櫃買的法人買賣金額（補上櫃買指數的籌碼分頁） | 無 | 櫃買 `tpex_3insti_summary`、`insti/summary` | [已驗證 2026-12-07]；core＋MCP 已實作（`insti/summary`），擴充功能未做 |
+| B23 | 美股排行，含盤前、盤後的漲跌與成交量 | 無；排行只有上市櫃 | [推論] Nasdaq 網站的 market movers 端點（和延長時段同一個主機，不必再要權限） | [未驗證]，見 [ADR 0016](decisions/0016-us-extended-hours.md) |
 
 ## C. 設計時要先處理的事項
 

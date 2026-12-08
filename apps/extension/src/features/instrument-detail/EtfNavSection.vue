@@ -7,7 +7,7 @@ import type { Quote } from '@tickside/core/domain/quote'
 import { describeFailure } from '@/queries/errors'
 import { navPremium } from '@tickside/core/compute/quote-metrics'
 import { useEtfNav } from '@/queries/etf-nav'
-import { formatPercent, formatPriceOf } from '@/ui/format'
+import { formatCompact, formatPercent, formatPriceOf } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
@@ -63,6 +63,23 @@ const rows = computed(() => {
       note: '',
       hint: '發行商最近一次正式公告的淨值。來源沒有寫是哪一天：盤中多半是前一個交易日的，收盤後可能已換成當天的',
     },
+    {
+      label: '單位數',
+      value: n.units === null ? '—' : formatCompact(n.units),
+      // U+2212 like every other signed figure (`formatSigned`), not Intl's hyphen.
+      note: n.unitsChange
+        ? `${n.unitsChange > 0 ? '+' : '−'}${formatCompact(Math.abs(n.unitsChange))}`
+        : '',
+      hint: [
+        `發行商公告的已發行受益權單位總數${n.units === null ? '' : `：${n.units.toLocaleString('zh-TW')} 單位`}`,
+        n.unitsChange
+          ? `和前一日差異 ${n.unitsChange > 0 ? '+' : '−'}${Math.abs(n.unitsChange).toLocaleString('zh-TW')} 單位`
+          : '',
+        '增加代表申購（資金流入），減少代表買回',
+      ]
+        .filter(Boolean)
+        .join('。'),
+    },
   ]
 })
 </script>
@@ -110,7 +127,7 @@ const rows = computed(() => {
         發行商還沒有公布這檔的預估淨值
       </p>
       <div v-else class="grid grid-cols-2 gap-x-6 gap-y-2.5 py-0.5" aria-label="載入中">
-        <div v-for="n in 3" :key="n" class="flex justify-between gap-2">
+        <div v-for="n in 4" :key="n" class="flex justify-between gap-2">
           <Skeleton class="h-3 w-12" />
           <Skeleton class="h-3 w-12" />
         </div>

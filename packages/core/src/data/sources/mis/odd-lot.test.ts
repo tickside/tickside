@@ -35,12 +35,18 @@ describe('normalizeAfterHoursOddLots (getStockInfo oz/ov/ob/oa/ot, same evening)
   it('reads the 14:30 auction, matching TWSE TWT53U', () => {
     expect(auctions['tse:2330']).toEqual({
       price: 2140,
+      prevClose: 2140,
       volume: 42_794,
       bid: 2140,
       ask: 2145,
       time: Date.parse('2026-12-08T14:30:00+08:00'),
     })
     expect(auctions['tse:0050']).toMatchObject({ price: 91.65, volume: 58_913 })
+  })
+
+  it("carries the day's reference price (y), not the close (z), as the auction's base", () => {
+    // 6488 closed at 541 on a 533 reference; the auction matched at 541, so +8 on the day.
+    expect(auctions['otc:6488']).toMatchObject({ price: 541, prevClose: 533 })
   })
 
   it('reports nothing for a row without an auction time', () => {

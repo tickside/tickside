@@ -11,6 +11,7 @@ import { basisLabel } from '@/queries/futures-basis'
 import { useMarketPhases } from '@/queries/market-phase'
 import { quoteSourceOf, useQuotes } from '@/queries/quotes'
 import { usePinned } from '@/stores/pinned'
+import { extendedView } from '@/ui/extended-hours'
 import { formatChangeOf, formatPercent, formatPriceOf, formatSigned, trendClass } from '@/ui/format'
 import {
   endInstrumentDrag,
@@ -33,7 +34,8 @@ const PinnedMenu = defineAsyncComponent(() => import('./PinnedMenu.vue'))
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
 const pinned = usePinned()
-const { data, errors } = useQuotes(pinned.list)
+// US extended hours (ADR 0016) as a fourth line, as in the watchlist.
+const { data, errors } = useQuotes(pinned.list, { extended: true })
 const phaseOf = useMarketPhases()
 
 const tiles = computed(() =>
@@ -43,6 +45,7 @@ const tiles = computed(() =>
       id,
       label: tileLabel(id, quote?.name),
       quote,
+      extended: quote ? extendedView(id, quote, new Date()) : null,
       phase: phaseOf.value(id),
       failed: !quote && errors.value[quoteSourceOf(id)] != null,
     }
@@ -151,13 +154,15 @@ function tileTitle(tile: {
   id: InstrumentId
   label: string
   quote?: Quote
+  extended: { hint: string } | null
   phase: { label: string }
 }) {
   const { id, quote } = tile
   const figures = quote
     ? ` ${formatPriceOf(id, quote.price)} ${formatChangeOf(id, change(quote), quote.prevClose)}（${formatPercent(changeRatio(quote))}）`
     : ''
-  return `${tile.label}${figures} · ${tile.phase.label}${basisLine(id, quote)}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
+  const extended = tile.extended ? `\n${tile.extended.hint}` : ''
+  return `${tile.label}${figures} · ${tile.phase.label}${basisLine(id, quote)}${extended}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
 }
 
 /**
@@ -235,6 +240,12 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
             <span class="hidden @[36rem]:inline">
               {{ formatChangeOf(tile.id, change(tile.quote), tile.quote.prevClose) }}
             </span>
+          </div>
+          <!-- US extended hours: the session and its move from the close; the price is in the
+               hover (DESIGN.md 美股延長時段). -->
+          <div v-if="tile.extended" class="truncate text-2xs text-subtle-foreground">
+            {{ tile.extended.session }}
+            <span :class="tile.extended.tone">{{ tile.extended.percent }}</span>
           </div>
         </template>
         <div v-else-if="tile.failed" class="mt-0.5 text-sm leading-9 text-subtle-foreground">

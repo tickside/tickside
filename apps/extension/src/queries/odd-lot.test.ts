@@ -8,6 +8,7 @@ import { auctionPlan, awaitingAuction, isTodaysAuction } from './odd-lot'
 const taipei = (iso: string) => new Date(`${iso}+08:00`)
 const auctionOn = (date: string): OddLotAfterHours => ({
   price: 2140,
+  prevClose: 2130,
   volume: 42_794,
   bid: 2140,
   ask: 2145,

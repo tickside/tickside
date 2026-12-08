@@ -12,8 +12,8 @@ export interface EtfNav {
   /** The last published (official) NAV, usually the previous trading day's. */
   prevNav: number | null
   /**
-   * Units outstanding (受益權單位數) and today's change, inferred from magnitudes (0050:
-   * 26.6 billion, +21 million); not checked against an issuer's own figures.
+   * Units outstanding (已發行受益權單位總數) and the change from the previous day, as the issuer
+   * publishes them (verified 2026-12-08 against Yuanta's 0050 PCF: 26,618,500,000, +21,000,000).
    */
   units: number | null
   unitsChange: number | null

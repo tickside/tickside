@@ -59,6 +59,7 @@ export function normalizeAfterHoursOddLots(
     if (!id || time === null || time > now + 60_000) continue
     result[id] = {
       price: positive(row.oz),
+      prevClose: positive(row.y),
       volume: positive(row.ov),
       bid: positive(row.ob),
       ask: positive(row.oa),

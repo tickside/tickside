@@ -125,6 +125,8 @@ function onEmptyDrop() {
 <template>
   <section>
     <GroupTabs :view-label="view.label" @manage="emit('manage')" />
+    <!-- Above the rows: under a long list it went unnoticed (owner 2026-12-08). -->
+    <ExtendedHoursPrompt v-if="offerExtended" />
     <p
       v-if="items.length === 0"
       class="px-3 py-10 text-center text-xs text-muted-foreground transition-colors"
@@ -148,6 +150,5 @@ function onEmptyDrop() {
       :figures-loading="extras.isLoading.value"
       @open="emit('open', $event)"
     />
-    <ExtendedHoursPrompt v-if="offerExtended" />
   </section>
 </template>
