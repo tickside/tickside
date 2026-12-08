@@ -8,15 +8,18 @@ import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { useIntradayCandles } from '@/queries/candles'
 import { useMarketCalendars } from '@/queries/calendars'
+import { extendedIds, useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuoteExtrasList } from '@/queries/fundamentals'
 import { useQuotes } from '@/queries/quotes'
 import { useDailyReferences } from '@/queries/technical'
 import { useSettings } from '@/stores/settings'
+import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
 import { endInstrumentDrag, instrumentDrag, isForeignDrag, leftArea } from '@/ui/instrument-drag'
 
 import { dropIntoGroup } from './actions'
 import { columnsNeed, resolveView, viewColumns, type RowData } from './columns'
+import ExtendedHoursPrompt from './ExtendedHoursPrompt.vue'
 import GroupTabs from './GroupTabs.vue'
 import { sortItems } from './sort'
 import WatchlistTable from './WatchlistTable.vue'
@@ -32,8 +35,20 @@ const view = computed(() =>
 )
 const columns = computed(() => viewColumns(view.value, customIds.value))
 
-// Only the data the visible columns need is fetched.
-const quotes = useQuotes(items)
+// Only the data the visible columns need is fetched. US rows show their extended-hours trade.
+const quotes = useQuotes(items, { extended: true })
+
+// A group with US securities offers their extended-hours prices once (ADR 0016).
+const ui = useUi()
+const hasUs = computed(() => extendedIds(items.value).length > 0)
+const nasdaq = useNasdaqAccess(hasUs)
+const offerExtended = computed(
+  () =>
+    hasUs.value &&
+    nasdaq.known.value &&
+    !nasdaq.granted.value &&
+    !ui.state.value.nasdaqPromptDismissed,
+)
 const intraday = useIntradayCandles(items, () => columnsNeed(columns.value, 'intraday'))
 const daily = useDailyReferences(items, () => columnsNeed(columns.value, 'daily'))
 const extras = useQuoteExtrasList(items, () => columnsNeed(columns.value, 'extras'))
@@ -133,5 +148,6 @@ function onEmptyDrop() {
       :figures-loading="extras.isLoading.value"
       @open="emit('open', $event)"
     />
+    <ExtendedHoursPrompt v-if="offerExtended" />
   </section>
 </template>

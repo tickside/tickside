@@ -7,6 +7,7 @@ import { cn } from '@/ui/cn'
 import PageHeader from '@/ui/page/PageHeader.vue'
 
 import BackupSection from './BackupSection.vue'
+import ExtendedHoursSection from './ExtendedHoursSection.vue'
 
 /**
  * Preferences that follow the account (`stores/settings`), applied at once by `app/theme.ts`,
@@ -76,6 +77,7 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
         </div>
       </div>
     </section>
+    <ExtendedHoursSection />
     <BackupSection :surface="props.surface" @open-sidepanel="emit('openSidepanel')" />
   </article>
 </template>

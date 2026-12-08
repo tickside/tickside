@@ -83,6 +83,7 @@
     - **選用權限**（[ADR 0014](../decisions/0014-optional-host-permissions.md)）：瀏覽器 API 在 `platform/permissions.ts`（`hasHostAccess`、`requestHostAccess`、`onPermissionsChanged`）。`useTdccAccess` 把「有沒有權限」做成一個 query，任何頁面授予或撤銷時（`permissions.onAdded`／`onRemoved`）都會重查；`request()` 一定要在點擊的處理函式裡、任何 `await` 之前呼叫。每個請求前 queryFn 都再用 `permissions.contains` 檢查一次，沒有權限時丟 `TdccAccessError`，畫面回到說明與授權按鈕。
   - 載入與快取見 performance.md「籌碼分頁」「大型資料」。
 - **盤中衍生數字**：外盤比、昨量、今/昨量用 core `compute/quote-metrics.ts` 的 `intradayFigures`，自選的盤中欄位與詳情頁的報價統計共用，所以兩邊對「什麼時候不顯示、為什麼」說法一致。期貨在日盤以外，今量只有夜盤、昨量是最近的日盤，所以不給今/昨量；判斷依 core 的 `latestFuturesSession`，會傳入休市日。擴充功能每分鐘用 `useNow` 重算一次時間。52 週高低（`week52Range`）、期貨價差的配對（`domain/futures.ts`）也在 core，擴充功能只組裝。
+- **美股延長時段**（[ADR 0016](../decisions/0016-us-extended-hours.md)）：只有顯示它的畫面選用 `useQuotes(ids, { extended: true })`，目前是自選清單（`WatchlistPanel.vue`）與詳情頁（`InstrumentDetail.vue`）；置頂、提醒、排行沒有選用，不會為它們查 Nasdaq。顯示用的文字（時段、價格、相對正規收盤的漲跌幅、台北時間的成交時間、hover 說明）統一由 `ui/extended-hours.ts` 的 `extendedView` 產生（有單元測試）。詳情頁標題有延長時段成交時，副標的市場狀態用 `useMarketPhases()` 的 `phaseOf(id, { extended: true })`（「盤前／盤後／夜間」）；自選列改由成交所屬的時段取代市場狀態；其餘照舊只看正規時段。授權入口是 `features/watchlist/ExtendedHoursPrompt.vue`（清單最下方，可「不再提示」，存在 `ui.nasdaqPromptDismissed`）與設定頁的 `features/settings/ExtendedHoursSection.vue`；`useNasdaqAccess().request()` 和 TDCC 一樣要在 click 裡、任何 `await` 之前呼叫。版面與文案規則見 DESIGN.md「美股延長時段」。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 
 ## 樣式與設計 token

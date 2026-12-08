@@ -57,7 +57,9 @@
    - 第 1 步 `MARKETS.us` 多段時段**完成（2026-12-08）**：盤前、盤後、夜間，夜間跟著下一個交易日；預設只看正規時段，所以既有行為不變。MCP 的 `get_market_status` 標出延長時段。
    - 第 2 步 Nasdaq 來源**完成（2026-12-08）**：`fetchNasdaqExtended`（data-sources §1.4），`services/quotes` 在美股正規時段以外附上 `Quote.extended`；MCP 的 `get_quotes` 回 `extendedHours`。`market-info` 沒有接（只用來核對時段，需要時再加）。
    - 第 3 步資料層**完成（2026-12-08）**：選用權限 `https://api.nasdaq.com/*`、`useNasdaqAccess`、`useExtendedTrades`（`queries/extended-quotes.ts`），`useQuotes(ids, { extended: true })` 選用後，美股報價在有權限時帶 `extended`（目前沒有畫面選用）。輪詢規則見 ADR 0016。
-   - 下一步：介面（designer）。自選列第二行與詳情標題顯示 `extended`（這些畫面改用 `{ extended: true }`）；有美股又沒有權限時，說明用途並讓使用者點一下授權（`useNasdaqAccess().request` 要直接在 click 裡呼叫）。
+   - 介面**完成（2026-12-08）**：自選列第二行與詳情標題的延長時段價格；授權入口在清單最後一列之後（可「不再提示」），設定頁一律有「美股盤前、盤後與夜間」區塊。designer 延伸的規則（成交時間用台北時間、11 px 層級、自選列依寬度省略價格與代號、詳情標題第三行、提示位置）待使用者確認，見 DESIGN.md「美股延長時段」。
+     - 開放問題：授權提示放在清單最後，長清單看不到，要不要搬到上方；置頂區、提醒總覽、排行要不要顯示延長時段價格。
+     - [未驗證] 真實 Nasdaq 回應下的畫面（headless Chromium 被 Nasdaq 擋，截圖用的是錄製格式的假回應）；Chrome 權限對話框的授權、拒絕、撤銷再授權；在 popup 裡授權時 popup 會不會因對話框失焦而關閉。要在真實 Chrome 走一次。
 4. 深化第二期：基本分頁（月營收、EPS、股利、行事曆、本益比河流）、注意股與處置股、分價量表、概念股與集團股。
 5. frontier §5.3 的大項：逐項估算成本後再做。
 6. K 線畫線（5）。

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp, ArrowUpDown, Bell, Ellipsis } from '@lucide/vue'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 
 import type { TechnicalSnapshot } from '@tickside/core/compute/technical'
@@ -13,6 +14,7 @@ import { useMarketPhases } from '@/queries/market-phase'
 import { useAlerts } from '@/stores/alerts'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import { extendedView } from '@/ui/extended-hours'
 import {
   endInstrumentDrag,
   instrumentDrag,
@@ -52,15 +54,20 @@ const emit = defineEmits<{ open: [id: InstrumentId] }>()
 const watchlist = useWatchlist()
 const alerts = useAlerts()
 const phaseOf = useMarketPhases()
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
 
 const rows = computed(() =>
   props.items.map((id) => {
+    const quote = props.quotes[id]
+    // A US row with an extended-hours trade (ADR 0016) shows its session instead of a status.
+    const extended = quote ? extendedView(id, quote, now.value) : null
     const phase = phaseOf.value(id)
     return {
       id,
-      ...displayLabel(id, props.quotes[id]?.name),
+      ...displayLabel(id, quote?.name),
       // Only off-session markets are labelled; a trading row needs no badge.
       status: phase.trading ? null : phase.label,
+      extended,
     }
   }),
 )
@@ -253,17 +260,44 @@ const indicator = computed(() => {
       >
         <!-- The ⋯ overlays the end of the name cell on hover or focus: it takes no width at rest
              and never covers the figures. -->
-        <div role="cell" class="relative min-w-0 flex-1">
+        <div role="cell" class="@container/name relative min-w-0 flex-1">
           <div class="min-w-0">
             <div class="truncate text-sm font-medium">{{ row.name }}</div>
-            <div class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground">
-              <span>{{ row.code }}</span>
-              <span v-if="row.status">{{ row.status }}</span>
+            <div
+              class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+              :title="row.extended?.hint"
+            >
+              <!-- Beside an extended trade the code gives way first in a narrow name cell: the
+                   name above still says which stock it is. -->
+              <span :class="row.extended && 'sr-only @[7.5rem]/name:not-sr-only'">{{
+                row.code
+              }}</span>
+              <span v-if="row.status && !row.extended">{{ row.status }}</span>
+              <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
+                   move is what the line is for. -->
               <Bell
                 v-if="alerts.watched.value.has(row.id)"
-                class="size-3 self-center text-primary"
+                :class="
+                  cn(
+                    'size-3 shrink-0 self-center text-primary',
+                    row.extended && 'sr-only @[7.5rem]/name:not-sr-only',
+                  )
+                "
                 aria-label="有提醒"
               />
+              <!-- US extended hours (ADR 0016): the session the trade fell in (it stands in for
+                   the market status), its price and the move from the close in the price column,
+                   a step below the regular figures. The price needs a 9.5rem name cell; the
+                   line's hover text always has it. -->
+              <span v-if="row.extended" class="flex gap-1">
+                <!-- Below 5rem (a 380 px panel with extra columns) only the move fits; the
+                     session stays for screen readers and in the hover text. -->
+                <span class="sr-only @[5rem]/name:not-sr-only">{{ row.extended.session }}</span>
+                <span class="sr-only text-muted-foreground @[9.5rem]/name:not-sr-only">{{
+                  row.extended.price
+                }}</span>
+                <span :class="row.extended.tone">{{ row.extended.percent }}</span>
+              </span>
             </div>
           </div>
           <button

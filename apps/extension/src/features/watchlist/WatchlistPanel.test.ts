@@ -9,6 +9,7 @@ import type { QuoteExtras } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 import { useSettings } from '@/stores/settings'
+import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
 
 import WatchlistPanel from './WatchlistPanel.vue'
@@ -70,6 +71,14 @@ vi.mock('@tickside/core/data/sources/yahoo/stock-list', () => ({
 vi.mock('@/queries/quotes', () => ({
   useQuotes: () => ({ data: quotes, isLoading: ref(false), errors: ref({}) }),
 }))
+const access = vi.hoisted(() => ({ granted: false }))
+const requestHostAccess = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
+vi.mock('@/platform/permissions', () => ({
+  NASDAQ_ORIGINS: ['https://api.nasdaq.com/*'],
+  hasHostAccess: async () => access.granted,
+  requestHostAccess,
+  onPermissionsChanged: () => () => {},
+}))
 vi.mock('@/queries/candles', () => ({ useIntradayCandles: () => ({ data: ref(undefined) }) }))
 vi.mock('@/queries/technical', () => ({ useDailyReferences: () => ({ data: ref(undefined) }) }))
 vi.mock('@/queries/calendars', () => ({
@@ -77,14 +86,14 @@ vi.mock('@/queries/calendars', () => ({
     computed(() => ({ tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() })),
 }))
 
-async function setUp(view: string) {
+async function setUp(view: string, ids: readonly InstrumentId[] = IDS) {
   const settings = useSettings()
   const watchlist = useWatchlist()
   await Promise.all([settings.ready, watchlist.ready])
   settings.set('watchlistView', view)
   const group = watchlist.activeGroup.value!
   for (const id of group.items) watchlist.remove(id)
-  for (const id of IDS) watchlist.add(id)
+  for (const id of ids) watchlist.add(id)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = mount(WatchlistPanel, {
     global: { plugins: [[VueQueryPlugin, { queryClient: client }]] },
@@ -125,5 +134,98 @@ describe('WatchlistPanel 盤中 columns', () => {
     // The future's night volume is not set against its day session: no ratio.
     expect(cellsOf(wrapper, '台指期').slice(3)).toEqual(['53%', '—'])
     wrapper.unmount()
+  })
+})
+
+describe('WatchlistPanel US extended hours', () => {
+  // Tuesday 2026-12-08 07:00 in New York: 盤前. NVDA closed Monday at 180 and trades at 181.80.
+  const NVDA: InstrumentId = 'us:NVDA'
+  beforeEach(() => {
+    fakeBrowser.reset()
+    access.granted = false
+    // The UI store outlives a test: a dismissal in one would hide the offer in the next.
+    useUi().set('nasdaqPromptDismissed', false)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-08T12:00:00Z'))
+    quotes.value['us:NVDA'] = {
+      ...quote(NVDA, '輝達', 1),
+      price: 180,
+      prevClose: 175,
+      time: Date.UTC(2026, 11, 7, 21, 0),
+      extended: { session: '盤前', price: 181.8, change: 1.8, time: Date.UTC(2026, 11, 8, 11, 58) },
+    }
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    delete quotes.value['us:NVDA']
+  })
+
+  it('puts the extended trade on the code line, named by the session it fell in', async () => {
+    const wrapper = await setUp('trend', [NVDA])
+    const name = wrapper.get('li[role="row"][aria-label="輝達"] [role="cell"]').text()
+    // The trade's session stands in for the market status (未開盤 at this hour).
+    expect(name).toContain('盤前')
+    expect(name).not.toContain('未開盤')
+    // The move is from the close on screen (180), not the previous close.
+    expect(name).toContain('181.80')
+    expect(name).toContain('+1.00%')
+    wrapper.unmount()
+  })
+
+  it('names the session of the trade, not the market’s state now', async () => {
+    // Saturday 2026-12-12: the market is shut, the last trade was Friday's post-market.
+    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'))
+    quotes.value['us:NVDA'] = {
+      ...quotes.value['us:NVDA']!,
+      time: Date.UTC(2026, 11, 11, 21, 0),
+      extended: { session: '盤後', price: 181.8, change: 1.8, time: Date.UTC(2026, 11, 12, 0, 58) },
+    }
+    const wrapper = await setUp('trend', [NVDA])
+    const name = wrapper.get('li[role="row"][aria-label="輝達"] [role="cell"]').text()
+    expect(name).toContain('盤後')
+    expect(name).not.toContain('休市')
+    wrapper.unmount()
+  })
+
+  it('asks for the permission straight from the click and says so when declined', async () => {
+    const { promise, resolve: answer } = Promise.withResolvers<boolean>()
+    requestHostAccess.mockReturnValue(promise)
+    const wrapper = await setUp('trend', [NVDA])
+    const prompt = wrapper.get('section[aria-label="美股盤前、盤後與夜間的價格"]')
+    void prompt
+      .findAll('button')
+      .find((b) => b.text() === '允許')!
+      .trigger('click')
+    // Before anything is awaited: the browser grants the prompt only within the click.
+    expect(requestHostAccess).toHaveBeenCalledTimes(1)
+    answer(false)
+    await flushPromises()
+    expect(prompt.text()).toContain('沒有取得授權')
+    wrapper.unmount()
+  })
+
+  it('offers the Nasdaq permission under a group with US securities until turned down', async () => {
+    const wrapper = await setUp('trend', [NVDA])
+    const prompt = () => wrapper.find('section[aria-label="美股盤前、盤後與夜間的價格"]')
+    expect(prompt().exists()).toBe(true)
+    await prompt()
+      .findAll('button')
+      .find((b) => b.text() === '不再提示')!
+      .trigger('click')
+    expect(prompt().exists()).toBe(false)
+    expect(useUi().state.value.nasdaqPromptDismissed).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('does not offer it once granted, or without US securities', async () => {
+    access.granted = true
+    const granted = await setUp('trend', [NVDA])
+    expect(granted.find('section[aria-label="美股盤前、盤後與夜間的價格"]').exists()).toBe(false)
+    granted.unmount()
+
+    access.granted = false
+    const taiwan = await setUp('trend')
+    expect(taiwan.find('section[aria-label="美股盤前、盤後與夜間的價格"]').exists()).toBe(false)
+    taiwan.unmount()
   })
 })

@@ -21,6 +21,7 @@ import { useQuotes } from '@/queries/quotes'
 import { useDailyReferences } from '@/queries/technical'
 import { useAlerts } from '@/stores/alerts'
 import { useUi } from '@/stores/ui'
+import { extendedView } from '@/ui/extended-hours'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
@@ -105,10 +106,14 @@ const tab = computed({
 
 // A future's 價差 (in 走勢) compares it with its index and other month: they join this one
 // request, so the contract is fetched once and the spread uses the same price as the header.
-const quotes = useQuotes(() => [
-  props.instrumentId,
-  ...(tab.value === 'intraday' ? spreadPeersOf(props.instrumentId) : []),
-])
+const quotes = useQuotes(
+  () => [
+    props.instrumentId,
+    ...(tab.value === 'intraday' ? spreadPeersOf(props.instrumentId) : []),
+  ],
+  // A US security's header shows its last extended-hours trade (ADR 0016).
+  { extended: true },
+)
 const quote = computed(() => quotes.data.value[props.instrumentId])
 const label = computed(() => displayLabel(props.instrumentId, quote.value?.name))
 const market = computed(() => marketOf(props.instrumentId))
@@ -155,6 +160,14 @@ const summary = computed(() => {
 // 昨量 and 今/昨量; whether a future is in its night session is re-checked every minute.
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
 const calendars = useMarketCalendars()
+// The last US extended-hours trade, a line under the regular figures it never replaces.
+const extended = computed(() =>
+  quote.value ? extendedView(props.instrumentId, quote.value, now.value) : null,
+)
+const phase = computed(() =>
+  phaseOf.value(props.instrumentId, { extended: extended.value !== null }),
+)
+
 const figures = computed(() =>
   extras.data.value
     ? intradayFigures(
@@ -189,19 +202,31 @@ const week52 = computed(() => {
   <TabsRoot v-model="tab" as="article" class="flex min-h-full flex-col">
     <!-- Header and tabs stay in view while a tab's content scrolls. -->
     <!-- pt-2: with the search bar folded away, the header would otherwise touch the top edge. -->
-    <div v-show="!maximized" class="sticky top-0 z-[2] bg-background pt-2">
+    <div v-show="!maximized" class="@container/header sticky top-0 z-[2] bg-background pt-2">
       <PageHeader :title="label.name" @back="emit('back')">
         <template #subtitle>
           <span>{{ label.code }}</span>
           <span>{{ market.label }}</span>
           <span v-if="extras.data.value?.sector">{{ extras.data.value.sector }}</span>
-          <span>{{ phaseOf(instrumentId).label }}</span>
+          <span>{{ phase.label }}</span>
         </template>
         <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
           <div class="text-xl font-semibold">{{ formatPriceOf(instrumentId, quote.price) }}</div>
           <div class="text-xs font-medium">
             {{ formatChangeOf(instrumentId, change(quote), quote.prevClose) }}
             {{ formatPercent(changeRatio(quote)) }}
+          </div>
+          <!-- Extended hours: 11 px and 400 against the regular 20 px and 12 px 500; only the move
+               keeps a trend colour. The trade time shows only where the name is not squeezed (the hover has it). -->
+          <div
+            v-if="extended"
+            class="flex justify-end gap-1 text-2xs whitespace-nowrap text-subtle-foreground"
+            :title="extended.hint"
+          >
+            <span>{{ extended.session }}</span>
+            <span class="hidden @[30rem]/header:inline">{{ extended.stamp }}</span>
+            <span class="text-muted-foreground">{{ extended.price }}</span>
+            <span :class="extended.tone">{{ extended.percent }}</span>
           </div>
         </div>
         <div v-else-if="!quotes.errors.value.mis && !quotes.errors.value.yahoo" class="space-y-1.5">

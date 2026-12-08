@@ -33,6 +33,11 @@ export interface UiState {
   institutionalPeriod: string | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
+  /**
+   * The watchlist's offer of US extended-hours prices (the optional Nasdaq permission, ADR 0016)
+   * was turned down here; Settings still offers it.
+   */
+  nasdaqPromptDismissed: boolean
 }
 
 export const DEFAULT_UI_STATE: UiState = {
@@ -47,6 +52,7 @@ export const DEFAULT_UI_STATE: UiState = {
   marketChipsTab: null,
   institutionalPeriod: null,
   alertsSeenAt: null,
+  nasdaqPromptDismissed: false,
 }
 
 const KEY = 'ui'
@@ -67,6 +73,7 @@ const uiSchema = z.object({
   marketChipsTab: text,
   institutionalPeriod: text,
   alertsSeenAt: z.optional(z.nullable(z.number())),
+  nasdaqPromptDismissed: z.optional(z.boolean()),
 })
 
 export async function loadUiState(): Promise<UiState> {
@@ -85,9 +92,24 @@ export async function loadUiState(): Promise<UiState> {
     marketChipsTab: stored.marketChipsTab ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
+    nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
   }
 }
 
-export async function saveUiState(state: UiState): Promise<void> {
-  await writeKeys('local', { [KEY]: { v: 1, ...state } })
+/**
+ * Writes the fields this page changed since `previous` over what is stored now, so a field another
+ * open page changed meanwhile (the popup's 不再提示 while the side panel is open) is not written
+ * back with this page's stale copy. Pages do not follow each other's UI state live: each keeps
+ * its own group, section and tab.
+ */
+export async function saveUiState(state: UiState, previous?: UiState): Promise<void> {
+  let next = state
+  if (previous) {
+    const before = new Map<string, unknown>(Object.entries(previous))
+    const changed = Object.fromEntries(
+      Object.entries(state).filter(([key, value]) => before.get(key) !== value),
+    )
+    next = { ...(await loadUiState()), ...changed }
+  }
+  await writeKeys('local', { [KEY]: { v: 1, ...next } })
 }
