@@ -10,26 +10,21 @@ import {
   fetchTwseValuation,
 } from '@tickside/core/data/sources/twse/fundamentals'
 import { fetchYahooQuoteExtras } from '@tickside/core/data/sources/yahoo/stock-list'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { isQuoteWindow } from '@tickside/core/domain/market'
+import { isIndex, venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
 
-import { useMarketCalendars, type MarketCalendars } from './calendars'
+import { usePollWhileOpen } from './poll'
 
 const EXTRAS_POLL_MS = 15_000
 const DAILY_STALE_MS = 6 * 60 * 60_000
 
 /** Average price, inside/outside volume, turnover… refreshed every 15 s while the market moves. */
 export function useQuoteExtras(id: MaybeRefOrGetter<InstrumentId>) {
-  const calendars = useMarketCalendars()
   return useQuery({
     queryKey: computed(() => ['quote-extras', toValue(id)] as const),
     queryFn: async ({ signal }) =>
       (await fetchYahooQuoteExtras([toValue(id)], signal))[toValue(id)] ?? null,
     staleTime: EXTRAS_POLL_MS,
-    refetchInterval: () => {
-      const venue = venueOf(toValue(id))
-      return isQuoteWindow(venue, new Date(), calendars.value[venue]) ? EXTRAS_POLL_MS : false
-    },
+    refetchInterval: usePollWhileOpen(EXTRAS_POLL_MS, () => [venueOf(toValue(id))]),
   })
 }
 
@@ -39,21 +34,13 @@ export const extrasKeys = {
 }
 
 /**
- * Polling interval while a Taiwan market in the list can move, else `false`. US rows are left
- * out: Yahoo's stockList has none of the 盤中 figures for them (verified 2026-12-08: AAPL's
- * `avgPrice`, `inMarket`, `outMarket` and `previousVolume` are all null), so the US session alone
- * would refetch the whole list for nothing.
+ * The venues whose sessions keep a list's 盤中 figures moving. US rows are left out: Yahoo's
+ * stockList has none of the figures for them (verified 2026-12-08: AAPL's `avgPrice`,
+ * `inMarket`, `outMarket` and `previousVolume` are all null), so the US session alone would
+ * refetch the whole list for nothing.
  */
-export function extrasPollInterval(
-  ids: readonly InstrumentId[],
-  calendars: MarketCalendars,
-  now = new Date(),
-): number | false {
-  const open = ids.some((id) => {
-    const venue = venueOf(id)
-    return venue !== 'us' && isQuoteWindow(venue, now, calendars[venue])
-  })
-  return open ? EXTRAS_POLL_MS : false
+export function extrasVenues(ids: readonly InstrumentId[]): Venue[] {
+  return [...new Set(ids.map(venueOf))].filter((venue) => venue !== 'us')
 }
 
 /**
@@ -64,7 +51,6 @@ export function useQuoteExtrasList(
   ids: MaybeRefOrGetter<readonly InstrumentId[]>,
   enabled: MaybeRefOrGetter<boolean>,
 ) {
-  const calendars = useMarketCalendars()
   return useQuery({
     queryKey: computed(() => extrasKeys.list(toValue(ids))),
     queryFn: ({ signal }) => fetchYahooQuoteExtras(toValue(ids), signal),
@@ -72,7 +58,7 @@ export function useQuoteExtrasList(
     staleTime: EXTRAS_POLL_MS,
     // Adding one instrument refetches the list; keep the other rows' values meanwhile.
     placeholderData: keepPreviousData,
-    refetchInterval: () => extrasPollInterval(toValue(ids), calendars.value),
+    refetchInterval: usePollWhileOpen(EXTRAS_POLL_MS, () => extrasVenues(toValue(ids))),
   })
 }
 

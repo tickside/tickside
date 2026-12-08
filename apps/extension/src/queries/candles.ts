@@ -5,9 +5,9 @@ import { realignFuturesNights } from '@tickside/core/compute/futures-night'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
 import type { CandlePeriod } from '@tickside/core/domain/candle'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { isQuoteWindow } from '@tickside/core/domain/market'
 
-import { useMarketCalendars, type MarketCalendars } from './calendars'
+import { useMarketCalendars } from './calendars'
+import { usePollWhileOpen } from './poll'
 
 /** Bars change at most once a minute (the last bar), whatever the period. */
 export const CANDLE_POLL_MS = 60_000
@@ -15,15 +15,6 @@ export const CANDLE_POLL_MS = 60_000
 export const candleKeys = {
   list: (period: CandlePeriod, ids: readonly InstrumentId[]) =>
     ['candles', period, ids.toSorted().join('|')] as const,
-}
-
-function pollWhileOpen(ids: readonly InstrumentId[], calendars: MarketCalendars) {
-  const now = new Date()
-  const open = ids.some((id) => {
-    const venue = venueOf(id)
-    return isQuoteWindow(venue, now, calendars[venue])
-  })
-  return open ? CANDLE_POLL_MS : false
 }
 
 /**
@@ -42,7 +33,7 @@ export function useCandles(
     enabled: computed(() => toValue(enabled) && toValue(ids).length > 0),
     staleTime: CANDLE_POLL_MS,
     placeholderData: keepPreviousData,
-    refetchInterval: () => pollWhileOpen(toValue(ids), calendars.value),
+    refetchInterval: usePollWhileOpen(CANDLE_POLL_MS, () => toValue(ids).map(venueOf)),
     // Futures minute bars come back with misdated night sessions (compute/futures-night.ts).
     select: (data) => realignFuturesNights(data, toValue(period), calendars.value.fut ?? new Set()),
   })

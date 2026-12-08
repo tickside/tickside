@@ -2,10 +2,9 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { fetchYahooRanking } from '@tickside/core/data/sources/yahoo/rank'
-import { isQuoteWindow } from '@tickside/core/domain/market'
 import type { RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 
-import { useMarketCalendars } from './calendars'
+import { usePollWhileOpen } from './poll'
 
 const LIVE_POLL_MS = 30_000
 /** Institutional rankings are published once a day, after the close. */
@@ -16,14 +15,11 @@ export function useRanking(
   kind: MaybeRefOrGetter<RankingKind>,
   market: MaybeRefOrGetter<RankingMarket>,
 ) {
-  const calendars = useMarketCalendars()
+  const live = usePollWhileOpen(LIVE_POLL_MS, ['tse'])
   return useQuery({
     queryKey: computed(() => ['ranking', toValue(kind), toValue(market)] as const),
     queryFn: ({ signal }) => fetchYahooRanking(toValue(kind), toValue(market), signal),
     staleTime: computed(() => (INSTITUTIONAL.has(toValue(kind)) ? 60 * 60_000 : LIVE_POLL_MS)),
-    refetchInterval: () => {
-      if (INSTITUTIONAL.has(toValue(kind))) return false
-      return isQuoteWindow('tse', new Date(), calendars.value.tse) ? LIVE_POLL_MS : false
-    },
+    refetchInterval: computed(() => (INSTITUTIONAL.has(toValue(kind)) ? false : live.value)),
   })
 }

@@ -2,11 +2,10 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { isQuoteWindow } from '@tickside/core/domain/market'
 import { mergeNewer, type Quote } from '@tickside/core/domain/quote'
 import { fetchQuoteGroup, quoteSourceOf, type QuoteSource } from '@tickside/core/services/quotes'
 
-import { useMarketCalendars, type MarketCalendars } from './calendars'
+import { usePollWhileOpen } from './poll'
 
 export const QUOTE_POLL_MS = 5_000
 
@@ -20,11 +19,7 @@ export const quoteKeys = {
     ['quotes', source, ids.toSorted().join('|')] as const,
 }
 
-function useSourceQuotes(
-  source: QuoteSource,
-  ids: ComputedRef<InstrumentId[]>,
-  calendars: ComputedRef<MarketCalendars>,
-) {
+function useSourceQuotes(source: QuoteSource, ids: ComputedRef<InstrumentId[]>) {
   const queryClient = useQueryClient()
   const key = computed(() => quoteKeys.list(source, ids.value))
 
@@ -38,14 +33,7 @@ function useSourceQuotes(
     // A remount (navigation, dev HMR) within one poll interval reuses the cache instead of
     // firing another request.
     staleTime: QUOTE_POLL_MS,
-    refetchInterval: () => {
-      const now = new Date()
-      const inWindow = ids.value.some((id) => {
-        const venue = venueOf(id)
-        return isQuoteWindow(venue, now, calendars.value[venue])
-      })
-      return inWindow ? QUOTE_POLL_MS : false
-    },
+    refetchInterval: usePollWhileOpen(QUOTE_POLL_MS, () => ids.value.map(venueOf)),
     placeholderData: keepPreviousData,
   })
 }
@@ -60,16 +48,13 @@ export function useQuotes(ids: MaybeRefOrGetter<readonly InstrumentId[]>) {
     for (const id of toValue(ids)) groups[quoteSourceOf(id)].push(id)
     return groups
   })
-  const calendars = useMarketCalendars()
   const mis = useSourceQuotes(
     'mis',
     computed(() => bySource.value.mis),
-    calendars,
   )
   const yahoo = useSourceQuotes(
     'yahoo',
     computed(() => bySource.value.yahoo),
-    calendars,
   )
 
   return {
