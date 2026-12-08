@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import misFixture from '../../tests/fixtures/mis/stock-info.json'
+import taifexDay from '../../tests/fixtures/taifex/mis-quote-list-txf-day.json'
 import yahooIndices from '../../tests/fixtures/yahoo/stock-list-indices.json'
-import { fetchQuoteBatch, quoteSourceOf } from './quotes'
+import yahooQuotes from '../../tests/fixtures/yahoo/stock-list.json'
+import { fetchQuoteBatch, fetchQuoteGroup, futuresSessionAt, quoteSourceOf } from './quotes'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -63,5 +65,68 @@ describe('fetchQuoteBatch', () => {
     expect(batch.failed).toEqual([
       { source: 'mis', ids: ['tse:2330'], reason: '[mis] http: HTTP 503' },
     ])
+  })
+})
+
+const at = (time: string) => futuresSessionAt(new Date(`2026-12-08T${time}+08:00`))
+
+describe('futuresSessionAt', () => {
+  it('is the day session from 08:45 until the night session opens at 15:00', () => {
+    expect(at('08:44:00')).toBe('night')
+    expect(at('08:45:00')).toBe('day')
+    expect(at('14:50:00')).toBe('day')
+    expect(at('15:00:00')).toBe('night')
+    expect(at('02:00:00')).toBe('night')
+  })
+})
+
+describe('fetchQuoteGroup: the 14:41–15:00 futures gap', () => {
+  // Yahoo's answer at 14:45: the near month with `"-"` for a price (roadmap, 2026-12-08).
+  const priceless = yahooQuotes.map((row) =>
+    row.symbol === 'WTX&' ? { ...row, price: { raw: '-', fmt: '-' } } : row,
+  )
+  const gapTime = new Date('2026-12-08T14:45:00+08:00')
+
+  function stub(taifex: () => Promise<Response>, yahoo: unknown = priceless) {
+    const calls: { host: string; body?: string }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const isTaifex = url.includes('mis.taifex')
+        calls.push({
+          host: isTaifex ? 'taifex' : 'yahoo',
+          body: typeof init?.body === 'string' ? init.body : undefined,
+        })
+        return isTaifex ? taifex() : json(yahoo)
+      }),
+    )
+    return calls
+  }
+
+  it("fills the price from TAIFEX's day session and keeps Yahoo's name", async () => {
+    const calls = stub(() => json(taifexDay))
+    const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&', 'us:AAPL'], undefined, gapTime)
+    expect(quotes['fut:WTX&']).toMatchObject({
+      price: 39_069,
+      prevClose: 38_911,
+      name: '台指期近一',
+    })
+    expect(calls.filter((c) => c.host === 'taifex')).toHaveLength(1)
+    expect(JSON.parse(calls.find((c) => c.host === 'taifex')!.body!)).toMatchObject({
+      MarketType: '0',
+      CID: 'TXF',
+    })
+  })
+
+  it("keeps Yahoo's priceless quote when TAIFEX fails", async () => {
+    stub(unavailable)
+    const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, gapTime)
+    expect(quotes['fut:WTX&']).toMatchObject({ price: null, prevClose: 42_022 })
+  })
+
+  it('does not ask TAIFEX when Yahoo has a price', async () => {
+    const calls = stub(() => json(taifexDay), yahooQuotes)
+    await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, gapTime)
+    expect(calls.map((c) => c.host)).toEqual(['yahoo'])
   })
 })

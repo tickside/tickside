@@ -54,7 +54,8 @@ packages/core/src/data/
 
 - 來源模組只碰一個端點。要用到兩個以上來源，或把資料接上計算時，寫在 `packages/core/src/services/`（[ADR 0013](../decisions/0013-core-services.md)）。
 - 現有的 services：
-  - `quotes.ts`：依市場分到 MIS 或 Yahoo；MIS 失敗時改用 Yahoo，結果裡註明用了備援。
+  - `quotes.ts`：依市場分到 MIS 或 Yahoo；MIS 失敗時改用 Yahoo，結果裡註明用了備援。Yahoo 對期貨沒有給價格時（14:41–15:00 的空窗），向期交所 MIS 補上該時段的最後成交；補不到就保留 Yahoo 的報價。
+  - `odd-lot.ts`：一檔的盤中零股與盤後零股（MIS 兩個請求，各自成敗）。
   - `directory.ts`：證券清單（固定項目、證交所、櫃買）。
   - `calendars.ts`：休市日（今年加明年；美股在本機計算）。
   - `market-overview.ts`：大盤快照。由五個部分組成，各自成功或失敗，用 `Part<T>` 表示。

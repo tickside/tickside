@@ -290,9 +290,12 @@ Content-Type: application/json
 ```
 
 - [已驗證 2026-12-03] 回傳 `RtData.QuoteList[]`，含臺指現貨與各月合約。
-- 欄位有 `CLastPrice`、`CRefPrice`、`CBidPrice1`、`CAskPrice1`、`CTotalVolume`、`OpenInterest` 等。
-- `MarketType` 的值：[推論] `0` 為日盤、`1` 為夜盤，待確認。
-- 目前沒有插件在用。可作為 Yahoo 期貨報價的備援或替代。
+- 欄位有 `CLastPrice`、`CRefPrice`、`COpenPrice`、`CHighPrice`、`CLowPrice`、`CTotalVolume`、`CCeilPrice`／`CFloorPrice`（漲跌停）、`CBidPrice1`／`CBidSize1`、`CAskPrice1`／`CAskSize1`、`OpenInterest`、`SettlementPrice`、`CTestPrice`／`CTestTime`（試撮）、`CDate`、`CTime`（`HHMMSS`）。全部是字串，`""` 與 `"0.00"` 都表示沒有值。
+- [已驗證 2026-12-08] `MarketType` `0` 是日盤、`1` 是夜盤。日盤列代號 `TXFL6-F`、夜盤 `TXFL6-M`；現貨列 `TXF-S`（日盤）、`TXF-P`（夜盤）。列依到期月份排序。夜盤的 `CRefPrice` 是日盤結算價（12/08 為 39,043）。
+- [已驗證 2026-12-08] **小台（`MXF`）的清單夾著週契約**（`MX2L6-F`，小臺指期 W2），排在月契約前面，所以近月要用 `^{CID}[A-L]\d-[FM]$` 只挑月契約。
+- 商品代號：[已驗證 2026-12-08] Yahoo `WTX`→`TXF`、`WMT`→`MXF`、`WTM`→`TMF`、`WTE`→`EXF`、`WTF`→`FXF`、`WXI`→`XIF`、`WGT`→`GTF`。
+- [推論] 夜盤的 `CDate` 是開盤那天（16:51 讀到 `20261208`），所以 15:00 之前的夜盤時間屬於隔天；未在午夜後實測。
+- tickside 用途：`data/sources/taifex/mis-quotes.ts`。Yahoo 對期貨回傳沒有價格時（14:41–15:00 的空窗，見 roadmap），`services/quotes.ts` 用它補上該時段的最後成交。
 
 ### 6.1 期交所 OpenAPI（盤後）
 

@@ -59,7 +59,7 @@
 - 設計審查的 P3（`.impeccable/critique/2026-12-04T07-48-05Z__src-app-app-vue.md` 的 F13–F25、F27，扣掉已順帶修掉的 F18、F20、F24）：基本分頁內容少、區塊標題重複分頁名、疊加頁面上底部區塊仍有底色、移除副圖沒有復原、toast 蓋住最後一列、分頁列＋不會直接改名、分時量柱太矮、群組分頁溢出沒有提示、popup 三個副圖時主圖太矮、證券清單在第一次輸入才抓、快捷鍵沒有彙總說明。
 - `.impeccable/surfaces/src-app-app-vue.md` 仍提到已改名的 `IndexStrip.vue`，下次跑 impeccable 時更新。
 - MCP 後續工具：類股與成分股、基本面與除權息、新聞（籌碼與大盤資料在 [plans/core-data.md](plans/core-data.md)）。多個 MCP 程序的限流不共享，見 [architecture/mcp.md](architecture/mcp.md)「開放問題」。
-- 台指期在日盤收盤後、夜盤開盤前顯示「—」：[已驗證 2026-12-08，每分鐘記錄 13:40–15:05] Yahoo `stockList` 對 `WTX&` 在 13:45 收盤後仍給最後成交價（`regularMarketTime` 停在 13:44:59），**14:41 起**回傳 `price: "-"`，15:00 夜盤開盤恢復。`marketStatus` 在 13:40 盤中就已經是 `close`（不可用來判斷時段；core 沒有用它）。應該保留最後的報價，或改用期交所 MIS（[core-surfaces-frontier](research/core-surfaces-frontier.md) §2.6 已驗證它有日盤、夜盤與試撮）。
+- 台指期在日盤收盤後、夜盤開盤前顯示「—」：Yahoo 從 14:41 起回傳 `price: "-"`，15:00 恢復（[已驗證 2026-12-08]）。**已處理**：`services/quotes.ts` 在 Yahoo 沒有期貨價格時改向期交所 MIS 補日盤收盤；[未驗證] 在真實的 14:41–15:00 空窗跑一次（下一個交易日）。
 
 ## 里程碑
 

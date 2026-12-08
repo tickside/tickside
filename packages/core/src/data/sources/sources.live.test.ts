@@ -12,6 +12,7 @@ import { fetchMisEtfNav } from './mis/etf-nav'
 import { fetchMisAfterHoursOddLots, fetchMisOddLots } from './mis/odd-lot'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
+import { fetchTaifexMisQuotes } from './taifex/mis-quotes'
 import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
 import { createTdccQuerySession } from './tdcc/query'
 import { fetchYahooHolderStats } from './yahoo/holder-stats'
@@ -71,6 +72,19 @@ describe('MIS ETF NAV (all_etf.txt)', () => {
     const navs = await fetchMisEtfNav(['tse:0050', 'otc:00679B'])
     expect(navs['tse:0050']?.estimatedNav).toBeGreaterThan(0)
     expect(navs['otc:00679B']?.estimatedNav).toBeGreaterThan(0)
+  })
+})
+
+describe('TAIFEX MIS quote list', () => {
+  it('quotes the near and next months of TX and MTX in both sessions', async () => {
+    const [day, night] = await Promise.all([
+      fetchTaifexMisQuotes([TX_NEAR, 'fut:WTX@', 'fut:WMT&'], 'day'),
+      fetchTaifexMisQuotes([TX_NEAR], 'night'),
+    ])
+    expect(day[TX_NEAR]?.prevClose).toBeGreaterThan(0)
+    expect(day['fut:WTX@']?.prevClose).toBeGreaterThan(0)
+    expect(day['fut:WMT&']?.prevClose).toBeGreaterThan(0)
+    expect(night[TX_NEAR]?.prevClose).toBeGreaterThan(0)
   })
 })
 

@@ -1,6 +1,12 @@
 import { fetchMisQuotes } from '../data/sources/mis/stock-info'
+import {
+  fetchTaifexMisQuotes,
+  hasTaifexQuote,
+  type FuturesSession,
+} from '../data/sources/taifex/mis-quotes'
 import { fetchYahooQuotes } from '../data/sources/yahoo/stock-list'
 import { venueOf, type InstrumentId } from '../domain/instrument'
+import { zonedClock } from '../domain/market'
 import type { Quote } from '../domain/quote'
 
 export type QuoteSource = 'mis' | 'yahoo'
@@ -38,9 +44,12 @@ export async function fetchQuoteGroup(
   source: QuoteSource,
   ids: InstrumentId[],
   signal?: AbortSignal,
+  now: Date = new Date(),
 ): Promise<QuoteGroup> {
   try {
-    return { quotes: await FETCHERS[source](ids, signal) }
+    const quotes = await FETCHERS[source](ids, signal)
+    if (source === 'yahoo') await fillFuturesGaps(quotes, signal, now)
+    return { quotes }
   } catch (error) {
     const to = FALLBACK[source]
     if (!to || signal?.aborted) throw error
@@ -83,6 +92,37 @@ export async function fetchQuoteBatch(
     }),
   )
   return batch
+}
+
+/** The TAIFEX session in progress, or the one that last closed: day 08:45–15:00 Taipei. */
+export function futuresSessionAt(now: Date): FuturesSession {
+  const { minutes } = zonedClock(now, 'Asia/Taipei')
+  return minutes >= 8 * 60 + 45 && minutes < 15 * 60 ? 'day' : 'night'
+}
+
+/**
+ * Yahoo drops the near-month futures price to `"-"` from 14:41 until the night session opens at
+ * 15:00 (roadmap, verified 2026-12-08). For futures Yahoo leaves without a price, ask TAIFEX's
+ * own quote page for the session's last trade. Best effort: a TAIFEX failure keeps Yahoo's quote.
+ */
+async function fillFuturesGaps(
+  quotes: Record<InstrumentId, Quote>,
+  signal: AbortSignal | undefined,
+  now: Date,
+): Promise<void> {
+  const gaps = Object.values(quotes)
+    .filter((quote) => quote.price === null && hasTaifexQuote(quote.id))
+    .map((quote) => quote.id)
+  if (gaps.length === 0) return
+  try {
+    const filled = await fetchTaifexMisQuotes(gaps, futuresSessionAt(now), signal)
+    for (const id of gaps) {
+      const taifex = filled[id]
+      if (taifex?.price != null) quotes[id] = { ...taifex, name: quotes[id]!.name }
+    }
+  } catch {
+    // Keep Yahoo's priceless quote; the next poll tries again.
+  }
 }
 
 /** `SourceError` messages already read `[source] kind: detail`. */
