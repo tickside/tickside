@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import type { Quote } from '@tickside/core/domain/quote'
+import { buildCondition, TEMPLATES } from '@/compute/alert-templates'
 import { useAlerts } from '@/stores/alerts'
 
 import AlertEditor from './AlertEditor.vue'
@@ -25,9 +26,11 @@ const QUOTE: Quote = {
   time: 0,
 }
 
-// Quotes and the security list come from the network: the editor only needs a fixed quote.
+// Quotes and the security list come from the network: the editor only needs a quote, which a
+// test may move.
+const quotes = ref<Record<string, Quote>>({ 'tse:2330': QUOTE })
 vi.mock('@/queries/quotes', () => ({
-  useQuotes: () => ({ data: ref({ 'tse:2330': QUOTE }) }),
+  useQuotes: () => ({ data: quotes }),
 }))
 vi.mock('@/queries/alert-history', () => ({
   useAlertHistory: () => ({
@@ -42,6 +45,15 @@ vi.mock('@/queries/directory', () => ({
   useLocalDirectory: () => ({ data: ref([]), isFetching: ref(false), isError: ref(false) }),
   useUsSearch: () => ({ data: ref([]), isFetching: ref(false) }),
 }))
+
+/** Numbers to store per unit: a fraction, against the template (漲幅 ≥ −2%), no number. */
+const SAMPLE_VALUES = {
+  percent: [0.25, -2],
+  price: [1234.5],
+  number: [7],
+  volume: [1500],
+  none: [null],
+} as const satisfies Record<string, readonly (number | null)[]>
 
 async function open(props: { alertId?: string; instrumentId?: 'tse:2330' }) {
   const wrapper = mount(AlertEditor, { props, attachTo: document.body })
@@ -160,4 +172,51 @@ describe('AlertEditor', () => {
     expect(other.text()).toContain('間隔 30 分鐘')
     other.unmount()
   })
+
+  it('switches an untouched price default by the quote it was filled at', async () => {
+    fakeBrowser.reset()
+    quotes.value = { 'tse:2330': QUOTE }
+    const editor = await open({ instrumentId: 'tse:2330' })
+    expect(editor.get<HTMLInputElement>('input[type="number"]').element.value).toBe('2285')
+    // The quote moves while the editor is open, then the user picks 以下.
+    quotes.value = { 'tse:2330': { ...QUOTE, price: 2240 } }
+    await flushPromises()
+    await editor.findAll('[aria-label="方向"] [role="radio"]')[1]!.trigger('click')
+    // One percent below the price now, on a tick: not a bound that already holds.
+    expect(editor.get<HTMLInputElement>('input[type="number"]').element.value).toBe('2215')
+    expect(editor.text()).not.toContain('目前已經符合')
+    editor.unmount()
+    quotes.value = { 'tse:2330': QUOTE }
+  })
+
+  it('saves every stored condition back unchanged when opened and saved', async () => {
+    fakeBrowser.reset()
+    const store = useAlerts()
+    await store.ready
+    for (const template of TEMPLATES) {
+      const params = template.param ? [...template.param.options, 2] : [undefined]
+      for (const value of SAMPLE_VALUES[template.input?.unit ?? 'none']) {
+        for (const param of params) {
+          const condition = buildCondition(template, value, param)
+          const id = store.add({
+            target: { kind: 'instruments', ids: ['tse:2330'] },
+            conditions: [condition],
+            repeat: 'daily',
+            cooldownMinutes: 10,
+          })
+          const editor = await open({ alertId: id })
+          await editor.get('form').trigger('submit')
+          await flushPromises()
+          // The template id names a failure.
+          expect({
+            template: template.id,
+            saved: editor.emitted('back') !== undefined,
+            conditions: store.find(id)!.conditions,
+          }).toStrictEqual({ template: template.id, saved: true, conditions: [condition] })
+          editor.unmount()
+          store.remove(id)
+        }
+      }
+    }
+  }, 60_000)
 })

@@ -252,57 +252,79 @@ describe('condition menu', () => {
 
 const defaults = (t: AlertTemplate) =>
   t.id === 'price-above' ? '2285' : t.id === 'price-below' ? '2235' : String(t.input?.default ?? '')
+/** Defaults after the quote moved from 2260 to 2240. */
+const movedDefaults = (t: AlertTemplate) =>
+  t.id === 'price-above' ? '2265' : t.id === 'price-below' ? '2215' : String(t.input?.default ?? '')
+
+const typed = (input: string, param = 5) => ({ input, param, filled: null })
 
 describe('switchDirection', () => {
   it('keeps a typed number and the window', () => {
+    expect(switchDirection(byId('surge'), byId('plunge'), typed('2.5', 3), defaults)).toEqual(
+      typed('2.5', 3),
+    )
+    expect(switchDirection(byId('ma-above'), byId('ma-below'), typed('1', 60), defaults)).toEqual(
+      typed('1', 60),
+    )
     expect(
-      switchDirection(byId('surge'), byId('plunge'), { input: '2.5', param: 3 }, defaults),
-    ).toEqual({ input: '2.5', param: 3 })
+      switchDirection(byId('range-high'), byId('range-low'), typed('', 250), defaults),
+    ).toEqual({ input: '', param: 250, filled: '' })
     expect(
-      switchDirection(byId('ma-above'), byId('ma-below'), { input: '1', param: 60 }, defaults),
-    ).toEqual({ input: '1', param: 60 })
-    expect(
-      switchDirection(byId('range-high'), byId('range-low'), { input: '', param: 250 }, defaults),
-    ).toEqual({ input: '', param: 250 })
-    expect(
-      switchDirection(
-        byId('price-above'),
-        byId('price-below'),
-        { input: '2400', param: 5 },
-        defaults,
-      ).input,
+      switchDirection(byId('price-above'), byId('price-below'), typed('2400'), defaults).input,
     ).toBe('2400')
   })
 
   it('moves an untouched default to the other direction’s default', () => {
     expect(
-      switchDirection(byId('rsi-high'), byId('rsi-low'), { input: '70', param: 6 }, defaults),
-    ).toEqual({ input: '30', param: 6 })
+      switchDirection(
+        byId('rsi-high'),
+        byId('rsi-low'),
+        { input: '70', param: 6, filled: '70' },
+        defaults,
+      ),
+    ).toEqual({ input: '30', param: 6, filled: '30' })
     expect(
       switchDirection(
         byId('price-above'),
         byId('price-below'),
-        { input: '2285', param: 5 },
+        { input: '2285', param: 5, filled: '2285' },
         defaults,
-      ).input,
-    ).toBe('2235')
+      ),
+    ).toEqual({ input: '2235', param: 5, filled: '2235' })
     // An emptied field starts from the default again.
     expect(
-      switchDirection(byId('change-up'), byId('change-down'), { input: ' ', param: 5 }, defaults)
-        .input,
+      switchDirection(byId('change-up'), byId('change-down'), typed(' '), defaults).input,
     ).toBe('3')
   })
 
+  it('knows the default by what was filled in, not by the quote now', () => {
+    // Filled at 2260 (default 2285); the quote moved to 2240 before switching.
+    expect(
+      switchDirection(
+        byId('price-above'),
+        byId('price-below'),
+        { input: '2285', param: 5, filled: '2285' },
+        movedDefaults,
+      ).input,
+    ).toBe('2215')
+    // A stored price that happens to equal today's default is the user's, and stays.
+    expect(
+      switchDirection(byId('price-above'), byId('price-below'), typed('2265'), movedDefaults).input,
+    ).toBe('2265')
+  })
+
   it('does not carry a number into a direction without one, or across units', () => {
-    expect(
-      switchDirection(byId('volume'), byId('limit-up'), { input: '900', param: 5 }, defaults),
-    ).toEqual({ input: '', param: 5 })
-    expect(
-      switchDirection(byId('volume'), byId('change-up'), { input: '900', param: 5 }, defaults),
-    ).toEqual({ input: '3', param: 5 })
+    expect(switchDirection(byId('volume'), byId('limit-up'), typed('900'), defaults)).toEqual({
+      input: '',
+      param: 5,
+      filled: '',
+    })
+    expect(switchDirection(byId('volume'), byId('change-up'), typed('900'), defaults)).toEqual({
+      input: '3',
+      param: 5,
+      filled: '3',
+    })
     // A window that is not the target's option falls back to its default.
-    expect(
-      switchDirection(byId('surge'), byId('ma-above'), { input: '1', param: 3 }, defaults).param,
-    ).toBe(20)
+    expect(switchDirection(byId('surge'), byId('ma-above'), typed('1', 3), defaults).param).toBe(20)
   })
 })

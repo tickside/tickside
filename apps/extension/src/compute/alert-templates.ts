@@ -596,13 +596,18 @@ export function choiceOf(templateId: string): ConditionChoice | undefined {
 export interface ConditionInput {
   input: string
   param: number
+  /**
+   * The default the editor last put in the field, `null` when it holds a stored or typed number.
+   * Recorded rather than recomputed: a price default follows the quote, which moves.
+   */
+  filled: string | null
 }
 
 /**
  * The number and parameter after switching from one direction to the other. The window (5 分鐘內,
  * 20 日線) is kept; the number is kept unless it is still the old direction's default, which may
  * mean the wrong thing the other way (RSI ≥ 70 becomes ≤ 30, a price above the quote one below).
- * `defaultInput` is the editor's default for a template (a price default depends on the quote).
+ * `defaultInput` is the editor's default for a template now (a price default depends on the quote).
  */
 export function switchDirection(
   from: AlertTemplate,
@@ -614,11 +619,13 @@ export function switchDirection(
     to.param && from.param?.key === to.param.key && to.param.options.includes(current.param)
       ? current.param
       : (to.param?.default ?? current.param)
-  if (!to.input) return { input: '', param }
+  if (!to.input) return { input: '', param, filled: '' }
   const typed = current.input.trim()
   const keep =
-    from.input?.unit === to.input.unit && typed !== '' && typed !== defaultInput(from).trim()
-  return { input: keep ? current.input : defaultInput(to), param }
+    from.input?.unit === to.input.unit && typed !== '' && typed !== current.filled?.trim()
+  if (keep) return { input: current.input, param, filled: null }
+  const input = defaultInput(to)
+  return { input, param, filled: input }
 }
 
 export function templateOf(condition: AlertCondition): AlertTemplate | undefined {

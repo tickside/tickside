@@ -69,6 +69,8 @@ const ids = ref<InstrumentId[]>(props.instrumentId ? [props.instrumentId] : [])
 const groupId = ref<string | null>(null)
 const templateId = ref<string>(TEMPLATES[0]!.id)
 const input = ref('')
+/** The default last put in the field (`ConditionInput.filled`). */
+const filledDefault = ref<string | null>(null)
 const param = ref<number>(5)
 const repeat = ref<AlertRepeat>('once')
 const cooldown = ref(DEFAULT_COOLDOWN_MINUTES)
@@ -122,12 +124,13 @@ function pickDirection(next: AlertTemplate) {
   const carried = switchDirection(
     template.value,
     next,
-    { input: input.value, param: param.value },
+    { input: input.value, param: param.value, filled: filledDefault.value },
     defaultInput,
   )
   templateId.value = next.id
   input.value = carried.input
   param.value = carried.param
+  filledDefault.value = carried.filled
 }
 /** `≥` or `≤` before the number: the menu and the switch name the thing, the field the bound. */
 const comparator = computed(() => comparatorOf(template.value))
@@ -149,10 +152,15 @@ function defaultInput(t: AlertTemplate): string {
   )
 }
 
+function fillDefault(t: AlertTemplate) {
+  input.value = defaultInput(t)
+  filledDefault.value = input.value
+}
+
 /** A new template starts from its own default number and window. */
 function start(next: AlertTemplate) {
   templateId.value = next.id
-  input.value = defaultInput(next)
+  fillDefault(next)
   param.value = next.param?.default ?? 5
 }
 
@@ -167,7 +175,7 @@ watch(
     if (props.alertId && !alert) return
     filled = true
     if (!alert) {
-      input.value = defaultInput(template.value)
+      fillDefault(template.value)
       return
     }
     if (alert.target.kind === 'group') {
@@ -194,7 +202,7 @@ watch(
   () => (members.value[0] ? quoteOf(members.value[0])?.prevClose : undefined),
   () => {
     if (existing.value || template.value.input?.unit !== 'price' || input.value !== '') return
-    input.value = defaultInput(template.value)
+    fillDefault(template.value)
     // Still in the field, untouched: select the default so typing replaces it.
     if (document.activeElement === valueInput.value) void nextTick(() => valueInput.value?.select())
   },
@@ -305,15 +313,16 @@ const previewSummary = computed(() => {
   return `目前 ${rows.length} 檔中已有 ${holding.length} 檔符合：${names}${more}${rest}`
 })
 const alreadyMet = computed(() => evaluated.value.some((row) => row.holds))
-// A new post-close alert is judged once on the latest data day (alerts-v2 D); an edited one is
-// judged again only when its condition changed, so it promises nothing.
-const metNote = computed(() =>
-  !postClose.value
-    ? '目前已經符合，盤中下一次檢查就會通知。'
-    : existing.value
-      ? '最近一個資料日已經符合。'
-      : '最近一個資料日已經符合，新增後下一次檢查就會通知。',
-)
+// A post-close alert is judged once per data day and set of conditions (`judgedMark`): a new one,
+// or an edit that changes the conditions, is judged on the latest day; an unchanged one is not.
+const metNote = computed(() => {
+  if (!postClose.value) return '目前已經符合，盤中下一次檢查就會通知。'
+  const unchanged =
+    existing.value !== undefined &&
+    JSON.stringify(existing.value.conditions) === JSON.stringify(conditions.value)
+  if (unchanged) return '最近一個資料日已經符合。'
+  return `最近一個資料日已經符合，${existing.value ? '儲存' : '新增'}後下一次檢查就會通知。`
+})
 
 const REPEATS: AlertRepeat[] = ['once', 'daily', 'rearm']
 const cooldownGroups = [{ options: [5, 10, 30, 60].map((m) => ({ value: m, label: `${m} 分鐘` })) }]
