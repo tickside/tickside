@@ -18,8 +18,14 @@ export interface BackgroundState {
   holidays: { fetchedAt: number; dates: string[] } | null
   /** Last badge shown: restored when the browser restarts, and outside the session. */
   badge: { text: string; color: string; title: string } | null
-  /** Whether candle history for K-line alerts is stored (`alert-history-storage`). */
+  /** Whether history for K-line or chip alerts is stored (`alert-history-storage`). */
   history: boolean
+  /** When the post-close chip data was last checked (ms), so it is checked every 20 minutes. */
+  chipsCheckedAt: number
+  /** What each post-close alert × instrument pair (`pairKey`) was last judged on (`judgedMark`). */
+  judged: Record<string, string>
+  /** The post-close alerts as of the last chip check: a change (new, edited) checks at once. */
+  chipsAlerts: string
 }
 
 export const EMPTY_BACKGROUND_STATE: BackgroundState = {
@@ -28,6 +34,9 @@ export const EMPTY_BACKGROUND_STATE: BackgroundState = {
   holidays: null,
   badge: null,
   history: false,
+  chipsCheckedAt: 0,
+  judged: {},
+  chipsAlerts: '',
 }
 
 const KEY = 'background'
@@ -49,6 +58,9 @@ const schema = z.object({
     z.nullable(z.object({ text: z.string(), color: z.string(), title: z.string() })),
   ),
   history: z.optional(z.boolean()),
+  chipsCheckedAt: z.optional(z.number()),
+  judged: z.optional(z.record(z.string(), z.string())),
+  chipsAlerts: z.optional(z.string()),
 })
 
 export async function loadBackgroundState(): Promise<BackgroundState> {
@@ -60,6 +72,9 @@ export async function loadBackgroundState(): Promise<BackgroundState> {
     holidays: parsed.data.holidays ?? null,
     badge: parsed.data.badge ?? null,
     history: parsed.data.history ?? false,
+    chipsCheckedAt: parsed.data.chipsCheckedAt ?? 0,
+    judged: parsed.data.judged ?? {},
+    chipsAlerts: parsed.data.chipsAlerts ?? '',
   }
 }
 

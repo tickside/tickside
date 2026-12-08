@@ -8,20 +8,26 @@ import {
   type DailyBars,
   type IntradayProfile,
 } from '@tickside/core/compute/daily-signals'
-import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketDate, marketOf, marketPhase, zonedClock } from '@tickside/core/domain/market'
 import { fetchCandles } from '@tickside/core/services/candles'
+import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/services/chip-series'
 
 import { useMarketCalendars } from './calendars'
 
 /** History changes once a day; the editor only needs it while open. */
 const HISTORY_STALE_MS = 30 * 60_000
+/** Chip data costs a request per stock: the preview shows the first ones only. */
+const CHIP_PREVIEW_IDS = 20
 
 /**
  * The candle history K-line conditions are computed on, for the alert editor's preview: the same
  * reductions as the background (`compute/daily-signals.ts`), fetched only for the levels the
  * chosen condition needs.
  */
+const isTaiwanSecurity = (id: InstrumentId) =>
+  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+
 export function useAlertHistory(
   ids: MaybeRefOrGetter<readonly InstrumentId[]>,
   needs: MaybeRefOrGetter<ReadonlySet<MetricData>>,
@@ -67,9 +73,31 @@ export function useAlertHistory(
       return profiles
     },
   })
+  const chipIds = computed(() => toValue(ids).filter(isTaiwanSecurity).slice(0, CHIP_PREVIEW_IDS))
+  const chipKey = computed(() => chipIds.value.toSorted().join('|'))
+  const institutional = useQuery({
+    queryKey: computed(() => ['alert-history', 'institutional', chipKey.value] as const),
+    queryFn: ({ signal }) => fetchInstitutionalSeries(chipIds.value, signal),
+    enabled: computed(() => toValue(needs).has('institutional') && chipIds.value.length > 0),
+    staleTime: HISTORY_STALE_MS,
+  })
+  const margin = useQuery({
+    queryKey: computed(() => ['alert-history', 'margin', chipKey.value] as const),
+    queryFn: ({ signal }) => fetchMarginSeries(chipIds.value, signal),
+    enabled: computed(() => toValue(needs).has('margin') && chipIds.value.length > 0),
+    staleTime: HISTORY_STALE_MS,
+  })
   return {
     daily: computed(() => daily.data.value ?? {}),
     intraday: computed(() => intraday.data.value ?? {}),
-    loading: computed(() => daily.isFetching.value || intraday.isFetching.value),
+    institutional: computed(() => institutional.data.value ?? {}),
+    margin: computed(() => margin.data.value ?? {}),
+    loading: computed(
+      () =>
+        daily.isFetching.value ||
+        intraday.isFetching.value ||
+        institutional.isFetching.value ||
+        margin.isFetching.value,
+    ),
   }
 }

@@ -30,7 +30,13 @@ vi.mock('@/queries/quotes', () => ({
   useQuotes: () => ({ data: ref({ 'tse:2330': QUOTE }) }),
 }))
 vi.mock('@/queries/alert-history', () => ({
-  useAlertHistory: () => ({ daily: ref({}), intraday: ref({}), loading: ref(false) }),
+  useAlertHistory: () => ({
+    daily: ref({}),
+    intraday: ref({}),
+    institutional: ref({}),
+    margin: ref({}),
+    loading: ref(false),
+  }),
 }))
 vi.mock('@/queries/directory', () => ({
   useLocalDirectory: () => ({ data: ref([]), isFetching: ref(false), isError: ref(false) }),

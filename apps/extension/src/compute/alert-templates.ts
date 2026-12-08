@@ -17,6 +17,7 @@ export type TemplateCategory =
   | '技術指標'
   | '成交量'
   | '漲跌停'
+  | '籌碼'
 export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   '價格',
   '漲跌',
@@ -25,6 +26,7 @@ export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   '技術指標',
   '成交量',
   '漲跌停',
+  '籌碼',
 ]
 
 /**
@@ -95,6 +97,9 @@ const RSI_PERIOD: TemplateParam = {
 
 /** Bars the K-line conditions are computed on: today is the live quote (daily-signals.ts). */
 const TODAY_LIVE = '今天用現價計算'
+
+/** Chip conditions are judged when the day's data is out, not during the session. */
+const POST_CLOSE = '收盤後資料公布時檢查'
 
 export const TEMPLATES: readonly AlertTemplate[] = [
   {
@@ -389,6 +394,96 @@ export const TEMPLATES: readonly AlertTemplate[] = [
     op: 'lte',
     input: { unit: 'volume', sign: 1, default: 500 },
   },
+  {
+    id: 'foreign-buy',
+    category: '籌碼',
+    label: '外資買超 ≥',
+    hint: `外資當天的買賣超張數（${POST_CLOSE}）`,
+    metric: 'foreign-net',
+    op: 'gte',
+    input: { unit: 'volume', sign: 1, default: 1000 },
+  },
+  {
+    id: 'foreign-sell',
+    category: '籌碼',
+    label: '外資賣超 ≥',
+    hint: `外資當天的買賣超張數（${POST_CLOSE}）`,
+    metric: 'foreign-net',
+    op: 'lte',
+    input: { unit: 'volume', sign: -1, default: 1000 },
+  },
+  {
+    id: 'foreign-buy-streak',
+    category: '籌碼',
+    label: '外資連買 ≥',
+    hint: `外資連續買超的天數，到最新一天（${POST_CLOSE}）`,
+    metric: 'foreign-streak',
+    op: 'gte',
+    input: { unit: 'number', sign: 1, suffix: '天', default: 3 },
+  },
+  {
+    id: 'foreign-sell-streak',
+    category: '籌碼',
+    label: '外資連賣 ≥',
+    hint: `外資連續賣超的天數，到最新一天（${POST_CLOSE}）`,
+    metric: 'foreign-streak',
+    op: 'lte',
+    input: { unit: 'number', sign: -1, suffix: '天', default: 3 },
+  },
+  {
+    id: 'trust-buy',
+    category: '籌碼',
+    label: '投信買超 ≥',
+    hint: `投信當天的買賣超張數（${POST_CLOSE}）`,
+    metric: 'trust-net',
+    op: 'gte',
+    input: { unit: 'volume', sign: 1, default: 100 },
+  },
+  {
+    id: 'trust-sell',
+    category: '籌碼',
+    label: '投信賣超 ≥',
+    hint: `投信當天的買賣超張數（${POST_CLOSE}）`,
+    metric: 'trust-net',
+    op: 'lte',
+    input: { unit: 'volume', sign: -1, default: 100 },
+  },
+  {
+    id: 'trust-buy-streak',
+    category: '籌碼',
+    label: '投信連買 ≥',
+    hint: `投信連續買超的天數，到最新一天（${POST_CLOSE}）`,
+    metric: 'trust-streak',
+    op: 'gte',
+    input: { unit: 'number', sign: 1, suffix: '天', default: 3 },
+  },
+  {
+    id: 'trust-sell-streak',
+    category: '籌碼',
+    label: '投信連賣 ≥',
+    hint: `投信連續賣超的天數，到最新一天（${POST_CLOSE}）`,
+    metric: 'trust-streak',
+    op: 'lte',
+    input: { unit: 'number', sign: -1, suffix: '天', default: 3 },
+  },
+  {
+    id: 'margin-up',
+    category: '籌碼',
+    label: '融資增加 ≥',
+    hint: `融資餘額比前一天增加的張數（${POST_CLOSE}）`,
+    metric: 'margin-change',
+    op: 'gte',
+    input: { unit: 'volume', sign: 1, default: 1000 },
+  },
+  {
+    id: 'margin-down',
+    category: '籌碼',
+    label: '融資減少 ≥',
+    hint: `融資餘額比前一天減少的張數（${POST_CLOSE}）`,
+    metric: 'margin-change',
+    op: 'lte',
+    input: { unit: 'volume', sign: -1, default: 1000 },
+  },
 ]
 
 export function templateOf(condition: AlertCondition): AlertTemplate | undefined {
@@ -456,11 +551,12 @@ function formatInput(template: AlertTemplate, stored: number, format: ConditionF
       const against = template.input.sign * stored < 0
       return `${against ? '−' : ''}${format.percent(stored)}`
     }
+    // Stored signed (賣超 3,000 張 is −3,000); shown as the magnitude the label asks for.
     case 'volume':
-      return format.volume(stored)
+      return format.volume(template.input.sign * stored)
     case 'number': {
       const suffix = template.input.suffix
-      return `${Number(stored.toFixed(2))}${suffix ? ` ${suffix}` : ''}`
+      return `${Number((template.input.sign * stored).toFixed(2))}${suffix ? ` ${suffix}` : ''}`
     }
     default:
       return String(stored)
@@ -505,10 +601,23 @@ export function describeValue(
       return `連跌 ${value} 天`
     case 'volume-ratio':
       return `量比 ${Number(value.toFixed(2))} 倍`
+    case 'foreign-net':
+      return `外資${value >= 0 ? '買超' : '賣超'} ${format.volume(Math.abs(value))}`
+    case 'trust-net':
+      return `投信${value >= 0 ? '買超' : '賣超'} ${format.volume(Math.abs(value))}`
+    case 'foreign-streak':
+      return chipStreak('外資', value)
+    case 'trust-streak':
+      return chipStreak('投信', value)
+    case 'margin-change':
+      return `融資${value >= 0 ? '增加' : '減少'} ${format.volume(Math.abs(value))}`
     default:
       return formatInput(template, value, format)
   }
 }
+
+const chipStreak = (group: string, days: number) =>
+  days === 0 ? `${group}沒有連買或連賣` : `${group}連${days > 0 ? '買' : '賣'} ${Math.abs(days)} 天`
 
 const signed = (ratio: number, format: ConditionFormat) =>
   `${ratio > 0 ? '+' : ratio < 0 ? '−' : ''}${format.percent(ratio)}`

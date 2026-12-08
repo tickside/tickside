@@ -1,4 +1,9 @@
 import type { Alert } from '@/domain/alerts'
+import {
+  seriesDate,
+  type InstitutionalSeries,
+  type MarginSeries,
+} from '@tickside/core/compute/chip-series'
 import type { DailyBars, IntradayProfile } from '@tickside/core/compute/daily-signals'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketDate, marketOf, zonedClock } from '@tickside/core/domain/market'
@@ -6,8 +11,11 @@ import type { Quote } from '@tickside/core/domain/quote'
 
 import {
   conditionHolds,
+  dataNeeded,
   historyFor,
+  isPostClose,
   metricValue,
+  type MetricContext,
   type MetricValue,
   type Sample,
 } from './alert-metrics'
@@ -44,9 +52,12 @@ export function shouldNotify(
 export interface Firing {
   alert: Alert
   instrumentId: InstrumentId
-  quote: Quote
+  /** `null` for post-close alerts, judged outside the session. */
+  quote: Quote | null
   /** Each condition's value at the time, in order. */
   values: MetricValue[]
+  /** Post-close alerts: the trading date of the data that was judged. */
+  dataDate?: string
 }
 
 export interface EvaluationInput {
@@ -77,6 +88,8 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
   const checked = new Set<string>()
 
   for (const alert of alerts) {
+    // Post-close alerts are judged once per data date (`evaluatePostClose`), not every check.
+    if (isPostClose(alert.conditions)) continue
     for (const id of members.get(alert.id) ?? []) {
       const quote = quotes[id]
       if (!quote) continue
@@ -109,4 +122,100 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
     if (!checked.has(key) && live.has(key.split('|')[0]!)) held.add(key)
   }
   return { firings, held }
+}
+
+export interface PostCloseInput {
+  alerts: readonly Alert[]
+  members: ReadonlyMap<string, readonly InstrumentId[]>
+  institutional: Partial<Record<InstrumentId, InstitutionalSeries | null>>
+  margin: Partial<Record<InstrumentId, MarginSeries | null>>
+  /** What each pair (`pairKey`) was last judged on (`judgedMark`). */
+  judged: Readonly<Record<string, string>>
+  /** Pairs whose conditions held on the data date they were last judged on. */
+  held: ReadonlySet<string>
+  /** Data older than this trading date is marked judged without notifying (a stale copy). */
+  since: string
+  now: number
+}
+
+/**
+ * What a pair was judged on: the data date and the conditions, so editing an alert judges the
+ * current data again while re-enabling or unmuting it does not.
+ */
+export const judgedMark = (date: string, alert: Pick<Alert, 'conditions'>) =>
+  `${date}|${JSON.stringify(alert.conditions)}`
+
+/**
+ * Post-close alerts (chip conditions, docs/plans/alerts-v2.md D): each alert × instrument is
+ * judged once per data date, on the latest data; an alert using both chip levels waits until
+ * both have the same latest date. Repeat modes count data dates, not hours: `once` notifies the
+ * first time, `daily` on every date the conditions hold, `rearm` on a date they hold after one
+ * they did not. Returns what notifies, the marks of existing alerts (kept while an alert is
+ * disabled or muted, so turning it back on does not notify the same date again) and the pairs
+ * that held.
+ */
+export function evaluatePostClose(input: PostCloseInput): {
+  firings: Firing[]
+  judged: Record<string, string>
+  held: Set<string>
+} {
+  const firings: Firing[] = []
+  const existing = new Set(input.alerts.map((alert) => alert.id))
+  const judged: Record<string, string> = {}
+  for (const [key, mark] of Object.entries(input.judged)) {
+    if (existing.has(key.split('|')[0]!)) judged[key] = mark
+  }
+  // Pairs of deleted alerts go; the rest (session alerts' pairs too) pass through.
+  const held = new Set([...input.held].filter((key) => existing.has(key.split('|')[0]!)))
+  for (const alert of input.alerts) {
+    if (!isPostClose(alert.conditions)) continue
+    const levels = [...dataNeeded(alert.conditions)].filter(
+      (level) => level === 'institutional' || level === 'margin',
+    )
+    for (const id of input.members.get(alert.id) ?? []) {
+      const key = pairKey(alert.id, id)
+      const context: MetricContext = {
+        id,
+        quote: null,
+        history: [],
+        now: input.now,
+        institutional: input.institutional[id] ?? null,
+        margin: input.margin[id] ?? null,
+      }
+      const dates = new Set(
+        levels.map((level) => {
+          const series = context[level]
+          return series ? seriesDate(series) : null
+        }),
+      )
+      // Every level on the same latest date, or wait for the one behind.
+      if (dates.size !== 1 || dates.has(null)) continue
+      const dataDate = [...dates][0]!
+      const mark = judgedMark(dataDate, alert)
+      const previous = judged[key]
+      if (previous !== undefined && previous.split('|')[0]! > dataDate) continue
+      if (previous === mark) continue
+      judged[key] = mark
+      if (dataDate < input.since) continue
+      const holds = alert.conditions.every((condition) => conditionHolds(condition, context))
+      const wasHeld = held.has(key)
+      if (holds) held.add(key)
+      else held.delete(key)
+      const notify =
+        holds &&
+        (alert.repeat === 'once'
+          ? alert.fired[id] === undefined
+          : alert.repeat === 'daily' || !wasHeld)
+      if (notify) {
+        firings.push({
+          alert,
+          instrumentId: id,
+          quote: null,
+          values: alert.conditions.map((condition) => metricValue(condition, context)),
+          dataDate,
+        })
+      }
+    }
+  }
+  return { firings, judged, held }
 }

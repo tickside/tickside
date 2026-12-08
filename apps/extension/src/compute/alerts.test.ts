@@ -5,7 +5,14 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 
 import type { Sample } from './alert-metrics'
-import { evaluateAlerts, pairKey, shouldNotify } from './alerts'
+import {
+  evaluateAlerts,
+  evaluatePostClose,
+  judgedMark,
+  pairKey,
+  shouldNotify,
+  type PostCloseInput,
+} from './alerts'
 
 const quote = (id: InstrumentId, price: number | null, extra: Partial<Quote> = {}): Quote => ({
   id,
@@ -137,5 +144,130 @@ describe('evaluateAlerts', () => {
       now: NOW,
     })
     expect(firings).toHaveLength(1)
+  })
+})
+
+const POST_ID: InstrumentId = 'tse:2330'
+const chipNet = (date: string, foreign: number) => ({
+  date: [date],
+  foreign: [foreign],
+  trust: [0],
+})
+const bigBuy = (repeat: Alert['repeat'] = 'once', value = 1000) =>
+  alert('p', [{ metric: 'foreign-net', op: 'gte', value }], { repeat })
+const marginOf = (dates: string[]) => ({
+  [POST_ID]: { date: dates, margin: dates.map((_, i) => i * 10) },
+})
+
+describe('evaluatePostClose', () => {
+  const id: InstrumentId = 'tse:2330'
+  /** One check, feeding the previous result back in. */
+  function check(
+    alerts: Alert[],
+    foreign: Record<string, number>,
+    previous: { judged: Record<string, string>; held: Set<string> } = {
+      judged: {},
+      held: new Set(),
+    },
+    extra: Partial<PostCloseInput> = {},
+  ) {
+    const [date, value] = Object.entries(foreign)[0]!
+    return evaluatePostClose({
+      alerts,
+      members: new Map(alerts.map((a) => [a.id, [id]])),
+      institutional: { [id]: chipNet(date, value) },
+      margin: {},
+      judged: previous.judged,
+      held: previous.held,
+      since: '2026-12-02',
+      now: NOW,
+      ...extra,
+    })
+  }
+
+  it('judges a data date once, and the next date again', () => {
+    const daily = [bigBuy('daily')]
+    const first = check(daily, { '2026-12-03': 1500 })
+    expect(first.firings).toHaveLength(1)
+    expect(first.firings[0]!.dataDate).toBe('2026-12-03')
+    expect(check(daily, { '2026-12-03': 1500 }, first).firings).toHaveLength(0)
+    // 每天一次 counts data dates: the next date notifies even on the same calendar day.
+    const fired = [{ ...bigBuy('daily'), fired: { [id]: NOW } }]
+    expect(check(fired, { '2026-12-04': 1500 }, first).firings).toHaveLength(1)
+  })
+
+  it('notifies 每次成立 on a date that holds after one that did not', () => {
+    const rearm = [bigBuy('rearm')]
+    const d3 = check(rearm, { '2026-12-03': 1500 })
+    const d4 = check(rearm, { '2026-12-04': 1600 }, d3)
+    expect(d4.firings).toHaveLength(0)
+    const d5 = check(rearm, { '2026-12-05': 10 }, d4)
+    expect(check(rearm, { '2026-12-08': 1200 }, d5).firings).toHaveLength(1)
+  })
+
+  it('does not notify the same date again after a disable, but does after an edit', () => {
+    const once = [bigBuy('once')]
+    const judged = check(once, { '2026-12-03': 500 })
+    expect(judged.firings).toHaveLength(0)
+    // Disabled: no members; the mark stays.
+    const disabled = evaluatePostClose({
+      alerts: once,
+      members: new Map([['p', []]]),
+      institutional: {},
+      margin: {},
+      judged: judged.judged,
+      held: judged.held,
+      since: '2026-12-02',
+      now: NOW,
+    })
+    expect(disabled.judged).toEqual(judged.judged)
+    // Re-enabled with the same data: nothing new.
+    expect(check(once, { '2026-12-03': 500 }, disabled).firings).toHaveLength(0)
+    // The threshold lowered to 100: the same date is judged again and holds.
+    expect(check([bigBuy('once', 100)], { '2026-12-03': 500 }, disabled).firings).toHaveLength(1)
+  })
+
+  it('forgets the marks of deleted alerts', () => {
+    const first = check([bigBuy()], { '2026-12-03': 500 })
+    expect(check([], { '2026-12-03': 500 }, first).judged).toEqual({})
+  })
+
+  it('announces data from `since` on, not older', () => {
+    expect(check([bigBuy()], { '2026-12-02': 1500 }).firings).toHaveLength(1)
+    const stale = check([bigBuy()], { '2026-12-01': 1500 })
+    expect(stale.firings).toHaveLength(0)
+    expect(stale.judged[pairKey('p', id)]).toBe(judgedMark('2026-12-01', bigBuy()))
+  })
+
+  it('waits until both chip levels have the same date', () => {
+    const both = [
+      alert('p', [
+        { metric: 'foreign-net', op: 'gte', value: 1000 },
+        { metric: 'margin-change', op: 'gte', value: 0 },
+      ]),
+    ]
+    const behind = check(both, { '2026-12-03': 1500 }, undefined, {
+      margin: marginOf(['2026-12-01', '2026-12-02']),
+    })
+    expect(behind.firings).toHaveLength(0)
+    expect(behind.judged).toEqual({})
+    const level = check(both, { '2026-12-03': 1500 }, behind, {
+      margin: marginOf(['2026-12-02', '2026-12-03']),
+    })
+    expect(level.firings.map((f) => f.dataDate)).toEqual(['2026-12-03'])
+  })
+
+  it('ignores session alerts, and session checks ignore post-close alerts', () => {
+    const session = alert('s', [{ metric: 'price', op: 'gte', value: 1 }])
+    expect(check([session], { '2026-12-03': 1500 }).firings).toHaveLength(0)
+    const { firings } = evaluateAlerts({
+      alerts: [bigBuy()],
+      members: new Map([['p', [id]]]),
+      quotes: { [id]: quote(id, 100) },
+      samples: {},
+      held: new Set(),
+      now: NOW,
+    })
+    expect(firings).toHaveLength(0)
   })
 })

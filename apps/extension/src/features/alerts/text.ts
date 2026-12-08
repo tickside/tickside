@@ -144,7 +144,7 @@ const FLAG_WORDS: Record<string, [on: string, off: string]> = {
 export function previewValue(
   condition: AlertCondition,
   quote: Quote,
-  history: Pick<MetricContext, 'daily' | 'intraday'> = {},
+  history: Pick<MetricContext, 'daily' | 'intraday' | 'institutional' | 'margin'> = {},
 ): string | null {
   const metric = METRICS.get(condition.metric)
   if (!metric || metric.needsHistory) return null
@@ -173,18 +173,54 @@ export function previewValue(
       return `${value} 天`
     case 'volume-ratio':
       return `${counts.format(Number(value.toFixed(2)))} 倍`
+    case 'foreign-net':
+    case 'trust-net':
+      return withDataDate(
+        `${value >= 0 ? '買超' : '賣超'} ${format.volume(Math.abs(value))}`,
+        history.institutional?.date,
+      )
+    case 'foreign-streak':
+    case 'trust-streak':
+      return withDataDate(
+        value === 0 ? '無連買連賣' : `連${value > 0 ? '買' : '賣'} ${Math.abs(value)} 天`,
+        history.institutional?.date,
+      )
+    case 'margin-change':
+      return withDataDate(
+        `${value >= 0 ? '+' : '−'}${format.volume(Math.abs(value))}`,
+        history.margin?.date,
+      )
     default:
       return format.percent(value)
   }
 }
 
-/** `現價 912（−30，−3.18%）· 回落 3.10%`: the price always, plus each condition's own value. */
+/** `12/4`: a trading date as notifications and previews show it. */
+const monthDay = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
+
+/** `12/4 盤後`: which day's post-close data a notification is about. */
+export const postCloseLabel = (date: string) => `${monthDay(date)} 盤後`
+
+/** Chip values are a day's data: say which day (`買超 1,234 張（12/4）`). */
+const withDataDate = (text: string, dates: readonly string[] | undefined) => {
+  const date = dates?.at(-1)
+  return date ? `${text}（${monthDay(date)}）` : text
+}
+
+/**
+ * `現價 912（−30，−3.18%）· 回落 3.10%`: the price always, plus each condition's own value. A
+ * post-close firing names its data date instead: `12/4 盤後 · 外資連買 5 天`.
+ */
 export function firingDetail(
-  firing: Pick<Firing, 'alert' | 'instrumentId' | 'quote' | 'values'>,
+  firing: Pick<Firing, 'alert' | 'instrumentId' | 'quote' | 'values' | 'dataDate'>,
 ): string {
   const { instrumentId: id, quote } = firing
   const format = conditionFormat(id)
-  const price = `現價 ${formatPriceOf(id, quote.price)}（${formatChangeOf(id, change(quote), quote.prevClose)}，${formatPercent(changeRatio(quote))}）`
+  const price = quote
+    ? `現價 ${formatPriceOf(id, quote.price)}（${formatChangeOf(id, change(quote), quote.prevClose)}，${formatPercent(changeRatio(quote))}）`
+    : firing.dataDate
+      ? postCloseLabel(firing.dataDate)
+      : '盤後'
   const extras = firing.alert.conditions.flatMap((condition, i) => {
     const text = describeValue(condition, firing.values[i] ?? null, format)
     return text ? [text] : []

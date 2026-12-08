@@ -18,6 +18,13 @@ import {
   type IntradayProfile,
   type LiveSeries,
 } from '@tickside/core/compute/daily-signals'
+import {
+  buyingStreak,
+  latestNet,
+  marginChange,
+  type InstitutionalSeries,
+  type MarginSeries,
+} from '@tickside/core/compute/chip-series'
 import { amplitude } from '@tickside/core/compute/quote-metrics'
 
 /**
@@ -30,7 +37,10 @@ import { amplitude } from '@tickside/core/compute/quote-metrics'
 export type Sample = QuoteSample
 
 export interface MetricContext {
-  quote: Quote
+  /** The instrument; defaults to the quote's. */
+  id?: InstrumentId
+  /** `null` when judging post-close data outside the session: quote metrics are then unknown. */
+  quote: Quote | null
   /** Earlier samples of the same trading day, oldest first (this check excluded). */
   history: readonly Sample[]
   now: number
@@ -38,10 +48,20 @@ export interface MetricContext {
   daily?: DailyBars | null
   /** Average volume by time of day, for metrics with `data: 'intraday'`. */
   intraday?: IntradayProfile | null
+  /** Recent institutional net buying and margin balances, for post-close chip metrics. */
+  institutional?: InstitutionalSeries | null
+  margin?: MarginSeries | null
 }
 
-/** History a metric needs beyond the quote, fetched once a day by whoever evaluates it. */
-export type MetricData = 'daily' | 'intraday'
+/** A context with a quote: what quote, K-line and volume metrics are computed from. */
+type QuoteContext = MetricContext & { quote: Quote }
+
+/**
+ * History a metric needs beyond the quote, fetched once a day by whoever evaluates it. Chip data
+ * comes out after the close and is judged then (`isPostClose`), not every check.
+ */
+export type MetricData = 'daily' | 'intraday' | 'institutional' | 'margin'
+const POST_CLOSE_DATA: ReadonlySet<MetricData> = new Set(['institutional', 'margin'])
 
 export type MetricValue = number | boolean | null
 
@@ -52,7 +72,9 @@ export interface MetricDef {
   /** Whether the metric means anything for this instrument (e.g. no price limits on indices). */
   appliesTo: (id: InstrumentId) => boolean
   /** `null` when the data to tell is missing (no trade yet, too little history). */
-  evaluate: (context: MetricContext, params: Readonly<Record<string, number>>) => MetricValue
+  evaluate: (context: QuoteContext, params: Readonly<Record<string, number>>) => MetricValue
+  /** Chip metrics: computed without a quote. Other metrics are unknown when there is none. */
+  evaluateQuoteFree?: (context: MetricContext) => MetricValue
   /** Needs samples from earlier checks: unknown until the background has watched for a while. */
   needsHistory?: boolean
   data?: MetricData
@@ -79,12 +101,48 @@ const SAMPLE_TOLERANCE_MS = 15_000
 const hasIntradayProfile = (id: InstrumentId) =>
   (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
+/** Taiwan securities with institutional and margin data (not indices). */
+const hasChips = (id: InstrumentId) =>
+  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+
+function chipMetric(
+  id: string,
+  data: 'institutional' | 'margin',
+  evaluate: (context: MetricContext) => MetricValue,
+): MetricDef {
+  return {
+    id,
+    type: 'number',
+    appliesTo: hasChips,
+    data,
+    evaluate,
+    evaluateQuoteFree: evaluate,
+  }
+}
+
+/** Chip metrics in lots or days, signed: buying and increases positive (docs/plans/alerts-v2.md D). */
+const chipMetrics: MetricDef[] = [
+  chipMetric('foreign-net', 'institutional', ({ institutional: s }) =>
+    s ? latestNet(s, 'foreign') : null,
+  ),
+  chipMetric('trust-net', 'institutional', ({ institutional: s }) =>
+    s ? latestNet(s, 'trust') : null,
+  ),
+  chipMetric('foreign-streak', 'institutional', ({ institutional: s }) =>
+    s ? buyingStreak(s, 'foreign') : null,
+  ),
+  chipMetric('trust-streak', 'institutional', ({ institutional: s }) =>
+    s ? buyingStreak(s, 'trust') : null,
+  ),
+  chipMetric('margin-change', 'margin', ({ margin: s }) => (s ? marginChange(s) : null)),
+]
+
 /**
  * The daily series with the quote as the bar of its own trading day (`compute/daily-signals.ts`;
  * a futures night counts toward the next day). Whether that day is today is the caller's concern:
  * the background drops a quote left from an earlier day (`compute/alerts.ts`).
  */
-function liveSeries({ daily, quote }: MetricContext): LiveSeries | null {
+function liveSeries({ daily, quote }: QuoteContext): LiveSeries | null {
   if (!daily || quote.time <= 0) return null
   return withLiveBar(daily, quote, marketDate(venueOf(quote.id), new Date(quote.time)))
 }
@@ -230,8 +288,13 @@ const metrics: MetricDef[] = [
 ]
 
 export const METRICS: ReadonlyMap<string, MetricDef> = new Map(
-  [...metrics, ...dailyMetrics].map((m) => [m.id, m]),
+  [...metrics, ...dailyMetrics, ...chipMetrics].map((m) => [m.id, m]),
 )
+
+/** Whether these conditions are judged on post-close data, once per data date, not every check. */
+export function isPostClose(conditions: readonly AlertCondition[]): boolean {
+  return [...dataNeeded(conditions)].some((data) => POST_CLOSE_DATA.has(data))
+}
 
 /** The history levels these conditions need (none for quote-only conditions). */
 export function dataNeeded(conditions: readonly AlertCondition[]): Set<MetricData> {
@@ -245,8 +308,11 @@ export function dataNeeded(conditions: readonly AlertCondition[]): Set<MetricDat
 
 export function metricValue(condition: AlertCondition, context: MetricContext): MetricValue {
   const metric = METRICS.get(condition.metric)
-  if (!metric || !metric.appliesTo(context.quote.id)) return null
-  return metric.evaluate(context, condition.params ?? {})
+  const id = context.id ?? context.quote?.id
+  if (!metric || !id || !metric.appliesTo(id)) return null
+  const params = condition.params ?? {}
+  if (context.quote) return metric.evaluate({ ...context, quote: context.quote }, params)
+  return metric.evaluateQuoteFree?.(context) ?? null
 }
 
 /** Whether one condition holds. Unknown metrics and missing data never hold. */

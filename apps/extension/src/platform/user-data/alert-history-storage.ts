@@ -5,13 +5,16 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { readKeys, removeKeys, writeKeys } from '../storage'
 
 /**
- * Candle history the background fetched for K-line alert conditions (docs/plans/alerts-v2.md,
- * phase B), in `chrome.storage.local` under `alert-history`. Kept apart from the background state,
- * which is written every tick, because this changes about once a day. Entries are dated by the
- * market day they were fetched for; `data: null` is a failed fetch, retried after a while.
+ * History the background fetched for K-line and chip alert conditions (docs/plans/alerts-v2.md,
+ * phases B and D), in `chrome.storage.local` under `alert-history`. Kept apart from the background
+ * state, which is written every tick, because this changes about once a day. `data: null` is a
+ * failed fetch, retried after a while.
  */
 export interface HistoryEntry<T> {
-  /** Market date (`YYYY-MM-DD`, the instrument's time zone) the entry was fetched for. */
+  /**
+   * Candles: the trading date (`marketDate`) the entry was fetched for. Chips: the data's latest
+   * date (empty before any data came).
+   */
   day: string
   /** When it was fetched (epoch ms). */
   at: number
@@ -27,15 +30,31 @@ const dailySchema = z.object({
   close: numbers,
 })
 const intradaySchema = z.object({ marks: numbers, cumulative: numbers, days: z.number() })
+// And of `InstitutionalSeries` and `MarginSeries` (compute/chip-series.ts).
+const institutionalSchema = z.object({
+  date: z.array(z.string()),
+  foreign: numbers,
+  trust: numbers,
+})
+const marginSchema = z.object({ date: z.array(z.string()), margin: numbers })
 export type StoredDaily = z.infer<typeof dailySchema>
 export type StoredIntraday = z.infer<typeof intradaySchema>
+export type StoredInstitutional = z.infer<typeof institutionalSchema>
+export type StoredMargin = z.infer<typeof marginSchema>
 
 export interface AlertHistory {
   daily: Partial<Record<InstrumentId, HistoryEntry<StoredDaily>>>
   intraday: Partial<Record<InstrumentId, HistoryEntry<StoredIntraday>>>
+  institutional: Partial<Record<InstrumentId, HistoryEntry<StoredInstitutional>>>
+  margin: Partial<Record<InstrumentId, HistoryEntry<StoredMargin>>>
 }
 
-export const EMPTY_ALERT_HISTORY: AlertHistory = { daily: {}, intraday: {} }
+export const EMPTY_ALERT_HISTORY: AlertHistory = {
+  daily: {},
+  intraday: {},
+  institutional: {},
+  margin: {},
+}
 
 const KEY = 'alert-history'
 const entry = <T extends z.core.$ZodType>(data: T) =>
@@ -44,12 +63,15 @@ const schema = z.object({
   v: z.literal(1),
   daily: z.record(z.string(), entry(dailySchema)),
   intraday: z.record(z.string(), entry(intradaySchema)),
+  institutional: z.optional(z.record(z.string(), entry(institutionalSchema))),
+  margin: z.optional(z.record(z.string(), entry(marginSchema))),
 })
 
 export async function loadAlertHistory(): Promise<AlertHistory> {
   const parsed = schema.safeParse((await readKeys('local', [KEY]))[KEY])
-  if (!parsed.success) return { daily: {}, intraday: {} }
-  return { daily: parsed.data.daily, intraday: parsed.data.intraday }
+  if (!parsed.success) return { ...EMPTY_ALERT_HISTORY }
+  const { daily, intraday, institutional = {}, margin = {} } = parsed.data
+  return { daily, intraday, institutional, margin }
 }
 
 export async function saveAlertHistory(history: AlertHistory): Promise<void> {

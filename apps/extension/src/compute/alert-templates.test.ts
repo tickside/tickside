@@ -125,3 +125,32 @@ describe('K-line templates', () => {
     expect(offeredFor(['us:AAPL'])).toContain('ma-above')
   })
 })
+
+describe('chip templates', () => {
+  it('store selling as negative and say it as the label asks', () => {
+    expect(buildCondition(byId('foreign-sell'), 1000)).toEqual({
+      metric: 'foreign-net',
+      op: 'lte',
+      value: -1000,
+    })
+    expect(say('foreign-sell', 1000)).toBe('外資賣超 ≥ 1,000 張')
+    expect(say('trust-sell-streak', 3)).toBe('投信連賣 ≥ 3 天')
+    expect(say('margin-down', 500)).toBe('融資減少 ≥ 500 張')
+    expect(toInputValue(byId('foreign-sell-streak'), -5)).toBe(5)
+  })
+
+  it('describe the value that fired by its direction', () => {
+    const streak = buildCondition(byId('foreign-buy-streak'), 3)
+    expect(describeValue(streak, 4, format)).toBe('外資連買 4 天')
+    expect(describeValue(buildCondition(byId('trust-sell'), 100), -250, format)).toBe(
+      '投信賣超 250 張',
+    )
+  })
+
+  it('are offered for Taiwan stocks only', () => {
+    expect(offeredFor(['tse:2330'])).toContain('foreign-buy')
+    expect(offeredFor(['fut:WTX&'])).not.toContain('foreign-buy')
+    expect(offeredFor(['us:AAPL'])).not.toContain('margin-up')
+    expect(offeredFor(['tse:t00'])).not.toContain('trust-buy')
+  })
+})

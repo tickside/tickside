@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Alert, GroupMembers } from '@/domain/alerts'
 import { TAIEX, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { InstitutionalSeries } from '@tickside/core/compute/chip-series'
 import type { Candle } from '@tickside/core/domain/candle'
 import type { Quote } from '@tickside/core/domain/quote'
 import { EMPTY_ALERT_HISTORY, type AlertHistory } from '@/platform/user-data/alert-history-storage'
@@ -9,7 +10,15 @@ import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import { EMPTY_BACKGROUND_STATE, type BackgroundState } from '@/platform/user-data/background-state'
 
 import { badgeText, buildBadge } from './badge'
-import { refreshHistory, type FetchCandles } from './history'
+import {
+  CHIP_REQUESTS_PER_CHECK,
+  refreshChips,
+  refreshHistory,
+  type ChipFetchers,
+  type FetchCandles,
+} from './history'
+import { judgedMark } from '@/compute/alerts'
+
 import { notificationId, runTick, targetOfNotification, type TickDeps } from './tick'
 
 const IN_SESSION = new Date('2026-12-03T10:00:00+08:00') // Thursday, Taiwan session
@@ -43,6 +52,7 @@ function harness(
   prices: () => Partial<Record<InstrumentId, Quote>>,
   groups: GroupMembers[] = [],
   candles: (period: 'd' | '5m') => Partial<Record<InstrumentId, Candle[]>> = () => ({}),
+  chips: () => Partial<Record<InstrumentId, InstitutionalSeries>> = () => ({}),
 ) {
   let stored = alerts
   let history: AlertHistory = EMPTY_ALERT_HISTORY
@@ -73,6 +83,13 @@ function harness(
       const all = candles(period)
       return Object.fromEntries(ids.flatMap((id) => (all[id] ? [[id, all[id]]] : [])))
     }),
+    fetchChips: {
+      institutional: vi.fn<TickDeps['fetchChips']['institutional']>(async (ids) => {
+        const all = chips()
+        return Object.fromEntries(ids.flatMap((id) => (all[id] ? [[id, all[id]]] : [])))
+      }),
+      margin: vi.fn<TickDeps['fetchChips']['margin']>(async () => ({})),
+    },
     loadHistory: vi.fn<TickDeps['loadHistory']>(async () => history),
     saveHistory: vi.fn<TickDeps['saveHistory']>(async (next) => {
       history = next
@@ -436,8 +453,8 @@ describe('refreshHistory', () => {
   it('keeps an entry while its market is closed, without fetching', async () => {
     const fetchAny = vi.fn<FetchCandles>(async () => ({}))
     const stored = {
+      ...EMPTY_ALERT_HISTORY,
       daily: { 'us:AAPL': { day: '2026-12-04', at: 0, data: null } },
-      intraday: {},
     }
     const kept = await refreshHistory(
       stored,
@@ -448,5 +465,225 @@ describe('refreshHistory', () => {
     )
     expect(fetchAny).not.toHaveBeenCalled()
     expect(kept.history.daily['us:AAPL']).toEqual(stored.daily['us:AAPL'])
+  })
+})
+
+const CHIP_DAYS = [
+  '2026-11-25',
+  '2026-11-26',
+  '2026-11-27',
+  '2026-11-30',
+  '2026-12-01',
+  '2026-12-02',
+  '2026-12-03',
+]
+/** Foreign selling, then buying three days in a row, up to `last`. */
+const buying = (last: string): InstitutionalSeries => {
+  const date = CHIP_DAYS.slice(0, CHIP_DAYS.indexOf(last) + 1).slice(-4)
+  return { date, foreign: [-10, 100, 200, 300], trust: [0, 0, 0, 0] }
+}
+const thursday = (time: string) => new Date(`2026-12-03T${time}:00+08:00`)
+
+describe('runTick with post-close chip conditions', () => {
+  const buyStreak = alert({
+    id: 'chips',
+    target: { kind: 'instruments', ids: ['tse:2330', 'tse:2317'] },
+    conditions: [{ metric: 'foreign-streak', op: 'gte', value: 3 }],
+    repeat: 'rearm',
+  })
+
+  it('judges each instrument once per data date, at any hour, naming the date', async () => {
+    let now = thursday('20:00')
+    const h = harness(
+      [buyStreak],
+      () => now,
+      () => ({}),
+      [],
+      undefined,
+      () => ({ 'tse:2330': buying('2026-12-03'), 'tse:2317': buying('2026-12-03') }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    expect(h.deps.notify.mock.calls[0]![2]).toContain('12/3 盤後')
+    expect(h.deps.fetchQuotes).not.toHaveBeenCalledWith(expect.arrayContaining(['tse:2330']))
+    now = new Date(now.getTime() + 25 * 60_000)
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    expect(h.state().judged).toEqual({
+      'chips|tse:2330': judgedMark('2026-12-03', buyStreak),
+      'chips|tse:2317': judgedMark('2026-12-03', buyStreak),
+    })
+  })
+
+  it('asks one instrument until the day is out, then the rest', async () => {
+    let now = thursday('15:00')
+    let published = false
+    const h = harness(
+      [{ ...buyStreak, repeat: 'daily' }],
+      () => now,
+      () => ({}),
+      [],
+      undefined,
+      () => {
+        const last = published ? '2026-12-03' : '2026-12-02'
+        return { 'tse:2330': buying(last), 'tse:2317': buying(last) }
+      },
+    )
+    // First check: neither has data yet, so both are fetched (and 12/2 is judged).
+    await runTick(h.deps)
+    const fetch = h.deps.fetchChips.institutional
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(h.deps.notify.mock.calls[0]![2]).toContain('12/2 盤後')
+    // Before publication: one request.
+    now = thursday('15:20')
+    await runTick(h.deps)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls[1]![0]).toHaveLength(1)
+    // Out: the probe sees 12/3, the other is fetched too, and both are judged on it.
+    published = true
+    now = thursday('15:40')
+    const before = h.deps.notify.mock.calls.length
+    await runTick(h.deps)
+    expect(fetch).toHaveBeenCalledTimes(4)
+    expect(h.deps.notify.mock.calls.length).toBe(before + 1)
+    expect(h.history().institutional['tse:2317']?.day).toBe('2026-12-03')
+  })
+
+  it('checks every 20 minutes, not every tick', async () => {
+    let now = thursday('16:00')
+    const h = harness(
+      [buyStreak],
+      () => now,
+      () => ({}),
+      [],
+      undefined,
+      () => ({}),
+    )
+    await runTick(h.deps)
+    now = thursday('16:10')
+    await runTick(h.deps)
+    expect(h.deps.fetchChips.institutional).toHaveBeenCalledOnce()
+  })
+
+  it('leaves stale data unannounced and clears everything with the last chip alert', async () => {
+    const h = harness(
+      [buyStreak],
+      () => thursday('20:00'),
+      () => ({}),
+      [],
+      undefined,
+      () => ({ 'tse:2330': buying('2026-11-26') }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).not.toHaveBeenCalled()
+    expect(h.state().history).toBe(true)
+    await h.deps.saveAlerts([alert()], h.alerts())
+    await runTick(h.deps)
+    expect(h.deps.clearHistory).toHaveBeenCalledOnce()
+    expect(h.state().judged).toEqual({})
+  })
+})
+
+const chipsUpTo = (last: string): InstitutionalSeries => ({
+  date: [last],
+  foreign: [1],
+  trust: [0],
+})
+
+const storedChips = (days: Record<string, string>, at: number): AlertHistory => ({
+  ...EMPTY_ALERT_HISTORY,
+  institutional: Object.fromEntries(
+    Object.entries(days).map(([id, day]) => [id, { day, at, data: chipsUpTo(day) }]),
+  ),
+})
+const chipFetchers = (latest: Record<string, string>) => ({
+  institutional: vi.fn<ChipFetchers['institutional']>(async (ids) =>
+    Object.fromEntries(ids.flatMap((id) => (latest[id] ? [[id, chipsUpTo(latest[id])]] : []))),
+  ),
+  margin: vi.fn<ChipFetchers['margin']>(async () => ({})),
+})
+
+describe('refreshChips', () => {
+  const needs = { institutional: ['tse:2330', 'tse:2317'] as InstrumentId[], margin: [] }
+  const friday1500 = Date.parse('2026-12-04T15:00:00+08:00')
+
+  it('does not let a suspended probe hold the others past the day', async () => {
+    // Friday: 2330 suspended, so it stays on Thursday; the probe kept 2317 waiting all evening.
+    const history = storedChips({ 'tse:2330': '2026-12-03', 'tse:2317': '2026-12-03' }, friday1500)
+    const f = chipFetchers({ 'tse:2330': '2026-12-03', 'tse:2317': '2026-12-04' })
+    const saturday = new Date('2026-12-05T10:00:00+08:00')
+    const result = await refreshChips(history, needs, saturday, new Set(), f)
+    expect(result.history.institutional['tse:2317']?.day).toBe('2026-12-04')
+    // Asked once since overdue; after that only the probe, one request a check.
+    f.institutional.mockClear()
+    await refreshChips(
+      result.history,
+      needs,
+      new Date(saturday.getTime() + 20 * 60_000),
+      new Set(),
+      f,
+    )
+    expect(f.institutional.mock.calls.flatMap(([ids]) => ids)).toEqual(['tse:2330'])
+  })
+
+  it('spends at most the budget of a check and says more is left', async () => {
+    const many = Array.from(
+      { length: CHIP_REQUESTS_PER_CHECK + 5 },
+      (_, i) => `tse:${1000 + i}` as InstrumentId,
+    )
+    const f = chipFetchers(Object.fromEntries(many.map((id) => [id, '2026-12-03'])))
+    const result = await refreshChips(
+      EMPTY_ALERT_HISTORY,
+      { institutional: many, margin: [] },
+      new Date('2026-12-03T20:00:00+08:00'),
+      new Set(),
+      f,
+    )
+    expect(f.institutional.mock.calls[0]![0]).toHaveLength(CHIP_REQUESTS_PER_CHECK)
+    expect(result.more).toBe(true)
+    expect(Object.keys(result.history.institutional)).toHaveLength(CHIP_REQUESTS_PER_CHECK)
+  })
+})
+
+describe('runTick outside the session', () => {
+  it('clears the stored history once after the last K-line alert goes', async () => {
+    const h = harness(
+      [alert({ conditions: [{ metric: 'ma-gap', op: 'gte', value: 0, params: { days: 5 } }] })],
+      () => NIGHT,
+      () => ({}),
+    )
+    await h.deps.saveState({ ...h.state(), history: true })
+    await h.deps.saveAlerts([alert()], h.alerts())
+    await runTick(h.deps)
+    await runTick(h.deps)
+    expect(h.deps.clearHistory).toHaveBeenCalledOnce()
+    expect(h.state().history).toBe(false)
+  })
+})
+
+describe('runTick chip check timing', () => {
+  it('checks at once when a post-close alert is added, not 20 minutes later', async () => {
+    let now = thursday('16:00')
+    const first = alert({ id: 'one', conditions: [{ metric: 'trust-net', op: 'gte', value: 1 }] })
+    const h = harness(
+      [first],
+      () => now,
+      () => ({}),
+      [],
+      undefined,
+      () => ({}),
+    )
+    await runTick(h.deps)
+    now = thursday('16:05')
+    const second = alert({
+      id: 'two',
+      conditions: [{ metric: 'foreign-net', op: 'gte', value: 1 }],
+    })
+    await h.deps.saveAlerts([first, second], h.alerts())
+    await runTick(h.deps)
+    expect(h.deps.fetchChips.institutional).toHaveBeenCalledTimes(2)
+    now = thursday('16:10')
+    await runTick(h.deps)
+    expect(h.deps.fetchChips.institutional).toHaveBeenCalledTimes(2)
   })
 })

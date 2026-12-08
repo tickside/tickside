@@ -1,8 +1,16 @@
-import { appendSample, conditionsApply, dataNeeded, sampleOf } from '@/compute/alert-metrics'
-import { evaluateAlerts, type Firing } from '@/compute/alerts'
+import {
+  appendSample,
+  conditionsApply,
+  dataNeeded,
+  isPostClose,
+  sampleOf,
+  type MetricData,
+} from '@/compute/alert-metrics'
+import { evaluateAlerts, evaluatePostClose, type Firing } from '@/compute/alerts'
 import { activeMembers, recordFirings, type Alert, type GroupMembers } from '@/domain/alerts'
 import { isInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { isQuoteWindow, taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
+import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import type { Quote } from '@tickside/core/domain/quote'
 import { nyseHolidays } from '@tickside/core/domain/us-holidays'
 import {
@@ -10,16 +18,24 @@ import {
   firingDetail,
   formatTargetOf,
   instrumentName,
+  postCloseLabel,
   targetLabel,
 } from '@/features/alerts/text'
 import type { Badge } from '@/platform/background-apis'
-import type { AlertHistory } from '@/platform/user-data/alert-history-storage'
+import { EMPTY_ALERT_HISTORY, type AlertHistory } from '@/platform/user-data/alert-history-storage'
 import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import type { BackgroundState } from '@/platform/user-data/background-state'
 import type { PendingTarget } from '@/platform/user-data/navigation-storage'
 
 import { BADGE_IDS, buildBadge } from './badge'
-import { refreshHistory, type FetchCandles } from './history'
+import {
+  chipsWanted,
+  CHIPS_POLL_MS,
+  refreshChips,
+  refreshHistory,
+  type ChipFetchers,
+  type FetchCandles,
+} from './history'
 
 export interface TickDeps {
   now: () => Date
@@ -34,6 +50,8 @@ export interface TickDeps {
   fetchTwHolidays: (year: number) => Promise<string[]>
   /** Daily or 5-minute bars, for K-line conditions only. */
   fetchCandles: FetchCandles
+  /** Recent chip series, for post-close alert conditions only. */
+  fetchChips: ChipFetchers
   loadHistory: () => Promise<AlertHistory>
   saveHistory: (history: AlertHistory) => Promise<void>
   clearHistory: () => Promise<void>
@@ -91,7 +109,9 @@ function membersByAlert(alerts: readonly Alert[], groups: readonly GroupMembers[
  * One background check (ADR 0009, docs/plans/alerts-v2.md): quotes for what active alerts watch
  * and for the badge, but only for markets that can move right now; evaluates every alert ×
  * instrument; notifies (one notification per alert per check), logs and records what fired;
- * refreshes the badge. Returns early, without network, when nothing is in session.
+ * refreshes the badge. Post-close (chip) alerts are judged apart, every 20 minutes at any hour,
+ * when their data has a new day. Returns early, without network, when nothing is in session
+ * and no chip check is due.
  */
 export async function runTick(deps: TickDeps): Promise<void> {
   const now = deps.now()
@@ -100,7 +120,12 @@ export async function runTick(deps: TickDeps): Promise<void> {
   const needsGroups = alerts.some((alert) => alert.enabled && alert.target.kind === 'group')
   const groups = needsGroups ? await deps.loadGroups() : []
   const members = membersByAlert(alerts, groups)
-  const watched = new Set([...members.values()].flat())
+  // Quotes only for what alerts judge during the session.
+  const watched = new Set(
+    alerts
+      .filter((alert) => !isPostClose(alert.conditions))
+      .flatMap((a) => members.get(a.id) ?? []),
+  )
 
   const holidays = await holidayCalendar(deps, state, now)
   const tw: HolidayCalendar = new Set(holidays?.dates ?? [])
@@ -116,14 +141,30 @@ export async function runTick(deps: TickDeps): Promise<void> {
   const live = [...wanted].filter((id) => isQuoteWindow(venueOf(id), now, calendars[venueOf(id)]))
   // Never shown a badge yet (fresh install after the close): fetch its quotes once anyway.
   if (state.badge === null) live.push(...BADGE_IDS.filter((id) => !live.includes(id)))
+
+  const store = historyStore(deps, state, alertNeeds(alerts, members))
+
   if (live.length === 0) {
-    if (holidays !== state.holidays) await deps.saveState({ ...state, holidays })
+    const post = await postClose(deps, state, store, alerts, members, new Set(state.held), now, tw)
+    if (post.firings.length > 0) await deliver(deps, post.firings, groups, at)
+    await store.finish()
+    const history = store.has()
+    if (holidays !== state.holidays || post.checked || history !== state.history) {
+      await deps.saveState({
+        ...state,
+        holidays,
+        held: [...post.held],
+        chipsCheckedAt: post.checkedAt,
+        judged: post.judged,
+        chipsAlerts: post.signature,
+        history,
+      })
+    }
     return
   }
-  // (Candle history stays stored outside the session; it is refreshed by market day.)
 
   const quotes = await deps.fetchQuotes(live)
-  const kLine = await candleHistory(deps, state, alerts, members, new Set(live), now)
+  const kLine = await store.candles(new Set(live), now)
   const { firings, held } = evaluateAlerts({
     alerts,
     members,
@@ -134,29 +175,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     daily: dataOf(kLine.daily),
     intraday: dataOf(kLine.intraday),
   })
-
-  if (firings.length > 0) {
-    await notifyFirings(deps, firings, groups)
-    await deps.appendLog(
-      firings.map((firing, i) => ({
-        id: `${at.toString(36)}-${i}`,
-        alertId: firing.alert.id,
-        instrumentId: firing.instrumentId,
-        at,
-        name: instrumentName(firing.instrumentId, firing.quote.name),
-        condition: describeConditions(firing.alert.conditions, firing.instrumentId),
-        detail: firingDetail(firing),
-      })),
-      at,
-    )
-    // Re-read so an alert edited in a page since the start of this tick is not overwritten.
-    const latest = await deps.loadAlerts()
-    const fired = firings.map((firing) => ({
-      alertId: firing.alert.id,
-      instrumentId: firing.instrumentId,
-    }))
-    await deps.saveAlerts(recordFirings(latest, fired, at), latest)
-  }
+  if (firings.length > 0) await deliver(deps, firings, groups, at)
 
   // Samples only for instruments an alert still watches.
   const samples: BackgroundState['samples'] = {}
@@ -169,13 +188,50 @@ export async function runTick(deps: TickDeps): Promise<void> {
 
   const badge = buildBadge(quotes, await deps.loadTrend())
   if (badge) await deps.setBadge(badge)
+
+  // Post-close alerts last: a long first fetch of their data does not hold up the session's.
+  const post = await postClose(deps, state, store, alerts, members, held, now, tw)
+  if (post.firings.length > 0) await deliver(deps, post.firings, groups, at)
+  await store.finish()
   await deps.saveState({
     samples,
-    held: [...held],
+    held: [...post.held],
     holidays,
     badge: badge ?? state.badge,
-    history: hasHistory(kLine),
+    history: store.has(),
+    chipsCheckedAt: post.checkedAt,
+    judged: post.judged,
+    chipsAlerts: post.signature,
   })
+}
+
+/** Notifies, logs and records firings (one notification per alert). */
+async function deliver(
+  deps: TickDeps,
+  firings: readonly Firing[],
+  groups: GroupMembers[],
+  at: number,
+) {
+  await notifyFirings(deps, firings, groups)
+  await deps.appendLog(
+    firings.map((firing, i) => ({
+      id: `${at.toString(36)}-${firing.dataDate ? 'p' : ''}${i}`,
+      alertId: firing.alert.id,
+      instrumentId: firing.instrumentId,
+      at,
+      name: instrumentName(firing.instrumentId, firing.quote?.name),
+      condition: describeConditions(firing.alert.conditions, firing.instrumentId),
+      detail: firingDetail(firing),
+    })),
+    at,
+  )
+  // Re-read so an alert edited in a page since the start of this tick is not overwritten.
+  const latest = await deps.loadAlerts()
+  const fired = firings.map((firing) => ({
+    alertId: firing.alert.id,
+    instrumentId: firing.instrumentId,
+  }))
+  await deps.saveAlerts(recordFirings(latest, fired, at), latest)
 }
 
 const dataOf = <T>(entries: Partial<Record<InstrumentId, { data: T | null }>>) =>
@@ -184,47 +240,145 @@ const dataOf = <T>(entries: Partial<Record<InstrumentId, { data: T | null }>>) =
   ) as Partial<Record<InstrumentId, T | null>>
 
 const hasHistory = (history: AlertHistory) =>
-  Object.keys(history.daily).length > 0 || Object.keys(history.intraday).length > 0
+  Object.values(history).some((level) => Object.keys(level).length > 0)
 
-/**
- * Candle history for the K-line conditions of active alerts, fetched once a trading day per
- * instrument while its market is open (`refreshHistory`); a missing quote does not drop it.
- * Nothing is read, fetched or kept without such an alert; the stored history is removed once the
- * last one is gone.
- */
-async function candleHistory(
-  deps: TickDeps,
-  state: BackgroundState,
+type Needs = Record<MetricData, InstrumentId[]>
+const LEVELS: readonly MetricData[] = ['daily', 'intraday', 'institutional', 'margin']
+
+/** The instruments each history level is needed for, by the conditions of active alerts. */
+function alertNeeds(
   alerts: readonly Alert[],
   members: ReadonlyMap<string, readonly InstrumentId[]>,
-  live: ReadonlySet<InstrumentId>,
-  now: Date,
-): Promise<AlertHistory> {
-  const daily = new Set<InstrumentId>()
-  const intraday = new Set<InstrumentId>()
+): Needs {
+  const sets: Record<MetricData, Set<InstrumentId>> = {
+    daily: new Set(),
+    intraday: new Set(),
+    institutional: new Set(),
+    margin: new Set(),
+  }
   for (const alert of alerts) {
-    const needed = dataNeeded(alert.conditions)
-    if (needed.size === 0) continue
-    for (const id of members.get(alert.id) ?? []) {
-      if (needed.has('daily')) daily.add(id)
-      if (needed.has('intraday')) intraday.add(id)
+    for (const level of dataNeeded(alert.conditions)) {
+      for (const id of members.get(alert.id) ?? []) sets[level].add(id)
     }
   }
-  const empty: AlertHistory = { daily: {}, intraday: {} }
-  if (daily.size === 0 && intraday.size === 0) {
-    if (state.history) await deps.clearHistory()
-    return empty
+  return {
+    daily: [...sets.daily],
+    intraday: [...sets.intraday],
+    institutional: [...sets.institutional],
+    margin: [...sets.margin],
   }
-  const stored = state.history ? await deps.loadHistory() : empty
-  const { history: refreshed, changed } = await refreshHistory(
-    stored,
-    { daily: [...daily], intraday: [...intraday] },
-    live,
-    now,
-    deps.fetchCandles,
+}
+
+/**
+ * The stored history for K-line and chip alerts, read at most once a tick and only when needed,
+ * written once at the end if anything changed. Nothing is read, fetched or kept without such
+ * alerts; the stored copy is removed once the last one is gone.
+ */
+function historyStore(deps: TickDeps, state: BackgroundState, needs: Needs) {
+  const none = Object.values(needs).every((ids) => ids.length === 0)
+  let current: AlertHistory | null = null
+  let changed = false
+  const load = async () =>
+    (current ??= state.history ? await deps.loadHistory() : EMPTY_ALERT_HISTORY)
+  return {
+    needs,
+    load,
+    update(next: { history: AlertHistory; changed: boolean }) {
+      current = next.history
+      changed ||= next.changed
+      return next.history
+    },
+    /** Candle history, fetched once a trading day per instrument while its market is open. */
+    async candles(live: ReadonlySet<InstrumentId>, now: Date): Promise<AlertHistory> {
+      if (needs.daily.length === 0 && needs.intraday.length === 0) return EMPTY_ALERT_HISTORY
+      const result = await refreshHistory(
+        await load(),
+        { daily: needs.daily, intraday: needs.intraday },
+        live,
+        now,
+        deps.fetchCandles,
+      )
+      return this.update(result)
+    },
+    has: () => !none && (current ? hasHistory(current) : state.history),
+    async finish() {
+      // Levels no alert needs any more (the last K-line or chip alert of several kinds gone).
+      if (current) {
+        for (const level of LEVELS) {
+          if (needs[level].length === 0 && Object.keys(current[level]).length > 0) {
+            current = { ...current, [level]: {} }
+            changed = true
+          }
+        }
+      }
+      if (none) {
+        if (state.history) await deps.clearHistory()
+      } else if (changed && current) {
+        await deps.saveHistory(current)
+      }
+    },
+  }
+}
+
+/**
+ * Post-close alerts (chip conditions): every {@link CHIPS_POLL_MS}, brings their data up to date
+ * and judges each pair on a new data date (`evaluatePostClose`). When the request budget ran out,
+ * the next tick goes on instead of waiting 20 minutes.
+ */
+async function postClose(
+  deps: TickDeps,
+  state: BackgroundState,
+  store: ReturnType<typeof historyStore>,
+  alerts: readonly Alert[],
+  members: ReadonlyMap<string, readonly InstrumentId[]>,
+  held: ReadonlySet<string>,
+  now: Date,
+  holidays: HolidayCalendar,
+) {
+  const at = now.getTime()
+  const signature = JSON.stringify(
+    alerts
+      .filter((alert) => isPostClose(alert.conditions))
+      .map((alert) => [alert.id, alert.conditions, members.get(alert.id)]),
   )
-  if (changed) await deps.saveHistory(refreshed)
-  return refreshed
+  const idle = {
+    firings: [] as Firing[],
+    judged: state.judged,
+    held: new Set(held),
+    checkedAt: state.chipsCheckedAt,
+    signature: state.chipsAlerts,
+    checked: false,
+  }
+  const { institutional, margin } = store.needs
+  if (institutional.length === 0 && margin.length === 0) {
+    return { ...idle, judged: {}, signature: '', checked: Object.keys(state.judged).length > 0 }
+  }
+  // Every 20 minutes, and at once when a post-close alert is added or edited.
+  if (at - state.chipsCheckedAt < CHIPS_POLL_MS && signature === state.chipsAlerts) return idle
+  const refreshed = await refreshChips(
+    await store.load(),
+    { institutional, margin },
+    now,
+    holidays,
+    deps.fetchChips,
+  )
+  const history = store.update(refreshed)
+  const result = evaluatePostClose({
+    alerts,
+    members,
+    institutional: dataOf(history.institutional),
+    margin: dataOf(history.margin),
+    judged: state.judged,
+    held,
+    since: previousTaiwanTradingDate(chipsWanted(now, holidays), holidays),
+    now: at,
+  })
+  return {
+    ...result,
+    checkedAt: refreshed.more ? state.chipsCheckedAt : at,
+    signature,
+    checked: true,
+  }
 }
 
 async function notifyFirings(deps: TickDeps, firings: readonly Firing[], groups: GroupMembers[]) {
@@ -235,20 +389,24 @@ async function notifyFirings(deps: TickDeps, firings: readonly Firing[], groups:
       const firing = mine[0]!
       await deps.notify(
         notificationId(alertId, firing.instrumentId),
-        instrumentName(firing.instrumentId, firing.quote.name),
+        instrumentName(firing.instrumentId, firing.quote?.name),
         `${describeConditions(alert.conditions, firing.instrumentId)}：${firingDetail(firing)}`,
       )
       continue
     }
     const ids = mine.map((firing) => firing.instrumentId)
-    const names = new Map(mine.map((firing) => [firing.instrumentId, firing.quote.name]))
+    const names = new Map(mine.map((firing) => [firing.instrumentId, firing.quote?.name]))
     const nameOf = (id: InstrumentId) => instrumentName(id, names.get(id))
     const listed = ids.slice(0, NAMES_IN_NOTIFICATION).map(nameOf).join('、')
+    // Post-close: the data date, when they share one (a lagging stock may have the day before).
+    const dates = new Set(mine.map((firing) => firing.dataDate))
+    const only = dates.size === 1 ? mine[0]!.dataDate : undefined
+    const when = mine[0]!.dataDate ? `（${only ? postCloseLabel(only) : '盤後'}）` : ''
     const more = ids.length > NAMES_IN_NOTIFICATION ? ` 等 ${ids.length} 檔` : ''
     await deps.notify(
       notificationId(alertId, null),
       `${targetLabel(alert, groups, nameOf)}：${ids.length} 檔符合`,
-      `${describeConditions(alert.conditions, formatTargetOf(alert, ids))}：${listed}${more}`,
+      `${describeConditions(alert.conditions, formatTargetOf(alert, ids))}${when}：${listed}${more}`,
     )
   }
 }

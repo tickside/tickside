@@ -2,6 +2,7 @@ import { defineBackground } from 'wxt/utils/define-background'
 
 import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
 import { fetchCandles } from '@tickside/core/services/candles'
+import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/services/chip-series'
 import { fetchQuoteBatch } from '@tickside/core/services/quotes'
 import {
   clearNotification,
@@ -47,6 +48,7 @@ function tick() {
     fetchQuotes: async (ids) => (await fetchQuoteBatch(ids)).quotes,
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
     fetchCandles: (ids, period) => fetchCandles(ids, period),
+    fetchChips: { institutional: fetchInstitutionalSeries, margin: fetchMarginSeries },
     loadHistory: loadAlertHistory,
     saveHistory: saveAlertHistory,
     clearHistory: clearAlertHistory,

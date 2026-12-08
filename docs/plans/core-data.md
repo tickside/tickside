@@ -26,7 +26,7 @@
 | 3 | 個股籌碼進 core：Yahoo 單檔歷史（法人、融資券、借券）、集保最新一週、發布時刻表與狀態（`domain/publication.ts`）、`services/stock-chips.ts`；ATR、OBV、乖離率、均量；MCP 新增 `get_stock_chips` | 完成（2026-12-07） |
 | 4 | M5 籌碼畫面：詳情頁的籌碼分頁（ADR 0010）。台股個股與 ETF 顯示法人、資券、集保；加權與台指期近月顯示大盤籌碼（上市法人金額、期貨法人、期現價差、Put/Call 比）。`openapi.taifex.com.tw` 加進白名單 | 完成（2026-12-07） |
 | 4b | 籌碼擴充第一批（chips-frontier §7 的 1、2、3、6）：期交所下載端點、TXO 最大痛點、Yahoo 主力進出、櫃買法人金額；`services/derivatives.ts`；MCP 新增兩個工具，`get_stock_chips`、`get_market_overview` 各加一塊 | 完成（2026-12-07），含擴充功能介面 |
-| 5 | 提醒 B 期加盤後籌碼條件（[alerts-v2.md](alerts-v2.md) 的 B、D 期） | B 期完成（2026-12-08）；D 期待做 |
+| 5 | 提醒 B 期加盤後籌碼條件（[alerts-v2.md](alerts-v2.md) 的 B、D 期） | B 期與 D 期的籌碼條件完成（2026-12-08） |
 
 ## 已知的設計問題
 

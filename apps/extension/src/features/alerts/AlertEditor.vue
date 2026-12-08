@@ -2,7 +2,13 @@
 import { Trash2, TriangleAlert } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-import { conditionHolds, conditionsApply, dataNeeded, METRICS } from '@/compute/alert-metrics'
+import {
+  conditionHolds,
+  conditionsApply,
+  dataNeeded,
+  isPostClose,
+  METRICS,
+} from '@/compute/alert-metrics'
 import {
   buildCondition,
   TEMPLATE_CATEGORIES,
@@ -219,16 +225,24 @@ const history = useAlertHistory(
 const historyOf = (id: InstrumentId) => ({
   daily: history.daily.value[id] ?? null,
   intraday: history.intraday.value[id] ?? null,
+  institutional: history.institutional.value[id] ?? null,
+  margin: history.margin.value[id] ?? null,
 })
+const postClose = computed(() => isPostClose(conditions.value))
 const checked = computed(() => members.value.filter((id) => !skipped.value.includes(id)))
 const evaluated = computed(() =>
   judgedByBackground.value
     ? []
     : checked.value.map((id) => {
         const quote = quoteOf(id)
+        const levels = historyOf(id)
         return {
           id,
           name: nameOf(id),
+          // The editor fetches history for the first members only (one request a stock for chips).
+          known:
+            quote !== undefined &&
+            [...dataNeeded(conditions.value)].every((level) => levels[level] !== null),
           value: quote ? previewValue(condition.value, quote, historyOf(id)) : null,
           holds:
             quote !== undefined &&
@@ -243,16 +257,20 @@ const evaluated = computed(() =>
 const PREVIEW_ROWS = 3
 const preview = computed(() => (evaluated.value.length <= PREVIEW_ROWS ? evaluated.value : []))
 const previewSummary = computed(() => {
-  const rows = evaluated.value
-  if (rows.length <= PREVIEW_ROWS) return null
+  const all = evaluated.value
+  if (all.length <= PREVIEW_ROWS) return null
+  const rows = all.filter((row) => row.known)
+  const unknown = all.length - rows.length
+  const rest = unknown > 0 ? `（另 ${unknown} 檔沒有預覽資料）` : ''
+  if (rows.length === 0) return history.loading.value ? null : `目前沒有預覽資料${rest}`
   const holding = rows.filter((row) => row.holds)
-  if (holding.length === 0) return `目前 ${rows.length} 檔都還不符合`
+  if (holding.length === 0) return `目前 ${rows.length} 檔都還不符合${rest}`
   const names = holding
     .slice(0, 3)
     .map((row) => row.name)
     .join('、')
   const more = holding.length > 3 ? ` 等 ${holding.length} 檔` : ''
-  return `目前 ${rows.length} 檔中已有 ${holding.length} 檔符合：${names}${more}`
+  return `目前 ${rows.length} 檔中已有 ${holding.length} 檔符合：${names}${more}${rest}`
 })
 const alreadyMet = computed(() => evaluated.value.some((row) => row.holds))
 
@@ -323,7 +341,11 @@ const segment = (active: boolean) =>
   <article class="flex min-h-full flex-col">
     <!-- pt-2: the search bar is folded away here, as on the detail page. -->
     <PageHeader class="pt-2" :title="existing ? '編輯提醒' : '新增提醒'" @back="emit('back')">
-      <template #subtitle>盤中每 30 秒檢查一次，成立時發出桌面通知</template>
+      <template #subtitle>{{
+        postClose
+          ? '收盤後資料公布時檢查，成立時發出桌面通知'
+          : '盤中每 30 秒檢查一次，成立時發出桌面通知'
+      }}</template>
     </PageHeader>
 
     <form class="flex flex-1 flex-col" @submit.prevent="save">
