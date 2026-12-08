@@ -4,7 +4,7 @@
 
 驗證方式：
 
-- 一般請求從 macOS 用 Python `urllib`、Node 24 `fetch` 直接打端點，不帶 cookie。同一主機的請求間隔 2–3 秒，共約 70 個請求。
+- 一般請求從 macOS 用 Python `urllib`、Node 24 `fetch` 直接打端點；除了 §2.2 的 crumb 測試，都不帶 cookie。同一主機的請求間隔 2–3 秒，共約 70 個請求。
 - 擴充功能環境：在 Playwright 的 Chromium 載入一個只有 `host_permissions` 的 MV3 測試擴充功能（scratchpad，不在 repo），從 service worker 裡 `fetch`。
 - 英文 Yahoo 的 crumb：在 Playwright 的一般分頁（`query1.finance.yahoo.com` 同源）裡試一次。
 
@@ -14,7 +14,7 @@
 
 美股盤前盤後與夜間時段**有免費、不需登入的即時來源**，不再是「真正的限制」：
 
-- **Nasdaq `api.nasdaq.com`**：報價（20 檔一批）、當前時段的 1 分鐘走勢、市場時段表都有，而且是即時的。
+- **Nasdaq `api.nasdaq.com`**：報價（20 檔一批）、當前時段的 1 分鐘走勢、市場時段表都有，標示為即時（實測可能有數分鐘內的快取，見 §2.2）。
 - **CNBC**：報價會把延長時段的價格和正規收盤分開給；1D 與 5D 的分 K 涵蓋夜間、盤前、正規、盤後四段，是唯一有**夜間 OHLCV 分 K** 的免費來源。
 - **英文 Yahoo `v8/finance/chart`**：盤前盤後分 K 有 OHLCV，免 crumb；但**沒有夜間的 K 棒**。
 
@@ -74,13 +74,18 @@
 |---|---|---|
 | `GET /api/quote/{SYM}/info?assetclass=stocks\|etf` | 單檔報價。`primaryData` 是**當前時段**的最新價，`secondaryData` 是**上一個正規收盤** | `[已驗證 2026-12-08 03:12 ET]` AAPL：`primaryData` 348.22、−1.24、`"Dec 8, 2026 3:12 AM ET"`、`isRealTime: true`、買賣價與量；`secondaryData` 349.46、`"Closed at Dec 7, 2026 4:00 PM ET"`。`marketStatus` 是 `"Global Trading Session"` |
 | `GET /api/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7cetf…` | **批次報價**，最多 20 檔 | `[已驗證]` 送 25 檔回 20 檔。每筆有 `lastSalePrice`、`netChange`、`lastTradeTimestamp`（`"Dec 8, 2026 3:13 AM ET"`，成交時間，到分鐘）、`lastTradeTimestampDateTime`、`previousClosePrice`、`marketStatus`（`POST_MID_GT`）。**`lastTradeTimestampDateTime` 不是成交時間**：三檔都是同一個值，而且等於請求當下（03:27:09），要用 `lastTradeTimestamp`。**資產類別寫錯任何一檔，整批回 `rCode: 400`**（`spy\|stocks` → `"Symbol not exists or bad symbol. SPY"`） |
-| `GET /api/quote/{SYM}/chart?assetclass=stocks` | **當前時段**的 1 分鐘走勢 | `[已驗證]` 夜間時段回 21:00 起的 331 點（AAPL）。只有價格，沒有 OHLC；`volumeChart` 的值和價格相同，**不是量**。`x` 是「把美東牆鐘時間當成 UTC」的毫秒數（21:00 ET → `…T21:00:00Z`），解析時要注意 |
+| `GET /api/quote/{SYM}/chart?assetclass=stocks` | **當前交易日**（從前一晚 21:00 起）的 1 分鐘走勢 | `[已驗證]` 夜間時段回 21:00 起的 331 點（AAPL）；04:18 回 21:00 到 04:17 的 387 點，**夜間與盤前是同一條連續的序列**，和官方的 trade date 一致。只有價格，沒有 OHLC；`volumeChart` 的值和價格相同，**不是量**。`x` 是「把美東牆鐘時間當成 UTC」的毫秒數（21:00 ET → `…T21:00:00Z`），解析時要注意 |
 | `GET /api/market-info` | 市場狀態與今天各時段的起訖 | `[已驗證]` 回 `marketIndicator: "POST_MID_GT"`、`trade_Date: "2026-12-08"`、`preMidOpeningTime: "Dec 7, 2026 09:00 PM ET"`、`postMidClosingTime: "Dec 8, 2026 04:00 AM ET"`、`preMarketOpeningTime`、`afterHoursMarketClosingTime`、`isBusinessDay`、`is235Enabled: true`。**可以當作美股時段與休市日的官方核對來源** |
 | `GET /api/quote/{SYM}/extended-trading?assetclass=stocks&markettype=pre\|post` | 盤前／盤後的逐筆成交（最近 100 筆，或依半小時篩選） | `[已驗證]` `post` 回 12/7 19:59:57 往回的成交（價、股數）；夜間時段時 `pre` 回「This page will resume updating on Dec 8, 2026 04:00 AM ET」。**沒有夜間的版本** |
 | `GET /api/quote/{SYM}/historical?assetclass=stocks&fromdate=…&todate=…&limit=…` | 日 K | `[已驗證]` 只有正規時段（12/7 高 352.16、低 345.33，與 Yahoo 的 `regularMarketDayHigh/Low` 相同）。量 30,017,580 |
 | `GET /api/quote/{SYM}/realtime-trades` | 正規時段的逐筆 | `[已驗證]` 夜間回「Real-Time trades not available」，但 `topTable` 有 NLS 量 44,553 |
 
-- **價格的範圍**：`isRealTime: true`，來源是 Nasdaq Last Sale（NLS），**只包含在 Nasdaq 成交的部分**，不是全市場合併價。夜間時段 Nasdaq 本身就是主要場所之一，所以夠用；但 NYSE 上市股票的夜間成交可能主要在 Arca，Nasdaq 看到的只是一部分。`[推論]`
+- **跨過 04:00 時的狀態字串**（`[已驗證 2026-12-08 04:02 ET]`）：
+  - `market-info` 的 `marketIndicator` 從 `POST_MID_GT` 變成 `Pre Market`（`uiMarketIndicator` 仍是 `"Global Trading Session"`）。
+  - `watchlist` 的 `marketStatus` 變成 `"Pre Market"`，價格是盤前價。
+  - 但 `info` 的 `marketStatus` 到 04:18 都還是 `"Global Trading Session"`。`[推論]` `info` 用這個字串泛指正規時段以外的所有時段。各端點的狀態字串不一致，**時段要由 tickside 依時間自己判斷**，不要依賴這些字串。
+  - `extended-trading?markettype=pre`：04:02 還是「沒有成交」；04:18 有了，`infoTable` 是「Pre-Market Consolidated Last Trade」$348.7、量 31,123、高 $348.71（04:07:31）、**低 $348（02:31:01 AM）**。低點落在夜間，所以這個「盤前」統計**包含夜間時段**。但逐筆列表只到 04:02:05、最新價 348.7，同一時間 `info` 已是 04:18 的 348.48，這個端點落後十幾分鐘，只適合拿盤前高低。
+- **價格的範圍**：`isRealTime: true`。`[未驗證]` 是否為全市場合併價：Nasdaq 網站的逐筆頁標示「Nasdaq Last Sale (NLS) Plus Volume」，NLS 原本只含 Nasdaq 自己的成交；但同一時間 Nasdaq 的 JPM（NYSE 上市）每隔幾分鐘就有新價，CNBC（標示 `Last NASDAQ LS`）卻停在 02:49。兩者的成交範圍不同，哪一個是合併價，本次無法確定。
 - **漲跌的基準**：`info` 的 `netChange` 是相對**最近一次正規收盤**（348.22 − 349.46 = −1.24）。`watchlist` 的 `netChange` 也是（−1.2208），但同一筆的 `previousClosePrice` 卻是**再前一天**的收盤 345.87。所以不能自己用 `lastSalePrice − previousClosePrice` 算漲跌。
 - **已知的錯值**：
   - `[已驗證]` JPM 的 `info.secondaryData` 回 316.17、+1.39，和 `primaryData` 一模一樣；實際 12/7 收盤是 314.78（CNBC、Yahoo 台灣都是）。**NYSE 上市股票的 `secondaryData` 不可信**。
@@ -97,11 +102,13 @@
 | 端點 | 內容 | 驗證 |
 |---|---|---|
 | `GET https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=AAPL%7CJPM%7CSPY&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1` | 批次報價。正規時段的欄位（`last`、`change`、`previous_day_closing`、`volume`）加上 `ExtendedMktQuote` | `[已驗證 2026-12-08 03:14 ET]` AAPL：`last` 349.46（12/7 收盤），`ExtendedMktQuote` 348.24、−1.22、`last_time: "2026-12-08T03:13:11.040-0500"`、量 21,887、`source: "Last NASDAQ LS, VOL From CTA"`。`Access-Control-Allow-Origin: *`、`Cache-Control: max-age=5` |
-| `GET https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=AAPL` | 1 分 K，OHLCV | `[已驗證]` 1,096 根，**從 12/6 21:00 起，涵蓋兩個夜間時段、盤前、正規、盤後**。`tradeTimeinMills` 是真正的 epoch，`tradeTime` 是美東時間字串。夜間沒有成交的分鐘沒有 K 棒。`[已驗證]` 03:27 抓到的最後一根是 03:18，`[推論]` K 棒有數分鐘的延遲 |
+| `GET https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol=AAPL` | 1 分 K，OHLCV | `[已驗證]` 1,096 根，**從 12/6 21:00 起，涵蓋兩個夜間時段、盤前、正規、盤後**。`tradeTimeinMills` 是真正的 epoch，`tradeTime` 是美東時間字串。夜間沒有成交的分鐘沒有 K 棒。`[已驗證]` 03:27 抓到的最後一根是 03:18（夜間成交稀疏）；盤前 04:18 抓到的最後一根是 04:16，延遲約 2 分鐘 |
 | `…/charts/5D.json?symbol=AAPL` | 5 分 K，5 個交易日 | `[已驗證]` 1,294 根；11/30 起每天有盤前 66 根、正規 78 根、盤後 47–48 根；12/6 起加上夜間 |
 | `…/charts/1Y.json?symbol=AAPL` | 日 K | `[已驗證]` 500 根（約 2 年），12/7 那根高 352.16、低 345.33，**只有正規時段** |
 
-- **夜間時段被標成盤前**：`curmktstatus` 與 `ExtendedMktQuote.type` 在夜間都是 `PRE_MKT`。tickside 要自己依時間判斷是夜間還是盤前。
+- **夜間時段被標成盤前**：`curmktstatus` 與 `ExtendedMktQuote.type` 在夜間都是 `PRE_MKT`，04:00 之後也是 `PRE_MKT`，兩段分不出來。tickside 要自己依時間判斷是夜間還是盤前。
+- **跨過 04:00 時價格是連續的**：`[已驗證]` 04:02 時 `ExtendedMktQuote` 已是盤前的價（SPY 725.16，04:02:02），1D 分 K 接著 04:00、04:01 往下長，夜間與盤前在同一個序列。
+- **冷門股的延長時段價可能很舊**：`[已驗證]` JPM 的 `ExtendedMktQuote` 從 03:14 到 04:02 都是 02:49 的 315.20；同一時間 Nasdaq 的 JPM 已經是 315.44–315.65。`[推論]` CNBC 只含部分場所的成交，NYSE 上市股票在延長時段的價格以 Nasdaq 為準。
 - **漲跌的基準**：`ExtendedMktQuote.change` 是相對**最近一次正規收盤**（348.24 − 349.46 = −1.22）。
 - **即時性**：`realTime: "true"`，AAPL 的時間戳比抓取時間早不到 1 分鐘。`[已驗證]` 期貨 `@SP.1` 的 `realTime: "false"`，時間戳晚 10 分鐘。
 - **量不可信**：
@@ -123,9 +130,10 @@
 
 - **`meta.fulldayPrice`**（新欄位）：`[已驗證]` 夜間時段時，chart 與 spark 的 `meta.fulldayPrice` 會跟著夜間價格變（AAPL 348.19 → 348.16，NVDA 133.42 與 Nasdaq 同一時間的價相同）。但：
   - 沒有對應的時間戳，不知道延遲多久；
-  - `fulldayChange` 的基準是**再前一天**的收盤（NVDA：133.42 − 138.81 = −5.39，而不是相對 12/7 收盤 130.87）；
+  - 夜間時段時，`fulldayChange` 的基準是**再前一天**的收盤（NVDA：133.42 − 138.81 = −5.39，而不是相對 12/7 收盤 130.87）。**04:00 一過，基準就換成 12/7 收盤**（AAPL 04:02：348.525、−0.935）。也就是 Yahoo 把夜間時段算在**前一個**交易日，和交易所的 trade date（下一個交易日）相反；
   - 同一時間 `v7/quote` 的 `fulldayPrice` 卻等於正規收盤 349.46。
-  - 結論：語意不明，`[推論]` 不建議當作夜間價格的來源。
+  - 結論：語意和官方定義不一致，`[推論]` 不建議當作夜間價格的來源。
+- **盤前 K 棒的延遲**：`[已驗證 2026-12-08 04:02 ET]` 04:00 一過，`range=1d` 就換成 12/8，AAPL 有 04:00、04:01 兩根，SPY 04:02:24 抓到 04:02:27 的最後一根（進行中的那一根）。所以 Nasdaq 上市股票與 Arca 的 ETF，盤前 K 棒**接近即時**，不是 `exchangeDataDelayedBy` 的 15 分鐘。JPM（NYSE 上市，`exchangeDataDelayedBy: 20`）到 04:18 仍是 0 根，`fulldayPrice` 停在 315.51；同一時間 Nasdaq 的 JPM 是 315.53。`[推論]` NYSE 上市股票的盤前 K 棒有延遲，或要等 NYSE 系統的盤前開始。
 - **為什麼前一份報告看到 429**：`[已驗證]` 同一台機器、同一個 URL：curl 與 Python（就算帶瀏覽器 UA 和 A3 cookie）都是 429；Node `fetch` 不帶任何標頭是 200；Playwright 的 Chromium 也是 200。`[推論]` Yahoo 依 TLS／HTTP 指紋擋，不是依 IP。
 - **延遲**：`exchangeDataDelayedBy` AAPL 15、JPM 20、SPY 0（與 Yahoo 台灣相同）。`[推論]` 盤前盤後 K 棒同樣有延遲。
 - `robots.txt` 是 `Disallow: /`。
@@ -133,6 +141,7 @@
 #### Yahoo 台灣 `StockServices.stockList`（tickside 現用）
 
 - `[已驗證 2026-12-08 03:1x ET]` 夜間時段時 `marketState` 是 `PREPRE`，價格仍是 12/7 收盤，`regularMarketTime` 是 `2026-12-07T21:00:0xZ`（16:00 ET）。和前一份報告相同，**沒有延長時段的價格**。
+- `[已驗證 04:02 ET]` 04:00 之後 `marketState` 變成 `PRE`，價格仍是 12/7 收盤。`[推論]` 依 Yahoo 的慣例，正規時段是 `REGULAR`、盤後是 `POST`、20:00 之後到隔天 04:00 是 `POSTPOST`／`PREPRE`；`marketState` 分不出夜間時段，本次夜間看到的是 `PREPRE`。
 - 可以繼續當正規時段的主來源（52 週、市值、本益比都在這裡）。
 
 ### 2.3 K 線
@@ -140,7 +149,7 @@
 | 問題 | 結論 | 驗證 |
 |---|---|---|
 | 盤前盤後的分 K | **有**：英文 Yahoo v8 chart（1m、5m…，OHLCV，免 crumb）；CNBC 1D（1 分）、5D（5 分） | `[已驗證 2026-12-08]` |
-| 夜間時段的分 K | **只有 CNBC 有 OHLCV**；Nasdaq `chart` 有當前時段的 1 分鐘價格（沒有 OHLC 與量） | `[已驗證]` Yahoo v8 沒有夜間的 K 棒 |
+| 夜間時段的分 K | **只有 CNBC 有 OHLCV**；Nasdaq `chart` 有當前交易日（21:00 起，夜間加盤前）的 1 分鐘價格（沒有 OHLC 與量） | `[已驗證]` Yahoo v8 沒有夜間的 K 棒 |
 | 夜間時段的歷史 | CNBC 5D 從 12/6 開始有。`[推論]` 能保留到 5 個交易日；更長的要自己累積 | `[已驗證]` 5D 的範圍 |
 | 日 K 是否含延長時段 | **不含**。Nasdaq historical、Yahoo（`includePrePost=true` 的日 K）、CNBC 1Y 的 12/7 高低都是 352.16／345.33，等於正規時段 | `[已驗證]` |
 | 日 K 的量 | 各來源略有差異：Nasdaq 30,017,580、Yahoo 日 K 29,988,900、Yahoo 報價 29,904,146、CNBC 29,713,783 | `[已驗證]` 都是正規時段的合併量，`[推論]` 差在收盤競價與更正成交的處理 |
@@ -164,7 +173,7 @@
 
 | 來源 | MV3 擴充功能（service worker，只有 `host_permissions`） | Node 24 `fetch`（MCP） | 需要的條件 |
 |---|---|---|---|
-| Nasdaq `api.nasdaq.com` | `[已驗證]` 有畫面的 Chromium：200。**headless Chromium：`Failed to fetch`** | `[已驗證]` 200，不必帶任何標頭 | Akamai 擋 `HeadlessChrome` UA。使用者的 Chrome 沒有影響；但 `pnpm smoke` 這類 headless 測試會失敗，要知道原因。不要偽造 UA（試過，被擋下，不做） |
+| Nasdaq `api.nasdaq.com` | `[已驗證]` 有畫面的 Chromium：200。**headless Chromium：`Failed to fetch`** | `[已驗證]` 200，不必帶任何標頭 | Akamai 擋 `HeadlessChrome` UA。使用者的 Chrome 沒有影響；但 `pnpm smoke` 這類 headless 測試會失敗，要知道原因。偽造 UA 屬於繞過機器人偵測，不做 |
 | CNBC `quote.cnbc.com`、`ts-api.cnbc.com` | `[已驗證]` 200（headless 也可以） | `[已驗證]` 要帶自訂 UA，否則回 `{}` | 帶誠實的 UA，例如 `tickside/版本` |
 | 英文 Yahoo v8 chart、spark | `[已驗證]` 200（headless 也可以） | `[已驗證]` 200 | 無 |
 | 英文 Yahoo v7 quote、quoteSummary（crumb） | `[已驗證]` service worker 沒有 cookie 時 `getcrumb` 回 401 | `[已驗證]` `getcrumb` 回 429 | `[推論]` 擴充功能要用 `credentials: 'include'` 帶使用者自己的 Yahoo cookie，或用 `chrome.cookies` 讀；MCP 端沒有可靠的路。代價高，而且 v7 也沒有夜間欄位，**不值得** |
@@ -261,7 +270,7 @@
 
 | 限制 | 證據 | 影響 |
 |---|---|---|
-| 沒有免費、合併全市場的夜間價格 | Nasdaq 與 CNBC 的延長時段價格都來自 Nasdaq Last Sale（`isRealTime: true`、`source: "Last NASDAQ LS"`）。SIP 的合併行情要付費 | 顯示的是「在 Nasdaq 成交的最新價」，對流動性高的股票與 ETF 足夠；冷門股的夜間價格可能是很久以前的。要把時間戳顯示出來 |
+| 沒有確定是全市場合併的夜間價格 | CNBC 標示 `source: "Last NASDAQ LS"`，JPM 的價停在 50 分鐘前；Nasdaq 的價較新，但來源範圍沒有文件。SIP 的合併行情要付費 | 對流動性高的股票與 ETF 足夠；冷門股的延長時段價格可能是很久以前的，**要把成交時間顯示出來** |
 | 英文 Yahoo 沒有夜間資料 | v8 chart 沒有夜間 K 棒；v7 quote 只有 `postMarketPrice`；`fulldayPrice` 語意不明 | 夜間只能用 Nasdaq 或 CNBC |
 | 英文 Yahoo 的 crumb 在 MCP 拿不到 | Node 帶 A3 cookie 仍回 429；擴充功能要靠使用者的 Yahoo cookie | 不使用需要 crumb 的端點 |
 | Nasdaq 在 headless Chromium 不能用 | `HeadlessChrome` UA 的請求逾時 | 只影響自動化測試；契約測試在 Node 跑沒問題 |
@@ -290,5 +299,7 @@
 
 - 提早收盤日（感恩節隔天、平安夜、7/3）盤後時段到幾點，夜間時段在同一天 21:00 照常開始嗎？兩家的文件只讀到 Nasdaq「同一個日曆日 21:00 恢復」。實際驗證要等 2026-12-24。
 - 21:00–24:00（`PRE_MID_GT`）時，Nasdaq `info` 的 `marketStatus` 與 CNBC 的 `curmktstatus` 是什麼字串，本次沒有看到。
-- Nasdaq `watchlist` 在正規時段與盤後的 `marketStatus` 字串（本次只看到 `POST_MID_GT` 與盤前的值，見 §2.2）。
+- Nasdaq `watchlist` 在正規時段與盤後的 `marketStatus` 字串（本次只看到 `POST_MID_GT` 與 `Pre Market`）。
+- Nasdaq `chart` 在正規時段與盤後是否也延續 21:00 起的同一條序列，或改成只有正規時段。
+- NYSE 上市股票在英文 Yahoo 的盤前 K 棒何時出現（04:18 還沒有）。
 - Nasdaq 與 CNBC 是否有我們沒遇到的限流門檻。本次每個主機十幾個請求，沒有被擋。
