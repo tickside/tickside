@@ -1,5 +1,5 @@
 import { fetchMisAfterHoursOddLots, fetchMisOddLots } from '../data/sources/mis/odd-lot'
-import { isIndex, venueOf, type InstrumentId } from '../domain/instrument'
+import { isIndex, parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
 import type { OddLotAfterHours, OddLotIntraday } from '../domain/odd-lot'
 import { settle, type Part } from './part'
 
@@ -8,10 +8,17 @@ export interface OddLot {
   afterHours: Part<OddLotAfterHours>
 }
 
-/** Whether a security trades in odd lots: TWSE / TPEx stocks and ETFs, not indices. */
+/**
+ * Whether a security trades in odd lots: TWSE / TPEx stocks (four digits, with a letter for
+ * preferred shares such as 1101B) and ETFs (`00…`). Not indices, nor warrants (six digits such as
+ * 084455, for which MIS has no odd-lot book, verified 2026-12-08); ETNs (`02…`) are left out too
+ * until their odd-lot trading is checked.
+ */
 export function hasOddLots(id: InstrumentId): boolean {
   const venue = venueOf(id)
-  return (venue === 'tse' || venue === 'otc') && !isIndex(id)
+  if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) return false
+  const { code } = parseInstrumentId(id)
+  return code.startsWith('00') || /^\d{4}[A-Z]?$/.test(code)
 }
 
 /**

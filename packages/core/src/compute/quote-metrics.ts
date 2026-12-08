@@ -1,6 +1,12 @@
+import type { EtfNav } from '../domain/etf'
 import type { OrderFlow, QuoteExtras } from '../domain/fundamentals'
 import { venueOf, type InstrumentId } from '../domain/instrument'
-import { crossesMidnight, latestFuturesSession, type HolidayCalendar } from '../domain/market'
+import {
+  crossesMidnight,
+  latestFuturesSession,
+  taipeiDate,
+  type HolidayCalendar,
+} from '../domain/market'
 import type { Quote } from '../domain/quote'
 
 /** Day range relative to the previous close, e.g. 0.035 for a 3.5 % swing. */
@@ -51,6 +57,29 @@ export function bidAskRatio(flow: OrderFlow): number | null {
 export function premiumToNav(price: number | null, nav: number): number | null {
   if (price === null || nav <= 0) return null
   return price / nav - 1
+}
+
+export interface NavPremium {
+  /** Price over estimated NAV, minus one; `null` without a price. */
+  value: number | null
+  /** From the live quote (newer than the issuer's own figure), not the issuer's. */
+  live: boolean
+}
+
+/**
+ * 折溢價 of a Taiwan ETF: from the live quote when it belongs to the same Taipei day as the
+ * estimate, else the issuer's own figure, so a price is never set against another day's estimate
+ * (the next morning's first trade against yesterday's NAV).
+ */
+export function navPremium(nav: EtfNav, quote?: Pick<Quote, 'price' | 'time'>): NavPremium {
+  if (
+    quote?.price != null &&
+    nav.time > 0 &&
+    taipeiDate(new Date(quote.time)) === taipeiDate(new Date(nav.time))
+  ) {
+    return { value: premiumToNav(quote.price, nav.estimatedNav), live: true }
+  }
+  return { value: nav.premium, live: false }
 }
 
 /** 外盤 over 內盤 + 外盤 (0–1); `null` without both, or when nothing traded at either side. */

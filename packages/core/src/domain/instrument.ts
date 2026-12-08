@@ -105,6 +105,15 @@ export function toYahooSymbol(id: InstrumentId): string {
 }
 
 /**
+ * Taiwan-listed ETFs: TWSE / TPEx codes starting with `00` (the rule the tick table uses,
+ * `domain/tick.ts`). Bond ETFs such as 00679B trade on TPEx and are included.
+ */
+export function isEtf(id: InstrumentId): boolean {
+  const { venue, code } = parseInstrumentId(id)
+  return (venue === 'tse' || venue === 'otc') && !isIndex(id) && code.startsWith('00')
+}
+
+/**
  * Nasdaq's symbol for a US security (`api.nasdaq.com`): Yahoo's class separator `-` is a dot
  * there (`BRK-B` → `BRK.B`). `null` for indices and anything not US, which Nasdaq does not quote.
  */

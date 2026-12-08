@@ -7,11 +7,12 @@ import { intradayFigures } from '@tickside/core/compute/quote-metrics'
 import { week52Range } from '@tickside/core/compute/technical'
 import { displayLabel } from '@tickside/core/domain/directory'
 import { spreadPeersOf } from '@tickside/core/domain/futures'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { isEtf, isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { hasNewsFeed } from '@tickside/core/domain/news'
 import { change, changeRatio } from '@tickside/core/domain/quote'
 import { useMarketCalendars } from '@/queries/calendars'
+import { hasOddLots } from '@/queries/odd-lot'
 import { hasMarketChips, hasStockChips, hasTpexChips } from '@/queries/chips-scope'
 import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
@@ -28,7 +29,10 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 
 import AlertsSection from './AlertsSection.vue'
 import BreadthSection from './BreadthSection.vue'
+import EtfNavSection from './EtfNavSection.vue'
 import NewsSection from './NewsSection.vue'
+import OddLotAfterHoursSection from './OddLotAfterHoursSection.vue'
+import OddLotSection from './OddLotSection.vue'
 import OrderBook from './OrderBook.vue'
 import OrderFlowSection from './OrderFlowSection.vue'
 import QuoteStats from './QuoteStats.vue'
@@ -257,6 +261,13 @@ const week52 = computed(() => {
           </div>
         </div>
       </section>
+      <!-- Mounted only while 走勢 is open and the instrument has them: each fetches its own. -->
+      <EtfNavSection
+        v-if="isEtf(instrumentId)"
+        class="mt-3"
+        :instrument-id="instrumentId"
+        :quote="quote"
+      />
       <SpreadSection
         v-if="venueOf(instrumentId) === 'fut'"
         class="mt-3"
@@ -286,8 +297,17 @@ const week52 = computed(() => {
         >
           最佳五檔
         </h2>
-        <OrderBook class="px-3" :instrument-id="instrumentId" :quote="quote" />
+        <OrderBook
+          class="px-3"
+          :instrument-id="instrumentId"
+          :quote="quote"
+          :unit="market.volumeUnit"
+        />
       </section>
+      <template v-if="hasOddLots(instrumentId)">
+        <OddLotSection class="mt-3" :instrument-id="instrumentId" />
+        <OddLotAfterHoursSection class="mt-3" :instrument-id="instrumentId" />
+      </template>
     </TabsContent>
 
     <TabsContent value="technical" class="flex flex-1 flex-col">

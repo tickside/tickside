@@ -78,23 +78,29 @@ export function normalizeEtfNav(response: z.infer<typeof etfNavSchema>): Map<str
 }
 
 /**
- * Estimated NAVs for the given Taiwan-listed ETFs. One ~65 KB file covers all ~370 ETFs, so one
- * request serves any number of ids; ids the file lacks are left out.
+ * Every ETF's estimated NAV, by code (`0050`, `00679B`): one ~65 KB file covers all ~370 ETFs,
+ * listed and OTC alike, so one request serves any number of them (a cache keyed on the whole
+ * file, rather than per ETF, fetches it once for all).
  */
-export async function fetchMisEtfNav(
-  ids: readonly InstrumentId[],
-  signal?: AbortSignal,
-): Promise<Record<InstrumentId, EtfNav>> {
-  if (ids.length === 0) return {}
+export async function fetchMisEtfNavAll(signal?: AbortSignal): Promise<Record<string, EtfNav>> {
   const response = await requestJson(`${MIS_ETF_NAV_URL}?_=${Date.now()}`, etfNavSchema, {
     source: MIS_SOURCE,
     signal,
     limiter: misLimiter,
   })
-  const byCode = normalizeEtfNav(response)
+  return Object.fromEntries(normalizeEtfNav(response))
+}
+
+/** Estimated NAVs for the given Taiwan-listed ETFs; ids the file lacks are left out. */
+export async function fetchMisEtfNav(
+  ids: readonly InstrumentId[],
+  signal?: AbortSignal,
+): Promise<Record<InstrumentId, EtfNav>> {
+  if (ids.length === 0) return {}
+  const byCode = await fetchMisEtfNavAll(signal)
   const result: Record<InstrumentId, EtfNav> = {}
   for (const id of ids) {
-    const nav = byCode.get(parseInstrumentId(id).code)
+    const nav = byCode[parseInstrumentId(id).code]
     if (nav) result[id] = nav
   }
   return result

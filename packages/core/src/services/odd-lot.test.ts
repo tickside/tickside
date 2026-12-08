@@ -16,9 +16,15 @@ vi.mock('../data/http/rate-limiter', async (importOriginal) => {
 })
 
 describe('hasOddLots', () => {
-  it('is true for TWSE / TPEx securities and false for indices, futures and US', () => {
+  it('is true for TWSE / TPEx stocks and ETFs; false for warrants, indices, futures and US', () => {
     expect(hasOddLots('tse:2330')).toBe(true)
     expect(hasOddLots('otc:6488')).toBe(true)
+    expect(hasOddLots('tse:1101B')).toBe(true)
+    expect(hasOddLots('tse:0050')).toBe(true)
+    expect(hasOddLots('otc:00679B')).toBe(true)
+    // A warrant: MIS answers getOddInfo without a book (verified 2026-12-08).
+    expect(hasOddLots('tse:084455')).toBe(false)
+    expect(hasOddLots('otc:714012')).toBe(false)
     expect(hasOddLots('tse:t00')).toBe(false)
     expect(hasOddLots('fut:WTX&')).toBe(false)
     expect(hasOddLots('us:AAPL')).toBe(false)
