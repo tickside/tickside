@@ -9,6 +9,7 @@ export type Page =
   | { kind: 'sector'; sector: Sector }
   | { kind: 'groups' }
   | { kind: 'about' }
+  | { kind: 'settings' }
   | { kind: 'alerts' }
   /** Edits `alertId`, or creates an alert (for `instrumentId` when given). */
   | { kind: 'alert-editor'; alertId?: string; instrumentId?: InstrumentId }
@@ -21,7 +22,12 @@ export function parsePages(value: unknown): Page[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((item: unknown): Page[] => {
     if (typeof item !== 'object' || item === null || !('kind' in item)) return []
-    if (item.kind === 'groups' || item.kind === 'about' || item.kind === 'alerts') {
+    if (
+      item.kind === 'groups' ||
+      item.kind === 'about' ||
+      item.kind === 'settings' ||
+      item.kind === 'alerts'
+    ) {
       return [{ kind: item.kind }]
     }
     if (item.kind === 'alert-editor') {

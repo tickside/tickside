@@ -1,6 +1,8 @@
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'wxt'
 
+import { version as packageVersion } from './package.json'
+
 // Host permissions are the allowlist of upstream data sources (docs/research/data-sources.md).
 // Adding a source means adding its host here and a row in that document.
 const DATA_SOURCE_HOSTS = [
@@ -18,14 +20,20 @@ const DATA_SOURCE_HOSTS = [
 
 export default defineConfig({
   srcDir: 'src',
-  // Builds stay in the repository's `.output/` (ADR 0012): Chrome derives an unpacked extension's
-  // id from its folder's path, and the id keys `storage.sync`. Moving the folder would hand every
-  // loaded copy (the dev profile included) a new id with empty watchlists and alerts.
+  // Builds stay in the repository's `.output/` (ADR 0012).
   outDir: '../../.output',
+  // `pnpm zip` → .output/tickside-<version>-chrome.zip (docs/distribution.md); the package name
+  // would give `ticksideextension`.
+  zip: { name: 'tickside' },
   modules: ['@wxt-dev/module-vue'],
   imports: false,
   manifest: {
     name: 'tickside',
+    // Fixes the extension id at jklldbnjjfhjepicopcghnpogejpdikc wherever the folder is loaded from
+    // (ADR 0015): the id keys `storage.sync`, and without a key Chrome derives it from the path.
+    // Only the public key; nothing is signed with it.
+    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoL8LjwGqkYdLBT/msWeBKhbEJoGKKbZaFT2lLrE2UwZua8U4JFFexGYez/ydSnpFe2J6cj2NlJK4kd0aTo7O3U8r8+lDxoH8/Kvgkun8fmxUHgY1d71mqOzlsNtdCsfk8H8/eDeZncWir3RdX+7tTrn2y3AnV4hxJyLwuKw793zjVtf1rmOoTEKa7mhydLcEcMhRubu4g3Ul6Y2hVgzqS4IlRT/7mOriTEGaAQBwViLCvFLrMw3uxbncWcQoh6hLaZEKcUoNindL0ff8O5kvz6Ud3oSDv4+Ww41M5Ajv63kO6gW8kl2nYQ1Tx2eH2BUK6ftv3rckpmwnhF9vl9jBbwIDAQAB',
+    version_name: `${packageVersion} 試用版`,
     description: '台股看盤：即時報價、K 線、籌碼，常駐瀏覽器側邊欄',
     permissions: ['storage', 'alarms', 'notifications', 'sidePanel'],
     host_permissions: DATA_SOURCE_HOSTS,

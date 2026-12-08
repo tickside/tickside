@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, FolderCog, Info } from '@lucide/vue'
+import { Ellipsis, FolderCog, Info, Settings } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from 'reka-ui'
 
-const emit = defineEmits<{ groups: []; about: [] }>()
+const emit = defineEmits<{ groups: []; settings: []; about: [] }>()
 
 const item =
   'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised'
@@ -33,6 +33,9 @@ const item =
       >
         <DropdownMenuItem :class="item" @select="emit('groups')">
           <FolderCog class="size-3.5" />管理自選群組
+        </DropdownMenuItem>
+        <DropdownMenuItem :class="item" @select="emit('settings')">
+          <Settings class="size-3.5" />設定
         </DropdownMenuItem>
         <DropdownMenuItem :class="item" @select="emit('about')">
           <Info class="size-3.5" />關於 tickside

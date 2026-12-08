@@ -119,9 +119,10 @@ describe('parsePages', () => {
       { kind: 'instrument', id: 'not an id' },
       { kind: 'sector', sector: { id: 'nope' } },
       { kind: 'about' },
+      { kind: 'settings' },
       'junk',
     ])
-    expect(pages.map((p) => p.kind)).toEqual(['sector', 'instrument', 'about'])
+    expect(pages.map((p) => p.kind)).toEqual(['sector', 'instrument', 'about', 'settings'])
     expect(pages[0]).toMatchObject({ sector: { id: '40', name: '半導體' } })
   })
 

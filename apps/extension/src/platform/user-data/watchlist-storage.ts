@@ -17,6 +17,8 @@ import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
 const PREFIX = 'watchlist.'
 const INDEX_KEY = `${PREFIX}index`
 const groupKey = (id: string) => `${PREFIX}group.${id}`
+/** Whether a sync key belongs to the watchlist (for the backup). */
+export const isWatchlistKey = (key: string) => key.startsWith(PREFIX)
 
 const indexSchema = z.object({ v: z.literal(1), order: z.array(z.string()) })
 const groupSchema = z.object({ v: z.literal(1), name: z.string(), items: z.array(z.string()) })

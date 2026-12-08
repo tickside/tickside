@@ -14,6 +14,7 @@
 - **第一輪使用者檢視：完成**（2026-12-04）。
 - **新增提醒介面已改成緊湊表單**（使用者回饋與裁決 2026-12-04，見 DESIGN.md「提醒」）。
 - **Monorepo 與 MCP：完成**（2026-12-07，[ADR 0012](decisions/0012-monorepo-core-and-mcp.md)）。
+- **試用版 0.1.0 可以給同事了**（使用者裁決 2026-12-08，[ADR 0015](decisions/0015-trial-distribution.md)）：擴充功能 ID 固定、設定頁（主題、漲跌顏色、資料備份的匯出匯入）、版本標成「試用版」；打包與安裝步驟見 [distribution.md](distribution.md)。舊版資料轉換（提醒 v1、單一副圖）已移除。
 - **進行中：補齊 core 的基本資料（含籌碼）**（使用者裁決 2026-12-07）。範圍與步驟見 [plans/core-data.md](plans/core-data.md)：資料正確性 → services 層與大盤資料 → 個股籌碼 → M5 籌碼畫面 → 提醒 B 期與盤後籌碼條件。
   - 第 1、2 步完成（2026-12-07）：網路錯誤帶出原因、K 棒時間與指數量單位、core 的 `services/`（[ADR 0013](decisions/0013-core-services.md)）、MIS 失敗改用 Yahoo、MCP 的 `get_market_overview`。
   - 第 3 步完成（2026-12-07）：個股法人、融資券、借券（Yahoo 單檔歷史）、集保最新一週、發布狀態、ATR／OBV／乖離率／均量、MCP 的 `get_stock_chips`。
@@ -108,7 +109,7 @@
 - [ ] 美股：盤前盤後、匯率換算；美元兌台幣、美股期貨（`USDTWD=X`、`ES=F`）要先決定放在哪個 venue（data-sources §8.1.1）。
 - [ ] 持股損益：最低手續費、當沖稅率、債券 ETF 等規則。
 - [ ] 在網頁上選取股票代號時跳出報價卡（content script）。
-- [ ] 設定頁：主題、漲跌配色（`data-trend`）、字級。
+- [ ] 設定頁的字級（設定頁本身、主題、漲跌顏色已完成 2026-12-08）。
 
 ### M7 衍生分析
 

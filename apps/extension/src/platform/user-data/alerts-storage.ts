@@ -15,6 +15,10 @@ import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
  */
 const PREFIX = 'alert.'
 const keyOf = (id: string) => `${PREFIX}${id}`
+/** The sync key an alert is stored under (for the backup's checks). */
+export const keyOfAlert = keyOf
+/** Whether a sync key holds an alert (for the backup). */
+export const isAlertKey = (key: string) => key.startsWith(PREFIX)
 
 const instrumentIds = z.array(z.string())
 

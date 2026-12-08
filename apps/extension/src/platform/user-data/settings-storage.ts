@@ -41,6 +41,8 @@ export interface ChartPaneSetting {
 }
 
 const KEY = 'settings'
+/** Whether a sync key holds the settings (for the backup). */
+export const isSettingsKey = (key: string) => key === KEY
 
 // Fields are individually optional so a value written by a newer version still loads.
 const settingsSchema = z.object({

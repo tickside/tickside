@@ -13,6 +13,7 @@ import {
 } from 'vue'
 
 import { AboutPage } from '@/features/about'
+import { SettingsPage } from '@/features/settings'
 import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
@@ -191,6 +192,12 @@ const statusText = computed(() => {
           @open="selectSection('watchlist')"
         />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
+        <SettingsPage
+          v-else-if="top?.kind === 'settings'"
+          :surface="props.surface"
+          @back="nav.back()"
+          @open-sidepanel="switchTo('sidepanel')"
+        />
         <AlertsPage
           v-else-if="top?.kind === 'alerts'"
           @back="nav.back()"
@@ -269,7 +276,11 @@ const statusText = computed(() => {
           aria-hidden="true"
         />
       </button>
-      <FooterMenu @groups="nav.push({ kind: 'groups' })" @about="nav.push({ kind: 'about' })" />
+      <FooterMenu
+        @groups="nav.push({ kind: 'groups' })"
+        @settings="nav.push({ kind: 'settings' })"
+        @about="nav.push({ kind: 'about' })"
+      />
       <button
         type="button"
         :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
