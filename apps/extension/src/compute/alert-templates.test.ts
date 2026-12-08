@@ -6,10 +6,12 @@ import {
   buildCondition,
   choiceOf,
   choicesFor,
+  combinableWith,
   CONDITION_CHOICES,
   comparatorOf,
   describeCondition,
   describeValue,
+  nextTemplate,
   switchDirection,
   TEMPLATE_CATEGORIES,
   TEMPLATES,
@@ -326,5 +328,50 @@ describe('switchDirection', () => {
     })
     // A window that is not the target's option falls back to its default.
     expect(switchDirection(byId('surge'), byId('ma-above'), typed('1', 3), defaults).param).toBe(20)
+  })
+})
+
+const condition = (id: string) => buildCondition(byId(id), byId(id).input?.default ?? null)
+const never = () => false
+
+describe('combining conditions', () => {
+  const stock = templatesFor(['tse:2330'])
+
+  it('offers chip conditions only beside chip conditions, and everything to a lone one', () => {
+    expect(combinableWith(stock, [])).toHaveLength(stock.length)
+    const besidePrice = combinableWith(stock, [condition('price-above')]).map((t) => t.id)
+    expect(besidePrice).toContain('volume-ratio')
+    expect(besidePrice).not.toContain('foreign-buy')
+    const besideChips = combinableWith(stock, [condition('foreign-sell')]).map((t) => t.id)
+    expect(besideChips).toContain('margin-up')
+    expect(besideChips).not.toContain('price-above')
+    expect(besideChips.every((id) => byId(id).category === '籌碼')).toBe(true)
+  })
+
+  it('adds what confirms the first condition, skipping one that holds already', () => {
+    expect(nextTemplate(stock, [condition('price-above')], never)?.id).toBe('volume-ratio')
+    expect(
+      nextTemplate(stock, [condition('price-above')], (t) => t.id === 'volume-ratio')?.id,
+    ).toBe('amplitude')
+    // Futures have no volume ratio.
+    const futures = templatesFor(['fut:WTX&'])
+    expect(nextTemplate(futures, [condition('change-down')], never)?.id).toBe('amplitude')
+  })
+
+  it('does not add another condition about the same thing', () => {
+    // 成交量 and 量比 are both about volume.
+    expect(nextTemplate(stock, [condition('volume')], never)?.id).toBe('amplitude')
+    // 外資連買 beside 外資賣超 could never hold: the other institution, in the same direction.
+    expect(nextTemplate(stock, [condition('foreign-sell')], never)?.id).toBe('trust-sell-streak')
+    expect(nextTemplate(stock, [condition('trust-buy-streak')], never)?.id).toBe(
+      'foreign-buy-streak',
+    )
+    expect(
+      nextTemplate(stock, [condition('foreign-buy'), condition('trust-buy-streak')], never)?.id,
+    ).toBe('margin-up')
+  })
+
+  it('still adds something when every candidate holds', () => {
+    expect(nextTemplate(stock, [condition('price-above')], () => true)?.id).toBe('volume-ratio')
   })
 })

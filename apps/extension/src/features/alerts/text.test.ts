@@ -38,6 +38,12 @@ describe('alertSentence', () => {
       '台積電等 3 檔任一檔 RSI(14) ≥ 70 時通知，每檔只通知一次',
     )
   })
+
+  it('keeps a space between a code and 任一檔', () => {
+    expect(alertSentence('台積電 2330、鴻海 2317', '外資連買 ≥ 3 天', once, true)).toBe(
+      '台積電 2330、鴻海 2317 任一檔外資連買 ≥ 3 天時通知，每檔只通知一次',
+    )
+  })
 })
 
 describe('repeat words', () => {

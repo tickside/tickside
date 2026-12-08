@@ -113,7 +113,7 @@ const iconButton =
           :aria-label="`編輯提醒：${row.condition}`"
           @click="emit('edit', row.alert.id)"
         >
-          <span :class="cn('block truncate text-xs', !row.active && 'text-muted-foreground')">{{
+          <span :class="cn('line-clamp-2 text-xs', !row.active && 'text-muted-foreground')">{{
             row.condition
           }}</span>
           <span class="block truncate text-2xs text-subtle-foreground">{{ row.scope }}</span>

@@ -22,6 +22,7 @@ import {
   buyingStreak,
   latestNet,
   marginChange,
+  seriesDate,
   type InstitutionalSeries,
   type MarginSeries,
 } from '@tickside/core/compute/chip-series'
@@ -303,6 +304,24 @@ export function isPostClose(conditions: readonly AlertCondition[]): boolean {
  */
 export function canCombine(conditions: readonly AlertCondition[]): boolean {
   return conditions.every((condition) => isPostClose([condition]) === isPostClose(conditions))
+}
+
+/**
+ * The data date post-close conditions are judged on: the latest date of every chip series they
+ * use, when those agree; `null` while one is missing or behind the others (judged once it
+ * catches up, not on numbers from different days).
+ */
+export function postCloseDate(
+  conditions: readonly AlertCondition[],
+  data: Pick<MetricContext, 'institutional' | 'margin'>,
+): string | null {
+  const dates = new Set<string | null>()
+  for (const level of dataNeeded(conditions)) {
+    if (level !== 'institutional' && level !== 'margin') continue
+    const series = data[level]
+    dates.add(series ? seriesDate(series) : null)
+  }
+  return dates.size === 1 ? [...dates][0]! : null
 }
 
 /** The history levels these conditions need (none for quote-only conditions). */

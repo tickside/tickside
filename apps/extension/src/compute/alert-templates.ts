@@ -1,7 +1,7 @@
 import type { AlertCondition, AlertOp } from '@/domain/alerts'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 
-import { METRICS, type MetricValue } from './alert-metrics'
+import { canCombine, isPostClose, METRICS, type MetricValue } from './alert-metrics'
 
 /**
  * The conditions the editor offers. A template is a metric plus an operator, presented in plain
@@ -626,6 +626,73 @@ export function switchDirection(
   if (keep) return { input: current.input, param, filled: null }
   const input = defaultInput(to)
   return { input, param, filled: input }
+}
+
+/**
+ * The templates a condition may be set to beside the others in the same alert: post-close chip
+ * conditions only combine with each other (`canCombine`).
+ */
+export function combinableWith(
+  offered: readonly AlertTemplate[],
+  others: readonly AlertCondition[],
+): AlertTemplate[] {
+  return offered.filter((t) => canCombine([...others, { metric: t.metric, op: t.op }]))
+}
+
+/**
+ * Metrics about the same thing. A new condition avoids the subject of the ones already there:
+ * 外資連買 beside 外資賣超 can never hold, and 成交量 beside 量比 adds little.
+ */
+const SUBJECTS: Readonly<Record<string, string>> = {
+  'foreign-net': 'foreign',
+  'foreign-streak': 'foreign',
+  'trust-net': 'trust',
+  'trust-streak': 'trust',
+  volume: 'volume',
+  'volume-ratio': 'volume',
+}
+const subjectOf = (metric: string) => SUBJECTS[metric] ?? metric
+
+/**
+ * What a new condition starts as, by menu entry: what usually confirms another condition (量比 for
+ * a price or a move, the other institution for a chip condition), and has no direction of its own
+ * or follows the first condition's.
+ */
+const NEXT_INTRADAY = ['volume-ratio', 'amplitude', 'volume']
+const NEXT_POST_CLOSE = ['trust-streak', 'foreign-streak', 'trust-net', 'foreign-net', 'margin']
+
+/**
+ * The template a condition added to `conditions` starts from: one that can be combined with them,
+ * is about something else (so it cannot contradict them), and does not hold already by its
+ * default number (`holdsNow`, from what the editor can preview; unknown counts as not holding).
+ * Paired entries take the first condition's direction (賣超 after 連賣). `undefined` when nothing
+ * can be added.
+ */
+export function nextTemplate(
+  offered: readonly AlertTemplate[],
+  conditions: readonly AlertCondition[],
+  holdsNow: (template: AlertTemplate) => boolean,
+): AlertTemplate | undefined {
+  const used = new Set(conditions.map((c) => subjectOf(c.metric)))
+  const choices = choicesFor(combinableWith(offered, conditions)).filter((choice) =>
+    choice.directions.every((d) => !used.has(subjectOf(d.template.metric))),
+  )
+  const [first] = conditions
+  const firstTemplate = first ? templateOf(first) : undefined
+  const lean = firstTemplate
+    ? Math.max(
+        0,
+        (choiceOf(firstTemplate.id)?.directions ?? []).findIndex(
+          (d) => d.template.id === firstTemplate.id,
+        ),
+      )
+    : 0
+  const preferred = isPostClose(conditions) ? NEXT_POST_CLOSE : NEXT_INTRADAY
+  const ordered = [
+    ...preferred.flatMap((id) => choices.filter((c) => c.id === id)),
+    ...choices.filter((c) => !preferred.includes(c.id)),
+  ].map((choice) => (choice.directions[lean] ?? choice.directions[0]!).template)
+  return ordered.find((t) => !holdsNow(t)) ?? ordered[0]
 }
 
 export function templateOf(condition: AlertCondition): AlertTemplate | undefined {

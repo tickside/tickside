@@ -15,6 +15,7 @@ import {
   SelectValue,
   SelectViewport,
 } from 'reka-ui'
+import { useId } from 'vue'
 
 import { cn } from '../cn'
 
@@ -37,14 +38,18 @@ defineProps<{
   groups: readonly SelectOptionGroup<T>[]
   /** Accessible name of the trigger. */
   label: string
+  /** A line after the options, e.g. why some are not offered. */
+  note?: string
   class?: string
 }>()
+const noteId = useId()
 </script>
 
 <template>
   <SelectRoot v-model="model">
     <SelectTrigger
       :aria-label="label"
+      :aria-describedby="note ? noteId : undefined"
       :class="
         cn(
           'flex h-8 min-w-0 items-center gap-1 rounded-md border border-transparent bg-surface-sunken pr-1.5 pl-2.5 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:border-ring data-[state=open]:border-ring data-[state=open]:bg-surface',
@@ -54,6 +59,7 @@ defineProps<{
     >
       <span class="min-w-0 flex-1 truncate"><SelectValue /></span>
       <ChevronDown class="size-3.5 shrink-0 text-subtle-foreground" />
+      <span v-if="note" :id="noteId" class="sr-only">{{ note }}</span>
     </SelectTrigger>
     <SelectPortal>
       <SelectContent
@@ -91,6 +97,15 @@ defineProps<{
         <SelectScrollDownButton class="flex h-5 items-center justify-center text-subtle-foreground">
           <ChevronDown class="size-3.5" />
         </SelectScrollDownButton>
+        <!-- Pinned below the list rather than in it: not an option, and seen without scrolling.
+             Screen readers get it from the trigger's description instead. -->
+        <p
+          v-if="note"
+          aria-hidden="true"
+          class="max-w-64 border-t px-3 py-1.5 text-2xs text-subtle-foreground"
+        >
+          {{ note }}
+        </p>
       </SelectContent>
     </SelectPortal>
   </SelectRoot>

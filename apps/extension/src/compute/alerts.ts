@@ -1,9 +1,5 @@
 import type { Alert } from '@/domain/alerts'
-import {
-  seriesDate,
-  type InstitutionalSeries,
-  type MarginSeries,
-} from '@tickside/core/compute/chip-series'
+import type { InstitutionalSeries, MarginSeries } from '@tickside/core/compute/chip-series'
 import type { DailyBars, IntradayProfile } from '@tickside/core/compute/daily-signals'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketDate, marketOf, zonedClock } from '@tickside/core/domain/market'
@@ -11,10 +7,10 @@ import type { Quote } from '@tickside/core/domain/quote'
 
 import {
   conditionHolds,
-  dataNeeded,
   historyFor,
   isPostClose,
   metricValue,
+  postCloseDate,
   type MetricContext,
   type MetricValue,
   type Sample,
@@ -169,9 +165,6 @@ export function evaluatePostClose(input: PostCloseInput): {
   const held = new Set([...input.held].filter((key) => existing.has(key.split('|')[0]!)))
   for (const alert of input.alerts) {
     if (!isPostClose(alert.conditions)) continue
-    const levels = [...dataNeeded(alert.conditions)].filter(
-      (level) => level === 'institutional' || level === 'margin',
-    )
     for (const id of input.members.get(alert.id) ?? []) {
       const key = pairKey(alert.id, id)
       const context: MetricContext = {
@@ -182,15 +175,9 @@ export function evaluatePostClose(input: PostCloseInput): {
         institutional: input.institutional[id] ?? null,
         margin: input.margin[id] ?? null,
       }
-      const dates = new Set(
-        levels.map((level) => {
-          const series = context[level]
-          return series ? seriesDate(series) : null
-        }),
-      )
       // Every level on the same latest date, or wait for the one behind.
-      if (dates.size !== 1 || dates.has(null)) continue
-      const dataDate = [...dates][0]!
+      const dataDate = postCloseDate(alert.conditions, context)
+      if (dataDate === null) continue
       const mark = judgedMark(dataDate, alert)
       const previous = judged[key]
       if (previous !== undefined && previous.split('|')[0]! > dataDate) continue

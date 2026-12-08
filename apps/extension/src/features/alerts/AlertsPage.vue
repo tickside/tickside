@@ -191,7 +191,7 @@ const iconButton =
           >
             <span
               :class="
-                cn('block truncate text-xs', row.status !== 'watching' && 'text-muted-foreground')
+                cn('line-clamp-2 text-xs', row.status !== 'watching' && 'text-muted-foreground')
               "
             >
               <span class="font-medium">{{ row.target }}</span>　{{ row.condition }}

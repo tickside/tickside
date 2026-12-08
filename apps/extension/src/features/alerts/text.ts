@@ -117,7 +117,8 @@ export function alertSentence(
   // A space after a number (`≥ 3% 時`), none after Chinese (`觸及漲停時`).
   const gap = /[\u4e00-\u9fff]$/u.test(conditions) ? '' : ' '
   // 任一檔 before Latin text (RSI, KD) keeps a space, as between any CJK and Latin text.
-  const any = /^[A-Za-z0-9]/u.test(conditions) ? '任一檔 ' : '任一檔'
+  // …and after one (`台積電 2330、鴻海 2317 任一檔`), but not after Chinese (`等 3 檔任一檔`).
+  const any = `${/[A-Za-z0-9]$/u.test(target) ? ' ' : ''}任一檔${/^[A-Za-z0-9]/u.test(conditions) ? ' ' : ''}`
   return `${target}${many ? any : ' '}${conditions}${gap}時通知，${how}`
 }
 
