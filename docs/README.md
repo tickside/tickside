@@ -36,13 +36,14 @@
 | [0007](decisions/0007-user-data-storage.md) | 使用者資料：儲存配置與本地狀態 | provisional |
 | [0008](decisions/0008-state-navigation.md) | 狀態式導覽：底部區塊切換加堆疊，不用 router | provisional |
 | [0009](decisions/0009-background-alerts.md) | 背景工作：每 30 秒的 tick、單次觸發的提醒、工具列 badge | provisional，部分被 0011 取代 |
-| [0010](decisions/0010-detail-tabs-and-chart-panes.md) | 詳情頁改為分頁；技術圖支援多個可調整的副圖 | accepted（owner） |
+| [0010](decisions/0010-detail-tabs-and-chart-panes.md) | 詳情頁改為分頁；技術圖支援多個可調整的副圖 | accepted（owner）；分頁部分 superseded by 0017 |
 | [0011](decisions/0011-alerts-v2.md) | 提醒 v2：指標登錄表、提醒對象、頻率模式、一個提醒一個 item | accepted（owner）＋ provisional |
 | [0012](decisions/0012-monorepo-core-and-mcp.md) | Monorepo：資料與計算拆成 `@tickside/core`，新增 MCP server | accepted（owner）＋ provisional |
 | [0013](decisions/0013-core-services.md) | core 的 services 層：跨來源與計算的組合 | provisional |
 | [0014](decisions/0014-optional-host-permissions.md) | 只有部分使用者會用到的來源，走選用 host 權限 | accepted（owner） |
 | [0015](decisions/0015-trial-distribution.md) | 給同事試用：固定擴充功能 ID，提供資料備份 | accepted（owner） |
 | [0016](decisions/0016-us-extended-hours.md) | 美股延長時段：多段時段、報價分開、選用的 Nasdaq 權限 | accepted（owner），部分 provisional |
+| [0017](decisions/0017-detail-dual-zone-registry.md) | 詳情頁改為上下雙區，分頁依商品類型登記 | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

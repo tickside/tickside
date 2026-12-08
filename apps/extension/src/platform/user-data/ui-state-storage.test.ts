@@ -24,4 +24,13 @@ describe('saveUiState', () => {
     await saveUiState({ ...DEFAULT_UI_STATE, section: 'market' })
     expect((await loadUiState()).section).toBe('market')
   })
+
+  it('keeps the detail page’s tabs per kind of instrument', async () => {
+    const detailLayout = {
+      stock: { upper: 'chips', lower: 'news', subs: { chips: 'brokers' } },
+      taiex: { upper: 'technical' },
+    }
+    await saveUiState({ ...DEFAULT_UI_STATE, detailLayout })
+    expect((await loadUiState()).detailLayout).toEqual(detailLayout)
+  })
 })

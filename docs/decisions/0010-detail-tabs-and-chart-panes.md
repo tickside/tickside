@@ -1,6 +1,6 @@
 # 0010 詳情頁改為分頁；技術圖支援多個可調整的副圖
 
-- **狀態**：accepted（owner）
+- **狀態**：accepted（owner）；「頂部分頁」的部分 superseded by [0017](0017-detail-dual-zone-registry.md)（2026-12-08），多副圖仍有效
 - **日期**：2026-12-04
 
 ## 背景

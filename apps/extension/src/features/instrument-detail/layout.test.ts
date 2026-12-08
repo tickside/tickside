@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest'
+
+import type { InstrumentId } from '@tickside/core/domain/instrument'
+
+import {
+  DEFAULT_TABS,
+  DETAIL_KINDS,
+  detailKindOf,
+  resolveLayout,
+  TABS,
+  zoneHeights,
+  type DetailKind,
+} from './layout'
+
+const SAMPLES: Record<DetailKind, InstrumentId> = {
+  stock: 'tse:2330',
+  etf: 'tse:0050',
+  taiex: 'tse:t00',
+  tpex: 'otc:o00',
+  txNear: 'fut:WTX&',
+  future: 'fut:WTX@',
+  us: 'us:AAPL',
+  usIndex: 'us:^SOX',
+}
+
+// Available height = page − header 58 − upper tabs 36 − lower tabs 37 − status bar 32.
+const available = (page: number) => page - 58 - 36 - 37 - 32
+const ids = (tabs: readonly { id: string }[]) => tabs.map((tab) => tab.id)
+
+describe('detailKindOf', () => {
+  it.each(Object.entries(SAMPLES))('%s ← %s', (kind, id) => {
+    expect(detailKindOf(id)).toBe(kind)
+  })
+
+  it('treats an OTC stock and an OTC ETF like their TWSE counterparts', () => {
+    expect(detailKindOf('otc:6488')).toBe('stock')
+    expect(detailKindOf('otc:006201')).toBe('etf')
+  })
+})
+
+describe('resolveLayout: the tabs of each kind (ADR 0017)', () => {
+  it.each([
+    [
+      'stock',
+      ['intraday', 'technical', 'fundamentals', 'chips'],
+      ['quote', 'book', 'oddLot', 'news', 'alerts'],
+    ],
+    [
+      'etf',
+      ['intraday', 'technical', 'fundamentals', 'chips'],
+      ['quote', 'book', 'oddLot', 'news', 'alerts'],
+    ],
+    ['taiex', ['intraday', 'technical', 'chips'], ['quote', 'breadth', 'orderFlow', 'alerts']],
+    ['tpex', ['intraday', 'technical', 'chips'], ['quote', 'breadth', 'orderFlow', 'alerts']],
+    [
+      'txNear',
+      ['intraday', 'technical', 'chips'],
+      ['quote', 'book', 'spread', 'orderFlow', 'alerts'],
+    ],
+    ['future', ['intraday', 'technical'], ['quote', 'book', 'spread', 'orderFlow', 'alerts']],
+    ['us', ['intraday', 'technical', 'fundamentals'], ['quote', 'alerts']],
+    ['usIndex', ['intraday', 'technical'], ['quote', 'alerts']],
+  ] as const)('%s', (kind, upper, lower) => {
+    const layout = resolveLayout(SAMPLES[kind])
+    expect(ids(layout.upper)).toEqual(upper)
+    expect(ids(layout.lower)).toEqual(lower)
+  })
+
+  it('opens every kind on its default tabs, and every default exists for that kind', () => {
+    for (const kind of DETAIL_KINDS) {
+      const layout = resolveLayout(SAMPLES[kind])
+      expect([layout.upperTab, layout.lowerTab]).toEqual([
+        DEFAULT_TABS[kind].upper,
+        DEFAULT_TABS[kind].lower,
+      ])
+      expect(ids(layout.upper)).toContain(layout.upperTab)
+      expect(ids(layout.lower)).toContain(layout.lowerTab)
+    }
+  })
+
+  it('never uses an instrument-level exception on a default tab', () => {
+    for (const tab of TABS.filter((t) => t.only)) {
+      for (const kind of tab.kinds) {
+        expect(Object.values(DEFAULT_TABS[kind])).not.toContain(tab.id)
+      }
+    }
+  })
+
+  it('drops 零股 for a listed security without odd lots (a warrant)', () => {
+    expect(detailKindOf('tse:030001')).toBe('stock')
+    expect(ids(resolveLayout('tse:030001').lower)).not.toContain('oddLot')
+  })
+
+  it('gives each kind its own 籌碼 sub-tabs', () => {
+    expect(ids(resolveLayout('tse:2330').subsOf('chips'))).toEqual([
+      'institutional',
+      'margin',
+      'holders',
+      'brokers',
+    ])
+    expect(ids(resolveLayout('fut:WTX&').subsOf('chips'))).toEqual(['spot', 'futures', 'options'])
+    // One section: no sub-tab row.
+    expect(ids(resolveLayout('otc:o00').subsOf('chips'))).toEqual(['spot'])
+  })
+
+  it('splits an ETF’s 基本 in two but leaves a stock’s with one sub-tab (no sub-tab row)', () => {
+    expect(ids(resolveLayout('tse:0050').subsOf('fundamentals'))).toEqual(['overview', 'dividends'])
+    expect(ids(resolveLayout('tse:2330').subsOf('fundamentals'))).toEqual(['valuation'])
+  })
+
+  it('reopens the remembered tabs and sub-tab', () => {
+    const layout = resolveLayout('tse:2330', {
+      upper: 'chips',
+      lower: 'news',
+      subs: { chips: 'brokers' },
+    })
+    expect([layout.upperTab, layout.lowerTab, layout.subOf('chips')]).toEqual([
+      'chips',
+      'news',
+      'brokers',
+    ])
+  })
+
+  it('falls back when what is remembered does not exist for this instrument', () => {
+    // A tab from the other zone, a tab this kind lacks, a sub-tab of another kind.
+    const layout = resolveLayout('tse:t00', {
+      upper: 'quote',
+      lower: 'book',
+      subs: { chips: 'brokers' },
+    })
+    expect([layout.upperTab, layout.lowerTab, layout.subOf('chips')]).toEqual([
+      'intraday',
+      'breadth',
+      'spot',
+    ])
+    expect(resolveLayout('tse:030001', { lower: 'oddLot' }).lowerTab).toBe('book')
+  })
+})
+
+describe('zoneHeights', () => {
+  it.each([
+    ['popup 560', 560, 218, 179],
+    ['side panel 900', 900, 442, 295],
+    ['side panel 800', 800, 382, 255],
+    ['short side panel 480', 480, 174, 143],
+  ])('%s', (_, page, upper, lower) => {
+    expect(zoneHeights(available(page))).toEqual({ upper, lower })
+  })
+
+  it('caps the lower zone at 300 px on a tall page', () => {
+    expect(zoneHeights(1200).lower).toBe(300)
+  })
+})

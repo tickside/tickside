@@ -319,7 +319,7 @@ designer subagent 提出（2026-12-08），經 `impeccable-finish-reviewer` 審�
 
 **記住，依類型**
 
-- 存在 `ui.detailLayout[kind] = { upper, lower, subs: { [上排分頁]: 子分頁 } }`。
+- 存在 `ui.detailLayout[kind] = { upper, lower, subs: { [上排分頁]: 子分頁 } }`（已實作：`platform/user-data/ui-state-storage.ts`；解析在 `features/instrument-detail/layout.ts` 的 `resolveLayout`）。
 - 類型有：個股、ETF、加權、櫃買、台指期、其他期貨、美股、美股指數。
 - 記住的分頁或子分頁不存在時，退回預設。
 
@@ -329,15 +329,7 @@ designer subagent 提出（2026-12-08），經 `impeccable-finish-reviewer` 審�
 - 放大後切換同一排的分頁，仍保持放大（同三竹）。
 - 離開詳情頁，或用搜尋換到另一檔，就還原。
 
-**舊鍵的轉換**
-
-- `detailTab`：
-  - `intraday` → 上排的走勢。
-  - `technical`、`fundamentals`、`chips` → 上排的技術、基本、籌碼。
-  - `news`、`alerts` → 下排的新聞、提醒。
-  - 只套用到有那個分頁的類型。
-- `stockChipsTab` → 個股、ETF 的籌碼子分頁。
-- `marketChipsTab` → 加權、台指期的籌碼子分頁。
+**舊鍵不轉換**（agent 2026-12-08，見 ADR 0017）：`detailTab`、`stockChipsTab`、`marketChipsTab` 只是上次的分頁，改版後第一次打開回到預設即可。換成雙區時把這三個鍵從 `UiState` 刪掉。
 
 ### 放大（問題 3）
 

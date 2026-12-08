@@ -66,6 +66,10 @@
 - **盤後資料要標出它描述的交易日**（法人、資券、集保、主力、期貨與選擇權法人、Put/Call 比、選擇權未平倉）；同一張表裡某個值比其他值舊（個股外資持股晚於法人買賣出現），就在該值旁寫出它的日期：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/chips/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；個股法人、資券與大盤法人金額另外用 `chips/chips-format.ts` 的 `postCloseNote`，依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」；其他區塊的來源還沒列進 `PUBLISHED_BY`，只標日期（roadmap M5）。
   - 上市、上櫃法人金額不帶日期查詢；萬一查不到（櫃買公布前的行為未驗證），改查前一個交易日（core 的 `services/institutional-totals.ts`）；選擇權未平倉結構不列已結算的到期日（`openExpiries`）。
 - **盤中但可能過期的數字**（ETF 預估淨值、盤中零股）：標題列右側用 `features/instrument-detail/stamps.ts` 的 `stampLabel` 寫更新時間，今天只寫時間，較早的日子帶日期，所以隔天開盤前看到的不會被當成今天的。盤後零股用同檔的 `auctionNote`，一定帶日期，不是今天的結果時再說明今天的何時出來。零股的五檔沿用 `OrderBook.vue`（傳 `unit="股"`）。
+- **詳情頁的分頁登記**（[ADR 0017](../decisions/0017-detail-dual-zone-registry.md)）：哪類商品有哪些分頁、放在上區或下區、有哪些子分頁、預設是什麼，一律寫在 `features/instrument-detail/layout.ts`（純資料與純函式，有單元測試），不在元件裡用 `v-if` 判斷商品類型。
+  - `detailKindOf(id)` 把商品分成 `stock`、`etf`、`taiex`、`tpex`、`txNear`、`future`、`us`、`usIndex`；`resolveLayout(id, memory)` 回傳這檔的上下兩排分頁、要打開的分頁與子分頁；`zoneHeights(available)` 是兩區的高度規則。
+  - 新增分頁或子分頁：在 `TABS` 加一筆（穩定的 id、區、適用類型），再在 view 裡把 id 對應到元件。分頁只依類型決定；個別商品缺某個非預設分頁時才用 `only`。
+  - 記憶存在 `ui.detailLayout[kind]`（`platform/user-data/ui-state-storage.ts`），每台電腦各自記住，id 由 `resolveLayout` 檢查，不存在就退回預設。
 - **籌碼分頁**（[ADR 0010](../decisions/0010-detail-tabs-and-chart-panes.md)）：程式在 `features/instrument-detail/chips/`。台股個股與 ETF 是該檔的籌碼（`StockChipsPanel.vue`），加權指數與台指期近月是大盤的籌碼（`MarketChipsPanel.vue`），櫃買指數是上櫃法人金額（直接掛 `MarketInstitutionalSection.vue`），其他商品沒有這個分頁；判斷在 `queries/chips-scope.ts`。
   - 分頁內是 reka Tabs 的子分頁（個股：法人、資券、集保、主力；大盤：現貨、期貨、選擇權），只掛載選中的子分頁，所以只有它的 query 會啟動；上次的子分頁存在 `ui.stockChipsTab`、`ui.marketChipsTab`。
   - 每個區塊是一個元件（`Stock*Section.vue`、`FuturesSection.vue`、`Options*Section.vue`…），自己呼叫自己的 query；共用的格線、小標題與展開列的 class 在 `grid.ts`，載入、失敗、沒有資料三種狀態用 `ChipsState.vue`。新增區塊時沿用這個結構，掛到對應的子分頁。

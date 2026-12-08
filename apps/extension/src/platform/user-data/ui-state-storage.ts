@@ -2,6 +2,17 @@ import { z } from 'zod/mini'
 
 import { readKeys, writeKeys } from '../storage'
 
+/**
+ * The detail page's last tabs for one kind of instrument (ADR 0017). Ids are validated by the
+ * feature (`features/instrument-detail/layout.ts`); an unknown one falls back to the default.
+ */
+export interface DetailMemory {
+  upper?: string
+  lower?: string
+  /** Last sub-tab per upper tab. */
+  subs?: Readonly<Record<string, string>>
+}
+
 export interface WatchlistSort {
   /** Column id; validated by the feature (an unknown id means "not sorted"). */
   column: string
@@ -23,6 +34,11 @@ export interface UiState {
   twMarket: string | null
   /** Last tab of the detail page (falls back when an instrument lacks it). */
   detailTab: string | null
+  /**
+   * Last tabs of the detail page, per kind of instrument (stock, ETF, index, future…). Saved as
+   * one field: if two open pages each change a different kind, the later save wins for both.
+   */
+  detailLayout: Readonly<Record<string, DetailMemory>> | null
   /** Last candle period of the technical chart. */
   chartPeriod: string | null
   /** Last sub-tab of a stock's 籌碼 tab (法人, 資券, 集保, 主力). */
@@ -47,6 +63,7 @@ export const DEFAULT_UI_STATE: UiState = {
   rankingKind: null,
   twMarket: null,
   detailTab: null,
+  detailLayout: null,
   chartPeriod: null,
   stockChipsTab: null,
   marketChipsTab: null,
@@ -57,6 +74,11 @@ export const DEFAULT_UI_STATE: UiState = {
 
 const KEY = 'ui'
 const text = z.optional(z.nullable(z.string()))
+const detailMemory = z.object({
+  upper: z.optional(z.string()),
+  lower: z.optional(z.string()),
+  subs: z.optional(z.record(z.string(), z.string())),
+})
 // Fields are individually optional so state written by an older version still loads.
 const uiSchema = z.object({
   v: z.literal(1),
@@ -68,6 +90,7 @@ const uiSchema = z.object({
   rankingKind: text,
   twMarket: text,
   detailTab: text,
+  detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
   stockChipsTab: text,
   marketChipsTab: text,
@@ -87,6 +110,7 @@ export async function loadUiState(): Promise<UiState> {
     rankingKind: stored.rankingKind ?? null,
     twMarket: stored.twMarket ?? null,
     detailTab: stored.detailTab ?? null,
+    detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
     stockChipsTab: stored.stockChipsTab ?? null,
     marketChipsTab: stored.marketChipsTab ?? null,
