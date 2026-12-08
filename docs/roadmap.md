@@ -20,7 +20,7 @@
   - 第 3 步完成（2026-12-07）：個股法人、融資券、借券（Yahoo 單檔歷史）、集保最新一週、發布狀態、ATR／OBV／乖離率／均量、MCP 的 `get_stock_chips`。
   - 第 4 步完成（2026-12-07）：詳情頁籌碼分頁（個股與 ETF；加權與台指期近月是大盤籌碼）。
   - 第 5 步：提醒 B 期（K 線條件）與 D 期的籌碼條件完成（2026-12-08）。各來源的實際公布時刻仍待實測（`PUBLISHED_BY` 與 `CHIPS_FROM` 是假設）。
-- **下一個方向：回頭深化高頻畫面**（使用者裁決 2026-12-08）：開發偏重籌碼與提醒（12/5 以來約 2/3 的 feat/fix），但自選清單、詳情頁、大盤與排行的使用頻率更高。`tickside-scout` 的探索已完成（[core-surfaces-frontier.md](research/core-surfaces-frontier.md)，§5 依「頻率 × 價值 ÷ 成本」排序）；待使用者挑選範圍後排成新里程碑。籌碼與提醒的收尾（依實測公布時刻調整 `PUBLISHED_BY` 與輪詢）排在後面，實測數字仍照記。
+- **下一個方向：回頭深化高頻畫面**（使用者裁決 2026-12-08）：開發偏重籌碼與提醒（12/5 以來約 2/3 的 feat/fix），但自選清單、詳情頁、大盤與排行的使用頻率更高。`tickside-scout` 的探索已完成（[core-surfaces-frontier.md](research/core-surfaces-frontier.md)，§5 依「頻率 × 價值 ÷ 成本」排序）；使用者的指示、優化項目的評估與順序見 [plans/core-surfaces.md](plans/core-surfaces.md)。籌碼與提醒的收尾（依實測公布時刻調整 `PUBLISHED_BY` 與輪詢）排在後面，實測數字仍照記。
 
 ### 已完成
 

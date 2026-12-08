@@ -51,6 +51,7 @@ ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢�
 |---|---|
 | [plans/alerts-v2.md](plans/alerts-v2.md) | 提醒 v2 尚未實作的分期：K 線條件、組合條件、籌碼與盤後評估 |
 | [plans/core-data.md](plans/core-data.md) | 補齊 core 的基本資料（大盤、籌碼、指標）與 services 層，之後才回頭做提醒 |
+| [plans/core-surfaces.md](plans/core-surfaces.md) | 高頻畫面（自選、詳情、大盤、排行）的深化與優化：使用者指示、優化項目評估、可發現性規則草案、順序 |
 
 ## 外部調查
 
