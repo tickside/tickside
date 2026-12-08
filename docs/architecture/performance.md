@@ -67,6 +67,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
   - 盤中零股：MIS `getOddInfo.jsp` 一個請求，台股可報價時每 30 秒（撮合約每分鐘一次，輪詢是它的一半）。
   - 盤後零股：MIS `getStockInfo.jsp` 一個請求，每個「時段」抓一次：query key 帶 `auctionPlan` 的 `slot`，交易日 14:31 換成新的 slot，所以開著的頁面會在撮合後自動抓一次；14:31–15:30 來源還是前一天的結果時每分鐘再問一次，拿到今天的就停（間隔是反應式的值，不是函式）。其他時候 30 分鐘內不重抓。
   - ETF 淨值：MIS `all_etf.txt`（約 65 KB，含全部 ETF）一個請求，台股可報價時每 30 秒。整份檔案一個 query（`['etf-nav']`），各 ETF 用 `select` 取出自己的一列，換一檔 ETF 不會重抓。
+- **美股延長時段價格**（`queries/extended-quotes.ts`，ADR 0016）：只有呼叫 `useQuotes(ids, { extended: true })` 的畫面、有 Nasdaq 權限、有美股（不含指數）時才抓。正規時段以外打開時抓一次，延長時段進行中每 30 秒；正規時段不抓。Nasdaq 的程式碼在 popup 與 side panel 是獨立 chunk，第一次使用才載入（background 是單一檔案，仍內含）。
 - **自選清單的盤中欄位**（均價、外盤比、昨量、今/昨量）：只有選到「盤中」檢視或自訂了這些欄位時才抓（`DataNeed` 的 `extras`）。整個群組一個 query（`useQuoteExtrasList`），core 每 50 檔拆一個 Yahoo 請求；任一商品的市場可報價時每 15 秒更新，否則不輪詢。持久化（key `['extras', 1, …]`，`QuoteExtras` 改形狀時加版本），所以打開 popup 先顯示上次的值。
 - **自選清單的技術欄位**（距月線、5 日、52 週）：只有選到「技術」檢視或自訂了這些欄位時才抓日 K。日 K 一抓到就縮減成每檔約 25 個數字（`compute/technical.ts` 的 `dailyReference`），快取 30 分鐘、不輪詢；畫面上的數值由即時報價即時重算，所以不必反覆抓歷史資料。
   - 資料更新後 2 秒寫入一次，頁面隱藏時立即寫入；mount 前先還原，並保留原本的 `updatedAt`，所以過期的資料會先顯示、再立刻重抓。
@@ -84,6 +85,7 @@ popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**
 
 - **只在可能變動時輪詢。** 依各市場的時段加上延伸時間判斷（`domain/market.ts` 的 `isQuoteWindow`）；不在時段內就停止，只顯示最後的資料。台股、期貨、美股分開判斷，所以晚上只有期貨與美股會輪詢。
   - 依時段開關的輪詢一律用 `queries/poll.ts` 的 `usePollWhileOpen`：它是每分鐘重算的反應式值，不是函式。TanStack 只在抓完一次或 options 改變時才重算函式型的 `refetchInterval`，休市時回傳的 `false` 不會在開盤時自己變回來（已驗證：讀 query-core 5.108 原始碼，並由 `poll.test.ts` 重現）。
+  - 例外：美股延長時段的 Nasdaq 輪詢（`queries/extended-quotes.ts`）條件是「在延長時段、而且不在正規時段」，自己用同樣的每分鐘反應式值算；分鐘 tick 可能晚於開盤，所以 queryFn 送出前再看一次時鐘。
 - **合併請求。** 一個畫面所需的所有代號合併成一個請求，用 query key 去重。
 - **共用限流。** 同一主機的請求走同一個限流器；popup 與 side panel 共用同一份額度。
 - **頻率分級**：

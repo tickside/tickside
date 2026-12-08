@@ -9,6 +9,9 @@ import { browser } from 'wxt/browser'
 /** TDCC's query form, for the full distribution history (data-sources §7.2). */
 export const TDCC_QUERY_ORIGINS = ['https://www.tdcc.com.tw/*']
 
+/** Nasdaq's quote API, for US extended-hours prices (ADR 0016, data-sources §1.4). */
+export const NASDAQ_ORIGINS = ['https://api.nasdaq.com/*']
+
 export async function hasHostAccess(origins: string[]): Promise<boolean> {
   try {
     return await browser.permissions.contains({ origins })

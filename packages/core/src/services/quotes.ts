@@ -1,11 +1,10 @@
+import { extendedQuoteOf } from '../compute/extended-hours'
 import { fetchMisQuotes } from '../data/sources/mis/stock-info'
-import { fetchNasdaqExtended } from '../data/sources/nasdaq/watchlist'
 import { fetchTaifexMisQuotes, hasTaifexQuote } from '../data/sources/taifex/mis-quotes'
 import { fetchYahooQuotes } from '../data/sources/yahoo/stock-list'
 import { venueOf, type InstrumentId } from '../domain/instrument'
-import { activeSession, MARKETS, regularSessions, zonedClock } from '../domain/market'
-import { nyseHolidays } from '../domain/us-holidays'
-import type { Quote } from '../domain/quote'
+import { activeSession, MARKETS, zonedClock } from '../domain/market'
+import type { ExtendedTrade, Quote } from '../domain/quote'
 
 export type QuoteSource = 'mis' | 'yahoo'
 
@@ -150,39 +149,6 @@ async function fillFuturesGaps(
 /** Extended-hours prices are extra: the whole lookup gets this long, then the quotes go out. */
 const EXTENDED_TIMEOUT_MS = 3_000
 
-/** The US regular session's close, in minutes after midnight New York time. */
-const US_CLOSE = regularSessions(MARKETS.us)[0]!.close
-
-/** A day later or earlier, `YYYY-MM-DD`. */
-function shiftDay(day: string, days: number): string {
-  const d = new Date(`${day}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + days)
-  return d.toISOString().slice(0, 10)
-}
-
-function usTradingDay(day: string): boolean {
-  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay()
-  return weekday !== 0 && weekday !== 6 && !nyseHolidays(Number(day.slice(0, 4))).has(day)
-}
-
-/**
- * Whether `quote` holds the regular close an extended trade at `tradeTime` follows: the last
- * regular session that ended before it (盤後 follows the same day's, 盤前 and 夜間 the previous
- * trading day's), and complete. Yahoo's quotes lag about 15 minutes, so just after 16:00 the
- * quote can still be mid-session; one an hour older than the trade is taken as that day's last
- * (an early close at 13:00, a halted stock).
- */
-export function followsRegularClose(quote: Pick<Quote, 'time'>, tradeTime: number): boolean {
-  const { timeZone } = MARKETS.us
-  const trade = zonedClock(new Date(tradeTime), timeZone)
-  let day = trade.minutes >= US_CLOSE ? trade.date : shiftDay(trade.date, -1)
-  while (!usTradingDay(day)) day = shiftDay(day, -1)
-  const regular = zonedClock(new Date(quote.time), timeZone)
-  return (
-    regular.date === day && (regular.minutes >= US_CLOSE || tradeTime - quote.time >= 60 * 60_000)
-  )
-}
-
 /**
  * Outside the US regular session, US quotes get their last pre-market, post-market or overnight
  * trade from Nasdaq (ADR 0016) beside the regular figures, which stay as they are. The change is
@@ -201,18 +167,19 @@ async function attachExtended(
     .map((quote) => quote.id)
   if (ids.length === 0) return
   const deadline = AbortSignal.timeout(EXTENDED_TIMEOUT_MS)
-  let trades: Awaited<ReturnType<typeof fetchNasdaqExtended>>
+  let trades: Record<InstrumentId, ExtendedTrade>
   try {
+    // Loaded on first use: a bundle that splits chunks (the popup) loads it only for a caller
+    // that opts in; a single-file bundle (the background) still contains it.
+    const { fetchNasdaqExtended } = await import('../data/sources/nasdaq/watchlist')
     trades = await fetchNasdaqExtended(ids, signal ? AbortSignal.any([signal, deadline]) : deadline)
   } catch (error) {
     if (signal?.aborted) throw error
     return // The regular quotes stand on their own; the next request tries again.
   }
   for (const id of ids) {
-    const quote = quotes[id]!
-    const trade = trades[id]
-    if (!trade || quote.price === null || !followsRegularClose(quote, trade.time)) continue
-    quotes[id] = { ...quote, extended: { ...trade, change: trade.price - quote.price } }
+    const extended = extendedQuoteOf(quotes[id]!, trades[id])
+    if (extended) quotes[id] = { ...quotes[id]!, extended }
   }
 }
 

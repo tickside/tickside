@@ -38,7 +38,12 @@
      - designer 的設計延伸，使用者全部確認（2026-12-08），已寫進 DESIGN.md。
      - [未驗證] 期貨在開盤前（14:45–15:00、08:30–08:45）的 `previousVolume` 是否已換日。委買委賣在這段時間已改標「夜盤開盤前／日盤開盤前」，不再標成上一個時段的全場。
      - [推論，未查證期交所規則] 假日前一個交易日照常有夜盤：`latestFuturesSession` 與 `activeSession` 都這樣假設。
-   - 介面第二批：零股與 ETF 折溢價放在詳情頁，等第一批完成後交辦。
+   - 介面第二批**實作完成、審查中（2026-12-08）**：詳情頁走勢分頁加上「淨值」（預估淨值、折溢價、公告淨值）、「盤中零股」、「盤後零股」。designer 延伸的規則（盤後零股不上色、時間戳寫法、五檔一律寫單位並以欄決定用萬、輪詢 30 秒、淨值只放三項）待使用者確認，見 DESIGN.md。
+     - core 已收進：`isEtf`（`domain/instrument`）、`navPremium`（`compute/quote-metrics`）、`fetchMisEtfNavAll`（整份淨值檔一個 query，換 ETF 不重抓）。
+     - 可省的請求：盤後零股欄位其實已在報價的 `getStockInfo` 回應裡（`oz/ov/ob/oa/ot`），現在盤後零股另打一次同一個端點；之後可從報價回應一併解析。
+     - `EtfNav.prevNav`（公告淨值）沒有日期，畫面只能說「來源沒寫哪一天」。
+     - [未驗證] `all_etf.txt` 的 `h` 欄幾點換成當天的淨值（18:25 時已是當天，推論）；盤後零股的漲跌參考價（實測 2330、0050 的成交價都剛好等於昨收，原因不明）；盤中零股輪詢與 14:31 換 slot 要在下一個交易日盤中實測。
+     - 觀察：台股詳情頁不論在哪個分頁都會抓本益比與除權息表（各 110–150 KB），符合 performance.md 的寫法，但可以改成只在基本分頁抓。
    - MCP 還沒提供零股與 ETF 淨值；等介面定案後再決定要不要加。
    - [未驗證] 盤後零股欄位在隔天 14:30 前是空的還是前一天的值；期貨空窗補價要在真實空窗（下一個交易日 14:41–15:00）跑一次。
 3. 美股盤前盤後與 23/5：調查完成，見 [research/us-extended-hours-frontier.md](../research/us-extended-hours-frontier.md) §5 的順序（先 `MARKETS.us` 多段時段，再 Nasdaq 來源與報價的 `extended` 欄位）。
@@ -51,9 +56,8 @@
    - 決策寫在 [ADR 0016](../decisions/0016-us-extended-hours.md)。
    - 第 1 步 `MARKETS.us` 多段時段**完成（2026-12-08）**：盤前、盤後、夜間，夜間跟著下一個交易日；預設只看正規時段，所以既有行為不變。MCP 的 `get_market_status` 標出延長時段。
    - 第 2 步 Nasdaq 來源**完成（2026-12-08）**：`fetchNasdaqExtended`（data-sources §1.4），`services/quotes` 在美股正規時段以外附上 `Quote.extended`；MCP 的 `get_quotes` 回 `extendedHours`。`market-info` 沒有接（只用來核對時段，需要時再加）。
-   - 下一步（第 3 步）：擴充功能顯示 `extended`（自選列第二行、詳情標題），延長時段的輪詢，以及 Nasdaq 的選用權限與授權說明。
-     - 報價服務的 Nasdaq 附加是選用的（`QuoteOptions.extendedHours`），擴充功能拿到權限後才傳 `true`；現在只有 MCP 開啟。
-     - 輪詢要注意：`usePollWhileOpen` 與 `isQuoteWindow` 預設只看正規時段；延長時段時 Yahoo 的報價不會變，只需要 Nasdaq。
+   - 第 3 步資料層**完成（2026-12-08）**：選用權限 `https://api.nasdaq.com/*`、`useNasdaqAccess`、`useExtendedTrades`（`queries/extended-quotes.ts`），`useQuotes(ids, { extended: true })` 選用後，美股報價在有權限時帶 `extended`（目前沒有畫面選用）。輪詢規則見 ADR 0016。
+   - 下一步：介面（designer）。自選列第二行與詳情標題顯示 `extended`（這些畫面改用 `{ extended: true }`）；有美股又沒有權限時，說明用途並讓使用者點一下授權（`useNasdaqAccess().request` 要直接在 click 裡呼叫）。
 4. 深化第二期：基本分頁（月營收、EPS、股利、行事曆、本益比河流）、注意股與處置股、分價量表、概念股與集團股。
 5. frontier §5.3 的大項：逐項估算成本後再做。
 6. K 線畫線（5）。

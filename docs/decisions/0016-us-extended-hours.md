@@ -29,8 +29,13 @@
   - `marketDate('us')` 的夜間規則（夜間屬於下一個交易日）等提醒那一步再改：目前沒有延長時段的報價，日期也還不會被比對到。
 - **報價**：`Quote` 不動，另外加 `extended`（時段、價格、漲跌、時間），由 services 從 Nasdaq 合併進來。主數字維持正規收盤（使用者裁決）。
   - 漲跌是延長時段價格減去報價自己的正規收盤，不用 Nasdaq 的 `netChange`（基準不一定是最近一次收盤，data-sources §1.4）。報價不是這筆成交之前的最近一次收盤時就不附，免得漲跌跨好幾天。
-  - 呼叫端要選用（`extendedHours: true`）：需要 api.nasdaq.com 的存取，也要能把它當延長時段價格呈現。目前只有 MCP 開啟；擴充功能等取得選用權限的介面完成後再開。
-- **輪詢**：延長時段只為 Nasdaq 的報價輪詢，而且只在畫面上有美股時才輪詢（`isQuoteWindow(..., { extended: true })`）；Yahoo 台灣的報價照舊只在正規時段輪詢。
+  - 配對與漲跌的規則在 core `compute/extended-hours.ts`（`extendedQuoteOf`），兩個 app 共用。
+  - MCP 透過報價服務的選用參數（`extendedHours: true`）一次取得。擴充功能用自己的 query（`queries/extended-quotes.ts`），原因見「輪詢」。
+- **輪詢**（擴充功能）：Nasdaq 是獨立的 query，和 Yahoo 報價分開，Yahoo 照舊只在正規時段輪詢。
+  - 條件：畫面選用（`useQuotes(ids, { extended: true })`，只給真的顯示延長時段價格的畫面）、有 Nasdaq 權限、有美股（不含指數），而且不在正規時段。權限被撤銷時，畫面上的延長時段價格一併拿掉。
+  - 正規時段以外打開畫面時抓一次，週末也會看到週五盤後的最後成交；延長時段進行中每 30 秒輪詢一次（Nasdaq 網站本身的頻率；成交時間只到分鐘）。某次回應缺少某檔時保留它上一筆較新的成交。
+  - 正規時段開盤後不再抓，但保留最後一筆，直到 Yahoo 出現第一筆正規成交（約 09:45），之後 `extendedQuoteOf` 就不再配對。
+  - Nasdaq 的程式碼在第一次使用時才載入，沒有權限或沒有美股時不會載入。
 - **權限**：`https://api.nasdaq.com/*` 依 [ADR 0014](0014-optional-host-permissions.md) 放在 `optional_host_permissions`，因為只有自選有美股的人會用到。
   - 第一次有美股、又沒有權限時，介面說明用途，使用者點一下授權。這是一次性的授權，不是功能開關：授權後，沒有美股就不發請求。
   - MCP 在 Node 執行，不需要權限。

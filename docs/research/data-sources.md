@@ -127,7 +127,7 @@ GET https://api.nasdaq.com/api/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7
   - `assetClass` 回 `STOCKS` 或 `ETF`。
 - 最後成交可能落在更早的時段：12/8 盤前時，BRK.A 的最後成交是 12/7 19:31，價格等於 12/7 收盤；NVR、MKL 等冷門股停在 19:30，同樣等於收盤。[推論] 19:30 這筆可能不是真實成交（夜間價格帶取參考價的時間），未驗證。core 依成交時間判斷屬於哪個延長時段（這幾檔會標「盤後」、漲跌 0）；落在正規時段的不附。
 - Node 端不必帶任何標頭；headless Chromium 會被擋（frontier §2.5）。
-- tickside 用法：`fetchNasdaqExtended`，由 `services/quotes` 在美股正規時段以外附到報價的 `extended`（ADR 0016），整段查詢共用 3 秒期限，某批失敗只少那一批。資產類別以 Nasdaq 回應的 `assetClass` 為準才記住；兩種類別都被拒的代號一小時內不再查。
+- tickside 用法：`fetchNasdaqExtended`（ADR 0016）。MCP 由 `services/quotes` 在美股正規時段以外附到報價的 `extended`，整段查詢共用 3 秒期限；擴充功能用獨立的 query（`queries/extended-quotes.ts`），延長時段每 30 秒。某批失敗只少那一批。資產類別以 Nasdaq 回應的 `assetClass` 為準才記住；兩種類別都被拒的代號一小時內不再查。
 
 ## 2. 走勢與 K 線
 

@@ -38,8 +38,9 @@ export default defineConfig({
     permissions: ['storage', 'alarms', 'notifications', 'sidePanel'],
     host_permissions: DATA_SOURCE_HOSTS,
     // Sources only an optional feature needs, asked for when the user turns it on (ADR 0014):
-    // TDCC's query form, for the full shareholding distribution history.
-    optional_host_permissions: ['https://www.tdcc.com.tw/*'],
+    // TDCC's query form, for the full shareholding distribution history; Nasdaq, for US
+    // pre-market, post-market and overnight prices (ADR 0016).
+    optional_host_permissions: ['https://www.tdcc.com.tw/*', 'https://api.nasdaq.com/*'],
     action: { default_title: 'tickside' },
   },
   // `pnpm dev` browser: a persistent profile so extension storage (watchlists, settings) survives
