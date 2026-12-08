@@ -41,3 +41,12 @@ export function volumeVsPrevious(volume: number | null, prevVolume: number | nul
 export function bidAskRatio(flow: OrderFlow): number | null {
   return flow.askVolume > 0 ? flow.bidVolume / flow.askVolume : null
 }
+
+/**
+ * A live price against an ETF's estimated NAV, minus one (折溢價). The issuer's own premium is
+ * against the price it last saw; this one uses a fresher quote.
+ */
+export function premiumToNav(price: number | null, nav: number): number | null {
+  if (price === null || nav <= 0) return null
+  return price / nav - 1
+}

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '../../domain/instrument'
 import { SECTORS } from '../../domain/sectors'
 
+import { fetchMisEtfNav } from './mis/etf-nav'
 import { fetchMisAfterHoursOddLots, fetchMisOddLots } from './mis/odd-lot'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
@@ -62,6 +63,14 @@ describe('MIS odd lots', () => {
     const auctions = await fetchMisAfterHoursOddLots(['tse:2330'])
     // Before the first 14:30 auction MIS may have none; when it has one, it is dated.
     for (const auction of Object.values(auctions)) expect(auction.time).toBeGreaterThan(0)
+  })
+})
+
+describe('MIS ETF NAV (all_etf.txt)', () => {
+  it('estimates NAVs for listed and OTC ETFs', async () => {
+    const navs = await fetchMisEtfNav(['tse:0050', 'otc:00679B'])
+    expect(navs['tse:0050']?.estimatedNav).toBeGreaterThan(0)
+    expect(navs['otc:00679B']?.estimatedNav).toBeGreaterThan(0)
   })
 })
 

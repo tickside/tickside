@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { Quote } from '../domain/quote'
 
-import { amplitude, basis, bidAskRatio, limitState, volumeVsPrevious } from './quote-metrics'
+import {
+  amplitude,
+  basis,
+  bidAskRatio,
+  limitState,
+  premiumToNav,
+  volumeVsPrevious,
+} from './quote-metrics'
 
 const quote = (overrides: Partial<Quote>): Quote => ({
   id: 'tse:2330',
@@ -79,5 +86,15 @@ describe('bidAskRatio', () => {
   })
   it('has no value without asks', () => {
     expect(bidAskRatio({ ...flow, bidVolume: 10, askVolume: 0 })).toBeNull()
+  })
+})
+
+describe('premiumToNav', () => {
+  it('is positive at a premium and negative at a discount', () => {
+    expect(premiumToNav(91.3, 91.23)).toBeCloseTo(0.000767, 6)
+    expect(premiumToNav(29.3, 29.72)).toBeCloseTo(-0.01413, 5)
+  })
+  it('has no value without a price', () => {
+    expect(premiumToNav(null, 10)).toBeNull()
   })
 })
