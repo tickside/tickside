@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import gainers from '../../../../tests/fixtures/yahoo/rank-change-up-tai.json'
+import all from '../../../../tests/fixtures/yahoo/rank-all-gainers.json'
 import foreign from '../../../../tests/fixtures/yahoo/rank-foreign-tai.json'
 import { normalizeRank, yahooRankSchema } from './rank'
 
@@ -25,6 +26,23 @@ describe('normalizeRank: gainers (TWSE, recorded 2026-12-04 13:19 Taipei, in ses
     expect(ranking.asOf).toBe(Date.parse('2026-12-04T13:19:30+08:00'))
   })
 
+  it('flags stocks that hit limit-up today but have left it (漲停打開)', () => {
+    const opened = ranking.entries.filter((e) => e.limitUpOpened).map((e) => e.id)
+    expect(opened).toEqual([
+      'tse:6533',
+      'tse:6225',
+      'tse:3714',
+      'tse:2480',
+      'tse:7710',
+      'tse:4919',
+      'tse:6112',
+      'tse:7721',
+    ])
+    // Still locked at the limit is not "opened".
+    expect(ranking.entries[0]).toMatchObject({ limitUp: true, limitUpOpened: false })
+    expect(ranking.entries.some((e) => e.limitUpOpened && e.limitUp)).toBe(false)
+  })
+
   it('is ordered by change, descending', () => {
     const ratios = ranking.entries.map((e) => e.changeRatio!)
     expect(ratios).toEqual(ratios.toSorted((a, b) => b - a))
@@ -44,5 +62,23 @@ describe('normalizeRank: foreign net buy (previous session)', () => {
       volume: 603_607,
     })
     expect(ranking.asOf).toBe(Date.parse('2026-12-03T00:00:00+08:00'))
+  })
+})
+
+describe('normalizeRank: gainers across TWSE and TPEx (exchange=ALL, recorded 2026-12-08 after close)', () => {
+  const ranking = normalizeRank(yahooRankSchema.parse(all))
+
+  it('mixes listed and OTC stocks in one list', () => {
+    expect(ranking.entries).toHaveLength(30)
+    const venues = new Set(ranking.entries.map((e) => e.id.split(':')[0]))
+    expect(venues).toEqual(new Set(['tse', 'otc']))
+    expect(ranking.entries.find((e) => e.id === 'otc:3664')).toMatchObject({ limitUp: true })
+  })
+})
+
+describe('normalizeRank: institutional rankings', () => {
+  it('never flags a limit as opened: those flags describe a session the list does not show', () => {
+    const ranking = normalizeRank(yahooRankSchema.parse(foreign))
+    expect(ranking.entries.some((e) => e.limitUpOpened || e.limitDownOpened)).toBe(false)
   })
 })

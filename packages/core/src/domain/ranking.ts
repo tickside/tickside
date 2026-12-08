@@ -11,6 +11,9 @@ export type RankingKind =
   | 'trust'
   | 'dealer'
 
+/** Listed (TWSE), OTC (TPEx), or both in one list. */
+export type RankingMarket = 'tse' | 'otc' | 'all'
+
 export interface RankEntry {
   id: InstrumentId
   name: string
@@ -28,6 +31,9 @@ export interface RankEntry {
   netBuy: number | null
   limitUp: boolean
   limitDown: boolean
+  /** Hit the limit earlier today and has since left it (漲停打開 / 跌停打開). */
+  limitUpOpened: boolean
+  limitDownOpened: boolean
 }
 
 export interface Ranking {

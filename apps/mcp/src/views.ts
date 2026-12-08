@@ -30,7 +30,7 @@ import {
 import { marketOf, marketPhase, MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
 import { publicationStatus } from '@tickside/core/domain/publication'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
-import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
+import type { Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 import { OVERVIEW_GLOBAL, type MarketOverview } from '@tickside/core/services/market-overview'
 import type {
   DerivativesPositioning,
@@ -281,15 +281,24 @@ export function candlesView(
 
 const INSTITUTIONAL: ReadonlySet<RankingKind> = new Set(['foreign', 'trust', 'dealer'])
 
-export function rankingView(kind: RankingKind, market: 'tse' | 'otc', ranking: Ranking) {
+/** What a ranking entry's limit state means to an LLM; `…-opened` hit the limit and left it. */
+function limitStateOf(entry: Ranking['entries'][number]) {
+  if (entry.limitUp) return 'limit-up'
+  if (entry.limitDown) return 'limit-down'
+  if (entry.limitUpOpened) return 'limit-up-opened'
+  if (entry.limitDownOpened) return 'limit-down-opened'
+  return null
+}
+
+export function rankingView(kind: RankingKind, market: RankingMarket, ranking: Ranking) {
   const institutional = INSTITUTIONAL.has(kind)
   return {
     kind,
-    market: MARKETS[market].label,
+    market: market === 'all' ? '上市櫃' : MARKETS[market].label,
     asOf: ranking.asOf > 0 ? isoInZone(ranking.asOf, 'Asia/Taipei') : null,
     note: institutional
       ? '法人買賣超是前一交易日盤後的資料；price、changePercent 為前一交易日收盤。netBuy 單位是張。'
-      : '盤中即時排行。volume 單位是張，turnover 單位是新台幣元。',
+      : '盤中即時排行。volume 單位是張，turnover 單位是新台幣元。limitState 的 limit-up-opened 是今天曾漲停、現在已打開（跌停同理）。',
     entries: ranking.entries.map((entry, index) => ({
       rank: index + 1,
       id: entry.id,
@@ -301,7 +310,7 @@ export function rankingView(kind: RankingKind, market: 'tse' | 'otc', ranking: R
       turnover: entry.turnover,
       amplitudePercent: percent(entry.amplitude),
       ...(institutional ? { netBuy: entry.netBuy } : {}),
-      limitState: entry.limitUp ? 'limit-up' : entry.limitDown ? 'limit-down' : null,
+      limitState: limitStateOf(entry),
     })),
   }
 }
@@ -410,6 +419,8 @@ export function overviewView(
       amounts: '億元（新台幣），正數為買超',
       futures: '口；openNet 為未平倉淨多單（負數為淨空單）；openNetValue億元 是淨未平倉的契約金額',
       percent: '百分比',
+      orderFlow:
+        '本時段累計委買／委賣筆數與量：指數是全市場（張），期貨是該合約（口，日盤與夜盤各自累計）；trades 是成交筆數',
     },
     taiwan: {
       indices: [TAIEX, TPEX_INDEX].map((id) => {
@@ -418,11 +429,13 @@ export function overviewView(
           ...quoteOf(id),
           turnover: yi(extra?.turnover),
           breadth: extra?.breadth ?? null,
+          orderFlow: extra?.orderFlow ?? null,
         }
       }),
       futures: {
         ...quoteOf(TX_NEAR),
         openInterest: stats[TX_NEAR]?.openInterest ?? null,
+        orderFlow: stats[TX_NEAR]?.orderFlow ?? null,
         basis:
           futures && taiex && futures.price !== null && taiex.price !== null
             ? round(futures.price - taiex.price, 2)

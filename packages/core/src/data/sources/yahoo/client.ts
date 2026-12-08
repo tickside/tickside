@@ -26,3 +26,20 @@ export function rawNumber(value: z.infer<typeof yahooNumber> | string | number):
   const n = Number(raw)
   return Number.isFinite(n) ? n : null
 }
+
+/**
+ * `stockList` takes at most somewhere between 50 and 100 symbols: 100 returns HTTP 400
+ * (core-surfaces-frontier §2.1, verified 2026-12-08). Callers split larger lists into batches.
+ */
+export const STOCK_LIST_BATCH = 50
+
+/** Runs `fetch` once per batch of at most `size` items and merges the records. */
+export async function inBatches<T, R>(
+  items: readonly T[],
+  size: number,
+  fetch: (batch: readonly T[]) => Promise<R>,
+): Promise<R[]> {
+  const batches: T[][] = []
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size))
+  return Promise.all(batches.map(fetch))
+}

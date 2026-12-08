@@ -22,8 +22,8 @@
 | `get_major_holder_history` | `id`、`to` | core 的 `services/shareholders.ts`：Yahoo 千張大戶、外資與董監持股比例，每次兩年，附 `next`；快取 12 小時 |
 | `get_shareholder_distribution_history` | `id`、`count`（≤ 13）、`latest` | 同上：集保查詢頁的完整 15 級，每週一個請求、約 3 秒，每頁最多 15 個請求（約 45 秒，用完提早回傳 `next`）；程序內共用一個集保 session（10 分鐘重開）；附 `missingWeeks` 與 `next`；快取 12 小時 |
 | `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
-| `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc） | Yahoo 排行，前 30 名 |
-| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數、成交值、台指期與基差、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |
+| `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc、all 上市櫃合併） | Yahoo 排行，前 30 名；`limitState` 含漲停、跌停與「打開」 |
+| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數（含鎖漲停、鎖跌停）、成交值、委買委賣筆數與量、台指期與基差及其委託統計、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |
 | `get_market_status` | 無 | `MARKETS` ＋證交所休市日（程序內快取 1 天）＋NYSE 規則 |
 
 - 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。

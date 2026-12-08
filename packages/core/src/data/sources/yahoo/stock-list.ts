@@ -1,11 +1,19 @@
 import { z } from 'zod/mini'
 
-import { venueOf, yahooLookup, type InstrumentId } from '../../../domain/instrument'
-import type { MarketBreadth, QuoteExtras } from '../../../domain/fundamentals'
+import { isIndex, venueOf, yahooLookup, type InstrumentId } from '../../../domain/instrument'
+import type { MarketBreadth, OrderFlow, QuoteExtras } from '../../../domain/fundamentals'
 import type { PriceLevel, Quote } from '../../../domain/quote'
 
 import { requestJson } from '../../http/request'
-import { rawNumber, YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter, yahooNumber } from './client'
+import {
+  inBatches,
+  rawNumber,
+  STOCK_LIST_BATCH,
+  YAHOO_RESOURCE,
+  YAHOO_SOURCE,
+  yahooLimiter,
+  yahooNumber,
+} from './client'
 
 // Fields: docs/research/data-sources.md §1.3
 const orderLevelSchema = z.object({
@@ -84,15 +92,18 @@ export async function fetchYahooQuotes(
   signal?: AbortSignal,
 ): Promise<Record<InstrumentId, Quote>> {
   if (ids.length === 0) return {}
-  const lookup = yahooLookup(ids)
-  const symbols = [...lookup.keys()].map(encodeURIComponent).join(',')
-  const url = `${YAHOO_RESOURCE}/StockServices.stockList;fields=avgPrice%2Corderbook;symbols=${symbols}`
-  const response = await requestJson(url, stockListResponseSchema, {
-    source: YAHOO_SOURCE,
-    signal,
-    limiter: yahooLimiter,
+  const parts = await inBatches(ids, STOCK_LIST_BATCH, async (batch) => {
+    const lookup = yahooLookup(batch)
+    const symbols = [...lookup.keys()].map(encodeURIComponent).join(',')
+    const url = `${YAHOO_RESOURCE}/StockServices.stockList;fields=avgPrice%2Corderbook;symbols=${symbols}`
+    const response = await requestJson(url, stockListResponseSchema, {
+      source: YAHOO_SOURCE,
+      signal,
+      limiter: yahooLimiter,
+    })
+    return normalizeStockList(response, lookup)
   })
-  return normalizeStockList(response, lookup)
+  return Object.assign({}, ...parts)
 }
 
 // Intraday statistics in the same response (docs/research/data-sources.md §1.3). Unlike the
@@ -112,7 +123,8 @@ const extrasSchema = z.array(
     marketCap: plain,
     fiftyTwoWeekHigh: plain,
     fiftyTwoWeekLow: plain,
-    // Headline indices only (§8.1); values are `{ raw, fmt }` like the quote fields.
+    previousVolume: plain,
+    // Headline indices and futures (§8.1); values are `{ raw, fmt }` or plain strings.
     indexMeta: z.optional(
       z.nullable(
         z.object({
@@ -122,6 +134,14 @@ const extrasSchema = z.array(
           limitDownCount: yahooNumber,
           unchangeCount: yahooNumber,
           noDealCount: yahooNumber,
+          onlyBidLimitCount: yahooNumber,
+          onlyAskLimitCount: yahooNumber,
+          bidCount: yahooNumber,
+          askCount: yahooNumber,
+          bidVolumeK: yahooNumber,
+          askVolumeK: yahooNumber,
+          dealCount: yahooNumber,
+          dealVolumeK: yahooNumber,
         }),
       ),
     ),
@@ -150,9 +170,50 @@ function breadthOf(meta: z.infer<typeof extrasSchema>[number]['indexMeta']): Mar
     limitDown: rawNumber(meta.limitDownCount) ?? 0,
     unchanged: rawNumber(meta.unchangeCount) ?? 0,
     noTrade: rawNumber(meta.noDealCount) ?? 0,
+    lockedLimitUp: rawNumber(meta.onlyBidLimitCount),
+    lockedLimitDown: rawNumber(meta.onlyAskLimitCount),
   }
   // Futures carry an indexMeta of zeros (verified 2026-12-04 on WTX&): no breadth to show.
   return breadth.up + breadth.down + breadth.unchanged + breadth.noTrade > 0 ? breadth : null
+}
+
+/**
+ * Order statistics from `indexMeta`. Its `…VolumeK` fields are thousands of the raw volume unit:
+ * an index's raw volume is shares, so thousands are lots; a future's is contracts. Verified
+ * 2026-12-08: `^TWII` `dealVolumeK` equals its `volumeK`; `WTX&` `dealVolumeK` 2.778 = 2,778
+ * contracts in the night session.
+ */
+function orderFlowOf(
+  meta: z.infer<typeof extrasSchema>[number]['indexMeta'],
+  venue: string,
+): OrderFlow | null {
+  if (!meta) return null
+  const bidOrders = rawNumber(meta.bidCount)
+  const askOrders = rawNumber(meta.askCount)
+  const bidK = rawNumber(meta.bidVolumeK)
+  const askK = rawNumber(meta.askVolumeK)
+  if (bidOrders === null || askOrders === null || bidK === null || askK === null) return null
+  const perK = venue === 'fut' ? 1000 : 1
+  const dealK = rawNumber(meta.dealVolumeK)
+  return {
+    bidOrders,
+    askOrders,
+    bidVolume: Math.round(bidK * perK),
+    askVolume: Math.round(askK * perK),
+    trades: rawNumber(meta.dealCount),
+    tradedVolume: dealK === null ? null : Math.round(dealK * perK),
+  }
+}
+
+/** `previousVolume` is in the raw unit (shares for stocks); indices carry none. */
+function prevVolumeOf(
+  row: z.infer<typeof extrasSchema>[number],
+  id: InstrumentId,
+  perUnit: number,
+): number | null {
+  if (isIndex(id)) return null
+  const raw = rawNumber(row.previousVolume ?? null)
+  return raw === null ? null : raw / perUnit
 }
 
 export function normalizeQuoteExtras(
@@ -182,25 +243,36 @@ export function normalizeQuoteExtras(
       marketCap: scaled(row.marketCap),
       high52: rawNumber(row.fiftyTwoWeekHigh ?? null),
       low52: rawNumber(row.fiftyTwoWeekLow ?? null),
+      prevVolume:
+        venue === 'tse' || venue === 'otc' || venue === 'fut'
+          ? prevVolumeOf(row, id, perUnit)
+          : null,
       breadth: breadthOf(row.indexMeta),
+      orderFlow: orderFlowOf(row.indexMeta, venue),
     }
   }
   return result
 }
 
-/** Intraday statistics (average price, inside/outside volume, turnover…) for any venue. */
+/**
+ * Intraday statistics (average price, inside/outside volume, turnover…) for any venue, in
+ * batches of {@link STOCK_LIST_BATCH} symbols.
+ */
 export async function fetchYahooQuoteExtras(
   ids: readonly InstrumentId[],
   signal?: AbortSignal,
 ): Promise<Partial<Record<InstrumentId, QuoteExtras>>> {
   if (ids.length === 0) return {}
-  const lookup = yahooLookup(ids)
-  const symbols = [...lookup.keys()].map(encodeURIComponent).join(',')
-  const url = `${YAHOO_RESOURCE}/StockServices.stockList;fields=avgPrice;symbols=${symbols}`
-  const response = await requestJson(url, extrasSchema, {
-    source: YAHOO_SOURCE,
-    signal,
-    limiter: yahooLimiter,
+  const parts = await inBatches(ids, STOCK_LIST_BATCH, async (batch) => {
+    const lookup = yahooLookup(batch)
+    const symbols = [...lookup.keys()].map(encodeURIComponent).join(',')
+    const url = `${YAHOO_RESOURCE}/StockServices.stockList;fields=avgPrice;symbols=${symbols}`
+    const response = await requestJson(url, extrasSchema, {
+      source: YAHOO_SOURCE,
+      signal,
+      limiter: yahooLimiter,
+    })
+    return normalizeQuoteExtras(response, lookup)
   })
-  return normalizeQuoteExtras(response, lookup)
+  return Object.assign({}, ...parts)
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod/mini'
 
 import { fromYahooTwSymbol } from '../../../domain/instrument'
-import type { RankEntry, Ranking, RankingKind } from '../../../domain/ranking'
+import type { RankEntry, Ranking, RankingKind, RankingMarket } from '../../../domain/ranking'
 
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
@@ -27,6 +27,8 @@ const rankSchema = z.object({
       overboughtK: cell,
       limitUp: z.optional(z.nullable(z.boolean())),
       limitDown: z.optional(z.nullable(z.boolean())),
+      dayHighLimitUp: z.optional(z.nullable(z.boolean())),
+      dayLowLimitDown: z.optional(z.nullable(z.boolean())),
     }),
   ),
   rankTime: z.optional(z.nullable(z.string())),
@@ -76,6 +78,10 @@ export function normalizeRank(response: z.infer<typeof rankSchema>): Ranking {
         netBuy: rawNumber(row.overboughtK ?? null),
         limitUp: row.limitUp === true,
         limitDown: row.limitDown === true,
+        // Touched the limit today but no longer at it (漲停打開 / 跌停打開). Live rankings only:
+        // institutional ones describe a previous session without these flags.
+        limitUpOpened: live && row.dayHighLimitUp === true && row.limitUp !== true,
+        limitDownOpened: live && row.dayLowLimitDown === true && row.limitDown !== true,
       },
     ]
   })
@@ -83,13 +89,18 @@ export function normalizeRank(response: z.infer<typeof rankSchema>): Ranking {
   return { entries, asOf: Number.isFinite(asOf) ? asOf : 0 }
 }
 
-/** Top 30 of one ranking for listed (`tse`) or OTC (`otc`) stocks. */
+const EXCHANGE: Record<RankingMarket, string> = { tse: 'TAI', otc: 'TWO', all: 'ALL' }
+
+/**
+ * Top 30 of one ranking for listed (`tse`), OTC (`otc`) or both together (`all`, verified
+ * 2026-12-08: one list mixing `.TW` and `.TWO`).
+ */
 export async function fetchYahooRanking(
   kind: RankingKind,
-  market: 'tse' | 'otc',
+  market: RankingMarket,
   signal?: AbortSignal,
 ): Promise<Ranking> {
-  const exchange = market === 'tse' ? 'TAI' : 'TWO'
+  const exchange = EXCHANGE[market]
   const url = `${YAHOO_RESOURCE}/StockServices.rank;exchange=${exchange};limit=30;offset=0;period=1D;sortBy=${SORT_BY[kind]}`
   const response = await requestJson(url, rankSchema, {
     source: YAHOO_SOURCE,

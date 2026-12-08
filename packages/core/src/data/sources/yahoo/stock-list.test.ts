@@ -4,8 +4,10 @@ import { SP500, TAIEX, TPEX_INDEX, TX_NEAR, yahooLookup } from '../../../domain/
 
 import extrasFixture from '../../../../tests/fixtures/yahoo/stock-list-extras.json'
 import indicesFixture from '../../../../tests/fixtures/yahoo/stock-list-indices.json'
+import orderFlowFixture from '../../../../tests/fixtures/yahoo/stock-list-order-flow.json'
 import fixture from '../../../../tests/fixtures/yahoo/stock-list.json'
 import {
+  fetchYahooQuoteExtras,
   fetchYahooQuotes,
   normalizeQuoteExtras,
   normalizeStockList,
@@ -114,6 +116,9 @@ describe('normalizeQuoteExtras for indices (recorded 2026-12-04 13:20 Taipei, in
       limitDown: 1,
       unchanged: 81,
       noTrade: 22,
+      // In session: all 17 limit-ups still had only bids.
+      lockedLimitUp: 17,
+      lockedLimitDown: 0,
     })
     expect(extras[TPEX_INDEX]!.breadth?.up).toBe(386)
   })
@@ -144,5 +149,95 @@ describe('normalizeQuoteExtras for indices (recorded 2026-12-04 13:20 Taipei, in
       yahooLookup(['tse:2330']),
     )
     expect(stocks['tse:2330']!.breadth).toBeNull()
+  })
+})
+
+describe('normalizeQuoteExtras: order flow and previous volume (recorded 2026-12-08 16:36 Taipei: TW closed, futures night session)', () => {
+  const NEXT = 'fut:WTX@' as const
+  const extras = normalizeQuoteExtras(
+    stockListExtrasSchema.parse(orderFlowFixture),
+    yahooLookup([TAIEX, TPEX_INDEX, TX_NEAR, NEXT, 'tse:2330']),
+  )
+
+  it("reads the whole market's cumulative orders, in lots", () => {
+    expect(extras[TAIEX]!.orderFlow).toEqual({
+      bidOrders: 33_025_785,
+      askOrders: 32_448_271,
+      bidVolume: 24_074_370,
+      askVolume: 11_327_892,
+      trades: 2_050_280,
+      tradedVolume: 8_424_101,
+    })
+  })
+
+  // Locked counts are not a subset of limit counts: TPEx had 6 locked down but 4 limit-down,
+  // inferred to include stocks with no trade yet whose only orders sit at the limit.
+  it('reads locked limit counts apart from limit counts', () => {
+    expect(extras[TAIEX]!.breadth).toMatchObject({ limitUp: 19, lockedLimitUp: 16 })
+    expect(extras[TPEX_INDEX]!.breadth).toMatchObject({
+      limitUp: 27,
+      lockedLimitUp: 24,
+      limitDown: 4,
+      lockedLimitDown: 6,
+    })
+  })
+
+  it("reads a future's order flow in contracts, per session, without trades", () => {
+    expect(extras[TX_NEAR]!.orderFlow).toEqual({
+      bidOrders: 2545,
+      askOrders: 2529,
+      bidVolume: 3937,
+      askVolume: 3773,
+      trades: null,
+      tradedVolume: 2778,
+    })
+    expect(extras[NEXT]!.orderFlow?.askVolume).toBe(681)
+    // Futures still have no breadth.
+    expect(extras[TX_NEAR]!.breadth).toBeNull()
+  })
+
+  it('reads the previous volume in lots for stocks and contracts for futures; none for indices', () => {
+    expect(extras['tse:2330']!.prevVolume).toBe(31_143)
+    // During the night session the previous trading day is today's day session.
+    expect(extras[TX_NEAR]!.prevVolume).toBe(98_886)
+    expect(extras[TAIEX]!.prevVolume).toBeNull()
+  })
+
+  it('has no order flow for a stock', () => {
+    expect(extras['tse:2330']!.orderFlow).toBeNull()
+  })
+})
+
+describe('stockList batching (at most 50 symbols per request; 100 is HTTP 400)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const ids = Array.from({ length: 120 }, (_, i) => `tse:${1100 + i}` as const)
+  const symbolsIn = (url: string) => /symbols=([^&]*)/.exec(url)![1]!.split(',')
+
+  for (const [name, fetchAll] of [
+    ['quotes', fetchYahooQuotes],
+    ['extras', fetchYahooQuoteExtras],
+  ] as const) {
+    it(`splits ${name} into requests of at most 50 and covers every symbol once`, async () => {
+      const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+        async () => new Response('[]'),
+      )
+      vi.stubGlobal('fetch', fetchMock)
+      await fetchAll(ids)
+      const batches = fetchMock.mock.calls.map(([url]) => symbolsIn(url))
+      expect(batches.map((b) => b.length)).toEqual([50, 50, 20])
+      expect(batches.flat()).toEqual(ids.map((id) => `${id.slice(4)}.TW`))
+    })
+  }
+
+  it('merges the batches into one record', async () => {
+    const two = stockListExtrasSchema.parse(orderFlowFixture).filter((r) => r.symbol === '2330.TW')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (url: string) => new Response(JSON.stringify(url.includes('2330.TW') ? two : [])),
+      ),
+    )
+    const result = await fetchYahooQuoteExtras([...ids.slice(0, 60), 'tse:2330'])
+    expect(Object.keys(result)).toEqual(['tse:2330'])
   })
 })

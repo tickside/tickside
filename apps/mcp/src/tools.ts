@@ -216,10 +216,13 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     {
       title: '台股排行',
       description:
-        '上市或上櫃股票的前 30 名：漲幅 gainers、跌幅 losers、成交量 volume、成交值 turnover、振幅 amplitude，以及外資 foreign、投信 trust、自營商 dealer 買超（法人是前一交易日盤後資料）。',
+        '上市、上櫃或兩者合併的股票前 30 名：漲幅 gainers、跌幅 losers、成交量 volume、成交值 turnover、振幅 amplitude，以及外資 foreign、投信 trust、自營商 dealer 買超（法人是前一交易日盤後資料）。',
       inputSchema: {
         kind: z.enum(RANKINGS),
-        market: z.enum(['tse', 'otc']).default('tse').describe('tse 上市、otc 上櫃'),
+        market: z
+          .enum(['tse', 'otc', 'all'])
+          .default('tse')
+          .describe('tse 上市、otc 上櫃、all 上市櫃合併'),
       },
       annotations: READ_ONLY,
     },

@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { SourceError } from '@tickside/core/data/http/errors'
 import type { Candle } from '@tickside/core/domain/candle'
@@ -326,6 +326,8 @@ describe('get_ranking', () => {
             netBuy: 5000,
             limitUp: false,
             limitDown: false,
+            limitUpOpened: false,
+            limitDownOpened: false,
           },
         ],
       }),
@@ -334,6 +336,31 @@ describe('get_ranking', () => {
     expect(result.note).toContain('前一交易日')
     expect(result.asOf).toBe('2026-12-04T00:00:00+08:00')
     expect(result.entries[0]).toMatchObject({ rank: 1, changePercent: -2.37, netBuy: 5000 })
+  })
+
+  it('ranks listed and OTC together and says when a limit-up has opened', async () => {
+    const entry = {
+      id: 'otc:6533' as const,
+      name: '晶心科',
+      price: 248,
+      changeRatio: 0.0853,
+      change: 19.5,
+      volume: 1000,
+      turnover: null,
+      amplitude: null,
+      netBuy: null,
+      limitUp: false,
+      limitDown: false,
+      limitUpOpened: true,
+      limitDownOpened: false,
+    }
+    const ranking = vi.fn(async () => ({ asOf: 0, entries: [entry] }))
+    const result = (
+      await call(fakeData({ ranking }), 'get_ranking', { kind: 'gainers', market: 'all' })
+    ).json()
+    expect(ranking).toHaveBeenCalledWith('gainers', 'all')
+    expect(result.market).toBe('上市櫃')
+    expect(result.entries[0].limitState).toBe('limit-up-opened')
   })
 })
 
@@ -505,7 +532,25 @@ describe('get_market_overview', () => {
           marketCap: null,
           high52: null,
           low52: null,
-          breadth: { up: 273, limitUp: 5, down: 1007, limitDown: 2, unchanged: 40, noTrade: 3 },
+          prevVolume: null,
+          breadth: {
+            up: 273,
+            limitUp: 5,
+            down: 1007,
+            limitDown: 2,
+            unchanged: 40,
+            noTrade: 3,
+            lockedLimitUp: 4,
+            lockedLimitDown: 1,
+          },
+          orderFlow: {
+            bidOrders: 33_025_785,
+            askOrders: 32_448_271,
+            bidVolume: 24_074_370,
+            askVolume: 11_327_892,
+            trades: 2_050_280,
+            tradedVolume: 8_424_101,
+          },
         },
       },
     },
@@ -556,7 +601,9 @@ describe('get_market_overview', () => {
     ).json()
     const [taiex] = result.taiwan.indices
     expect(taiex).toMatchObject({ id: 'tse:t00', changePercent: -3.77, turnover: 4958.02 })
-    expect(taiex.breadth).toMatchObject({ up: 273, down: 1007 })
+    expect(taiex.breadth).toMatchObject({ up: 273, down: 1007, lockedLimitUp: 4 })
+    expect(taiex.orderFlow).toMatchObject({ bidVolume: 24_074_370, askVolume: 11_327_892 })
+    expect(result.units.orderFlow).toContain('張')
     expect(result.taiwan.futures).toMatchObject({ id: 'fut:WTX&', basis: 104 })
     expect(result.postClose.institutional).toMatchObject({
       date: '2026-12-04',

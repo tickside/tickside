@@ -5,7 +5,7 @@ import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import { STATIC_ENTRIES, type DirectoryEntry } from '@tickside/core/domain/directory'
 import { venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
 import type { HolidayCalendar } from '@tickside/core/domain/market'
-import type { Ranking, RankingKind } from '@tickside/core/domain/ranking'
+import type { Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 import { fetchTaiwanHolidays, usHolidayCalendar } from '@tickside/core/services/calendars'
 import { fetchCandles } from '@tickside/core/services/candles'
 import {
@@ -67,7 +67,7 @@ export interface MarketData {
     count: number,
   ): Promise<DistributionHistoryPage>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
-  ranking(kind: RankingKind, market: 'tse' | 'otc'): Promise<Ranking>
+  ranking(kind: RankingKind, market: RankingMarket): Promise<Ranking>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
   directory(): Promise<readonly DirectoryEntry[]>
   searchUs(query: string): Promise<DirectoryEntry[]>
