@@ -6,7 +6,10 @@ import {
   canCombine,
   conditionHolds,
   conditionsApply,
+  conditionsExtendable,
   dataNeeded,
+  extendedSessionQuote,
+  hasExtendedHours,
   isPostClose,
   METRICS,
   postCloseDate,
@@ -37,6 +40,7 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { roundToTick } from '@tickside/core/domain/tick'
 import { useAlertHistory } from '@/queries/alert-history'
+import { useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
 import { cn } from '@/ui/cn'
@@ -74,6 +78,8 @@ const ids = ref<InstrumentId[]>(props.instrumentId ? [props.instrumentId] : [])
 const groupId = ref<string | null>(null)
 const repeat = ref<AlertRepeat>('once')
 const cooldown = ref(DEFAULT_COOLDOWN_MINUTES)
+/** 含盤前、盤後與夜間 (ADR 0016): asked for; saved only where it can apply (`extendedOn`). */
+const extendedHours = ref(false)
 
 /** One condition being edited: its template, the typed number (as text) and the parameter. */
 interface ConditionRow {
@@ -104,7 +110,29 @@ const members = computed<InstrumentId[]>(() => {
   const group = store.groups.value.find((g) => g.id === groupId.value)
   return group ? [...group.items] : []
 })
-const quotes = useQuotes(() => members.value.slice(0, 50))
+// With US extended hours on, the preview judges the last extended trade as the background will.
+const quotes = useQuotes(() => members.value.slice(0, 50), { extended: true })
+
+// US extended hours: offered when a target is a US stock, judged on price and change only.
+const usStocks = computed(() => members.value.some(hasExtendedHours))
+const extendable = computed(() => conditionsExtendable(conditions.value))
+const extendedOn = computed(() => extendedHours.value && usStocks.value && extendable.value)
+const nasdaq = useNasdaqAccess(usStocks)
+/** No await before `nasdaq.request()`: the browser needs this click's gesture. */
+async function setExtended(on: boolean) {
+  if (!on || nasdaq.granted.value) {
+    extendedHours.value = on
+    return
+  }
+  if (await nasdaq.request()) extendedHours.value = true
+  else toast('沒有取得連到 Nasdaq 的授權，無法查延長時段的成交', { tone: 'warning' })
+}
+const sessionHint = computed(() => {
+  if (!extendable.value) return '延長時段只判斷價格與漲跌幅；這些條件只在正規時段檢查。'
+  if (!extendedOn.value) return '只在美股正規時段檢查。'
+  const others = members.value.some((id) => !hasExtendedHours(id)) ? '其他商品照舊。' : ''
+  return `美股盤前、盤後與夜間也檢查，用 Nasdaq 的最後成交，漲跌幅對前一次正規收盤。${others}`
+})
 const quoteOf = (id: InstrumentId) => quotes.data.value[id]
 const nameOf = (id: InstrumentId) => instrumentName(id, quoteOf(id)?.name)
 
@@ -281,6 +309,7 @@ watch(
     })
     repeat.value = alert.repeat
     cooldown.value = alert.cooldownMinutes
+    extendedHours.value = alert.extendedHours === true
   },
   { immediate: true },
 )
@@ -348,9 +377,17 @@ const historyOf = (id: InstrumentId) => ({
 })
 const postClose = computed(() => isPostClose(conditions.value))
 const checked = computed(() => members.value.filter((id) => !skipped.value.includes(id)))
+/**
+ * The quote a target is judged on now: its last extended trade while that is today's and the
+ * alert includes extended hours (`extendedSessionQuote`, as in the background), else the quote.
+ */
+function judgedQuoteOf(id: InstrumentId) {
+  const quote = quoteOf(id)
+  return (extendedOn.value && quote && extendedSessionQuote(quote, Date.now())) || quote
+}
 /** Whether a condition holds for a target now (unknown data and empty numbers do not). */
 function holdsFor(id: InstrumentId, condition: AlertCondition): boolean {
-  const quote = quoteOf(id)
+  const quote = judgedQuoteOf(id)
   return (
     quote !== undefined &&
     conditionHolds(condition, { quote, history: [], now: Date.now(), ...historyOf(id) })
@@ -358,7 +395,7 @@ function holdsFor(id: InstrumentId, condition: AlertCondition): boolean {
 }
 const evaluated = computed(() =>
   checked.value.map((id) => {
-    const quote = quoteOf(id)
+    const quote = judgedQuoteOf(id)
     const levels = historyOf(id)
     // The editor fetches history for the first members only (one request a stock for chips).
     const known = (condition: AlertCondition) =>
@@ -511,6 +548,7 @@ function draft(): AlertDraft {
     conditions: conditions.value,
     repeat: repeat.value,
     cooldownMinutes: cooldown.value,
+    extendedHours: extendedOn.value,
   }
 }
 
@@ -795,6 +833,35 @@ const segment = (active: boolean) =>
             />
           </div>
         </div>
+
+        <!-- US stocks only (ADR 0016): off by default, the owner's ruling. -->
+        <template v-if="usStocks">
+          <span :class="label" class="h-6">時段</span>
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="時段">
+              <button
+                type="button"
+                role="radio"
+                :aria-checked="!extendedOn"
+                :class="segment(!extendedOn)"
+                @click="setExtended(false)"
+              >
+                正規時段
+              </button>
+              <button
+                type="button"
+                role="radio"
+                :aria-checked="extendedOn"
+                :disabled="!extendable"
+                :class="cn(segment(extendedOn), 'disabled:opacity-50')"
+                @click="setExtended(true)"
+              >
+                含盤前、盤後與夜間
+              </button>
+            </div>
+            <p :class="hint">{{ sessionHint }}</p>
+          </div>
+        </template>
       </div>
 
       <div class="sticky bottom-0 space-y-2 border-t bg-background px-3 py-2">

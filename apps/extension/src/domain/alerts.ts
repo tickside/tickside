@@ -38,6 +38,11 @@ export interface Alert {
   conditions: readonly AlertCondition[]
   repeat: AlertRepeat
   cooldownMinutes: number
+  /**
+   * US stocks are also checked in the pre-market, post-market and overnight sessions, on the
+   * last Nasdaq trade (ADR 0016; price and change conditions only). Absent means off.
+   */
+  extendedHours?: true
   /** Paused alerts are kept but not checked. */
   enabled: boolean
   /** Members of a group (or listed instruments) not checked by this alert. */
@@ -53,6 +58,7 @@ export interface AlertDraft {
   conditions: readonly AlertCondition[]
   repeat: AlertRepeat
   cooldownMinutes: number
+  extendedHours?: boolean
 }
 
 /** One sync item per alert (≤ 8 KB each); the count keeps the total well inside sync's 100 KB. */
@@ -95,9 +101,11 @@ const sameTarget = (a: AlertTarget, b: AlertTarget) =>
 const sameDraft = (alert: Alert, draft: AlertDraft) =>
   sameTarget(alert.target, draft.target) &&
   JSON.stringify(alert.conditions) === JSON.stringify(draft.conditions) &&
-  alert.repeat === draft.repeat
+  alert.repeat === draft.repeat &&
+  Boolean(alert.extendedHours) === Boolean(draft.extendedHours)
 
-function normalize(draft: AlertDraft): AlertDraft {
+/** Off is left out rather than stored as `false`, so alerts saved before the option stay equal. */
+function normalize(draft: AlertDraft): AlertDraft & { extendedHours?: true } {
   return {
     target:
       draft.target.kind === 'instruments'
@@ -106,6 +114,7 @@ function normalize(draft: AlertDraft): AlertDraft {
     conditions: draft.conditions.map((condition) => ({ ...condition })),
     repeat: draft.repeat,
     cooldownMinutes: draft.cooldownMinutes,
+    ...(draft.extendedHours ? { extendedHours: true } : {}),
   }
 }
 
@@ -133,17 +142,18 @@ export function updateAlert(alerts: readonly Alert[], id: string, draft: AlertDr
   if (alerts.some((alert) => alert.id !== id && alert.enabled && sameDraft(alert, next))) {
     throw new AlertError('已經有相同的提醒')
   }
-  return alerts.map((alert) =>
-    alert.id === id
-      ? {
-          ...alert,
-          ...next,
-          enabled: true,
-          fired: {},
-          muted: sameTarget(alert.target, next.target) ? alert.muted : [],
-        }
-      : alert,
-  )
+  return alerts.map((alert) => {
+    if (alert.id !== id) return alert
+    // The editor owns the option: turned off, it goes rather than surviving the spread.
+    const { extendedHours: _, ...kept } = alert
+    return {
+      ...kept,
+      ...next,
+      enabled: true,
+      fired: {},
+      muted: sameTarget(alert.target, next.target) ? alert.muted : [],
+    }
+  })
 }
 
 export function removeAlert(alerts: readonly Alert[], id: string): Alert[] {

@@ -1,7 +1,9 @@
 import {
   appendSample,
   conditionsApply,
+  conditionsExtendable,
   dataNeeded,
+  hasExtendedHours,
   isPostClose,
   sampleOf,
   type MetricData,
@@ -46,7 +48,16 @@ export interface TickDeps {
   loadState: () => Promise<BackgroundState>
   saveState: (state: BackgroundState) => Promise<void>
   loadTrend: () => Promise<'red-up' | 'green-up'>
-  fetchQuotes: (ids: InstrumentId[]) => Promise<Partial<Record<InstrumentId, Quote>>>
+  /**
+   * With `extendedHours`, US quotes outside the regular session carry their last extended trade
+   * when Nasdaq can be reached (the optional permission, ADR 0016).
+   */
+  /** Whether the optional Nasdaq permission is held; asked only when an alert needs it. */
+  canReachNasdaq: () => Promise<boolean>
+  fetchQuotes: (
+    ids: InstrumentId[],
+    options?: { extendedHours?: boolean },
+  ) => Promise<Partial<Record<InstrumentId, Quote>>>
   fetchTwHolidays: (year: number) => Promise<string[]>
   /** Daily or 5-minute bars, for K-line conditions only. */
   fetchCandles: FetchCandles
@@ -95,6 +106,17 @@ async function holidayCalendar(deps: TickDeps, state: BackgroundState, now: Date
   return holidays
 }
 
+/** US stocks an active alert including extended hours checks (price and change conditions only). */
+function extendedWatch(
+  alerts: readonly Alert[],
+  members: ReadonlyMap<string, readonly InstrumentId[]>,
+): InstrumentId[] {
+  const ids = alerts
+    .filter((alert) => alert.extendedHours && conditionsExtendable(alert.conditions))
+    .flatMap((alert) => (members.get(alert.id) ?? []).filter(hasExtendedHours))
+  return [...new Set(ids)]
+}
+
 /** Instruments each alert checks now: active members its conditions apply to. */
 function membersByAlert(alerts: readonly Alert[], groups: readonly GroupMembers[]) {
   return new Map(
@@ -141,10 +163,18 @@ export async function runTick(deps: TickDeps): Promise<void> {
   const live = [...wanted].filter((id) => isQuoteWindow(venueOf(id), now, calendars[venueOf(id)]))
   // Never shown a badge yet (fresh install after the close): fetch its quotes once anyway.
   if (state.badge === null) live.push(...BADGE_IDS.filter((id) => !live.includes(id)))
+  // US stocks that only an alert including extended hours watches now (ADR 0016). Without
+  // access to Nasdaq there is nothing to judge them on, so they are not fetched at all.
+  const extendedCandidates = isQuoteWindow('us', now, calendars.us, { extended: true })
+    ? extendedWatch(alerts, members).filter((id) => !live.includes(id))
+    : []
+  const extendedOnly = new Set(
+    extendedCandidates.length > 0 && (await deps.canReachNasdaq()) ? extendedCandidates : [],
+  )
 
   const store = historyStore(deps, state, alertNeeds(alerts, members))
 
-  if (live.length === 0) {
+  if (live.length === 0 && extendedOnly.size === 0) {
     const post = await postClose(deps, state, store, alerts, members, new Set(state.held), now, tw)
     if (post.firings.length > 0) await deliver(deps, post.firings, groups, at)
     await store.finish()
@@ -163,7 +193,11 @@ export async function runTick(deps: TickDeps): Promise<void> {
     return
   }
 
-  const quotes = await deps.fetchQuotes(live)
+  const quotes = await deps.fetchQuotes(
+    [...live, ...extendedOnly],
+    extendedOnly.size > 0 ? { extendedHours: true } : undefined,
+  )
+  // K lines and samples are the regular session's: an extended check adds neither.
   const kLine = await store.candles(new Set(live), now)
   const { firings, held } = evaluateAlerts({
     alerts,
@@ -171,6 +205,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     quotes,
     samples: state.samples,
     held: new Set(state.held),
+    extendedOnly,
     now: at,
     daily: dataOf(kLine.daily),
     intraday: dataOf(kLine.intraday),
@@ -180,7 +215,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
   // Samples only for instruments an alert still watches.
   const samples: BackgroundState['samples'] = {}
   for (const id of watched) {
-    const quote = quotes[id]
+    const quote = extendedOnly.has(id) ? undefined : quotes[id]
     const history = state.samples[id] ?? []
     const next = quote ? appendSample(id, history, sampleOf(quote, at)) : history
     if (next.length > 0) samples[id] = next

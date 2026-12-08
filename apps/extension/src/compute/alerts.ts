@@ -2,11 +2,14 @@ import type { Alert } from '@/domain/alerts'
 import type { InstitutionalSeries, MarginSeries } from '@tickside/core/compute/chip-series'
 import type { DailyBars, IntradayProfile } from '@tickside/core/compute/daily-signals'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { marketDate, marketOf, zonedClock } from '@tickside/core/domain/market'
+import { marketDate } from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
 
 import {
   conditionHolds,
+  conditionsExtendable,
+  extendedSessionQuote,
+  hasExtendedHours,
   historyFor,
   isPostClose,
   metricValue,
@@ -21,7 +24,9 @@ export const pairKey = (alertId: string, id: InstrumentId) => `${alertId}|${id}`
 
 /**
  * Whether a target whose conditions hold now should notify, by the alert's repeat mode
- * (domain/alerts.ts `AlertRepeat`). `wasHeld` is whether they held on the previous check.
+ * (domain/alerts.ts `AlertRepeat`). `wasHeld` is whether they held on the previous check. `daily`
+ * counts trading days (`marketDate`): a futures night session or a US overnight session belongs
+ * to the next one, so it does not notify again for the day it opens.
  */
 export function shouldNotify(
   alert: Pick<Alert, 'repeat' | 'cooldownMinutes' | 'fired'>,
@@ -35,8 +40,8 @@ export function shouldNotify(
       return last === undefined
     case 'daily': {
       if (last === undefined) return true
-      const { timeZone } = marketOf(id)
-      return zonedClock(new Date(last), timeZone).date !== zonedClock(new Date(now), timeZone).date
+      const venue = venueOf(id)
+      return marketDate(venue, new Date(last)) !== marketDate(venue, new Date(now))
     }
     case 'rearm':
       return !wasHeld && (last === undefined || now - last >= alert.cooldownMinutes * 60_000)
@@ -54,6 +59,8 @@ export interface Firing {
   values: MetricValue[]
   /** Post-close alerts: the trading date of the data that was judged. */
   dataDate?: string
+  /** Judged on a US extended-hours trade: its session (盤前, 盤後, 夜間). */
+  session?: string
 }
 
 export interface EvaluationInput {
@@ -65,6 +72,11 @@ export interface EvaluationInput {
   samples: Partial<Record<InstrumentId, readonly Sample[]>>
   /** Pairs (`pairKey`) whose conditions held on their last check. */
   held: ReadonlySet<string>
+  /**
+   * US stocks whose regular session is closed but whose extended hours are open (ADR 0016): only
+   * alerts that include those sessions check them, on the extended trade.
+   */
+  extendedOnly?: ReadonlySet<InstrumentId>
   now: number
   /** Daily bars and intraday profiles by instrument, for K-line conditions (absent: none hold). */
   daily?: Partial<Record<InstrumentId, DailyBars | null>>
@@ -86,17 +98,28 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
   for (const alert of alerts) {
     // Post-close alerts are judged once per data date (`evaluatePostClose`), not every check.
     if (isPostClose(alert.conditions)) continue
+    const extendable = alert.extendedHours === true && conditionsExtendable(alert.conditions)
     for (const id of members.get(alert.id) ?? []) {
-      const quote = quotes[id]
+      const regular = quotes[id]
+      if (!regular) continue
+      // Outside the regular session only an alert including extended hours checks a US stock,
+      // on its last extended trade; without one (no access, no trade yet) it is not checked.
+      const extended = input.extendedOnly?.has(id) === true
+      const quote = extended ? (extendable ? extendedSessionQuote(regular, now) : null) : regular
       if (!quote) continue
-      const key = pairKey(alert.id, id)
-      checked.add(key)
       // A quote left from an earlier trading day (before the open) is no bar of today's.
       const today = marketDate(venueOf(id), new Date(now))
-      const current = quote.time > 0 && marketDate(venueOf(id), new Date(quote.time)) === today
+      const current =
+        !extended && quote.time > 0 && marketDate(venueOf(id), new Date(quote.time)) === today
+      // From 09:25 New York until Yahoo's first trade of the day (about 09:45) the regular quote
+      // is still yesterday's close: an alert including extended hours, judged on the pre-market
+      // until then, waits for today's rather than reading the old close as a change of state.
+      if (!extended && extendable && hasExtendedHours(id) && !current) continue
+      const key = pairKey(alert.id, id)
+      checked.add(key)
       const context = {
         quote,
-        history: historyFor(id, samples[id] ?? [], now),
+        history: extended ? [] : historyFor(id, samples[id] ?? [], now),
         now,
         daily: current ? (input.daily?.[id] ?? null) : null,
         intraday: current ? (input.intraday?.[id] ?? null) : null,
@@ -110,6 +133,7 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
           instrumentId: id,
           quote,
           values: alert.conditions.map((condition) => metricValue(condition, context)),
+          ...(extended && regular.extended ? { session: regular.extended.session } : {}),
         })
       }
     }

@@ -74,6 +74,7 @@ function harness(
       state = next
     }),
     loadTrend: vi.fn<TickDeps['loadTrend']>(async () => 'red-up'),
+    canReachNasdaq: vi.fn<TickDeps['canReachNasdaq']>(async () => true),
     fetchQuotes: vi.fn<TickDeps['fetchQuotes']>(async (ids) => {
       const wanted = new Set<string>(ids)
       return Object.fromEntries(Object.entries(prices()).filter(([id]) => wanted.has(id)))
@@ -685,5 +686,67 @@ describe('runTick chip check timing', () => {
     now = thursday('16:10')
     await runTick(h.deps)
     expect(h.deps.fetchChips.institutional).toHaveBeenCalledTimes(2)
+  })
+})
+
+/** An alert on AAPL at 210 or above (US extended-hours tests). */
+const usAlert = (extra: Partial<Alert> = {}) =>
+  alert({
+    target: { kind: 'instruments', ids: ['us:AAPL'] },
+    conditions: [{ metric: 'price', op: 'gte', value: 210 }],
+    ...extra,
+  })
+
+describe('runTick with US extended hours (ADR 0016)', () => {
+  // Tuesday 08:00 New York, 盤前 (Taipei 21:00: no Taiwan stock session).
+  const PREMARKET = new Date('2026-12-08T08:00:00-05:00')
+  const close = new Date('2026-12-07T16:00:00-05:00').getTime()
+  const aapl = quote('us:AAPL', 200, {
+    prevClose: 198,
+    time: close,
+    extended: { session: '盤前', price: 212, time: PREMARKET.getTime() - 60_000, change: 12 },
+  })
+  it('asks for extended trades and judges an alert that includes them', async () => {
+    const h = harness(
+      [usAlert({ extendedHours: true })],
+      () => PREMARKET,
+      () => ({ 'us:AAPL': aapl }),
+    )
+    await runTick(h.deps)
+    const [ids, options] = h.deps.fetchQuotes.mock.calls[0]!
+    expect(ids).toContain('us:AAPL')
+    expect(options).toEqual({ extendedHours: true })
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    expect(h.deps.notify.mock.calls[0]![2]).toContain('盤前 212')
+    // The regular session's samples are not fed from an extended check.
+    expect(h.state().samples['us:AAPL']).toBeUndefined()
+  })
+
+  it('fetches nothing for them without access to Nasdaq', async () => {
+    const h = harness(
+      [usAlert({ extendedHours: true })],
+      () => PREMARKET,
+      () => ({ 'us:AAPL': aapl }),
+    )
+    h.deps.canReachNasdaq.mockResolvedValue(false)
+    await runTick(h.deps)
+    for (const [ids] of h.deps.fetchQuotes.mock.calls) expect(ids).not.toContain('us:AAPL')
+    expect(h.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it('leaves US stocks alone outside the regular session without the option', async () => {
+    const h = harness(
+      [usAlert()],
+      () => PREMARKET,
+      () => ({ 'us:AAPL': aapl }),
+    )
+    await runTick(h.deps)
+    for (const [ids, options] of h.deps.fetchQuotes.mock.calls) {
+      expect(ids).not.toContain('us:AAPL')
+      expect(options).toBeUndefined()
+    }
+    expect(h.deps.notify).not.toHaveBeenCalled()
+    // Not even the permission is asked without such an alert.
+    expect(h.deps.canReachNasdaq).not.toHaveBeenCalled()
   })
 })

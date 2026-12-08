@@ -47,6 +47,9 @@ const alert = (id: string, conditions: AlertCondition[], extra: Partial<Alert> =
   ...extra,
 })
 
+/** A Taipei time as epoch ms. */
+const at = (iso: string) => new Date(`${iso}+08:00`).getTime()
+
 describe('shouldNotify', () => {
   const id: InstrumentId = 'tse:2330'
 
@@ -60,6 +63,38 @@ describe('shouldNotify', () => {
     expect(shouldNotify(daily(NOW - 30 * MIN), id, true, NOW)).toBe(false)
     // Yesterday 13:00 Taipei: a new day.
     expect(shouldNotify(daily(NOW - 21 * 60 * MIN), id, true, NOW)).toBe(true)
+  })
+
+  it('daily: a US overnight session belongs to the next trading day (ADR 0016)', () => {
+    const us: InstrumentId = 'us:AAPL'
+    // Fired Monday 15:00 New York (Tuesday 04:00 Taipei).
+    const fired = new Date('2026-12-07T15:00:00-05:00').getTime()
+    const daily = alert('a', [], { repeat: 'daily', fired: { [us]: fired } })
+    // Monday's post-market is the same trading day; Monday 21:30 is Tuesday's overnight.
+    expect(shouldNotify(daily, us, true, new Date('2026-12-07T19:00:00-05:00').getTime())).toBe(
+      false,
+    )
+    expect(shouldNotify(daily, us, true, new Date('2026-12-07T21:30:00-05:00').getTime())).toBe(
+      true,
+    )
+    // Fired in that overnight session, Tuesday's regular session is the same day.
+    const overnight = alert('a', [], {
+      repeat: 'daily',
+      fired: { [us]: new Date('2026-12-07T21:30:00-05:00').getTime() },
+    })
+    expect(shouldNotify(overnight, us, true, new Date('2026-12-08T10:00:00-05:00').getTime())).toBe(
+      false,
+    )
+  })
+
+  it('daily: a futures night session belongs to the next trading day', () => {
+    const fut: InstrumentId = 'fut:WTX&'
+    const daily = (fired: string) =>
+      alert('a', [], { repeat: 'daily', fired: { [fut]: at(fired) } })
+    // Fired Monday 10:00 (Monday); Monday 15:00 opens Tuesday's night session.
+    expect(shouldNotify(daily('2026-12-07T10:00'), fut, true, at('2026-12-07T15:00'))).toBe(true)
+    // Fired Friday night (Monday's): Monday's day session is the same trading day.
+    expect(shouldNotify(daily('2026-12-04T20:00'), fut, true, at('2026-12-07T10:00'))).toBe(false)
   })
 
   it('rearm: only when the conditions start to hold again, after the cool-down', () => {
@@ -116,6 +151,132 @@ describe('evaluateAlerts', () => {
     const cleared = run(99, first.held, fired)
     expect(cleared.held.size).toBe(0)
     expect(run(101, cleared.held, fired).firings).toHaveLength(1)
+  })
+
+  describe('US extended hours (ADR 0016)', () => {
+    const us: InstrumentId = 'us:AAPL'
+    // Closed at 200 on Monday; 盤前 Tuesday at 212 (+6 % on the close).
+    const close = new Date('2026-12-07T16:00:00-05:00').getTime()
+    const trade = new Date('2026-12-08T08:00:00-05:00').getTime()
+    const usQuote = quote(us, 200, {
+      prevClose: 190,
+      high: 205,
+      volume: 1000,
+      time: close,
+      extended: { session: '盤前', price: 212, time: trade, change: 12 },
+    })
+    const run = (alerts: Alert[], held = new Set<string>(), extendedOnly = new Set([us])) =>
+      evaluateAlerts({
+        alerts,
+        members: new Map(alerts.map((a) => [a.id, [us]])),
+        quotes: { [us]: usQuote },
+        samples: {},
+        held,
+        extendedOnly,
+        now: trade + MIN,
+      })
+    const target = { kind: 'instruments', ids: [us] } as const
+
+    it('judges price and change on the extended trade, against the regular close', () => {
+      const up = { metric: 'change', op: 'gte', value: 0.05 } as const
+      const { firings } = run([
+        alert('p', [above(210)], { target, extendedHours: true }),
+        alert('c', [up], { target, extendedHours: true }),
+      ])
+      expect(firings.map((f) => f.alert.id)).toEqual(['p', 'c'])
+      expect(firings[0]!.values).toEqual([212])
+      // 212 / 200 − 1, not against the previous close (190).
+      expect(firings[1]!.values[0]).toBeCloseTo(0.06)
+      expect(firings[1]).toMatchObject({ session: '盤前', quote: { price: 212, prevClose: 200 } })
+    })
+
+    it('leaves alerts without the option unchecked, keeping what held', () => {
+      const plain = alert('a', [above(1)], { target })
+      const { firings, held } = run([plain], new Set([pairKey('a', us)]))
+      expect(firings).toHaveLength(0)
+      expect(held).toEqual(new Set([pairKey('a', us)]))
+      // The regular quote (200) holds for ≥ 150, but unchecked nothing fires or becomes held.
+      const regular = run([alert('b', [above(150)], { target })])
+      expect(regular.firings).toHaveLength(0)
+      expect(regular.held.size).toBe(0)
+    })
+
+    it('does not judge day figures on an extended trade', () => {
+      const highs = alert('h', [above(1), { metric: 'volume', op: 'gte', value: 1 }], {
+        target,
+        extendedHours: true,
+      })
+      expect(run([highs]).firings).toHaveLength(0)
+    })
+
+    it('skips a quote without a paired trade', () => {
+      const { extended: _, ...bare } = usQuote
+      const { firings, held } = evaluateAlerts({
+        alerts: [alert('p', [above(1)], { target, extendedHours: true })],
+        members: new Map([['p', [us]]]),
+        quotes: { [us]: bare },
+        samples: {},
+        held: new Set([pairKey('p', us)]),
+        extendedOnly: new Set([us]),
+        now: trade,
+      })
+      expect(firings).toHaveLength(0)
+      expect(held).toEqual(new Set([pairKey('p', us)]))
+    })
+
+    it("does not judge an earlier day's trade again once the overnight session dates the next", () => {
+      // Monday 19:59 post-market at 212; Monday 21:01 is Tuesday's overnight, no trade yet.
+      const evening = new Date('2026-12-07T19:59:00-05:00').getTime()
+      const stale = quote(us, 200, {
+        time: close,
+        extended: { session: '盤後', price: 212, time: evening, change: 12 },
+      })
+      const daily = alert('p', [above(210)], { target, extendedHours: true, repeat: 'daily' })
+      const judge = (now: number) =>
+        evaluateAlerts({
+          alerts: [daily],
+          members: new Map([['p', [us]]]),
+          quotes: { [us]: stale },
+          samples: {},
+          held: new Set([pairKey('p', us)]),
+          extendedOnly: new Set([us]),
+          now,
+        })
+      expect(judge(evening + MIN).firings).toHaveLength(1)
+      const overnight = judge(new Date('2026-12-07T21:01:00-05:00').getTime())
+      expect(overnight.firings).toHaveLength(0)
+      expect(overnight.held).toEqual(new Set([pairKey('p', us)]))
+    })
+
+    it("waits for today's regular quote after the pre-market, keeping what held", () => {
+      // 09:26: the regular window has begun but Yahoo still shows Monday's close (200).
+      const rearm = alert('r', [above(210)], { target, extendedHours: true, repeat: 'rearm' })
+      const { firings, held } = evaluateAlerts({
+        alerts: [rearm],
+        members: new Map([['r', [us]]]),
+        quotes: { [us]: usQuote },
+        samples: {},
+        held: new Set([pairKey('r', us)]),
+        now: new Date('2026-12-08T09:26:00-05:00').getTime(),
+      })
+      expect(firings).toHaveLength(0)
+      expect(held).toEqual(new Set([pairKey('r', us)]))
+    })
+
+    it('uses the regular quote during the regular session', () => {
+      // Tuesday 11:00, today's regular trade at 206; the pre-market's 212 is not what it judges.
+      const today = new Date('2026-12-08T11:00:00-05:00').getTime()
+      const { firings, held } = evaluateAlerts({
+        alerts: [alert('p', [above(205)], { target, extendedHours: true })],
+        members: new Map([['p', [us]]]),
+        quotes: { [us]: { ...usQuote, price: 206, time: today } },
+        samples: {},
+        held: new Set(),
+        now: today + MIN,
+      })
+      expect(firings[0]!.values).toEqual([206])
+      expect(held).toEqual(new Set([pairKey('p', us)]))
+    })
   })
 
   it('keeps the state of pairs not checked this time, but drops deleted alerts', () => {

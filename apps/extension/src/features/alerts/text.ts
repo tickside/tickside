@@ -57,15 +57,21 @@ export const REPEAT_LABELS: Record<Alert['repeat'], string> = {
   rearm: '每次重新成立',
 }
 
-type RepeatOf = Pick<Alert, 'repeat' | 'cooldownMinutes' | 'conditions'>
+type RepeatOf = Pick<Alert, 'repeat' | 'cooldownMinutes' | 'conditions'> & {
+  extendedHours?: boolean
+}
+
+/** What an alert including US extended hours (ADR 0016) adds to its description. */
+export const EXTENDED_HOURS_LABEL = '含盤前、盤後與夜間'
 
 /** A post-close alert's 每次成立 counts data days, so it has no interval to show. */
 const hasCooldown = (alert: RepeatOf) => alert.repeat === 'rearm' && !isPostClose(alert.conditions)
 
 export function repeatLabel(alert: RepeatOf): string {
-  return hasCooldown(alert)
+  const repeat = hasCooldown(alert)
     ? `${REPEAT_LABELS.rearm}（間隔 ${alert.cooldownMinutes} 分鐘）`
     : REPEAT_LABELS[alert.repeat]
+  return alert.extendedHours ? `${repeat} · ${EXTENDED_HOURS_LABEL}` : repeat
 }
 
 /** Short names for the editor's segmented control; `REPEAT_HINTS` explains the chosen one. */
@@ -119,7 +125,8 @@ export function alertSentence(
   // 任一檔 before Latin text (RSI, KD) keeps a space, as between any CJK and Latin text.
   // …and after one (`台積電 2330、鴻海 2317 任一檔`), but not after Chinese (`等 3 檔任一檔`).
   const any = `${/[A-Za-z0-9]$/u.test(target) ? ' ' : ''}任一檔${/^[A-Za-z0-9]/u.test(conditions) ? ' ' : ''}`
-  return `${target}${many ? any : ' '}${conditions}${gap}時通知，${how}`
+  const sessions = alert.extendedHours ? `（${EXTENDED_HOURS_LABEL}）` : ''
+  return `${target}${many ? any : ' '}${conditions}${gap}時通知${sessions}，${how}`
 }
 
 /** `台積電`, `台積電、鴻海`, `台積電等 5 檔`, `群組「半導體」`, `已刪除的群組`. */
@@ -234,12 +241,13 @@ const withDataDate = (text: string, dates: readonly string[] | undefined) => {
  * post-close firing names its data date instead: `12/4 盤後 · 外資連買 5 天`.
  */
 export function firingDetail(
-  firing: Pick<Firing, 'alert' | 'instrumentId' | 'quote' | 'values' | 'dataDate'>,
+  firing: Pick<Firing, 'alert' | 'instrumentId' | 'quote' | 'values' | 'dataDate' | 'session'>,
 ): string {
   const { instrumentId: id, quote } = firing
   const format = conditionFormat(id)
+  // An extended-hours trade names its session; its change is from the regular close before it.
   const price = quote
-    ? `現價 ${formatPriceOf(id, quote.price)}（${formatChangeOf(id, change(quote), quote.prevClose)}，${formatPercent(changeRatio(quote))}）`
+    ? `${firing.session ?? '現價'} ${formatPriceOf(id, quote.price)}（${formatChangeOf(id, change(quote), quote.prevClose)}，${formatPercent(changeRatio(quote))}）`
     : firing.dataDate
       ? postCloseLabel(firing.dataDate)
       : '盤後'

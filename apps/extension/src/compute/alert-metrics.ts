@@ -78,6 +78,12 @@ export interface MetricDef {
   evaluateQuoteFree?: (context: MetricContext) => MetricValue
   /** Needs samples from earlier checks: unknown until the background has watched for a while. */
   needsHistory?: boolean
+  /**
+   * Means the same on a US extended-hours trade (ADR 0016): judged on {@link extendedSessionQuote}
+   * when an alert includes those sessions. Day figures (open, high, volume) and K lines belong to
+   * the regular session and are not.
+   */
+  extendedHours?: true
   data?: MetricData
 }
 
@@ -191,8 +197,20 @@ const dailyMetrics: MetricDef[] = [
 ]
 
 const metrics: MetricDef[] = [
-  { id: 'price', type: 'number', appliesTo: all, evaluate: ({ quote }) => quote.price },
-  { id: 'change', type: 'number', appliesTo: all, evaluate: ({ quote }) => changeRatio(quote) },
+  {
+    id: 'price',
+    type: 'number',
+    appliesTo: all,
+    extendedHours: true,
+    evaluate: ({ quote }) => quote.price,
+  },
+  {
+    id: 'change',
+    type: 'number',
+    appliesTo: all,
+    extendedHours: true,
+    evaluate: ({ quote }) => changeRatio(quote),
+  },
   {
     id: 'gap',
     type: 'number',
@@ -362,6 +380,44 @@ export function conditionHolds(condition: AlertCondition, context: MetricContext
 /** Whether every condition can be evaluated for this instrument. */
 export function conditionsApply(conditions: readonly AlertCondition[], id: InstrumentId): boolean {
   return conditions.every((condition) => METRICS.get(condition.metric)?.appliesTo(id) ?? false)
+}
+
+/** US stocks have extended-hours trades; indices do not (ADR 0016). */
+export const hasExtendedHours = (id: InstrumentId) => venueOf(id) === 'us' && !isIndex(id)
+
+/** Whether every condition can be judged on an extended-hours trade (price and change only). */
+export function conditionsExtendable(conditions: readonly AlertCondition[]): boolean {
+  return conditions.every((condition) => METRICS.get(condition.metric)?.extendedHours ?? false)
+}
+
+/**
+ * The quote an extended-hours check judges: the last pre-market, post-market or overnight trade
+ * as the price, against the regular close it follows as the reference, the way the extended line
+ * reads on screen (DESIGN.md 美股延長時段). Day figures are the regular session's, so they are
+ * left out. `null` without a paired trade (`Quote.extended`), or with one from an earlier trading
+ * day than `now`: from 21:00 New York the overnight session is the next day's, and until its
+ * first trade the last one is still the evening's (a weekend's is Friday's), already judged.
+ */
+export function extendedSessionQuote(quote: Quote, now: number): Quote | null {
+  const { extended } = quote
+  if (!extended || quote.price === null) return null
+  const venue = venueOf(quote.id)
+  if (marketDate(venue, new Date(extended.time)) !== marketDate(venue, new Date(now))) return null
+  return {
+    id: quote.id,
+    name: quote.name,
+    price: extended.price,
+    prevClose: quote.price,
+    open: null,
+    high: null,
+    low: null,
+    volume: null,
+    limitUp: null,
+    limitDown: null,
+    bids: [],
+    asks: [],
+    time: extended.time,
+  }
 }
 
 export function sampleOf(quote: Quote, now: number): Sample {

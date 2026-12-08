@@ -50,6 +50,19 @@ vi.mock('@/queries/alert-history', () => ({
     loading: ref(false),
   }),
 }))
+// Access to Nasdaq (US extended hours): granted or not per test; a request answers `answer`.
+const nasdaq = { granted: ref(false), answer: false, requests: 0 }
+vi.mock('@/queries/extended-quotes', () => ({
+  useNasdaqAccess: () => ({
+    granted: nasdaq.granted,
+    known: ref(true),
+    request: async () => {
+      nasdaq.requests++
+      nasdaq.granted.value = nasdaq.answer
+      return nasdaq.answer
+    },
+  }),
+}))
 vi.mock('@/queries/directory', () => ({
   useLocalDirectory: () => ({ data: ref([]), isFetching: ref(false), isError: ref(false) }),
   useUsSearch: () => ({ data: ref([]), isFetching: ref(false) }),
@@ -66,11 +79,15 @@ const SAMPLE_VALUES = {
 
 const t = (id: string) => TEMPLATES.find((template) => template.id === id)!
 
-async function open(props: { alertId?: string; instrumentId?: 'tse:2330' }) {
+async function open(props: { alertId?: string; instrumentId?: 'tse:2330' | 'us:AAPL' }) {
   const wrapper = mount(AlertEditor, { props, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
+
+/** The 時段 control's two options (US extended hours), in order. */
+const sessions = (wrapper: Awaited<ReturnType<typeof open>>) =>
+  wrapper.findAll('[role="radiogroup"][aria-label="時段"] [role="radio"]')
 
 describe('AlertEditor', () => {
   it('saves the number typed in the field, and shows it again when editing', async () => {
@@ -581,5 +598,76 @@ describe('AlertEditor', () => {
       message: '移除了不適用於這些商品的條件',
     })
     editor.unmount()
+  })
+
+  describe('US extended hours (ADR 0016)', () => {
+    const AAPL: Quote = { ...QUOTE, id: 'us:AAPL', name: 'Apple', price: 200, prevClose: 198 }
+
+    it('is offered for US stocks only, off by default', async () => {
+      fakeBrowser.reset()
+      quotes.value = { 'tse:2330': QUOTE, 'us:AAPL': AAPL }
+      const tw = await open({ instrumentId: 'tse:2330' })
+      expect(sessions(tw)).toHaveLength(0)
+      tw.unmount()
+
+      const us = await open({ instrumentId: 'us:AAPL' })
+      expect(sessions(us).map((b) => b.attributes('aria-checked'))).toEqual(['true', 'false'])
+      us.unmount()
+    })
+
+    it('asks for Nasdaq access on the click, and saves the option once granted', async () => {
+      fakeBrowser.reset()
+      quotes.value = { 'tse:2330': QUOTE, 'us:AAPL': AAPL }
+      Object.assign(nasdaq, { answer: false, requests: 0 })
+      nasdaq.granted.value = false
+      const store = useAlerts()
+      await store.ready
+
+      const editor = await open({ instrumentId: 'us:AAPL' })
+      await sessions(editor)[1]!.trigger('click')
+      await flushPromises()
+      // Turned down: stays off.
+      expect(nasdaq.requests).toBe(1)
+      expect(sessions(editor)[1]!.attributes('aria-checked')).toBe('false')
+
+      nasdaq.answer = true
+      await sessions(editor)[1]!.trigger('click')
+      await flushPromises()
+      expect(sessions(editor)[1]!.attributes('aria-checked')).toBe('true')
+      expect(editor.text()).toContain('（含盤前、盤後與夜間）')
+      await editor.get('form').trigger('submit')
+      expect(store.alerts.value.at(-1)).toMatchObject({ extendedHours: true })
+      editor.unmount()
+
+      // Opened again it shows the option; turned off, the saved alert drops it.
+      const id = store.alerts.value.at(-1)!.id
+      const edited = await open({ alertId: id })
+      expect(sessions(edited)[1]!.attributes('aria-checked')).toBe('true')
+      await sessions(edited)[0]!.trigger('click')
+      await edited.get('form').trigger('submit')
+      expect(store.find(id)).not.toHaveProperty('extendedHours')
+      edited.unmount()
+    })
+
+    it('cannot include extended hours with a condition only the regular session has', async () => {
+      fakeBrowser.reset()
+      quotes.value = { 'tse:2330': QUOTE, 'us:AAPL': AAPL }
+      nasdaq.granted.value = true
+      const store = useAlerts()
+      await store.ready
+      const id = store.add({
+        target: { kind: 'instruments', ids: ['us:AAPL'] },
+        conditions: [{ metric: 'volume', op: 'gte', value: 1000 }],
+        repeat: 'once',
+        cooldownMinutes: 10,
+        extendedHours: true,
+      })
+      const edited = await open({ alertId: id })
+      expect(sessions(edited)[1]!.attributes('disabled')).toBeDefined()
+      expect(edited.text()).toContain('延長時段只判斷價格與漲跌幅')
+      await edited.get('form').trigger('submit')
+      expect(store.find(id)).not.toHaveProperty('extendedHours')
+      edited.unmount()
+    })
   })
 })

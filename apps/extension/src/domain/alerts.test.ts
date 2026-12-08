@@ -86,6 +86,16 @@ describe('alert list operations', () => {
     expect(() => addAlert(one, draft(['tse:2317', 'tse:2330']), at('b'))).toThrow(
       '已經有相同的提醒',
     )
+    // The same alert including US extended hours is a different one; off is not stored at all.
+    const extended = addAlert(
+      one,
+      { ...draft(['tse:2330', 'tse:2317']), extendedHours: true },
+      at('b'),
+    )
+    expect(extended[1]).toMatchObject({ extendedHours: true })
+    expect(
+      addAlert([], { ...draft(['tse:2330']), extendedHours: false }, at('c'))[0],
+    ).not.toHaveProperty('extendedHours')
     // A paused duplicate does not block a new one.
     expect(
       addAlert(setAlertEnabled(one, 'a', false), draft(['tse:2330', 'tse:2317']), at('b')),

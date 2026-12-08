@@ -41,6 +41,7 @@ const alertSchema = z.object({
   conditions: z.array(conditionSchema),
   repeat: z.enum(['once', 'daily', 'rearm']),
   cooldownMinutes: z.number(),
+  extendedHours: z.optional(z.literal(true)),
   enabled: z.boolean(),
   muted: instrumentIds,
   fired: z.record(z.string(), z.number()),
@@ -65,7 +66,10 @@ function parseAlert(value: unknown): Alert | null {
 
 const record = (alert: Alert) => ({ v: 2, ...alert })
 
-/** Reads every alert, oldest first. Unreadable items (e.g. from a newer version) are skipped. */
+/**
+ * Reads every alert, oldest first. Unreadable items are skipped. Fields this version does not know
+ * (from a newer one) are dropped, and lost if this version writes the alert back.
+ */
 export async function loadAlerts(): Promise<Alert[]> {
   const stored = await readKeys('sync', null)
   return Object.entries(stored)

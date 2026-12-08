@@ -15,6 +15,7 @@ import {
   setBadge,
 } from '@/platform/background-apis'
 import { logRequestsInDev } from '@/platform/dev-request-log'
+import { hasHostAccess, NASDAQ_ORIGINS } from '@/platform/permissions'
 import {
   clearAlertHistory,
   loadAlertHistory,
@@ -45,7 +46,8 @@ function tick() {
     loadState: loadBackgroundState,
     saveState: saveBackgroundState,
     loadTrend: async () => (await loadSettings()).trend,
-    fetchQuotes: async (ids) => (await fetchQuoteBatch(ids)).quotes,
+    canReachNasdaq: () => hasHostAccess(NASDAQ_ORIGINS),
+    fetchQuotes: async (ids, options) => (await fetchQuoteBatch(ids, undefined, options)).quotes,
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
     fetchCandles: (ids, period) => fetchCandles(ids, period),
     fetchChips: { institutional: fetchInstitutionalSeries, margin: fetchMarginSeries },

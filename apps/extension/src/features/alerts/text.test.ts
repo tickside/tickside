@@ -54,6 +54,9 @@ describe('repeat words', () => {
     const rearm = { repeat: 'rearm', cooldownMinutes: 30 } as const
     expect(repeatLabel({ ...rearm, conditions: price })).toBe('每次重新成立（間隔 30 分鐘）')
     expect(repeatLabel({ ...rearm, conditions: chips })).toBe('每次重新成立')
+    expect(repeatLabel({ ...rearm, conditions: price, extendedHours: true })).toBe(
+      '每次重新成立（間隔 30 分鐘） · 含盤前、盤後與夜間',
+    )
     expect(alertSentence('台積電 2330', '價格 ≥ 100', { ...rearm, conditions: price }, false)).toBe(
       '台積電 2330 價格 ≥ 100 時通知，每次重新成立都通知（間隔 30 分鐘）',
     )

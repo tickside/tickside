@@ -282,14 +282,20 @@ export function taipeiDate(at: Date): string {
 const FUTURES_NIGHT_OPEN = 15 * 60
 const FUTURES_NIGHT_CLOSE = 5 * 60
 
+/** The US overnight session's open (21:00 New York): from here the next trading day has begun. */
+const US_OVERNIGHT_OPEN = MARKETS.us.sessions.find((s) => s.runsFor === 'next')!.open
+
 /**
- * The trading date `at` belongs to, as daily bars date it. A futures night session (15:00 to
- * 05:00) counts toward the next trading day (data-sources §2.1, verified 2026-12-07: the night
- * opens a new daily bar dated the next day); elsewhere it is the local calendar date. Holidays
- * are not skipped: a night before a holiday is dated on the holiday, which has no bar of its own.
+ * The trading date `at` belongs to. A futures night session (15:00 to 05:00) counts toward the
+ * next trading day, as daily bars date it (data-sources §2.1, verified 2026-12-07: the night
+ * opens a new daily bar dated the next day). So does the US overnight session (21:00 to 04:00
+ * New York, ADR 0016): Sunday evening is Monday's. Elsewhere it is the local calendar date.
+ * Holidays are not skipped: a night before a holiday is dated on the holiday, which has no bar or
+ * session of its own.
  */
 export function marketDate(venue: Venue, at: Date): string {
   const { date, minutes } = zonedClock(at, MARKETS[venue].timeZone)
+  if (venue === 'us') return minutes >= US_OVERNIGHT_OPEN ? nextWeekday(date) : date
   if (venue !== 'fut') return date
   if (minutes >= FUTURES_NIGHT_OPEN) return nextWeekday(date)
   if (minutes < FUTURES_NIGHT_CLOSE) {

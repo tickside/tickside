@@ -58,6 +58,7 @@
    - 第 2 步 Nasdaq 來源**完成（2026-12-08）**：`fetchNasdaqExtended`（data-sources §1.4），`services/quotes` 在美股正規時段以外附上 `Quote.extended`；MCP 的 `get_quotes` 回 `extendedHours`。`market-info` 沒有接（只用來核對時段，需要時再加）。
    - 第 3 步資料層**完成（2026-12-08）**：選用權限 `https://api.nasdaq.com/*`、`useNasdaqAccess`、`useExtendedTrades`（`queries/extended-quotes.ts`），`useQuotes(ids, { extended: true })` 選用後，美股報價在有權限時帶 `extended`（目前沒有畫面選用）。輪詢規則見 ADR 0016。
    - 介面**完成（2026-12-08）**：自選列第二行、置頂格第四行與詳情標題的延長時段價格；授權入口在群組分頁列下方（使用者裁決，原本在最後一列之後），設定頁一律有「美股盤前、盤後與夜間」區塊。使用者確認了 designer 的規則，並在自己的 Chrome 確認 popup 裡可以授權、盤前價格正常。
+     - 第 5 步提醒**完成（2026-12-08）**：每條提醒可選「含盤前、盤後與夜間」（只限價格與漲跌幅條件），`marketDate('us')` 的夜間規則，規則見 ADR 0016「提醒」。
      - 排行只有上市櫃、提醒總覽不顯示價格，所以沒有延長時段可加。美股的盤前、盤後漲跌排行是另一個功能，需要新來源，列為候選。
      - 驗證：headless Chromium 被 Nasdaq 擋（`ERR_HTTP2_PROTOCOL_ERROR`），要用有視窗的 Chromium 截圖。
 4. 深化第二期：基本分頁（月營收、EPS、股利、行事曆、本益比河流）、注意股與處置股、分價量表、概念股與集團股。

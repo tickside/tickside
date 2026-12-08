@@ -2,11 +2,14 @@
 import { Bell, BellOff, Pause, Play, Plus, RotateCcw, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
+import { hasExtendedHours } from '@/compute/alert-metrics'
 import { MAX_ALERTS, type Alert } from '@/domain/alerts'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuotes } from '@/queries/quotes'
 import { useAlertLog } from '@/stores/alert-log'
 import { useAlerts, type AlertStatus } from '@/stores/alerts'
+import { Button } from '@/ui/button'
 import { cn } from '@/ui/cn'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { toast } from '@/ui/toast/toast'
@@ -36,6 +39,18 @@ onMounted(async () => {
   log.markSeen()
 })
 onBeforeUnmount(log.onArrival(() => log.markSeen()))
+
+// An alert including US extended hours goes unchecked then without access to Nasdaq (revoked,
+// or never granted on this device: alerts sync, permissions do not).
+const wantsNasdaq = computed(() =>
+  store.alerts.value.some(
+    (a) => a.enabled && a.extendedHours && (store.membersOf(a) ?? []).some(hasExtendedHours),
+  ),
+)
+const nasdaq = useNasdaqAccess(wantsNasdaq)
+const nasdaqMissing = computed(
+  () => wantsNasdaq.value && nasdaq.known.value && !nasdaq.granted.value,
+)
 
 const RECENT = 8
 const showAll = ref(false)
@@ -164,6 +179,13 @@ const iconButton =
       >
         全部提醒
       </h2>
+      <div v-if="nasdaqMissing" class="flex items-center gap-2 px-3 pb-2" role="status">
+        <p class="min-w-0 flex-1 text-2xs text-muted-foreground">
+          有提醒含美股盤前、盤後與夜間，但這台電腦沒有允許連到 Nasdaq，那些時段不會檢查。
+        </p>
+        <!-- No await before the request: the browser needs this click's gesture. -->
+        <Button variant="outline" size="sm" @click="nasdaq.request()">允許</Button>
+      </div>
       <p v-if="rows.length === 0" class="px-3 pb-3 text-xs text-muted-foreground">
         還沒有提醒。可以在商品頁的「提醒」分頁新增，或按右上「新增」，一次監看多檔或整個自選群組。
       </p>

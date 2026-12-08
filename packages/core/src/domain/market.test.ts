@@ -275,4 +275,16 @@ describe('marketDate', () => {
     // 22:30 in Taipei is 09:30 in New York, the same day.
     expect(marketDate('us', taipei('2026-12-08T01:00'))).toBe('2026-12-07')
   })
+
+  it('dates the US overnight session with the next trading day (ADR 0016)', () => {
+    // Taipei 09:00 is New York 20:00, still Monday's 盤後; 10:00 is 21:00, Tuesday's overnight.
+    expect(marketDate('us', taipei('2026-12-08T09:59'))).toBe('2026-12-07')
+    expect(marketDate('us', taipei('2026-12-08T10:00'))).toBe('2026-12-08')
+    // Past midnight in New York (Taipei 14:00 = 01:00) the overnight is still Tuesday's.
+    expect(marketDate('us', taipei('2026-12-08T14:00'))).toBe('2026-12-08')
+    // Sunday 21:00 New York (Taipei Monday 10:00) opens Monday's overnight session; Sunday
+    // 20:00 is still the weekend's, dated Sunday.
+    expect(marketDate('us', taipei('2026-12-07T10:00'))).toBe('2026-12-07')
+    expect(marketDate('us', taipei('2026-12-07T09:00'))).toBe('2026-12-06')
+  })
 })
