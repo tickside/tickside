@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '../../domain/instrument'
 import { SECTORS } from '../../domain/sectors'
 
+import { fetchMisAfterHoursOddLots, fetchMisOddLots } from './mis/odd-lot'
 import { fetchMisQuotes } from './mis/stock-info'
 import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
 import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
@@ -47,6 +48,20 @@ describe('MIS getStockInfo', () => {
     const quotes = await fetchMisQuotes(['tse:2330', 'otc:6488', TAIEX, TPEX_INDEX])
     expect(Object.keys(quotes).toSorted()).toEqual(['otc:6488', 'otc:o00', 'tse:2330', 'tse:t00'])
     expect(quotes['tse:2330']?.prevClose).toBeGreaterThan(0)
+  })
+})
+
+describe('MIS odd lots', () => {
+  it('returns the intraday odd-lot book in shares for a stock and an ETF', async () => {
+    const books = await fetchMisOddLots(['tse:2330', 'tse:0050'])
+    expect(books['tse:2330']?.prevClose).toBeGreaterThan(0)
+    expect(books['tse:0050']?.prevClose).toBeGreaterThan(0)
+  })
+
+  it('carries the after-hours auction fields in getStockInfo once it has run', async () => {
+    const auctions = await fetchMisAfterHoursOddLots(['tse:2330'])
+    // Before the first 14:30 auction MIS may have none; when it has one, it is dated.
+    for (const auction of Object.values(auctions)) expect(auction.time).toBeGreaterThan(0)
   })
 })
 
@@ -120,6 +135,19 @@ describe('Yahoo quote extras', () => {
     expect(extras['fut:WTX&']?.openInterest).toEqual(expect.any(Number))
     expect(extras['us:NVDA']?.marketCap).toEqual(expect.any(Number))
   })
+
+  it('reads order flow for the index and the near-month future', async () => {
+    const extras = await fetchYahooQuoteExtras([TAIEX, TX_NEAR])
+    expect(extras[TAIEX]?.orderFlow?.bidOrders).toEqual(expect.any(Number))
+    expect(extras[TX_NEAR]?.orderFlow?.askVolume).toEqual(expect.any(Number))
+  })
+
+  it('answers a list longer than one batch (50 symbols)', async () => {
+    const directory = await fetchTwseDirectory()
+    const ids = directory.slice(0, 60).map((entry) => entry.id)
+    const extras = await fetchYahooQuoteExtras(ids)
+    expect(Object.keys(extras).length).toBeGreaterThan(50)
+  })
 })
 
 describe('Yahoo news RSS', () => {
@@ -152,6 +180,12 @@ describe('Yahoo rankings', () => {
     ])
     expect(gainers.entries.length).toBe(30)
     expect(foreign.entries[0]?.netBuy).toEqual(expect.any(Number))
+  })
+
+  it('accepts exchange=ALL (whether the top 30 mixes both markets depends on the day)', async () => {
+    const all = await fetchYahooRanking('volume', 'all')
+    expect(all.entries.length).toBe(30)
+    expect(all.entries.every((entry) => /^(tse|otc):/.test(entry.id))).toBe(true)
   })
 })
 

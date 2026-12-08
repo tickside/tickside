@@ -27,6 +27,13 @@ const misQuoteSchema = z.object({
   pz: z.optional(z.string()),
   trade: z.optional(z.object({ z: z.optional(z.string()) })),
   tlong: z.optional(z.string()),
+  // Trading date `YYYYMMDD`, and the after-hours odd-lot auction (盤後零股, §1.1).
+  d: z.optional(z.string()),
+  oz: z.optional(z.string()),
+  ov: z.optional(z.string()),
+  ob: z.optional(z.string()),
+  oa: z.optional(z.string()),
+  ot: z.optional(z.string()),
 })
 
 export const stockInfoResponseSchema = z.object({
@@ -38,13 +45,13 @@ export const stockInfoResponseSchema = z.object({
 export type StockInfoResponse = z.infer<typeof stockInfoResponseSchema>
 
 /** MIS numbers are strings; `-`, empty and non-positive values all mean "no value". */
-function positive(value: string | undefined): number | null {
+export function positive(value: string | undefined): number | null {
   const n = Number(value)
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
 /** A price of exactly 0 with a size is the market-order queue (data-sources.md §1.1). */
-function levels(prices = '', sizes = ''): PriceLevel[] {
+export function levels(prices = '', sizes = ''): PriceLevel[] {
   const sizeList = sizes.split('_')
   return prices.split('_').flatMap((p, i): PriceLevel[] => {
     const size = positive(sizeList[i])
