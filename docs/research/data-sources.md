@@ -95,6 +95,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
   - [已驗證 2026-12-04] 這些統計欄位**不是** `{ raw, fmt }` 物件，而是字串或數字，不適用時為 `"-"` 或 `null`：
     - `avgPrice`（字串，期貨為 `"-"`）、`turnoverM`（百萬元，字串）、`sectorName`。
     - `inMarket` / `outMarket` 的單位是「原始成交量單位的千分之一」：台股是張（與 `volumeK` 相同），期貨是千口（`57.305` = 57,305 口）。內盤 + 外盤 ≈ `totalMarketVolK`，略小於總量（[推論] 差額是開盤集合競價等無法判定內外盤的成交）。
+    - [已驗證 2026-12-08，單次觀測] **收盤後晚間內外盤會變**：2330 在 23:16 是內盤 8,983、外盤 24,363（合計 33,346，總量 36,557）；同一天 21:14 擴充功能顯示約 1.9 萬／1.7 萬，三竹 21:46 是 18,823／17,734（合計正好等於總量）。原因不明，[推論] 收盤後的某個時刻被重算或換成另一種口徑。要在盤中、收盤後、晚間各查一次，確定何時改變、哪一個是對的；查清楚前，收盤後的內外盤可能不可靠。
     - 期貨有 `openInterest`（未平倉，口，字串）。
     - 美股有 `epsTrailingTwelveMonths`、`trailingPE`、`marketCap`（如 `"3.636T"`）、`fiftyTwoWeekHigh` / `fiftyTwoWeekLow`；台股這些欄位為 `null`。
     - tickside 用法：`fetchYahooQuoteExtras`，詳情頁每 15 秒（盤中）。
