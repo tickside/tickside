@@ -20,6 +20,7 @@
   - 第 3 步完成（2026-12-07）：個股法人、融資券、借券（Yahoo 單檔歷史）、集保最新一週、發布狀態、ATR／OBV／乖離率／均量、MCP 的 `get_stock_chips`。
   - 第 4 步完成（2026-12-07）：詳情頁籌碼分頁（個股與 ETF；加權與台指期近月是大盤籌碼）。
   - 第 5 步：提醒 B 期（K 線條件）與 D 期的籌碼條件完成（2026-12-08）。各來源的實際公布時刻仍待實測（`PUBLISHED_BY` 與 `CHIPS_FROM` 是假設）。
+- **下一個方向：回頭深化高頻畫面**（使用者裁決 2026-12-08）：開發偏重籌碼與提醒（12/5 以來約 2/3 的 feat/fix），但自選清單、詳情頁、大盤與排行的使用頻率更高。`tickside-scout` 的探索已完成（[core-surfaces-frontier.md](research/core-surfaces-frontier.md)，§5 依「頻率 × 價值 ÷ 成本」排序）；待使用者挑選範圍後排成新里程碑。籌碼與提醒的收尾（依實測公布時刻調整 `PUBLISHED_BY` 與輪詢）排在後面，實測數字仍照記。
 
 ### 已完成
 
@@ -58,7 +59,7 @@
 - 設計審查的 P3（`.impeccable/critique/2026-12-04T07-48-05Z__src-app-app-vue.md` 的 F13–F25、F27，扣掉已順帶修掉的 F18、F20、F24）：基本分頁內容少、區塊標題重複分頁名、疊加頁面上底部區塊仍有底色、移除副圖沒有復原、toast 蓋住最後一列、分頁列＋不會直接改名、分時量柱太矮、群組分頁溢出沒有提示、popup 三個副圖時主圖太矮、證券清單在第一次輸入才抓、快捷鍵沒有彙總說明。
 - `.impeccable/surfaces/src-app-app-vue.md` 仍提到已改名的 `IndexStrip.vue`，下次跑 impeccable 時更新。
 - MCP 後續工具：類股與成分股、基本面與除權息、新聞（籌碼與大盤資料在 [plans/core-data.md](plans/core-data.md)）。多個 MCP 程序的限流不共享，見 [architecture/mcp.md](architecture/mcp.md)「開放問題」。
-- 台指期在日盤收盤到夜盤開盤之間（約 14:50 起）顯示「—」：[已驗證 2026-12-04 14:51] Yahoo `stockList` 這段時間對 `WTX&` 回傳 `price: "-"`。應該保留最後的報價或改用期交所來源（M6 的期交所備援）。
+- 台指期在日盤收盤後、夜盤開盤前顯示「—」：[已驗證 2026-12-08，每分鐘記錄 13:40–15:05] Yahoo `stockList` 對 `WTX&` 在 13:45 收盤後仍給最後成交價（`regularMarketTime` 停在 13:44:59），**14:41 起**回傳 `price: "-"`，15:00 夜盤開盤恢復。`marketStatus` 在 13:40 盤中就已經是 `close`（不可用來判斷時段；core 沒有用它）。應該保留最後的報價，或改用期交所 MIS（[core-surfaces-frontier](research/core-surfaces-frontier.md) §2.6 已驗證它有日盤、夜盤與試撮）。
 
 ## 里程碑
 
