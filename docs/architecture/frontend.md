@@ -41,6 +41,7 @@
     - 事件：`hover`（十字線所在的 K 棒索引）、`layout`（各 pane 在容器內的位置，給疊在圖上的圖例用）、`resize`（使用者拖曳分隔線後的新高度比例，由 feature 存檔）。
     - `topInset`：主圖上方要留給圖例的 px 高度；會換算成 K 棒價格座標的 `scaleMargins`（以主 pane 的高度為基準）。
     - 圖上的 HTML 圖例要設 `z-index`，否則會被圖表的 canvas 蓋住而點不到。
+    - 兩個圖表元件的容器都設 `isolate`（獨立的 stacking context）：lightweight-charts 的 canvas 帶 `z-index: 2`，沒有隔離時捲到置頂標題列下方會蓋過標題、吃掉點擊（2026-12-08 修正，`pnpm smoke` 的 `detail-scrolled` 會擋）。
     - 只有 `viewKey`（商品＋週期）改變時才重設可視範圍，輪詢更新不會打斷使用者的縮放。
     - 價格格式設在各 series 的 `priceFormat`（custom formatter），**不要用全域 `localization.priceFormatter`**：它會連副圖刻度都當成價格格式化。
     - 給圖表的回呼（例如 `autoscaleInfoProvider`）要在建立當下捕捉值，不要在回呼裡讀 props：圖表可能在 props 已經換掉之後才呼叫它。

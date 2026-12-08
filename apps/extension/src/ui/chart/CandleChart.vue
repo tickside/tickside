@@ -345,7 +345,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="container"
-    class="h-full w-full"
+    class="isolate h-full w-full"
     @pointerup="onPointerUp"
     @pointermove="onPointerMove"
   />
