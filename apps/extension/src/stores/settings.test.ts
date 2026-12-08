@@ -30,16 +30,6 @@ describe('settings store', () => {
     })
   })
 
-  it('migrates the old single sub-chart to volume plus that indicator', async () => {
-    await fakeBrowser.storage.sync.set({ settings: { v: 1, chartPane: 'kd' } })
-    const store = createSettingsStore()
-    await store.ready
-    expect(store.settings.value?.chartPanes).toEqual([
-      { id: 'volume', weight: 1 },
-      { id: 'kd', weight: 1 },
-    ])
-  })
-
   it('persists a change', async () => {
     const store = createSettingsStore()
     await store.ready

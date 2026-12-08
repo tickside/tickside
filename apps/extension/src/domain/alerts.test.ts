@@ -4,7 +4,6 @@ import {
   activeMembers,
   addAlert,
   AlertError,
-  alertFromV1,
   isSpent,
   MAX_ALERTS,
   MAX_TARGETS,
@@ -135,33 +134,5 @@ describe('targets', () => {
     )
     expect(activeMembers(alerts[0]!, [])).toEqual(['tse:2330'])
     expect(isSpent(alerts[0]!, ['tse:2330'])).toBe(false)
-  })
-})
-
-const v1 = (
-  condition: Parameters<typeof alertFromV1>[0]['condition'],
-  firedAt: number | null = null,
-) => alertFromV1({ id: 'a', instrumentId: 'tse:2330', condition, createdAt: 3, firedAt })
-
-describe('alertFromV1', () => {
-  it('maps every v1 condition and keeps the fired state', () => {
-    expect(v1({ kind: 'price-above', price: 2300 })).toEqual({
-      id: 'a',
-      target: { kind: 'instruments', ids: ['tse:2330'] },
-      conditions: [{ metric: 'price', op: 'gte', value: 2300 }],
-      repeat: 'once',
-      cooldownMinutes: 10,
-      enabled: true,
-      muted: [],
-      fired: {},
-      createdAt: 3,
-    })
-    expect(v1({ kind: 'change-below', ratio: -0.03 }, 9).conditions).toEqual([
-      { metric: 'change', op: 'lte', value: -0.03 },
-    ])
-    expect(v1({ kind: 'change-below', ratio: -0.03 }, 9).fired).toEqual({ 'tse:2330': 9 })
-    expect(v1({ kind: 'limit-up-opened' }).conditions).toEqual([
-      { metric: 'limit-up-opened', op: 'true' },
-    ])
   })
 })

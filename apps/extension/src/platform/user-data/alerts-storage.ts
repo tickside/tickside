@@ -1,6 +1,6 @@
 import { z } from 'zod/mini'
 
-import { alertFromV1, type Alert, type AlertTarget } from '@/domain/alerts'
+import type { Alert, AlertTarget } from '@/domain/alerts'
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 
 import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
@@ -10,11 +10,10 @@ import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
  *
  *   alert.<id>   { v: 2, ...Alert }   one item per alert, ordered by `createdAt`
  *
- * Alerts v1 kept everything in one `alerts` item (ADR 0009). It is converted on first read and
- * removed; the conversion is deterministic, so two contexts migrating at once write the same.
+ * (Alerts v1 kept everything in one `alerts` item, ADR 0009; its conversion was removed on
+ * 2026-12-08, once the only user's data had been converted.)
  */
 const PREFIX = 'alert.'
-const LEGACY_KEY = 'alerts'
 const keyOf = (id: string) => `${PREFIX}${id}`
 
 const instrumentIds = z.array(z.string())
@@ -44,19 +43,6 @@ const alertSchema = z.object({
   createdAt: z.number(),
 })
 
-const legacySchema = z.object({ v: z.literal(1), items: z.array(z.unknown()) })
-const legacyItemSchema = z.object({
-  id: z.string(),
-  instrumentId: z.string(),
-  condition: z.union([
-    z.object({ kind: z.enum(['price-above', 'price-below']), price: z.number() }),
-    z.object({ kind: z.enum(['change-above', 'change-below']), ratio: z.number() }),
-    z.object({ kind: z.enum(['limit-up', 'limit-down', 'limit-up-opened']) }),
-  ]),
-  createdAt: z.number(),
-  firedAt: z.nullable(z.number()),
-})
-
 const onlyIds = (values: readonly string[]): InstrumentId[] => values.filter(isInstrumentId)
 
 function parseAlert(value: unknown): Alert | null {
@@ -75,31 +61,9 @@ function parseAlert(value: unknown): Alert | null {
 
 const record = (alert: Alert) => ({ v: 2, ...alert })
 
-/** Converts a v1 `alerts` item, if any, into per-alert items and removes it. */
-async function migrateLegacy(stored: Record<string, unknown>): Promise<void> {
-  if (!(LEGACY_KEY in stored)) return
-  const legacy = legacySchema.safeParse(stored[LEGACY_KEY])
-  const writes: Record<string, unknown> = {}
-  if (legacy.success) {
-    for (const value of legacy.data.items) {
-      // An entry v1 itself could not read is dropped, as v1 did.
-      const parsed = legacyItemSchema.safeParse(value)
-      if (!parsed.success) continue
-      const item = parsed.data
-      if (!isInstrumentId(item.instrumentId) || keyOf(item.id) in stored) continue
-      const alert = alertFromV1({ ...item, instrumentId: item.instrumentId })
-      writes[keyOf(alert.id)] = record(alert)
-    }
-  }
-  await writeKeys('sync', writes)
-  await removeKeys('sync', [LEGACY_KEY])
-  Object.assign(stored, writes)
-}
-
 /** Reads every alert, oldest first. Unreadable items (e.g. from a newer version) are skipped. */
 export async function loadAlerts(): Promise<Alert[]> {
   const stored = await readKeys('sync', null)
-  await migrateLegacy(stored)
   return Object.entries(stored)
     .filter(([key]) => key.startsWith(PREFIX))
     .flatMap(([key, value]) => {
@@ -132,6 +96,6 @@ export async function saveAlerts(
 
 export function onAlertsChanged(listener: () => void): () => void {
   return onKeysChanged('sync', (keys) => {
-    if (keys.some((key) => key.startsWith(PREFIX) || key === LEGACY_KEY)) listener()
+    if (keys.some((key) => key.startsWith(PREFIX))) listener()
   })
 }

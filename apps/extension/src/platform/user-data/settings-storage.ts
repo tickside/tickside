@@ -50,8 +50,6 @@ const settingsSchema = z.object({
   watchlistView: z.optional(z.nullable(z.string())),
   watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
   chartOverlays: z.optional(z.nullable(z.array(z.string()))),
-  /** Before 2026-12-04 there was a single pane; read only to migrate it. */
-  chartPane: z.optional(z.nullable(z.string())),
   chartPanes: z.optional(
     z.nullable(z.array(z.object({ id: z.string(), weight: z.number().check(z.positive()) }))),
   ),
@@ -68,20 +66,10 @@ export async function loadSettings(): Promise<Settings> {
     watchlistView: parsed.data.watchlistView ?? null,
     watchlistColumns: parsed.data.watchlistColumns ?? null,
     chartOverlays: parsed.data.chartOverlays ?? null,
-    chartPanes: parsed.data.chartPanes ?? legacyPanes(parsed.data.chartPane ?? null),
+    chartPanes: parsed.data.chartPanes ?? null,
     chartMainWeight: parsed.data.chartMainWeight ?? null,
     pinned: parsed.data.pinned ?? null,
   }
-}
-
-/** The old single sub-chart becomes volume plus that indicator, as it was drawn. */
-function legacyPanes(pane: string | null): ChartPaneSetting[] | null {
-  return pane === null
-    ? null
-    : [
-        { id: 'volume', weight: 1 },
-        { id: pane, weight: 1 },
-      ]
 }
 
 export async function saveSettings(settings: Settings): Promise<void> {

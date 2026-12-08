@@ -44,38 +44,6 @@ describe('alerts store', () => {
     expect(await fakeBrowser.storage.sync.get(`alert.${id}`)).toEqual({})
   })
 
-  it('converts the v1 list once and drops the old item', async () => {
-    await fakeBrowser.storage.sync.set({
-      alerts: {
-        v: 1,
-        items: [
-          {
-            id: 'a',
-            instrumentId: 'tse:2330',
-            condition: { kind: 'limit-up' },
-            createdAt: 1,
-            firedAt: 50,
-          },
-          {
-            id: 'b',
-            instrumentId: 'tse:2330',
-            condition: { kind: 'from-the-future' },
-            createdAt: 2,
-            firedAt: null,
-          },
-        ],
-      },
-    })
-    const store = createAlertsStore(createWatchlistStore())
-    await store.ready
-    expect(store.alerts.value).toMatchObject([
-      { id: 'a', conditions: [{ metric: 'at-limit-up', op: 'true' }], fired: { 'tse:2330': 50 } },
-    ])
-    const stored = await fakeBrowser.storage.sync.get(null)
-    expect(stored.alerts).toBeUndefined()
-    expect(stored['alert.a']).toMatchObject({ v: 2, id: 'a' })
-  })
-
   it('skips items it cannot read instead of dropping every alert', async () => {
     const store = createAlertsStore(createWatchlistStore())
     await store.ready
