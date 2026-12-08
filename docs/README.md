@@ -42,6 +42,7 @@
 | [0013](decisions/0013-core-services.md) | core 的 services 層：跨來源與計算的組合 | provisional |
 | [0014](decisions/0014-optional-host-permissions.md) | 只有部分使用者會用到的來源，走選用 host 權限 | accepted（owner） |
 | [0015](decisions/0015-trial-distribution.md) | 給同事試用：固定擴充功能 ID，提供資料備份 | accepted（owner） |
+| [0016](decisions/0016-us-extended-hours.md) | 美股延長時段：多段時段、報價分開、選用的 Nasdaq 權限 | accepted（owner），部分 provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

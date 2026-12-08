@@ -103,6 +103,32 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
   - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
 - **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。[已驗證 2026-12-08] 上限依檔數而定、不是 URL 長度：70 檔正常、75 檔以上 HTTP 400（64 檔長代號也正常）。core 保守地每 50 檔切一個請求（`STOCK_LIST_BATCH`）。
 
+### 1.4 Nasdaq：`api.nasdaq.com/api/quote/watchlist`（美股延長時段）
+
+```
+GET https://api.nasdaq.com/api/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7cetf
+```
+
+- 非官方的網站 API，不需要 cookie 或 token。調查與其他端點見 [us-extended-hours-frontier.md](us-extended-hours-frontier.md) §2.2。
+- **每檔要帶資產類別**（`stocks` 或 `etf`），一個請求最多 20 檔（送 25 檔回 20 檔）。
+- [已驗證 2026-12-08 05:21 ET] **資產類別寫錯時**：
+  - 只有部分寫錯：`rCode: 200`，寫對的照常回傳，寫錯的列在 `status.bCodeMessage`（`"Symbol not exists or bad symbol. SPY"`）。
+  - 全部寫錯：`rCode: 400`、`data: null`，`bCodeMessage` 逐檔列出。
+  - 這和 frontier 調查時記下的「寫錯任何一檔整批 400」不同，[推論] 是 400 只出現在全部寫錯的情況。
+  - core 的做法：先當 `stocks` 查，被拒的改用 `etf` 重查一次，並記住每檔的類別（`data/sources/nasdaq/watchlist.ts`）。
+- 欄位：
+  - `lastSalePrice`（`$348.5298`）。
+  - `lastTradeTimestamp`（`Dec 8, 2026 5:21 AM ET`）是成交時間，到分鐘。`lastTradeTimestampDateTime` 是請求時間，每列相同，不能用。
+  - **漲跌欄位都不能直接用**：
+    - `netChange` 的基準是「最後一筆成交所屬交易日」的前一個收盤，不一定是最近一次正規收盤。[已驗證 2026-12-08 05:31 ET，reviewer 對照 Yahoo] AAPL、NVDA、SPY 這類盤前有成交的，基準是 12/7 收盤；NVR、MKL、BRK.A 這類最後成交停在 12/7 19:30 的，`lastSalePrice` 等於 12/7 收盤，`netChange` 卻是 12/7 全天的漲跌（NVR −98.26，基準是 12/4 收盤）。[推論] 整段盤後（16:00–20:00）每一檔的 `netChange` 都是「全天漲跌加上盤後變動」，尚未在盤後實測。
+    - `previousClosePrice` 也不可靠：12/8 盤前 SPY 回 728.08，實際 12/7 收盤 721.14。`openingPrice` 不可用。
+    - core 的做法：只取價格與成交時間，漲跌由 `services/quotes` 用 Yahoo 的正規收盤自己算；Yahoo 的報價不是這筆成交之前的最近一次收盤時（例如 16:00 後 Yahoo 還延遲在盤中），就不附延長時段價格。
+  - `volume` 是前一個正規交易日的量（AAPL 30,017,583，和 12/7 日 K 相同）。
+  - `assetClass` 回 `STOCKS` 或 `ETF`。
+- 最後成交可能落在更早的時段：12/8 盤前時，BRK.A 的最後成交是 12/7 19:31，價格等於 12/7 收盤；NVR、MKL 等冷門股停在 19:30，同樣等於收盤。[推論] 19:30 這筆可能不是真實成交（夜間價格帶取參考價的時間），未驗證。core 依成交時間判斷屬於哪個延長時段（這幾檔會標「盤後」、漲跌 0）；落在正規時段的不附。
+- Node 端不必帶任何標頭；headless Chromium 會被擋（frontier §2.5）。
+- tickside 用法：`fetchNasdaqExtended`，由 `services/quotes` 在美股正規時段以外附到報價的 `extended`（ADR 0016），整段查詢共用 3 秒期限，某批失敗只少那一批。資產類別以 Nasdaq 回應的 `assetClass` 為準才記住；兩種類別都被拒的代號一小時內不再查。
+
 ## 2. 走勢與 K 線
 
 ### 2.1 Yahoo 股市：`FinanceChartService.ApacLibraCharts`
@@ -591,6 +617,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 
 - [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12）全部在 `/_td-stock` 底下。
 - [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
+- [已驗證 2026-12-08] `api.nasdaq.com/robots.txt` 是 `Disallow: /`；網站使用條款未讀到（frontier §2.5）。使用者同意加入（2026-12-08，ADR 0016）。
 - [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：
   - 「基於任何未獲本公司明確事前允許的目的，以任何自動化方式、裝置、程式、演算法或方法（包括但不限於機器人、網路爬蟲、網頁抓取器、資料探勘工具或資料收集/擷取工具）實際或嘗試存取或收集我們服務中的資料。」
   - 使用本服務的資料「建立任何與本服務或我們的資料供應者所提供服務存在競爭關係或構成其實質替代的資料庫、檔案封存、行動裝置應用程式、資料摘要、小工具或其他彙整式資料來源」。

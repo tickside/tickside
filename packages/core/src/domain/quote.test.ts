@@ -54,3 +54,34 @@ describe('mergeNewer', () => {
     expect(Object.keys(merged)).toEqual(['tse:2330'])
   })
 })
+
+const pre = (price: number, time: number) => ({ session: '盤前', price, change: 0, time })
+
+describe('mergeNewer with extended prices', () => {
+  it('keeps the newer extended price even when the regular part is the same', () => {
+    const previous = { 'us:AAPL': quote({ id: 'us:AAPL', time: 1_000, extended: pre(10, 5_000) }) }
+    const next = { 'us:AAPL': quote({ id: 'us:AAPL', time: 1_000, extended: pre(9, 4_000) }) }
+    expect(mergeNewer(previous, next)['us:AAPL']?.extended?.price).toBe(10)
+  })
+
+  it('takes a newer extended price onto a regular part kept from before', () => {
+    const previous = { 'us:AAPL': quote({ id: 'us:AAPL', price: 101, time: 2_000 }) }
+    const next = {
+      'us:AAPL': quote({ id: 'us:AAPL', price: 99, time: 1_000, extended: pre(9, 4_000) }),
+    }
+    const merged = mergeNewer(previous, next)['us:AAPL']
+    expect(merged).toMatchObject({ price: 101, extended: { price: 9 } })
+  })
+
+  it('keeps the extended price through a response without one (a failed Nasdaq request)', () => {
+    const previous = { 'us:AAPL': quote({ id: 'us:AAPL', time: 1_000, extended: pre(10, 5_000) }) }
+    const next = { 'us:AAPL': quote({ id: 'us:AAPL', time: 1_000 }) }
+    expect(mergeNewer(previous, next)['us:AAPL']?.extended?.price).toBe(10)
+  })
+
+  it('drops it once a regular trade is newer: the next session has begun', () => {
+    const previous = { 'us:AAPL': quote({ id: 'us:AAPL', time: 1_000, extended: pre(10, 5_000) }) }
+    const next = { 'us:AAPL': quote({ id: 'us:AAPL', time: 6_000 }) }
+    expect(mergeNewer(previous, next)['us:AAPL']?.extended).toBeUndefined()
+  })
+})

@@ -204,14 +204,17 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 |---|---|---|---|---|---|
 | `tse` / `otc` | Asia/Taipei | TWD | 張 | 09:00–13:30 | 前 30 分（試撮）、後 5 分 |
 | `fut` | Asia/Taipei | TWD | 口 | 日盤 08:45–13:45、夜盤 15:00–05:00 | 前 15 分、後 5 分 |
-| `us` | America/New_York | USD | 股 | 09:30–16:00 | 前 5 分、後 20 分（Yahoo 美股延遲 15 分） |
+| `us` | America/New_York | USD | 股 | 盤中 09:30–16:00；延長時段：盤前 04:00–09:30、盤後 16:00–20:00、夜間 21:00–04:00 | 前 5 分、後 20 分（Yahoo 美股延遲 15 分） |
 
 - 時段數字是一般公開的時刻表。
 - **休市日**：`HolidayCalendar`（市場時區的日期集合）由 `queries/calendars.ts` 的 `useMarketCalendars()` 提供，傳給 `activeSession` / `isQuoteWindow`。
   - 台股與期貨使用證交所的休市日清單（今年加明年，快取 7 天）。
   - 美股依 NYSE 規則在本機計算（`domain/us-holidays.ts`），半日市不建模。
-  - 夜盤屬於開盤那一天：休市日當晚沒有夜盤，休市日前一晚的夜盤照常跨過午夜。
-- `activeSession` 處理跨夜時段：夜盤屬於開盤那一天，所以週六 02:00 仍算週五的夜盤。
+  - 台指期夜盤屬於開盤那一天：休市日當晚沒有夜盤，休市日前一晚的夜盤照常跨過午夜。
+- `activeSession` 處理跨夜時段，依時段的 `runsFor` 看哪一天要是交易日：
+  - 台指期夜盤看開盤那天，所以週六 02:00 仍算週五的夜盤。
+  - 美股夜間（`runsFor: 'next'`）看下一個日曆日，所以週日 21:00 開始、週五晚上沒有，休市日前一晚沒有；休市日當晚在隔天是交易日時有（週五的休市日延到週日晚上）。
+- **延長時段**（`kind: 'extended'`，[ADR 0016](../decisions/0016-us-extended-hours.md)）：`activeSession`、`isQuoteWindow` 預設只看正規時段，傳 `extended: true` 才算進來。`marketPhase` 預設也只看正規時段；呼叫端真的顯示延長時段的價格時，才傳 `extended: true` 取得時段名稱（標 `extended`，`trading` 仍只代表正規時段），因為停住的正規收盤配上「夜間」會誤導，指數也沒有延長時段。一天的漲跌、K 線、提醒以正規時段為準（`regularSessions`）。
 - `zonedClock` 用 `Intl` 計算當地時間，夏令時間由瀏覽器處理。
 - `Quote.volume`、五檔的數量與 `Candle.volume` 都使用該市場的單位。上游單位不同時在 normalize 換算：Yahoo 報價的台股量是股，換成張；Yahoo K 線的期貨量是千口，換成口（data-sources §2.1）。指數的量是來源自己的單位。
 

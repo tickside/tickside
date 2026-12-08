@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import misFixture from '../../tests/fixtures/mis/stock-info.json'
+import nasdaqPre from '../../tests/fixtures/nasdaq/watchlist-pre.json'
 import taifexDay from '../../tests/fixtures/taifex/mis-quote-list-txf-day.json'
 import yahooIndices from '../../tests/fixtures/yahoo/stock-list-indices.json'
 import yahooQuotes from '../../tests/fixtures/yahoo/stock-list.json'
-import { fetchQuoteBatch, fetchQuoteGroup, inFuturesGap, quoteSourceOf } from './quotes'
+import {
+  fetchQuoteBatch,
+  fetchQuoteGroup,
+  followsRegularClose,
+  inFuturesGap,
+  quoteSourceOf,
+} from './quotes'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -138,5 +145,127 @@ describe('fetchQuoteGroup: the 14:41–15:00 futures gap', () => {
     const calls = stub(() => json(taifexDay), yahooQuotes)
     await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, gapTime)
     expect(calls.map((c) => c.host)).toEqual(['yahoo'])
+  })
+})
+
+/**
+ * Yahoo's recorded list with AAPL at the 2026-12-07 regular close (349.46), the close the
+ * recorded 2026-12-08 pre-market trades follow.
+ */
+const yahooAfterClose = structuredClone(yahooQuotes)
+;(function setAaplTime(node: unknown): void {
+  if (Array.isArray(node)) node.forEach(setAaplTime)
+  else if (node && typeof node === 'object') {
+    if ('symbol' in node && node.symbol === 'AAPL') {
+      Object.assign(node, { regularMarketTime: '2026-12-07T21:00:01Z' })
+    } else Object.values(node).forEach(setAaplTime)
+  }
+})(yahooAfterClose)
+
+/** Answers Nasdaq from `nasdaq` and Yahoo from `yahoo`; records the hosts asked. */
+function stubNasdaq(nasdaq: () => Promise<Response>, yahoo: unknown = yahooAfterClose) {
+  const hosts: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      const isNasdaq = url.includes('api.nasdaq.com')
+      hosts.push(isNasdaq ? 'nasdaq' : 'yahoo')
+      return isNasdaq ? nasdaq() : json(yahoo)
+    }),
+  )
+  return hosts
+}
+
+describe('fetchQuoteGroup: US extended hours (ADR 0016)', () => {
+  const preMarket = new Date('2026-12-08T05:30:00-05:00')
+  const on = { extendedHours: true }
+
+  it('adds the last pre-market trade beside the regular figures, which stay', async () => {
+    stubNasdaq(() => json(nasdaqPre))
+    const { quotes } = await fetchQuoteGroup(
+      'yahoo',
+      ['us:AAPL', 'fut:WTX&'],
+      undefined,
+      preMarket,
+      on,
+    )
+    const yahooOnly = await (async () => {
+      stubNasdaq(() => unavailable())
+      return (await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket, on)).quotes[
+        'us:AAPL'
+      ]
+    })()
+    const { extended, ...regular } = quotes['us:AAPL']!
+    expect(regular).toEqual(yahooOnly)
+    expect(extended).toEqual({
+      session: '盤前',
+      price: 348.5298,
+      change: expect.closeTo(348.5298 - yahooOnly!.price!, 8),
+      time: Date.parse('2026-12-08T05:21:00-05:00'),
+    })
+    expect(quotes['fut:WTX&']?.extended).toBeUndefined()
+  })
+
+  it('attaches nothing when the quote is not the close the trade follows', async () => {
+    // The recorded Yahoo AAPL is the 2026-12-02 close: a change against it would span days.
+    stubNasdaq(() => json(nasdaqPre), yahooQuotes)
+    const { quotes } = await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket, on)
+    expect(quotes['us:AAPL']?.extended).toBeUndefined()
+  })
+
+  it('keeps the quotes as they are when Nasdaq fails', async () => {
+    stubNasdaq(unavailable)
+    const { quotes } = await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket, on)
+    expect(quotes['us:AAPL']?.price).toEqual(expect.any(Number))
+    expect(quotes['us:AAPL']?.extended).toBeUndefined()
+  })
+
+  it('does not ask Nasdaq during the regular session, nor without US ids', async () => {
+    const hosts = stubNasdaq(() => json(nasdaqPre))
+    await fetchQuoteGroup(
+      'yahoo',
+      ['us:AAPL'],
+      undefined,
+      new Date('2026-12-08T11:00:00-05:00'),
+      on,
+    )
+    await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, preMarket, on)
+    expect(hosts).toEqual(['yahoo', 'yahoo'])
+  })
+
+  it('does not ask Nasdaq unless the caller opts in (the extension lacks the permission)', async () => {
+    const hosts = stubNasdaq(() => json(nasdaqPre))
+    const { quotes } = await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket)
+    expect(hosts).toEqual(['yahoo'])
+    expect(quotes['us:AAPL']?.extended).toBeUndefined()
+  })
+})
+
+const follows = (quoteTime: string, tradeTime: string) =>
+  followsRegularClose({ time: Date.parse(quoteTime) }, Date.parse(tradeTime))
+
+describe('followsRegularClose', () => {
+  it('pairs post-market with the same day, pre-market and overnight with the trading day before', () => {
+    const mondayClose = '2026-12-07T16:00:01-05:00'
+    expect(follows(mondayClose, '2026-12-07T17:30:00-05:00')).toBe(true)
+    expect(follows(mondayClose, '2026-12-07T22:00:00-05:00')).toBe(true)
+    expect(follows(mondayClose, '2026-12-08T02:00:00-05:00')).toBe(true)
+    expect(follows(mondayClose, '2026-12-08T05:30:00-05:00')).toBe(true)
+    expect(follows('2026-12-04T16:00:01-05:00', '2026-12-08T05:30:00-05:00')).toBe(false)
+  })
+
+  it('reaches back over weekends and holidays', () => {
+    const friday = '2026-12-04T16:00:01-05:00'
+    expect(follows(friday, '2026-12-06T21:30:00-05:00')).toBe(true) // Sunday overnight
+    expect(follows(friday, '2026-12-07T05:00:00-05:00')).toBe(true) // Monday pre-market
+    // Thanksgiving (Thursday 2026-11-26) evening's overnight follows Wednesday's close.
+    expect(follows('2026-11-25T16:00:01-05:00', '2026-11-26T22:00:00-05:00')).toBe(true)
+  })
+
+  it('waits for Yahoo’s delayed quote to reach the close, but takes an early close', () => {
+    // 16:05 post-market trade while Yahoo's 15-minute-delayed quote is still at 15:50.
+    expect(follows('2026-12-07T15:50:00-05:00', '2026-12-07T16:05:00-05:00')).toBe(false)
+    // Black Friday closes at 13:00; Monday's pre-market follows it.
+    expect(follows('2026-11-27T13:00:01-05:00', '2026-11-30T05:00:00-05:00')).toBe(true)
   })
 })

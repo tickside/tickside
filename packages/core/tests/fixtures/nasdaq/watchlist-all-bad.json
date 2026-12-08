@@ -1,0 +1,18 @@
+{
+    "data": null,
+    "message": null,
+    "status": {
+        "rCode": 400,
+        "bCodeMessage": [
+            {
+                "code": 1011,
+                "errorMessage": "Symbol not exists or bad symbol. SPY"
+            },
+            {
+                "code": 1011,
+                "errorMessage": "Symbol not exists or bad symbol. QQQ"
+            }
+        ],
+        "developerMessage": null
+    }
+}

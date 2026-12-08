@@ -7,8 +7,8 @@ import { MARKETS, marketPhase, type MarketPhase } from '@tickside/core/domain/ma
 import { useMarketCalendars } from './calendars'
 
 /**
- * Current phase per venue (盤中 / 夜盤 / 未開盤 / 收盤 / 休市), re-evaluated every minute with the
- * holiday calendars. Look an instrument up with `phaseOf(id)`.
+ * Current phase per venue (盤中 / 日盤 / 夜盤 / 未開盤 / 收盤 / 休市; US extended sessions are not
+ * named, see `marketPhase`), re-evaluated every minute with the holiday calendars. Look an instrument up with `phaseOf(id)`.
  */
 export function useMarketPhases(): ComputedRef<(id: InstrumentId) => MarketPhase> {
   const calendars = useMarketCalendars()

@@ -104,6 +104,15 @@ export function toYahooSymbol(id: InstrumentId): string {
   return code
 }
 
+/**
+ * Nasdaq's symbol for a US security (`api.nasdaq.com`): Yahoo's class separator `-` is a dot
+ * there (`BRK-B` → `BRK.B`). `null` for indices and anything not US, which Nasdaq does not quote.
+ */
+export function toNasdaqSymbol(id: InstrumentId): string | null {
+  if (venueOf(id) !== 'us' || isIndex(id)) return null
+  return parseInstrumentId(id).code.replaceAll('-', '.')
+}
+
 /** Taiwan securities from a Yahoo symbol (`2330.TW`, `6488.TWO`); `null` for anything else. */
 export function fromYahooTwSymbol(symbol: string): InstrumentId | null {
   const match = /^([0-9A-Za-z]+)\.(TW|TWO)$/.exec(symbol)

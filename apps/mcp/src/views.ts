@@ -120,6 +120,25 @@ export function quoteView(quote: Quote, now: Date, holidays: HolidayCalendar | u
         }
       : {}),
     quoteTime: quote.time > 0 ? isoInZone(quote.time, market.timeZone) : null,
+    ...extendedView(quote),
+  }
+}
+
+/**
+ * A US quote's last pre-market, post-market or overnight trade, beside the regular figures (which
+ * stay the latest regular session's). Change is against the quote's own price, that close.
+ */
+function extendedView(quote: Quote) {
+  const x = quote.extended
+  if (!x) return {}
+  return {
+    extendedHours: {
+      session: x.session,
+      price: x.price,
+      change: round(x.change),
+      changePercent: quote.price ? percent(x.change / quote.price) : null,
+      time: isoInZone(x.time, marketOf(quote.id).timeZone),
+    },
   }
 }
 
@@ -317,7 +336,7 @@ export function rankingView(kind: RankingKind, market: RankingMarket, ranking: R
 
 export function marketStatusView(venue: Venue, now: Date, holidays: HolidayCalendar | undefined) {
   const market = MARKETS[venue]
-  const phase = marketPhase(market, now, holidays)
+  const phase = marketPhase(market, now, holidays, { extended: true })
   return {
     venue,
     market: market.label,
@@ -325,10 +344,15 @@ export function marketStatusView(venue: Venue, now: Date, holidays: HolidayCalen
     trading: phase.trading,
     localTime: isoInZone(now.getTime(), market.timeZone),
     timeZone: market.timeZone,
+    ...(phase.extended ? { extendedHours: true } : {}),
     sessions: market.sessions.map((s) => ({
       name: s.name,
       open: clock(s.open),
       close: clock(s.close),
+      ...(s.kind === 'extended' ? { extendedHours: true } : {}),
+      ...(s.runsFor === 'next'
+        ? { note: '屬於下一個交易日：週日晚上開始，週五晚上與休市日前一晚沒有' }
+        : {}),
     })),
     holidaysKnown: holidays !== undefined && holidays.size > 0,
   }
@@ -354,6 +378,7 @@ function compactQuote(quote: Quote | undefined, now: Date, holidays: HolidayCale
     high: quote.high,
     low: quote.low,
     quoteTime: quote.time > 0 ? isoInZone(quote.time, market.timeZone) : null,
+    ...extendedView(quote),
   }
 }
 

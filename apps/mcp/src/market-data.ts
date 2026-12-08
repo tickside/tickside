@@ -161,7 +161,8 @@ export function liveMarketData(): MarketData {
   }
 
   return {
-    quotes: (ids) => fetchQuoteBatch(ids),
+    // Node needs no host permission; views show the price as extendedHours (ADR 0016).
+    quotes: (ids) => fetchQuoteBatch(ids, undefined, { extendedHours: true }),
     overview: () => fetchMarketOverview(),
     stockChips: (id, days) => fetchStockChips(id, days, { shareholderTable }),
     derivatives: (commodity, days) =>

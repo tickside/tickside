@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   activeSession,
+  regularSessions,
   isQuoteWindow,
   marketDate,
   MARKETS,
@@ -80,6 +81,85 @@ describe('US stocks', () => {
   it('keeps polling 20 minutes after the close for the delayed feed', () => {
     expect(isQuoteWindow('us', newYork('2026-12-03T16:19', '-05:00'))).toBe(true)
     expect(isQuoteWindow('us', newYork('2026-12-03T16:20', '-05:00'))).toBe(false)
+  })
+})
+
+describe('US extended hours (us-extended-hours-frontier §2.1)', () => {
+  const us = MARKETS.us
+  // 2026-11-26 is Thanksgiving (Thursday).
+  const holidays = new Set(['2026-11-26'])
+  const extended = (at: Date) => activeSession(us, at, { holidays, extended: true })?.name ?? null
+  const label = (at: Date) => marketPhase(us, at, holidays, { extended: true })
+  const padded = (at: Date) =>
+    activeSession(us, at, { extended: true, padding: us.quotePadding })?.name ?? null
+
+  it('runs pre-market, regular, post-market and overnight, with a pause at 20:00', () => {
+    expect(extended(newYork('2026-12-08T04:00', '-05:00'))).toBe('盤前')
+    expect(extended(newYork('2026-12-08T09:30', '-05:00'))).toBe('盤中')
+    expect(extended(newYork('2026-12-08T16:00', '-05:00'))).toBe('盤後')
+    expect(extended(newYork('2026-12-08T20:30', '-05:00'))).toBeNull()
+    expect(extended(newYork('2026-12-08T21:00', '-05:00'))).toBe('夜間')
+    expect(extended(newYork('2026-12-09T03:59', '-05:00'))).toBe('夜間')
+  })
+
+  it('opens the week Sunday 21:00 and closes it Friday 20:00', () => {
+    expect(extended(newYork('2026-12-06T21:00', '-05:00'))).toBe('夜間')
+    expect(extended(newYork('2026-12-07T02:00', '-05:00'))).toBe('夜間')
+    expect(extended(newYork('2026-12-06T20:59', '-05:00'))).toBeNull()
+    // No overnight session on Friday evening, nor after midnight into Saturday.
+    expect(extended(newYork('2026-12-11T19:59', '-05:00'))).toBe('盤後')
+    expect(extended(newYork('2026-12-11T21:00', '-05:00'))).toBeNull()
+    expect(extended(newYork('2026-12-12T02:00', '-05:00'))).toBeNull()
+  })
+
+  it('skips the overnight session on a holiday’s eve and runs it on the holiday evening', () => {
+    // Wednesday evening before Thanksgiving: post-market until 20:00, then nothing.
+    expect(extended(newYork('2026-11-25T21:00', '-05:00'))).toBeNull()
+    expect(extended(newYork('2026-11-26T02:00', '-05:00'))).toBeNull()
+    expect(extended(newYork('2026-11-26T10:00', '-05:00'))).toBeNull()
+    // Thanksgiving evening opens Friday's trade date.
+    expect(extended(newYork('2026-11-26T21:00', '-05:00'))).toBe('夜間')
+  })
+
+  it('reads the opening on New York time in the week daylight saving ends', () => {
+    // Sunday 2026-11-01: clocks fell back at 02:00. 21:00 EST that evening = 10:00 Taipei Monday.
+    expect(extended(taipei('2026-11-02T10:00'))).toBe('夜間')
+    expect(extended(taipei('2026-11-02T09:59'))).toBeNull()
+  })
+
+  it('keeps the day, polling and charts on the regular session unless asked', () => {
+    expect(regularSessions(us).map((s) => s.name)).toEqual(['盤中'])
+    expect(activeSession(us, newYork('2026-12-08T05:00', '-05:00'))).toBeNull()
+    expect(isQuoteWindow('us', newYork('2026-12-08T05:00', '-05:00'))).toBe(false)
+    expect(
+      isQuoteWindow('us', newYork('2026-12-08T05:00', '-05:00'), undefined, { extended: true }),
+    ).toBe(true)
+    expect(sessionBounds(us, newYork('2026-12-08T17:00', '-05:00'))).toBeNull()
+  })
+
+  it('names the session running, not a padded neighbour', () => {
+    expect(padded(newYork('2026-12-08T09:27', '-05:00'))).toBe('盤前')
+    expect(padded(newYork('2026-12-08T20:10', '-05:00'))).toBe('盤後')
+  })
+
+  it('does not name extended sessions by default: the regular close is what shows', () => {
+    expect(marketPhase(us, newYork('2026-12-08T05:00', '-05:00'), holidays)).toEqual({
+      trading: false,
+      label: '未開盤',
+    })
+    expect(marketPhase(us, newYork('2026-12-08T17:00', '-05:00'), holidays).label).toBe('收盤')
+  })
+
+  it('labels extended sessions without calling them trading', () => {
+    expect(label(newYork('2026-12-08T05:00', '-05:00'))).toEqual({
+      trading: false,
+      label: '盤前',
+      extended: true,
+    })
+    expect(label(newYork('2026-12-08T10:00', '-05:00'))).toEqual({ trading: true, label: '盤中' })
+    expect(label(newYork('2026-12-08T20:30', '-05:00')).label).toBe('收盤')
+    expect(label(newYork('2026-12-06T21:30', '-05:00')).label).toBe('夜間')
+    expect(label(newYork('2026-12-12T10:00', '-05:00')).label).toBe('休市')
   })
 })
 
@@ -174,7 +254,9 @@ describe('marketPhase', () => {
     expect(phase('fut', taipei('2026-12-03T14:00'))).toBe('收盤')
     expect(phase('tse', taipei('2026-12-06T10:00'))).toBe('休市')
     expect(phase('tse', taipei('2026-12-25T10:00'))).toBe('休市')
+    // Extended sessions are named only on request (below).
     expect(phase('us', newYork('2026-12-03T08:00', '-05:00'))).toBe('未開盤')
+    expect(phase('us', newYork('2026-12-03T03:00', '-05:00'))).toBe('未開盤')
   })
 })
 

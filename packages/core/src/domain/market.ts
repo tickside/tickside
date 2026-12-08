@@ -14,6 +14,19 @@ export interface TradingSession {
   open: number
   /** Minutes after local midnight; smaller than `open` when the session crosses midnight. */
   close: number
+  /**
+   * `extended`: a session outside regular hours (US pre-market, post-market, overnight). Prices
+   * move, but the day's change, bars and alerts are measured on the regular session. Absent =
+   * `regular`.
+   */
+  kind?: 'regular' | 'extended'
+  /**
+   * Which calendar day must be a trading day for a session crossing midnight to run: the day it
+   * opens (absent; 台指期夜盤 runs on a trading day's evening) or the `next` day (the US overnight
+   * session from 21:00 ET belongs to the next day's trade date, so it runs Sunday evening, not
+   * Friday's, and not on a holiday's eve).
+   */
+  runsFor?: 'next'
 }
 
 export interface Market {
@@ -62,7 +75,14 @@ export const MARKETS: Readonly<Record<Venue, Market>> = {
     timeZone: 'America/New_York',
     currency: 'USD',
     volumeUnit: '股',
-    sessions: [{ name: '盤中', open: hm(9, 30), close: hm(16) }],
+    // Overnight, pre- and post-market (us-extended-hours-frontier §2.1, Nasdaq and NYSE Arca,
+    // 23/5 since 2026-12-06); 20:00–21:00 is a pause.
+    sessions: [
+      { name: '盤中', open: hm(9, 30), close: hm(16) },
+      { name: '盤前', open: hm(4), close: hm(9, 30), kind: 'extended' },
+      { name: '盤後', open: hm(16), close: hm(20), kind: 'extended' },
+      { name: '夜間', open: hm(21), close: hm(4), kind: 'extended', runsFor: 'next' },
+    ],
     quotePadding: { before: 5, after: 20 },
   },
 }
@@ -115,10 +135,22 @@ export type HolidayCalendar = ReadonlySet<string>
 
 const NO_PADDING = { before: 0, after: 0 }
 
-function previousDate(date: string): string {
+function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - 1)
+  d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
+}
+
+const isRegular = (session: TradingSession) => session.kind !== 'extended'
+
+/** The sessions that set a market's day: its change, bars and alerts (not pre / post-market). */
+export function regularSessions(market: Market): TradingSession[] {
+  return market.sessions.filter(isRegular)
+}
+
+/** Which sessions a lookup considers: regular hours only (the default), or extended ones too. */
+interface SessionScope {
+  extended?: boolean
 }
 
 interface SessionHit {
@@ -132,19 +164,28 @@ function locateSession(
   at: Date,
   padding: { before: number; after: number },
   holidays?: HolidayCalendar,
+  scope: SessionScope = {},
 ): SessionHit | null {
   const { weekday, minutes, date } = zonedClock(at, market.timeZone)
-  const isTradingDay = (daysAgo: number) =>
-    isWeekday((weekday - daysAgo + 7) % 7) &&
-    !holidays?.has(daysAgo === 0 ? date : previousDate(date))
+  // The calendar day `offset` days from today must trade (weekday, not a holiday).
+  const trades = (offset: number) =>
+    isWeekday((weekday + offset + 7) % 7) && !holidays?.has(shiftDate(date, offset))
+  // Without padding first, so a padded neighbour (盤中 from 09:25) does not shadow the session
+  // actually running (盤前 until 09:30).
+  if (padding.before > 0 || padding.after > 0) {
+    const exact = locateSession(market, at, NO_PADDING, holidays, scope)
+    if (exact) return exact
+  }
   for (const session of market.sessions) {
+    if (!scope.extended && !isRegular(session)) continue
+    const runsFor = session.runsFor === 'next' ? 1 : 0
     const start = session.open - padding.before
     const end =
       (session.close < session.open ? session.close + 1440 : session.close) + padding.after
     // daysAgo = 0: a session that opened today; 1: one that opened yesterday and runs past midnight.
     for (const daysAgo of [0, 1]) {
       const t = minutes + daysAgo * 1440
-      if (t >= start && t < end && isTradingDay(daysAgo)) {
+      if (t >= start && t < end && trades(runsFor - daysAgo)) {
         return { session, elapsed: t - session.open }
       }
     }
@@ -153,15 +194,23 @@ function locateSession(
 }
 
 /**
- * The session `at` falls in, optionally widened by `padding` minutes. A session crossing midnight
- * belongs to the trading day it opened on, so Saturday 02:00 is still Friday's night session.
+ * The session `at` falls in, optionally widened by `padding` minutes; regular sessions only unless
+ * `extended`. A session crossing midnight runs when the day in its `runsFor` trades: Saturday
+ * 02:00 is still Friday's 台指期 night session, while the US overnight session runs from Sunday
+ * evening into Monday.
  */
 export function activeSession(
   market: Market,
   at: Date,
-  options: { padding?: { before: number; after: number }; holidays?: HolidayCalendar } = {},
+  options: {
+    padding?: { before: number; after: number }
+    holidays?: HolidayCalendar
+  } & SessionScope = {},
 ): TradingSession | null {
-  return locateSession(market, at, options.padding ?? NO_PADDING, options.holidays)?.session ?? null
+  return (
+    locateSession(market, at, options.padding ?? NO_PADDING, options.holidays, options)?.session ??
+    null
+  )
 }
 
 const sessionLength = (session: TradingSession) =>
@@ -179,27 +228,48 @@ export function sessionBounds(market: Market, at: Date): { start: Date; end: Dat
   return { start: new Date(start), end: new Date(start + sessionLength(hit.session) * 60_000) }
 }
 
-/** Whether quotes for this venue can still change, i.e. whether polling is worthwhile. */
-export function isQuoteWindow(venue: Venue, at: Date, holidays?: HolidayCalendar): boolean {
+/**
+ * Whether quotes for this venue can still change, i.e. whether polling is worthwhile. Regular
+ * hours only unless `extended`: a source that has no extended-hours prices (Yahoo Taiwan) gains
+ * nothing from polling them.
+ */
+export function isQuoteWindow(
+  venue: Venue,
+  at: Date,
+  holidays?: HolidayCalendar,
+  scope: SessionScope = {},
+): boolean {
   const market = MARKETS[venue]
-  return activeSession(market, at, { padding: market.quotePadding, holidays }) !== null
+  return activeSession(market, at, { padding: market.quotePadding, holidays, ...scope }) !== null
 }
 
 /**
  * What a market is doing right now, as one short label: the session name while trading, `未開盤`
- * before the first session of a trading day, `休市` on a holiday or weekend, otherwise `收盤`.
+ * before the first regular session of a trading day, `休市` on a holiday or weekend, otherwise
+ * `收盤`. With `extended`, an extended session is named too (`盤前`, `盤後`, `夜間`; not
+ * `trading`, since the day's change is the regular session's): only for a caller that shows an
+ * extended-hours price, as a label over a frozen regular close would mislead (indices have no
+ * extended hours at all).
  */
 export interface MarketPhase {
   trading: boolean
   label: string
+  /** In an extended session: prices still move though `trading` is false. */
+  extended?: boolean
 }
 
-export function marketPhase(market: Market, at: Date, holidays?: HolidayCalendar): MarketPhase {
-  const session = activeSession(market, at, { holidays })
-  if (session) return { trading: true, label: session.name }
+export function marketPhase(
+  market: Market,
+  at: Date,
+  holidays?: HolidayCalendar,
+  scope: SessionScope = {},
+): MarketPhase {
+  const session = activeSession(market, at, { holidays, ...scope })
+  if (session && isRegular(session)) return { trading: true, label: session.name }
+  if (session) return { trading: false, label: session.name, extended: true }
   const { weekday, minutes, date } = zonedClock(at, market.timeZone)
   if (!isWeekday(weekday) || holidays?.has(date)) return { trading: false, label: '休市' }
-  const firstOpen = Math.min(...market.sessions.map((s) => s.open))
+  const firstOpen = Math.min(...regularSessions(market).map((s) => s.open))
   return { trading: false, label: minutes < firstOpen ? '未開盤' : '收盤' }
 }
 

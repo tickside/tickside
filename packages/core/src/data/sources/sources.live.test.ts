@@ -6,11 +6,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '../../domain/instrument'
+import { activeSession, MARKETS } from '../../domain/market'
 import { SECTORS } from '../../domain/sectors'
 
 import { fetchMisEtfNav } from './mis/etf-nav'
 import { fetchMisAfterHoursOddLots, fetchMisOddLots } from './mis/odd-lot'
 import { fetchMisQuotes } from './mis/stock-info'
+import { NASDAQ_API } from './nasdaq/client'
+import { fetchNasdaqExtended, nasdaqTradeTime, nasdaqWatchlistSchema } from './nasdaq/watchlist'
 import { fetchTaifexInstitutionalFutures } from './taifex/institutional-futures'
 import { fetchTaifexMisQuotes } from './taifex/mis-quotes'
 import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
@@ -73,6 +76,33 @@ describe('MIS ETF NAV (all_etf.txt)', () => {
     expect(navs['tse:0050']?.estimatedNav).toBeGreaterThan(0)
     expect(navs['otc:00679B']?.estimatedNav).toBeGreaterThan(0)
   })
+})
+
+describe('Nasdaq watchlist', () => {
+  it('answers a stock and an ETF with their class and a readable trade time', async () => {
+    const url = `${NASDAQ_API}/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7cetf`
+    const response = nasdaqWatchlistSchema.parse(await (await fetch(url)).json())
+    expect(response.status.rCode).toBe(200)
+    const rows = new Map(response.data!.map((row) => [row.symbol, row]))
+    expect(rows.get('AAPL')?.assetClass).toBe('STOCKS')
+    expect(rows.get('SPY')?.assetClass).toBe('ETF')
+    expect(nasdaqTradeTime(rows.get('AAPL')?.lastTradeTimestamp)).toBeGreaterThan(
+      Date.now() - 4 * 86_400_000,
+    )
+  })
+
+  // Outside regular hours the latest AAPL and SPY trades are extended-hours ones.
+  it.skipIf(activeSession(MARKETS.us, new Date()) !== null)(
+    'returns extended trades for a stock and an ETF, learning the ETF’s class',
+    async () => {
+      const trades = await fetchNasdaqExtended(['us:AAPL', 'us:SPY', 'us:BRK-B'])
+      expect(Object.keys(trades)).toEqual(expect.arrayContaining(['us:AAPL', 'us:SPY', 'us:BRK-B']))
+      for (const trade of Object.values(trades)) {
+        expect(['盤前', '盤後', '夜間']).toContain(trade.session)
+        expect(trade.price).toBeGreaterThan(0)
+      }
+    },
+  )
 })
 
 describe('TAIFEX MIS quote list', () => {

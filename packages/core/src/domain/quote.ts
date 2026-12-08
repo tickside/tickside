@@ -27,6 +27,26 @@ export interface Quote {
   asks: PriceLevel[]
   /** Exchange timestamp of the quote (epoch ms). */
   time: number
+  /**
+   * The last US trade outside regular hours (docs/decisions/0016-us-extended-hours.md), shown
+   * beside the regular figures above, which it never replaces.
+   */
+  extended?: ExtendedQuote
+}
+
+/** A US trade from pre-market, post-market or the overnight session. */
+export interface ExtendedTrade {
+  /** The extended session the trade fell in (`MARKETS.us`): 盤前, 盤後 or 夜間. */
+  session: string
+  price: number
+  /** Epoch ms of the trade, to the minute. */
+  time: number
+}
+
+/** An extended-hours trade set against the regular close its quote shows. */
+export interface ExtendedQuote extends ExtendedTrade {
+  /** `price` minus the quote's own `price`, the latest regular close before the trade. */
+  change: number
 }
 
 /** What one background check saw for an instrument (kept a few minutes for alert metrics). */
@@ -60,7 +80,18 @@ export function mergeNewer(
   const merged: Record<InstrumentId, Quote> = {}
   for (const quote of Object.values(next)) {
     const old = previous[quote.id]
-    merged[quote.id] = old && old.time > quote.time ? old : quote
+    const base = old && old.time > quote.time ? old : quote
+    // The extended price has its own clock. One missing from a response (Nasdaq is best effort)
+    // stays until a regular trade is newer than it: the next regular session has begun.
+    const candidates = [quote.extended, old?.extended].filter((x) => x !== undefined)
+    const newest = candidates.toSorted((a, b) => b.time - a.time)[0]
+    const extended = newest && newest.time > base.time ? newest : undefined
+    merged[quote.id] = base.extended === extended ? base : withExtended(base, extended)
   }
   return merged
+}
+
+function withExtended(quote: Quote, extended: ExtendedQuote | undefined): Quote {
+  const { extended: _, ...rest } = quote
+  return extended ? { ...rest, extended } : rest
 }

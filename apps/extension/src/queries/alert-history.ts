@@ -9,7 +9,13 @@ import {
   type IntradayProfile,
 } from '@tickside/core/compute/daily-signals'
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { marketDate, marketOf, marketPhase, zonedClock } from '@tickside/core/domain/market'
+import {
+  marketDate,
+  marketOf,
+  marketPhase,
+  regularSessions,
+  zonedClock,
+} from '@tickside/core/domain/market'
 import { fetchCandles } from '@tickside/core/services/candles'
 import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/services/chip-series'
 
@@ -67,7 +73,12 @@ export function useAlertHistory(
         const today = trading
           ? marketDate(venueOf(id), now)
           : zonedClock(new Date(candles.at(-1)!.time * 1000), market.timeZone).date
-        const profile = intradayProfile(candles, market.timeZone, today, market.sessions[0]!)
+        const profile = intradayProfile(
+          candles,
+          market.timeZone,
+          today,
+          regularSessions(market)[0]!,
+        )
         if (profile) profiles[id] = profile
       }
       return profiles

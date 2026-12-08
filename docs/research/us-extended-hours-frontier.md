@@ -73,7 +73,7 @@
 | 端點 | 內容 | 驗證 |
 |---|---|---|
 | `GET /api/quote/{SYM}/info?assetclass=stocks\|etf` | 單檔報價。`primaryData` 是**當前時段**的最新價，`secondaryData` 是**上一個正規收盤** | `[已驗證 2026-12-08 03:12 ET]` AAPL：`primaryData` 348.22、−1.24、`"Dec 8, 2026 3:12 AM ET"`、`isRealTime: true`、買賣價與量；`secondaryData` 349.46、`"Closed at Dec 7, 2026 4:00 PM ET"`。`marketStatus` 是 `"Global Trading Session"` |
-| `GET /api/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7cetf…` | **批次報價**，最多 20 檔 | `[已驗證]` 送 25 檔回 20 檔。每筆有 `lastSalePrice`、`netChange`、`lastTradeTimestamp`（`"Dec 8, 2026 3:13 AM ET"`，成交時間，到分鐘）、`lastTradeTimestampDateTime`、`previousClosePrice`、`marketStatus`（`POST_MID_GT`）。**`lastTradeTimestampDateTime` 不是成交時間**：三檔都是同一個值，而且等於請求當下（03:27:09），要用 `lastTradeTimestamp`。**資產類別寫錯任何一檔，整批回 `rCode: 400`**（`spy\|stocks` → `"Symbol not exists or bad symbol. SPY"`） |
+| `GET /api/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7cetf…` | **批次報價**，最多 20 檔 | `[已驗證]` 送 25 檔回 20 檔。每筆有 `lastSalePrice`、`netChange`、`lastTradeTimestamp`（`"Dec 8, 2026 3:13 AM ET"`，成交時間，到分鐘）、`lastTradeTimestampDateTime`、`previousClosePrice`、`marketStatus`（`POST_MID_GT`）。**`lastTradeTimestampDateTime` 不是成交時間**：三檔都是同一個值，而且等於請求當下（03:27:09），要用 `lastTradeTimestamp`。資產類別寫錯時的行為見 data-sources §1.4（2026-12-08 05:21 ET 重測：只有全部寫錯才回 400） |
 | `GET /api/quote/{SYM}/chart?assetclass=stocks` | **當前交易日**（從前一晚 21:00 起）的 1 分鐘走勢 | `[已驗證]` 夜間時段回 21:00 起的 331 點（AAPL）；04:18 回 21:00 到 04:17 的 387 點，**夜間與盤前是同一條連續的序列**，和官方的 trade date 一致。只有價格，沒有 OHLC；`volumeChart` 的值和價格相同，**不是量**。`x` 是「把美東牆鐘時間當成 UTC」的毫秒數（21:00 ET → `…T21:00:00Z`），解析時要注意 |
 | `GET /api/market-info` | 市場狀態與今天各時段的起訖 | `[已驗證]` 回 `marketIndicator: "POST_MID_GT"`、`trade_Date: "2026-12-08"`、`preMidOpeningTime: "Dec 7, 2026 09:00 PM ET"`、`postMidClosingTime: "Dec 8, 2026 04:00 AM ET"`、`preMarketOpeningTime`、`afterHoursMarketClosingTime`、`isBusinessDay`、`is235Enabled: true`。**可以當作美股時段與休市日的官方核對來源** |
 | `GET /api/quote/{SYM}/extended-trading?assetclass=stocks&markettype=pre\|post` | 盤前／盤後的逐筆成交（最近 100 筆，或依半小時篩選） | `[已驗證]` `post` 回 12/7 19:59:57 往回的成交（價、股數）；夜間時段時 `pre` 回「This page will resume updating on Dec 8, 2026 04:00 AM ET」。**沒有夜間的版本** |
@@ -86,7 +86,7 @@
   - 但 `info` 的 `marketStatus` 到 04:18 都還是 `"Global Trading Session"`。`[推論]` `info` 用這個字串泛指正規時段以外的所有時段。各端點的狀態字串不一致，**時段要由 tickside 依時間自己判斷**，不要依賴這些字串。
   - `extended-trading?markettype=pre`：04:02 還是「沒有成交」；04:18 有了，`infoTable` 是「Pre-Market Consolidated Last Trade」$348.7、量 31,123、高 $348.71（04:07:31）、**低 $348（02:31:01 AM）**。低點落在夜間，所以這個「盤前」統計**包含夜間時段**。但逐筆列表只到 04:02:05、最新價 348.7，同一時間 `info` 已是 04:18 的 348.48，這個端點落後十幾分鐘，只適合拿盤前高低。
 - **價格的範圍**：`isRealTime: true`。`[未驗證]` 是否為全市場合併價：Nasdaq 網站的逐筆頁標示「Nasdaq Last Sale (NLS) Plus Volume」，NLS 原本只含 Nasdaq 自己的成交；但同一時間 Nasdaq 的 JPM（NYSE 上市）每隔幾分鐘就有新價，CNBC（標示 `Last NASDAQ LS`）卻停在 02:49。兩者的成交範圍不同，哪一個是合併價，本次無法確定。
-- **漲跌的基準**：`info` 的 `netChange` 是相對**最近一次正規收盤**（348.22 − 349.46 = −1.24）。`watchlist` 的 `netChange` 也是（−1.2208），但同一筆的 `previousClosePrice` 卻是**再前一天**的收盤 345.87。所以不能自己用 `lastSalePrice − previousClosePrice` 算漲跌。
+- **漲跌的基準**：`info` 的 `netChange` 是相對**最近一次正規收盤**（348.22 − 349.46 = −1.24）。`watchlist` 的 `netChange` 對這檔也是（−1.2208），但同一筆的 `previousClosePrice` 卻是**再前一天**的收盤 345.87。所以不能自己用 `lastSalePrice − previousClosePrice` 算漲跌。後來發現 `watchlist` 的 `netChange` 對最後成交停在前一晚的冷門股並不是相對最近一次收盤，見 data-sources §1.4。
 - **已知的錯值**：
   - `[已驗證]` JPM 的 `info.secondaryData` 回 316.17、+1.39，和 `primaryData` 一模一樣；實際 12/7 收盤是 314.78（CNBC、Yahoo 台灣都是）。**NYSE 上市股票的 `secondaryData` 不可信**。
   - `[已驗證]` `watchlist` 的 `openingPrice`：JPM 344.23、SPY 763.06，和實際價格差 10% 以上，不可用。
@@ -287,7 +287,7 @@
    - 可以用一次 Nasdaq `market-info` 的實際回應核對。
 2. **Nasdaq 來源模組**：`watchlist`（報價，20 檔一批）與 `market-info`。
    - core 加 MCP。新的 host permission：`https://api.nasdaq.com/*`。
-   - 要處理：資產類別（`stocks`／`etf`）要事先知道，寫錯整批失敗；`netChange` 才是正確的漲跌；`$` 與千分位字串；`openingPrice` 不要用。
+   - 要處理：資產類別（`stocks`／`etf`）寫錯會被拒（行為見 data-sources §1.4）；漲跌要用自己的正規收盤算（data-sources §1.4）；`$` 與千分位字串；`openingPrice` 不要用。
    - 資產類別可以從 Yahoo 台灣 `stockList` 的 `holdingType` 取得：`[已驗證]` AAPL、JPM 是 `EQUITY`，SPY 是 `ETF`（ES=F 是 `FUTURE`、USDTWD=X 是 `CURRENCY`）。`[未驗證]` ADR、封閉式基金、槓桿 ETN 在 Nasdaq 那邊算 `stocks` 還是 `etf`。
 3. **報價加 `extended` 欄位並顯示**：自選列的第二行與詳情標題。值得做 UI，這是使用者裁決的必做項目。
 4. **CNBC 當備援，並提供全時段分時圖**：`restQuote` 是 Nasdaq 的報價備援；`1D.json` 給詳情的「延長時段」分時圖，這是唯一有夜間 OHLC 的來源。Node 端要帶 UA。

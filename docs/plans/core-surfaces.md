@@ -48,6 +48,12 @@
      - 只在延長時段、而且畫面上有美股時才輪詢，不做開關。
      - 主機權限先只加 `api.nasdaq.com`；CNBC 等到做「全時段分時圖」時再加。
      - 工具列 badge 不受影響：它只顯示加權的漲跌幅，不會切到美股。
+   - 決策寫在 [ADR 0016](../decisions/0016-us-extended-hours.md)。
+   - 第 1 步 `MARKETS.us` 多段時段**完成（2026-12-08）**：盤前、盤後、夜間，夜間跟著下一個交易日；預設只看正規時段，所以既有行為不變。MCP 的 `get_market_status` 標出延長時段。
+   - 第 2 步 Nasdaq 來源**完成（2026-12-08）**：`fetchNasdaqExtended`（data-sources §1.4），`services/quotes` 在美股正規時段以外附上 `Quote.extended`；MCP 的 `get_quotes` 回 `extendedHours`。`market-info` 沒有接（只用來核對時段，需要時再加）。
+   - 下一步（第 3 步）：擴充功能顯示 `extended`（自選列第二行、詳情標題），延長時段的輪詢，以及 Nasdaq 的選用權限與授權說明。
+     - 報價服務的 Nasdaq 附加是選用的（`QuoteOptions.extendedHours`），擴充功能拿到權限後才傳 `true`；現在只有 MCP 開啟。
+     - 輪詢要注意：`usePollWhileOpen` 與 `isQuoteWindow` 預設只看正規時段；延長時段時 Yahoo 的報價不會變，只需要 Nasdaq。
 4. 深化第二期：基本分頁（月營收、EPS、股利、行事曆、本益比河流）、注意股與處置股、分價量表、概念股與集團股。
 5. frontier §5.3 的大項：逐項估算成本後再做。
 6. K 線畫線（5）。

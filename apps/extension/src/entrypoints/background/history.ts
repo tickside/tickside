@@ -9,6 +9,7 @@ import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import {
   marketDate,
   marketOf,
+  regularSessions,
   zonedClock,
   type HolidayCalendar,
 } from '@tickside/core/domain/market'
@@ -65,8 +66,13 @@ export async function refreshHistory(
     now,
     (ids) => fetchCandles(ids, '5m'),
     (id, candles) => {
-      const { timeZone, sessions } = marketOf(id)
-      return intradayProfile(candles, timeZone, marketDay(id, now), sessions[0]!)
+      const market = marketOf(id)
+      return intradayProfile(
+        candles,
+        market.timeZone,
+        marketDay(id, now),
+        regularSessions(market)[0]!,
+      )
     },
   )
   return { history: { ...previous, daily, intraday }, changed: dailyChanged || intradayChanged }

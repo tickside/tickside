@@ -140,7 +140,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_quotes',
     {
       title: '即時報價',
-      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、收盤、休市）。台股來自證交所 MIS（盤中近即時），期貨與美股來自 Yahoo（美股延遲約 15 分鐘）。${ID_HELP}`,
+      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股來自證交所 MIS（盤中近即時），期貨與美股來自 Yahoo（美股延遲約 15 分鐘）。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。${ID_HELP}`,
       inputSchema: {
         ids: z.array(z.string()).min(1).max(50).describe('商品 id 或台股代號'),
       },
@@ -425,7 +425,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     {
       title: '市場狀態',
       description:
-        '台股上市、上櫃、台指期、美股現在是否在交易（盤中、日盤、夜盤、未開盤、收盤、休市），附各市場的當地時間與交易時段。休市日：台灣依證交所行事曆，美股依 NYSE 規則。',
+        '台股上市、上櫃、台指期、美股現在是否在交易（盤中、日盤、夜盤、未開盤、收盤、休市），附各市場的當地時間與交易時段。美股另有延長時段（盤前、盤後、夜間，標 extendedHours）：價格會動，但 trading 只代表正規時段，漲跌以正規收盤為準。休市日：台灣依證交所行事曆，美股依 NYSE 規則。',
       inputSchema: {},
       annotations: READ_ONLY,
     },

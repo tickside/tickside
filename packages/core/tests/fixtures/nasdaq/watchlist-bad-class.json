@@ -1,0 +1,30 @@
+{
+    "data": [
+        {
+            "symbol": "AAPL",
+            "companyName": "Apple Inc. Common Stock",
+            "lastSalePrice": "$348.5298",
+            "netChange": "-0.9302",
+            "percentageChange": "-0.27%",
+            "deltaIndicator": "down",
+            "lastTradeTimestamp": "Dec 8, 2026 5:21 AM ET",
+            "lastTradeTimestampDateTime": "2026-12-08T05:21:35.493743-05:00",
+            "volume": "30,017,583",
+            "assetClass": "STOCKS",
+            "previousClosePrice": 345.87,
+            "openingPrice": 341.99,
+            "marketStatus": "Pre Market"
+        }
+    ],
+    "message": null,
+    "status": {
+        "rCode": 200,
+        "bCodeMessage": [
+            {
+                "code": 1011,
+                "errorMessage": "Symbol not exists or bad symbol. SPY"
+            }
+        ],
+        "developerMessage": null
+    }
+}
