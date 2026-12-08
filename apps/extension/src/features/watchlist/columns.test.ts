@@ -41,4 +41,16 @@ describe('columnsNeed', () => {
     expect(columnsNeed(technical, 'daily')).toBe(true)
     expect(columnsNeed(technical, 'intraday')).toBe(false)
   })
+
+  it('requests the 盤中 statistics only for the 盤中 view or a custom column that shows them', () => {
+    const intraday = viewColumns(resolveView('intraday', null), null)
+    expect(ids(intraday)).toEqual(['price', 'change', 'outsideShare', 'volumeRatio'])
+    expect(columnsNeed(intraday, 'extras')).toBe(true)
+    for (const view of VIEWS.filter((v) => v.id !== 'intraday' && v.id !== 'custom')) {
+      expect(columnsNeed(viewColumns(view, null), 'extras')).toBe(false)
+    }
+    expect(columnsNeed(viewColumns(resolveView('custom', null), ['prevVolume']), 'extras')).toBe(
+      true,
+    )
+  })
 })

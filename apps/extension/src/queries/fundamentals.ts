@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import {
@@ -13,7 +13,7 @@ import { fetchYahooQuoteExtras } from '@tickside/core/data/sources/yahoo/stock-l
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { isQuoteWindow } from '@tickside/core/domain/market'
 
-import { useMarketCalendars } from './calendars'
+import { useMarketCalendars, type MarketCalendars } from './calendars'
 
 const EXTRAS_POLL_MS = 15_000
 const DAILY_STALE_MS = 6 * 60 * 60_000
@@ -30,6 +30,49 @@ export function useQuoteExtras(id: MaybeRefOrGetter<InstrumentId>) {
       const venue = venueOf(toValue(id))
       return isQuoteWindow(venue, new Date(), calendars.value[venue]) ? EXTRAS_POLL_MS : false
     },
+  })
+}
+
+export const extrasKeys = {
+  /** Persisted (queries/persistence.ts): bump the version when `QuoteExtras` changes shape. */
+  list: (ids: readonly InstrumentId[]) => ['extras', 1, ids.toSorted().join('|')] as const,
+}
+
+/**
+ * Polling interval while a Taiwan market in the list can move, else `false`. US rows are left
+ * out: Yahoo's stockList has none of the 盤中 figures for them (verified 2026-12-08: AAPL's
+ * `avgPrice`, `inMarket`, `outMarket` and `previousVolume` are all null), so the US session alone
+ * would refetch the whole list for nothing.
+ */
+export function extrasPollInterval(
+  ids: readonly InstrumentId[],
+  calendars: MarketCalendars,
+  now = new Date(),
+): number | false {
+  const open = ids.some((id) => {
+    const venue = venueOf(id)
+    return venue !== 'us' && isQuoteWindow(venue, now, calendars[venue])
+  })
+  return open ? EXTRAS_POLL_MS : false
+}
+
+/**
+ * The same statistics for a whole list in one query (core splits it into requests of 50), for
+ * the watchlist's 盤中 columns. Runs only while `enabled` (a visible column needs it).
+ */
+export function useQuoteExtrasList(
+  ids: MaybeRefOrGetter<readonly InstrumentId[]>,
+  enabled: MaybeRefOrGetter<boolean>,
+) {
+  const calendars = useMarketCalendars()
+  return useQuery({
+    queryKey: computed(() => extrasKeys.list(toValue(ids))),
+    queryFn: ({ signal }) => fetchYahooQuoteExtras(toValue(ids), signal),
+    enabled: computed(() => toValue(enabled) && toValue(ids).length > 0),
+    staleTime: EXTRAS_POLL_MS,
+    // Adding one instrument refetches the list; keep the other rows' values meanwhile.
+    placeholderData: keepPreviousData,
+    refetchInterval: () => extrasPollInterval(toValue(ids), calendars.value),
   })
 }
 

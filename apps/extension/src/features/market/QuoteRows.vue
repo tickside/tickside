@@ -16,6 +16,11 @@ export interface QuoteRow {
   changeRatio: number | null
   limitUp?: boolean
   limitDown?: boolean
+  /** Hit the limit earlier today and has since left it (漲停打開／跌停打開). */
+  limitUpOpened?: boolean
+  limitDownOpened?: boolean
+  /** Short note after the code, e.g. the market in a list mixing 上市 and 上櫃. */
+  note?: string
   /** Value of the optional extra column, already formatted. */
   extra?: string
 }
@@ -72,6 +77,29 @@ function onRowKeydown(event: KeyboardEvent, row: QuoteRow) {
   if (element) menu.value = { row, reference: element, returnFocus: element }
 }
 
+/**
+ * 漲停打開／跌停打開: touched the limit today, trading off it now. The price gets an outline in the
+ * limit's colour (a held limit is the filled inverse), and the code line names it when there is
+ * room.
+ */
+function opened(row: QuoteRow) {
+  if (row.limitUpOpened && !row.limitUp)
+    return {
+      label: '漲停打開',
+      tone: 'text-up',
+      ring: 'ring-up',
+      hint: '今天曾經漲停，現在已經打開',
+    }
+  if (row.limitDownOpened && !row.limitDown)
+    return {
+      label: '跌停打開',
+      tone: 'text-down',
+      ring: 'ring-down',
+      hint: '今天曾經跌停，現在已經打開',
+    }
+  return null
+}
+
 const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
 const previousClose = (row: QuoteRow) =>
   row.price !== null && row.change !== null ? row.price - row.change : (row.price ?? 0)
@@ -113,8 +141,22 @@ const previousClose = (row: QuoteRow) =>
         </div>
         <div role="cell" class="relative min-w-0 flex-1">
           <div class="truncate text-sm font-medium">{{ row.name }}</div>
-          <div class="flex items-center gap-1 text-2xs text-subtle-foreground">
+          <div
+            class="flex items-center gap-1 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+          >
             {{ code(row.id) }}
+            <!-- Words need room; below 22rem the price's outline (and its title) carries it. -->
+            <span v-if="opened(row)" class="hidden @[22rem]:inline" :class="opened(row)!.tone">{{
+              opened(row)!.label
+            }}</span>
+            <!-- The market note is the first to go: beside an opened limit it needs a wide panel. -->
+            <span
+              v-if="row.note"
+              :class="
+                cn('hidden min-w-0 truncate', opened(row) ? '@[32rem]:block' : '@[22rem]:block')
+              "
+              >{{ row.note }}</span
+            >
             <!-- Already in the current group: visible at a glance, not only on hover. -->
             <Check
               v-if="inGroup.has(row.id)"
@@ -150,8 +192,10 @@ const previousClose = (row: QuoteRow) =>
                 trendClass(row.change),
                 row.limitUp && '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
                 row.limitDown && '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+                opened(row) && ['-mr-1 rounded-sm px-1 ring-1 ring-inset', opened(row)!.ring],
               )
             "
+            :title="opened(row)?.hint"
           >
             {{ formatPriceOf(row.id, row.price) }}
           </span>

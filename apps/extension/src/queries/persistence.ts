@@ -20,6 +20,8 @@ const PERSISTED: Record<string, number> = {
   directory: 12 * 60 * 60_000,
   calendars: 7 * 24 * 60 * 60_000,
   technical: 12 * 60 * 60_000,
+  // The watchlist's 盤中 columns (queries/fundamentals.ts `extrasKeys`), a few KB per group.
+  extras: 24 * 60 * 60_000,
 }
 
 const SAVE_DELAY_MS = 2_000

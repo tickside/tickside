@@ -30,7 +30,7 @@ const quoteMap: Partial<Record<InstrumentId, Quote>> = {
 }
 const quotes = (id: InstrumentId) => {
   const q = quoteMap[id]
-  return q && { quote: q, technical: null }
+  return q && { quote: q, technical: null, figures: null }
 }
 
 describe('sortItems', () => {

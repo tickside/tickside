@@ -13,11 +13,17 @@ import {
 import { computed } from 'vue'
 
 import { useWatchlist } from '@/stores/watchlist'
+import { cn } from '@/ui/cn'
 
 /**
  * Shows and switches the current group where ＋ buttons add without the watchlist in view
  * (rankings, sector constituents): "加入：自選 ▾".
  */
+defineProps<{
+  /** Classes for the 加入： prefix, e.g. to drop it in a narrow container (the title keeps it). */
+  labelClass?: string
+}>()
+
 const watchlist = useWatchlist()
 const current = computed(() => watchlist.activeGroup.value)
 
@@ -28,10 +34,10 @@ const item =
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger
-      class="flex h-6 max-w-36 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+      class="flex h-6 max-w-36 min-w-0 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
       :title="`＋ 會加入「${current?.name ?? ''}」`"
     >
-      <span class="shrink-0">加入：</span>
+      <span :class="cn('shrink-0', labelClass)">加入：</span>
       <span class="truncate font-medium text-foreground">{{ current?.name }}</span>
       <ChevronDown class="size-3.5 shrink-0" />
     </DropdownMenuTrigger>

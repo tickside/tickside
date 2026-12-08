@@ -23,3 +23,5 @@ FIRST VIEWPORT: 頂部是凹陷底色的搜尋框；下面是平面的四欄指�
 FORM: canon（業界標準，使用者選擇，品質參考 Apple Stocks、Raycast、Linear、TradingView），seed:0f267d60ad6117fe
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+
+2026-12-08：自選清單加入「盤中」檢視（外盤比、今/昨量；均價與昨量在自訂欄位），排行加「全部」與漲停打開／跌停打開，類股加成交比重；規範寫在 DESIGN.md。

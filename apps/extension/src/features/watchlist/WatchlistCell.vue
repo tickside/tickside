@@ -8,6 +8,7 @@ import type { Candle } from '@tickside/core/domain/candle'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf, sessionBounds } from '@tickside/core/domain/market'
 import { change, changeRatio, type Quote } from '@tickside/core/domain/quote'
+import type { IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import { cn } from '@/ui/cn'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import {
@@ -29,6 +30,9 @@ const props = defineProps<{
   quote?: Quote
   intraday?: Candle[]
   technical?: TechnicalSnapshot
+  figures?: IntradayFigures
+  /** The 盤中 statistics' first request is in flight. */
+  figuresLoading?: boolean
   /** No quote yet because the first request is in flight (rather than failed). */
   loading?: boolean
 }>()
@@ -52,6 +56,13 @@ const sparkline = computed(() => {
   }
 })
 
+const needsFigures = computed(() => props.column.needs.includes('extras'))
+const wholePercent = (ratio: number | null | undefined) =>
+  ratio == null ? '—' : `${Math.round(ratio * 100)}%`
+/** Colour by the whole percent shown, so a share that reads 50% stays uncoloured. */
+const outsideTone = (share: number | null | undefined) =>
+  share == null ? null : Math.round(share * 100) - 50
+
 const limit = computed(() => (props.quote ? limitState(props.quote) : null))
 const volumeUnit = computed(() => marketOf(props.instrumentId).volumeUnit)
 const { flash, tick } = usePriceFlash(() =>
@@ -73,7 +84,10 @@ const { flash, tick } = usePriceFlash(() =>
         />
       </div>
     </template>
-    <Skeleton v-else-if="!quote && loading" class="ml-auto h-3.5 w-12" />
+    <Skeleton
+      v-else-if="(!quote && loading) || (needsFigures && !figures && figuresLoading)"
+      class="ml-auto h-3.5 w-10"
+    />
     <span v-else-if="!quote" class="text-subtle-foreground">—</span>
     <span
       v-else-if="column.id === 'price'"
@@ -124,6 +138,36 @@ const { flash, tick } = usePriceFlash(() =>
       class="text-xs"
       :class="trendClass(technical?.return5d)"
       >{{ formatPercent(technical?.return5d) }}</span
+    >
+    <span
+      v-else-if="column.id === 'avgPrice'"
+      class="text-xs"
+      :class="figures?.avgPrice == null && 'text-subtle-foreground'"
+      >{{ formatPriceOf(instrumentId, figures?.avgPrice) }}</span
+    >
+    <!-- 外盤 above half reads as buyers pressing (DESIGN.md: 內外盤 take the trend colours). -->
+    <span
+      v-else-if="column.id === 'outsideShare'"
+      class="text-xs"
+      :class="trendClass(outsideTone(figures?.outsideShare))"
+      >{{ wholePercent(figures?.outsideShare) }}</span
+    >
+    <span
+      v-else-if="column.id === 'prevVolume'"
+      class="text-xs"
+      :class="figures?.prevVolume == null && 'text-subtle-foreground'"
+      :title="figures?.futuresNight ? '最近一個日盤的成交量（夜盤屬於下一個交易日）' : undefined"
+      >{{ formatCompact(figures?.prevVolume)
+      }}<span v-if="figures?.prevVolume != null" class="ml-0.5 text-2xs text-subtle-foreground">{{
+        volumeUnit
+      }}</span></span
+    >
+    <span
+      v-else-if="column.id === 'volumeRatio'"
+      class="text-xs"
+      :class="figures?.volumeRatio == null && 'text-subtle-foreground'"
+      :title="figures?.futuresNight ? '夜盤只算夜盤的量，不和日盤的昨量比' : undefined"
+      >{{ wholePercent(figures?.volumeRatio) }}</span
     >
     <span v-else-if="column.id === 'range52w'" class="text-xs">{{
       technical?.range52w == null ? '—' : `${Math.round(technical.range52w * 100)}%`

@@ -81,6 +81,7 @@
       - 整個頁面只有一個 `TdccQuerySession`（模組層級，第一次查時才建立）。
     - **選用權限**（[ADR 0014](../decisions/0014-optional-host-permissions.md)）：瀏覽器 API 在 `platform/permissions.ts`（`hasHostAccess`、`requestHostAccess`、`onPermissionsChanged`）。`useTdccAccess` 把「有沒有權限」做成一個 query，任何頁面授予或撤銷時（`permissions.onAdded`／`onRemoved`）都會重查；`request()` 一定要在點擊的處理函式裡、任何 `await` 之前呼叫。每個請求前 queryFn 都再用 `permissions.contains` 檢查一次，沒有權限時丟 `TdccAccessError`，畫面回到說明與授權按鈕。
   - 載入與快取見 performance.md「籌碼分頁」「大型資料」。
+- **盤中衍生數字**：外盤比、昨量、今/昨量用 core `compute/quote-metrics.ts` 的 `intradayFigures`，自選的盤中欄位與詳情頁的報價統計共用，所以兩邊對「什麼時候不顯示、為什麼」說法一致。期貨在日盤以外，今量只有夜盤、昨量是最近的日盤，所以不給今/昨量；判斷依 core 的 `latestFuturesSession`，會傳入休市日。擴充功能每分鐘用 `useNow` 重算一次時間。52 週高低（`week52Range`）、期貨價差的配對（`domain/futures.ts`）也在 core，擴充功能只組裝。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
 
 ## 樣式與設計 token

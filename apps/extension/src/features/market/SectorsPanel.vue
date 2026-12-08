@@ -2,6 +2,7 @@
 import { ChevronRight } from '@lucide/vue'
 import { computed } from 'vue'
 
+import { sharesOfTotal } from '@tickside/core/compute/quote-metrics'
 import { sectorsOf, type Sector } from '@tickside/core/domain/sectors'
 import { useSectorQuotes } from '@/queries/sectors'
 import { useUi } from '@/stores/ui'
@@ -32,10 +33,25 @@ const rows = computed(() => {
     return [{ sector, quote, ratio }]
   })
   const scale = Math.max(0.005, ...list.map((row) => Math.abs(row.ratio)))
+  // Out of the listed sectors' own total, so the column adds up to 100% without another request.
+  const shares = sharesOfTotal(list.map((row) => row.quote.turnover))
   return list
+    .map((row, index) => ({ ...row, share: shares[index] ?? null }))
     .toSorted((a, b) => b.ratio - a.ratio)
     .map((row) => ({ ...row, bar: `${(Math.abs(row.ratio) / scale) * 50}%` }))
 })
+
+const marketLabel = computed(() => (market.value === 'otc' ? '上櫃' : '上市'))
+const shareHint = computed(
+  () =>
+    `成交比重：類股成交值占這裡列出的${marketLabel.value}類股合計的比例，不是占整個市場${market.value === 'otc' ? '（有些上櫃類股沒有指數，不在清單裡，所以各類比重會偏高）' : '（不含 ETF、權證等沒有類股指數的商品）'}；下方是成交值`,
+)
+/** Whole percent from 10%, one decimal below; a sliver under 0.1% does not read as 0. */
+const sharePercent = (share: number | null) => {
+  if (share === null) return '—'
+  if (share > 0 && share < 0.001) return '<0.1%'
+  return `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`
+}
 
 const tab = (active: boolean) =>
   cn(
@@ -65,7 +81,7 @@ const tab = (active: boolean) =>
     >
       <span class="w-20 shrink-0">類股</span>
       <span class="flex-1 text-center">漲跌幅</span>
-      <span class="w-16 shrink-0 text-right">成交值</span>
+      <span class="w-14 shrink-0 text-right" :title="shareHint">成交比重</span>
       <span class="w-3.5 shrink-0" />
     </div>
     <ul v-if="rows.length > 0" class="divide-y">
@@ -93,8 +109,11 @@ const tab = (active: boolean) =>
           <span class="w-12 shrink-0 text-right text-xs font-medium" :class="trendClass(row.ratio)">
             {{ formatPercent(row.ratio) }}
           </span>
-          <span class="w-12 shrink-0 text-right text-2xs text-muted-foreground">
-            {{ formatCompact(row.quote.turnover) }}
+          <span class="w-14 shrink-0 text-right" :title="shareHint">
+            <span class="block text-xs">{{ sharePercent(row.share) }}</span>
+            <span class="block text-2xs text-muted-foreground">{{
+              formatCompact(row.quote.turnover)
+            }}</span>
           </span>
           <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" />
         </button>

@@ -6,13 +6,19 @@
 import type { TechnicalSnapshot } from '@tickside/core/compute/technical'
 import { amplitude } from '@tickside/core/compute/quote-metrics'
 import { changeRatio, type Quote } from '@tickside/core/domain/quote'
+import type { IntradayFigures } from '@tickside/core/compute/quote-metrics'
 
-export type DataNeed = 'quote' | 'intraday' | 'daily'
+/**
+ * `intraday`: today's 1-minute bars; `daily`: daily history; `extras`: Yahoo's intraday
+ * statistics (average price, 內外盤, previous volume), one batched request for the group.
+ */
+export type DataNeed = 'quote' | 'intraday' | 'daily' | 'extras'
 
 /** What a row knows when a column sorts it. */
 export interface RowData {
   quote: Quote
   technical: TechnicalSnapshot | null
+  figures: IntradayFigures | null
 }
 
 export interface ColumnDef {
@@ -94,6 +100,39 @@ export const COLUMNS: readonly ColumnDef[] = [
     sortValue: ({ quote }) => amplitude(quote),
   },
   {
+    id: 'avgPrice',
+    label: '均價',
+    hint: '今天成交的量加權平均價（成交值 ÷ 成交量）。指數與期貨沒有',
+    width: 'w-16',
+    needs: ['quote', 'extras'],
+    sortValue: ({ figures }) => figures?.avgPrice ?? null,
+  },
+  {
+    id: 'outsideShare',
+    label: '外盤比',
+    hint: '外盤（買方以賣價成交）占內外盤合計的比例，本時段累計（期貨夜盤只算夜盤）；高於 50% 表示買方較積極',
+    width: 'w-12',
+    needs: ['quote', 'extras'],
+    sortValue: ({ figures }) => figures?.outsideShare ?? null,
+  },
+  {
+    id: 'prevVolume',
+    label: '昨量',
+    hint: '前一個交易日的成交量。期貨夜盤屬於下一個交易日，所以日盤收盤後是最近一個日盤的量',
+    width: 'w-16',
+    needs: ['quote', 'extras'],
+    sortValue: ({ figures }) => figures?.prevVolume ?? null,
+  },
+  {
+    id: 'volumeRatio',
+    label: '今/昨量',
+    hint: '今天的成交量是昨量的幾 %。沒有依時間校正，盤中會一路上升，收盤後才是全天的比較；期貨夜盤只算夜盤的量，不和日盤比',
+    // Gives way first in a narrow panel, like the volume column.
+    width: 'hidden w-14 @[22rem]:block',
+    needs: ['quote', 'extras'],
+    sortValue: ({ figures }) => figures?.volumeRatio ?? null,
+  },
+  {
     id: 'ma20Gap',
     label: '距月線',
     hint: '成交價與 20 日均線的距離',
@@ -124,7 +163,7 @@ export const COLUMNS: readonly ColumnDef[] = [
  * selection. Each preset keeps to what fits a 400 px popup next to the name.
  */
 export interface ViewDef {
-  id: 'trend' | 'quote' | 'technical' | 'custom'
+  id: 'trend' | 'quote' | 'intraday' | 'technical' | 'custom'
   label: string
   columns: readonly string[] | null
 }
@@ -132,6 +171,11 @@ export interface ViewDef {
 export const VIEWS: readonly ViewDef[] = [
   { id: 'trend', label: '走勢', columns: ['sparkline', 'price', 'change'] },
   { id: 'quote', label: '報價', columns: ['price', 'change', 'volume'] },
+  {
+    id: 'intraday',
+    label: '盤中',
+    columns: ['price', 'change', 'outsideShare', 'volumeRatio'],
+  },
   { id: 'technical', label: '技術', columns: ['change', 'ma20Gap', 'return5d', 'range52w'] },
   { id: 'custom', label: '自訂', columns: null },
 ]

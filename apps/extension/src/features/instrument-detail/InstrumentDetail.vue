@@ -1,17 +1,23 @@
 <script setup lang="ts">
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import { computed, defineAsyncComponent, h, onBeforeUnmount, ref, watch } from 'vue'
 
+import { intradayFigures } from '@tickside/core/compute/quote-metrics'
+import { week52Range } from '@tickside/core/compute/technical'
 import { displayLabel } from '@tickside/core/domain/directory'
+import { spreadPeersOf } from '@tickside/core/domain/futures'
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { hasNewsFeed } from '@tickside/core/domain/news'
 import { change, changeRatio } from '@tickside/core/domain/quote'
+import { useMarketCalendars } from '@/queries/calendars'
 import { hasMarketChips, hasStockChips, hasTpexChips } from '@/queries/chips-scope'
 import { useExRights, useQuoteExtras, useValuation } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
 import { describeFailure } from '@/queries/errors'
 import { useQuotes } from '@/queries/quotes'
+import { useDailyReferences } from '@/queries/technical'
 import { useAlerts } from '@/stores/alerts'
 import { useUi } from '@/stores/ui'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
@@ -24,7 +30,9 @@ import AlertsSection from './AlertsSection.vue'
 import BreadthSection from './BreadthSection.vue'
 import NewsSection from './NewsSection.vue'
 import OrderBook from './OrderBook.vue'
+import OrderFlowSection from './OrderFlowSection.vue'
 import QuoteStats from './QuoteStats.vue'
+import SpreadSection from './SpreadSection.vue'
 import ValuationSection from './ValuationSection.vue'
 import WatchlistMenu from './WatchlistMenu.vue'
 
@@ -67,17 +75,6 @@ const TpexChipsPanel = defineAsyncComponent({
 const props = defineProps<{ instrumentId: InstrumentId }>()
 const emit = defineEmits<{ back: []; editAlert: [alertId?: string]; allAlerts: [] }>()
 
-const quotes = useQuotes(() => [props.instrumentId])
-const quote = computed(() => quotes.data.value[props.instrumentId])
-const label = computed(() => displayLabel(props.instrumentId, quote.value?.name))
-const market = computed(() => marketOf(props.instrumentId))
-const phaseOf = useMarketPhases()
-const extras = useQuoteExtras(() => props.instrumentId)
-const valuation = useValuation(() => props.instrumentId)
-const exRights = useExRights(() => props.instrumentId)
-const alerts = useAlerts()
-const armedAlerts = computed(() => alerts.activeCount(props.instrumentId))
-
 const isStock = computed(() => {
   const venue = venueOf(props.instrumentId)
   return !isIndex(props.instrumentId) && (venue === 'tse' || venue === 'otc' || venue === 'us')
@@ -96,6 +93,28 @@ const tabs = computed(() => [
   ...(hasNewsFeed(props.instrumentId) ? [{ id: 'news', label: '新聞' }] : []),
   { id: 'alerts', label: '提醒' },
 ])
+const ui = useUi()
+const tab = computed({
+  get: () => tabs.value.find((t) => t.id === ui.state.value.detailTab)?.id ?? 'intraday',
+  set: (id: string) => ui.set('detailTab', id),
+})
+
+// A future's 價差 (in 走勢) compares it with its index and other month: they join this one
+// request, so the contract is fetched once and the spread uses the same price as the header.
+const quotes = useQuotes(() => [
+  props.instrumentId,
+  ...(tab.value === 'intraday' ? spreadPeersOf(props.instrumentId) : []),
+])
+const quote = computed(() => quotes.data.value[props.instrumentId])
+const label = computed(() => displayLabel(props.instrumentId, quote.value?.name))
+const market = computed(() => marketOf(props.instrumentId))
+const phaseOf = useMarketPhases()
+const extras = useQuoteExtras(() => props.instrumentId)
+const valuation = useValuation(() => props.instrumentId)
+const exRights = useExRights(() => props.instrumentId)
+const alerts = useAlerts()
+const armedAlerts = computed(() => alerts.activeCount(props.instrumentId))
+
 // The technical chart can take the whole height: header and tabs fold away until Esc or the
 // restore button. Esc is consumed here first (this listener predates the navigation's
 // end-of-dispatch check), unless a menu is open and should close instead.
@@ -129,10 +148,36 @@ const summary = computed(() => {
   }
 })
 
-const ui = useUi()
-const tab = computed({
-  get: () => tabs.value.find((t) => t.id === ui.state.value.detailTab)?.id ?? 'intraday',
-  set: (id: string) => ui.set('detailTab', id),
+// 昨量 and 今/昨量; whether a future is in its night session is re-checked every minute.
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+const calendars = useMarketCalendars()
+const figures = computed(() =>
+  extras.data.value
+    ? intradayFigures(
+        props.instrumentId,
+        quote.value,
+        extras.data.value,
+        now.value,
+        calendars.value[venueOf(props.instrumentId)],
+      )
+    : null,
+)
+
+// 52週高低 for Taiwan stocks and indices: daily history reduced to a few numbers, cached for half
+// an hour (shared with nothing else, persisted like the watchlist's), only while 走勢 is open.
+const hasYearRange = computed(() => {
+  const venue = venueOf(props.instrumentId)
+  return venue === 'tse' || venue === 'otc'
+})
+const daily = useDailyReferences(
+  () => [props.instrumentId],
+  () => hasYearRange.value && tab.value === 'intraday',
+)
+const week52 = computed(() => {
+  const reference = daily.data.value?.[props.instrumentId]
+  return reference && quote.value && hasYearRange.value
+    ? week52Range(reference, quote.value, market.value.timeZone)
+    : null
 })
 </script>
 
@@ -202,6 +247,8 @@ const tab = computed({
           :instrument-id="instrumentId"
           :quote="quote"
           :extras="extras.data.value"
+          :figures="figures"
+          :week52="week52"
         />
         <div v-else class="grid grid-cols-2 gap-x-6 gap-y-2.5 px-3 py-0.5" aria-label="載入中">
           <div v-for="n in 8" :key="n" class="flex justify-between gap-2">
@@ -210,10 +257,23 @@ const tab = computed({
           </div>
         </div>
       </section>
+      <SpreadSection
+        v-if="venueOf(instrumentId) === 'fut'"
+        class="mt-3"
+        :instrument-id="instrumentId"
+        :quotes="quotes.data.value"
+      />
       <BreadthSection
         v-if="extras.data.value?.breadth"
         class="mt-3"
         :breadth="extras.data.value.breadth"
+      />
+      <OrderFlowSection
+        v-if="extras.data.value?.orderFlow"
+        class="mt-3"
+        :instrument-id="instrumentId"
+        :flow="extras.data.value.orderFlow"
+        :as-of="quote?.time"
       />
       <section
         v-if="quote && (quote.bids.length > 0 || quote.asks.length > 0)"

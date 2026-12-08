@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
+import { intradayFigures, type IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import { technicalSnapshot, type TechnicalSnapshot } from '@tickside/core/compute/technical'
-import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { useIntradayCandles } from '@/queries/candles'
+import { useMarketCalendars } from '@/queries/calendars'
+import { useQuoteExtrasList } from '@/queries/fundamentals'
 import { useQuotes } from '@/queries/quotes'
 import { useDailyReferences } from '@/queries/technical'
 import { useSettings } from '@/stores/settings'
@@ -32,6 +36,27 @@ const columns = computed(() => viewColumns(view.value, customIds.value))
 const quotes = useQuotes(items)
 const intraday = useIntradayCandles(items, () => columnsNeed(columns.value, 'intraday'))
 const daily = useDailyReferences(items, () => columnsNeed(columns.value, 'daily'))
+const extras = useQuoteExtrasList(items, () => columnsNeed(columns.value, 'extras'))
+
+// Whether a futures row is in its night session decides if 今/昨量 means anything; re-checked
+// every minute as well as on every refresh.
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+const calendars = useMarketCalendars()
+const figures = computed(() => {
+  const result: Partial<Record<InstrumentId, IntradayFigures>> = {}
+  const data = extras.data.value
+  if (!data || !columnsNeed(columns.value, 'extras')) return result
+  for (const id of items.value) {
+    result[id] = intradayFigures(
+      id,
+      quotes.data.value[id],
+      data[id],
+      now.value,
+      calendars.value[venueOf(id)],
+    )
+  }
+  return result
+})
 
 const technical = computed(() => {
   const references = daily.data.value
@@ -49,7 +74,13 @@ const technical = computed(() => {
 
 function rowOf(id: InstrumentId): RowData | undefined {
   const quote = quotes.data.value[id]
-  return quote && { quote, technical: technical.value[id] ?? null }
+  return (
+    quote && {
+      quote,
+      technical: technical.value[id] ?? null,
+      figures: figures.value[id] ?? null,
+    }
+  )
 }
 
 // A sort on a column that is no longer shown would reorder rows for no visible reason.
@@ -98,6 +129,8 @@ function onEmptyDrop() {
       :loading="quotes.isLoading.value"
       :intraday="intraday.data.value"
       :technical="technical"
+      :figures="figures"
+      :figures-loading="extras.isLoading.value"
       @open="emit('open', $event)"
     />
   </section>

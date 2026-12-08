@@ -3,7 +3,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { fetchYahooRanking } from '@tickside/core/data/sources/yahoo/rank'
 import { isQuoteWindow } from '@tickside/core/domain/market'
-import type { RankingKind } from '@tickside/core/domain/ranking'
+import type { RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 
 import { useMarketCalendars } from './calendars'
 
@@ -14,7 +14,7 @@ const INSTITUTIONAL: ReadonlySet<RankingKind> = new Set(['foreign', 'trust', 'de
 /** Top 30 of a ranking; live rankings refresh every 30 s during the Taiwan session. */
 export function useRanking(
   kind: MaybeRefOrGetter<RankingKind>,
-  market: MaybeRefOrGetter<'tse' | 'otc'>,
+  market: MaybeRefOrGetter<RankingMarket>,
 ) {
   const calendars = useMarketCalendars()
   return useQuery({

@@ -3,12 +3,15 @@ import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 
 import { displayLabel, tileLabel } from '@tickside/core/domain/directory'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { basis } from '@tickside/core/compute/quote-metrics'
 import { change, changeRatio, type Quote } from '@tickside/core/domain/quote'
 import { PinnedError } from '@/domain/pinned'
+import { spotIndexOf } from '@tickside/core/domain/futures'
+import { basisLabel } from '@/queries/futures-basis'
 import { useMarketPhases } from '@/queries/market-phase'
 import { quoteSourceOf, useQuotes } from '@/queries/quotes'
 import { usePinned } from '@/stores/pinned'
-import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
+import { formatChangeOf, formatPercent, formatPriceOf, formatSigned, trendClass } from '@/ui/format'
 import {
   endInstrumentDrag,
   instrumentDrag,
@@ -154,7 +157,23 @@ function tileTitle(tile: {
   const figures = quote
     ? ` ${formatPriceOf(id, quote.price)} ${formatChangeOf(id, change(quote), quote.prevClose)}（${formatPercent(changeRatio(quote))}）`
     : ''
-  return `${tile.label}${figures} · ${tile.phase.label}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
+  return `${tile.label}${figures} · ${tile.phase.label}${basisLine(id, quote)}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
+}
+
+/**
+ * A TAIEX future's basis, when its index is pinned too (no extra request for a hover). Outside
+ * the stock session it is only the gap to the close, and is named so.
+ */
+function basisLine(id: InstrumentId, quote: Quote | undefined): string {
+  const spotId = spotIndexOf(id)
+  const spot = spotId ? data.value[spotId] : undefined
+  const points = quote && spot ? basis(quote, spot) : null
+  if (points === null || !spotId) return ''
+  const phase = phaseOf.value(spotId)
+  // Off the spot session the difference is mostly the futures' move since the close.
+  return phase.trading
+    ? `\n期現價差 ${formatSigned(points)} 點（${basisLabel(points)}）`
+    : `\n對${tileLabel(spotId)}收盤 ${formatSigned(points)} 點（${tileLabel(spotId)}${phase.label}，含收盤後的漲跌）`
 }
 
 function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string }) {

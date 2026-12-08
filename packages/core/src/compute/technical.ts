@@ -66,24 +66,39 @@ export function technicalSnapshot(
   const ma20 = last19.length === 19 ? (last19.reduce((a, b) => a + b, 0) + price) / 20 : null
   const fiveAgo = prior.length >= 5 ? prior.at(-5)! : null
 
-  let range52w: number | null = null
-  const lastIsPrior = reference.last !== null && reference.last.date < today
-  const history = reference.history + (lastIsPrior ? 1 : 0)
-  if (history >= YEAR - 10 && reference.high !== null && reference.low !== null) {
-    const highs = [reference.high, price, quote.high ?? price]
-    const lows = [reference.low, price, quote.low ?? price]
-    if (lastIsPrior) {
-      highs.push(reference.last!.high)
-      lows.push(reference.last!.low)
-    }
-    const high = Math.max(...highs)
-    const low = Math.min(...lows)
-    range52w = high > low ? (price - low) / (high - low) : null
-  }
+  const range = week52Range(reference, quote, timeZone)
+  const range52w =
+    range && range.high > range.low ? (price - range.low) / (range.high - range.low) : null
 
   return {
     ma20Gap: ma20 ? price / ma20 - 1 : null,
     return5d: fiveAgo ? price / fiveAgo - 1 : null,
     range52w,
   }
+}
+
+/**
+ * 52-week high and low including today's live range: the reference's year before its last bar,
+ * plus that bar if it is from an earlier day than the quote, plus today's quote. `null` with
+ * less than about a year of history (a recent listing). {@link technicalSnapshot}'s 52-week
+ * position uses the same bounds.
+ */
+export function week52Range(
+  reference: DailyReference,
+  quote: Quote,
+  timeZone: string,
+): { high: number; low: number } | null {
+  if (reference.high === null || reference.low === null || quote.time <= 0) return null
+  const today = zonedClock(new Date(quote.time), timeZone).date
+  const lastIsPrior = reference.last !== null && reference.last.date < today
+  if (reference.history + (lastIsPrior ? 1 : 0) < YEAR - 10) return null
+  const highs = [reference.high]
+  const lows = [reference.low]
+  if (lastIsPrior) {
+    highs.push(reference.last!.high)
+    lows.push(reference.last!.low)
+  }
+  for (const value of [quote.price, quote.high]) if (value !== null) highs.push(value)
+  for (const value of [quote.price, quote.low]) if (value !== null) lows.push(value)
+  return { high: Math.max(...highs), low: Math.min(...lows) }
 }

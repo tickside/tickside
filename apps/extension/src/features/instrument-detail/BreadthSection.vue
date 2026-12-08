@@ -16,6 +16,9 @@ const parts = computed(() => {
   }
 })
 const count = new Intl.NumberFormat('zh-TW')
+const locked = (value: number | null) => (value === null ? '—' : count.format(value))
+const LOCKED_HINT =
+  '鎖漲停：只剩漲停價的委買、沒有人賣；鎖跌停：只剩跌停價的委賣。包含還沒成交的股票，所以可能比漲停、跌停家數多。收盤後是收盤時的家數'
 </script>
 
 <template>
@@ -43,9 +46,18 @@ const count = new Intl.NumberFormat('zh-TW')
         <div class="bg-border-strong" :style="{ width: parts.unchanged }" />
         <div class="flex-1 bg-down" />
       </div>
-      <p class="mt-1.5 text-2xs text-subtle-foreground">
-        未成交 {{ count.format(breadth.noTrade) }} 家
-      </p>
+      <div class="mt-1.5 flex justify-between gap-2 text-2xs text-subtle-foreground">
+        <span>未成交 {{ count.format(breadth.noTrade) }} 家</span>
+        <!-- Not a part of 漲停／跌停 (TPEx once had 6 locked down beside 4 limit-down), so it sits
+             apart from those counts. -->
+        <span
+          v-if="breadth.lockedLimitUp !== null || breadth.lockedLimitDown !== null"
+          :title="LOCKED_HINT"
+        >
+          鎖漲停 <span class="text-up">{{ locked(breadth.lockedLimitUp) }}</span> · 鎖跌停
+          <span class="text-down">{{ locked(breadth.lockedLimitDown) }}</span>
+        </span>
+      </div>
     </div>
   </section>
 </template>

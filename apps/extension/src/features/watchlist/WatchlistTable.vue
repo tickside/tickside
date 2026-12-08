@@ -8,6 +8,7 @@ import { displayLabel } from '@tickside/core/domain/directory'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
+import type { IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useAlerts } from '@/stores/alerts'
 import { useWatchlist } from '@/stores/watchlist'
@@ -34,6 +35,9 @@ const props = defineProps<{
   quotes: Partial<Record<InstrumentId, Quote>>
   intraday?: Partial<Record<InstrumentId, Candle[]>>
   technical?: Partial<Record<InstrumentId, TechnicalSnapshot>>
+  figures?: Partial<Record<InstrumentId, IntradayFigures>>
+  /** The 盤中 statistics are still loading (their cells show a skeleton). */
+  figuresLoading?: boolean
   /**
    * Active header sort; while set, `items` is in display order and rows cannot be reordered
    * (they can still be dragged onto the pinned strip, and a dropped tile goes to the end).
@@ -287,7 +291,9 @@ const indicator = computed(() => {
           :quote="quotes[row.id]"
           :intraday="intraday?.[row.id]"
           :technical="technical?.[row.id]"
+          :figures="figures?.[row.id]"
           :loading="loading"
+          :figures-loading="figuresLoading"
         />
       </li>
     </ul>

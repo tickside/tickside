@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { RankEntry, RankingKind } from '@tickside/core/domain/ranking'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { MARKETS as MARKET_INFO } from '@tickside/core/domain/market'
+import type { RankEntry, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 import { useRanking } from '@/queries/rankings'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
@@ -83,10 +84,11 @@ const KINDS: {
     value: (e) => formatCompact(e.netBuy),
   },
 ]
-const MARKETS = [
+const MARKETS: readonly { id: RankingMarket; label: string; hint?: string }[] = [
   { id: 'tse', label: '上市' },
   { id: 'otc', label: '上櫃' },
-] as const
+  { id: 'all', label: '全部', hint: '上市與上櫃合併排行' },
+]
 
 const FAMILIES = [
   { id: 'price', label: '價量' },
@@ -100,7 +102,11 @@ function selectFamily(family: 'price' | 'institution') {
   if (family !== kind.value.family)
     ui.set('rankingKind', KINDS.find((k) => k.family === family)!.id)
 }
-const market = computed(() => (ui.state.value.twMarket === 'otc' ? 'otc' : 'tse'))
+// Shared with 類股, which has no combined list and shows 上市 while this one is 全部.
+const market = computed<RankingMarket>(() => {
+  const stored = ui.state.value.twMarket
+  return stored === 'otc' || stored === 'all' ? stored : 'tse'
+})
 
 const ranking = useRanking(
   () => kind.value.id,
@@ -110,6 +116,8 @@ const rows = computed<QuoteRow[]>(() =>
   (ranking.data.value?.entries ?? []).map((entry) => ({
     ...entry,
     extra: kind.value.value(entry),
+    // A combined list says which market each stock trades on.
+    note: market.value === 'all' ? MARKET_INFO[venueOf(entry.id)].label : undefined,
   })),
 )
 
@@ -124,17 +132,23 @@ const dateFormat = new Intl.DateTimeFormat('zh-TW', {
   month: 'numeric',
   day: 'numeric',
 })
+/** When the list was computed; the word after the time gives way in a 320 px panel. */
 const asOf = computed(() => {
   const at = ranking.data.value?.asOf
-  if (!at) return ''
+  if (!at) return null
   return ['foreign', 'trust', 'dealer'].includes(kind.value.id)
-    ? `${dateFormat.format(at)} 資料`
-    : `${timeFormat.format(at)} 排行`
+    ? {
+        time: dateFormat.format(at),
+        suffix: '資料',
+        hint: `${dateFormat.format(at)} 收盤後的法人資料`,
+      }
+    : { time: timeFormat.format(at), suffix: '排行', hint: `${timeFormat.format(at)} 的排行` }
 })
 
 const tab = (active: boolean) =>
   cn(
-    'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',
+    // Two of these rows hold six choices plus the group picker; at 320 px they tighten a little.
+    'h-6 shrink-0 rounded-md px-1.5 text-xs transition-colors @[21rem]:px-2',
     active
       ? 'bg-accent font-medium text-foreground'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -142,7 +156,7 @@ const tab = (active: boolean) =>
 </script>
 
 <template>
-  <section aria-label="排行">
+  <section aria-label="排行" class="@container">
     <div class="flex h-10 items-center gap-1 px-3">
       <button
         v-for="m in MARKETS"
@@ -150,6 +164,7 @@ const tab = (active: boolean) =>
         type="button"
         :aria-pressed="m.id === market"
         :class="tab(m.id === market)"
+        :title="m.hint"
         @click="ui.set('twMarket', m.id)"
       >
         {{ m.label }}
@@ -166,7 +181,8 @@ const tab = (active: boolean) =>
         {{ f.label }}
       </button>
       <span class="flex-1" />
-      <CurrentGroupPicker />
+      <!-- At 320 px the three market choices leave no room for the prefix. -->
+      <CurrentGroupPicker label-class="hidden @[21rem]:inline" />
     </div>
     <div class="flex h-8 items-start gap-1 px-3">
       <nav class="flex gap-1" aria-label="排行種類">
@@ -182,9 +198,12 @@ const tab = (active: boolean) =>
         </button>
       </nav>
       <span class="flex-1" />
-      <span class="flex h-6 items-center text-2xs whitespace-nowrap text-subtle-foreground">{{
-        asOf
-      }}</span>
+      <span
+        v-if="asOf"
+        class="flex h-6 shrink-0 items-center text-2xs whitespace-nowrap text-subtle-foreground"
+        :title="asOf.hint"
+        >{{ asOf.time }}<span class="ml-1 hidden @[21rem]:inline">{{ asOf.suffix }}</span></span
+      >
     </div>
     <QuoteRows
       v-if="rows.length > 0"

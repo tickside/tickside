@@ -237,3 +237,40 @@ function nextWeekday(date: string): string {
   while (day.getUTCDay() === 0 || day.getUTCDay() === 6)
   return day.toISOString().slice(0, 10)
 }
+
+/**
+ * The futures session the latest figures describe: the one in progress, else the one that ended
+ * last (日盤 between its close and the night open on a trading day, otherwise 夜盤: the weekend
+ * after Friday night, or a weekday holiday after the night on its eve). Session times come from
+ * `MARKETS.fut`.
+ *
+ * Like {@link activeSession}, this assumes a night session runs on the eve of every holiday
+ * ([推論] not checked against TAIFEX's calendar).
+ */
+export function latestFuturesSession(at: Date, holidays?: HolidayCalendar): TradingSession {
+  const market = MARKETS.fut
+  const session = activeSession(market, at, { holidays })
+  if (session) return session
+  const day = market.sessions.find((s) => !crossesMidnight(s))!
+  const night = market.sessions.find(crossesMidnight)!
+  const { weekday, minutes, date } = zonedClock(at, market.timeZone)
+  const tradingDay = isWeekday(weekday) && !holidays?.has(date)
+  return tradingDay && minutes >= day.close && minutes < night.open ? day : night
+}
+
+/**
+ * The session about to open when `at` is inside its pre-open padding (`quotePadding.before`),
+ * else `null`. Yahoo already resets per-session totals then (futures order flow, data-sources
+ * §8.1), so figures fetched in this window belong to the coming session, not the last one.
+ */
+export function preOpenSession(
+  market: Market,
+  at: Date,
+  holidays?: HolidayCalendar,
+): TradingSession | null {
+  const hit = locateSession(market, at, { before: market.quotePadding.before, after: 0 }, holidays)
+  return hit && hit.elapsed < 0 ? hit.session : null
+}
+
+/** The night session is the one running past midnight. */
+export const crossesMidnight = (session: TradingSession) => session.close < session.open
