@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Quote } from '../domain/quote'
 
-import { amplitude, limitState } from './quote-metrics'
+import { amplitude, basis, bidAskRatio, limitState, volumeVsPrevious } from './quote-metrics'
 
 const quote = (overrides: Partial<Quote>): Quote => ({
   id: 'tse:2330',
@@ -41,5 +41,43 @@ describe('limitState', () => {
   it('never flags markets without limits or quotes without trades', () => {
     expect(limitState(quote({ limitUp: null, limitDown: null, price: 500 }))).toBeNull()
     expect(limitState(quote({ price: null }))).toBeNull()
+  })
+})
+
+describe('basis', () => {
+  it('is futures minus spot, positive at a premium', () => {
+    expect(basis(quote({ price: 38_997 }), quote({ price: 38_976.81 }))).toBeCloseTo(20.19, 6)
+    expect(basis(quote({ price: 38_900 }), quote({ price: 38_976.81 }))).toBeCloseTo(-76.81, 6)
+  })
+
+  it('has no value until both have traded', () => {
+    expect(basis(quote({ price: null }), quote({ price: 100 }))).toBeNull()
+    expect(basis(quote({ price: 100 }), quote({ price: null }))).toBeNull()
+  })
+})
+
+describe('volumeVsPrevious', () => {
+  it("is today's volume over yesterday's", () => {
+    expect(volumeVsPrevious(15_000, 30_000)).toBe(0.5)
+    expect(volumeVsPrevious(45_000, 30_000)).toBe(1.5)
+  })
+
+  it('has no value without a previous volume to compare with', () => {
+    expect(volumeVsPrevious(100, null)).toBeNull()
+    expect(volumeVsPrevious(100, 0)).toBeNull()
+    expect(volumeVsPrevious(null, 100)).toBeNull()
+  })
+})
+
+describe('bidAskRatio', () => {
+  const flow = { bidOrders: 1, askOrders: 1, trades: null, tradedVolume: null }
+  it('is bid volume over ask volume', () => {
+    expect(bidAskRatio({ ...flow, bidVolume: 24_074_370, askVolume: 11_327_892 })).toBeCloseTo(
+      2.1252,
+      4,
+    )
+  })
+  it('has no value without asks', () => {
+    expect(bidAskRatio({ ...flow, bidVolume: 10, askVolume: 0 })).toBeNull()
   })
 })

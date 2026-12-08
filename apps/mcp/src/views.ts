@@ -1,4 +1,4 @@
-import { amplitude, limitState } from '@tickside/core/compute/quote-metrics'
+import { amplitude, basis, limitState } from '@tickside/core/compute/quote-metrics'
 import type { HolderConcentration, MarginSummary } from '@tickside/core/compute/chips'
 import {
   atr,
@@ -436,10 +436,7 @@ export function overviewView(
         ...quoteOf(TX_NEAR),
         openInterest: stats[TX_NEAR]?.openInterest ?? null,
         orderFlow: stats[TX_NEAR]?.orderFlow ?? null,
-        basis:
-          futures && taiex && futures.price !== null && taiex.price !== null
-            ? round(futures.price - taiex.price, 2)
-            : null,
+        basis: futures && taiex ? round(basis(futures, taiex), 2) : null,
         basisNote: '期貨減加權指數（點），正數為正價差；現貨收盤後是和收盤價比較',
       },
     },
