@@ -8,6 +8,7 @@ import {
   appendSample,
   conditionHolds,
   conditionsApply,
+  dataNeeded,
   historyFor,
   metricValue,
   sampleOf,
@@ -172,5 +173,37 @@ describe('samples', () => {
     const night = new Date('2026-12-04T01:00:00+08:00').getTime()
     const before = { ...sample(0, 1), t: evening }
     expect(historyFor(us, [before], night)).toEqual([before])
+  })
+})
+
+describe('K-line metrics', () => {
+  const at = Date.parse('2026-12-08T10:00:00+08:00')
+  // Four days at 100 before today (dated in Taipei), and today's bar already in the series.
+  const daily = {
+    date: ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08'],
+    high: [100, 100, 100, 100, 999],
+    low: [100, 100, 100, 100, 1],
+    close: [100, 100, 100, 100, 999],
+  }
+  const ma5 = { metric: 'ma-gap', op: 'gte', value: 0, params: { days: 5 } } as const
+  const live = quote(105, { time: at })
+
+  it('compute on the daily bars with today as the quote', () => {
+    // (100 × 4 + 105) / 5 = 101
+    expect(metricValue(ma5, { quote: live, history: [], now: at, daily })).toBeCloseTo(
+      105 / 101 - 1,
+    )
+    expect(conditionHolds(ma5, { quote: live, history: [], now: at, daily })).toBe(true)
+  })
+
+  it('never hold before the bars are there', () => {
+    expect(metricValue(ma5, { quote: live, history: [], now: at })).toBeNull()
+    expect(conditionHolds(ma5, { quote: live, history: [], now: at, daily: null })).toBe(false)
+  })
+
+  it('say which history their conditions need', () => {
+    expect([...dataNeeded([ma5, { metric: 'price', op: 'gte', value: 1 }])]).toEqual(['daily'])
+    expect([...dataNeeded([{ metric: 'volume-ratio', op: 'gte', value: 2 }])]).toEqual(['intraday'])
+    expect(dataNeeded([{ metric: 'change', op: 'gte', value: 0.01 }]).size).toBe(0)
   })
 })

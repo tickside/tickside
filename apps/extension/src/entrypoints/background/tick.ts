@@ -1,4 +1,4 @@
-import { appendSample, conditionsApply, sampleOf } from '@/compute/alert-metrics'
+import { appendSample, conditionsApply, dataNeeded, sampleOf } from '@/compute/alert-metrics'
 import { evaluateAlerts, type Firing } from '@/compute/alerts'
 import { activeMembers, recordFirings, type Alert, type GroupMembers } from '@/domain/alerts'
 import { isInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
@@ -13,11 +13,13 @@ import {
   targetLabel,
 } from '@/features/alerts/text'
 import type { Badge } from '@/platform/background-apis'
+import type { AlertHistory } from '@/platform/user-data/alert-history-storage'
 import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import type { BackgroundState } from '@/platform/user-data/background-state'
 import type { PendingTarget } from '@/platform/user-data/navigation-storage'
 
 import { BADGE_IDS, buildBadge } from './badge'
+import { refreshHistory, type FetchCandles } from './history'
 
 export interface TickDeps {
   now: () => Date
@@ -30,6 +32,11 @@ export interface TickDeps {
   loadTrend: () => Promise<'red-up' | 'green-up'>
   fetchQuotes: (ids: InstrumentId[]) => Promise<Partial<Record<InstrumentId, Quote>>>
   fetchTwHolidays: (year: number) => Promise<string[]>
+  /** Daily or 5-minute bars, for K-line conditions only. */
+  fetchCandles: FetchCandles
+  loadHistory: () => Promise<AlertHistory>
+  saveHistory: (history: AlertHistory) => Promise<void>
+  clearHistory: () => Promise<void>
   notify: (id: string, title: string, message: string) => Promise<void>
   appendLog: (entries: AlertLogEntry[], now: number) => Promise<void>
   setBadge: (badge: Badge) => Promise<void>
@@ -113,8 +120,10 @@ export async function runTick(deps: TickDeps): Promise<void> {
     if (holidays !== state.holidays) await deps.saveState({ ...state, holidays })
     return
   }
+  // (Candle history stays stored outside the session; it is refreshed by market day.)
 
   const quotes = await deps.fetchQuotes(live)
+  const kLine = await candleHistory(deps, state, alerts, members, new Set(live), now)
   const { firings, held } = evaluateAlerts({
     alerts,
     members,
@@ -122,6 +131,8 @@ export async function runTick(deps: TickDeps): Promise<void> {
     samples: state.samples,
     held: new Set(state.held),
     now: at,
+    daily: dataOf(kLine.daily),
+    intraday: dataOf(kLine.intraday),
   })
 
   if (firings.length > 0) {
@@ -158,7 +169,62 @@ export async function runTick(deps: TickDeps): Promise<void> {
 
   const badge = buildBadge(quotes, await deps.loadTrend())
   if (badge) await deps.setBadge(badge)
-  await deps.saveState({ samples, held: [...held], holidays, badge: badge ?? state.badge })
+  await deps.saveState({
+    samples,
+    held: [...held],
+    holidays,
+    badge: badge ?? state.badge,
+    history: hasHistory(kLine),
+  })
+}
+
+const dataOf = <T>(entries: Partial<Record<InstrumentId, { data: T | null }>>) =>
+  Object.fromEntries(
+    Object.entries(entries).map(([id, entry]) => [id, entry?.data ?? null]),
+  ) as Partial<Record<InstrumentId, T | null>>
+
+const hasHistory = (history: AlertHistory) =>
+  Object.keys(history.daily).length > 0 || Object.keys(history.intraday).length > 0
+
+/**
+ * Candle history for the K-line conditions of active alerts, fetched once a trading day per
+ * instrument while its market is open (`refreshHistory`); a missing quote does not drop it.
+ * Nothing is read, fetched or kept without such an alert; the stored history is removed once the
+ * last one is gone.
+ */
+async function candleHistory(
+  deps: TickDeps,
+  state: BackgroundState,
+  alerts: readonly Alert[],
+  members: ReadonlyMap<string, readonly InstrumentId[]>,
+  live: ReadonlySet<InstrumentId>,
+  now: Date,
+): Promise<AlertHistory> {
+  const daily = new Set<InstrumentId>()
+  const intraday = new Set<InstrumentId>()
+  for (const alert of alerts) {
+    const needed = dataNeeded(alert.conditions)
+    if (needed.size === 0) continue
+    for (const id of members.get(alert.id) ?? []) {
+      if (needed.has('daily')) daily.add(id)
+      if (needed.has('intraday')) intraday.add(id)
+    }
+  }
+  const empty: AlertHistory = { daily: {}, intraday: {} }
+  if (daily.size === 0 && intraday.size === 0) {
+    if (state.history) await deps.clearHistory()
+    return empty
+  }
+  const stored = state.history ? await deps.loadHistory() : empty
+  const { history: refreshed, changed } = await refreshHistory(
+    stored,
+    { daily: [...daily], intraday: [...intraday] },
+    live,
+    now,
+    deps.fetchCandles,
+  )
+  if (changed) await deps.saveHistory(refreshed)
+  return refreshed
 }
 
 async function notifyFirings(deps: TickDeps, firings: readonly Firing[], groups: GroupMembers[]) {

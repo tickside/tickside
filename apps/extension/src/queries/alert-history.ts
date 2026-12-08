@@ -1,0 +1,75 @@
+import { useQuery } from '@tanstack/vue-query'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+
+import type { MetricData } from '@/compute/alert-metrics'
+import {
+  dailyBars,
+  intradayProfile,
+  type DailyBars,
+  type IntradayProfile,
+} from '@tickside/core/compute/daily-signals'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { marketDate, marketOf, marketPhase, zonedClock } from '@tickside/core/domain/market'
+import { fetchCandles } from '@tickside/core/services/candles'
+
+import { useMarketCalendars } from './calendars'
+
+/** History changes once a day; the editor only needs it while open. */
+const HISTORY_STALE_MS = 30 * 60_000
+
+/**
+ * The candle history K-line conditions are computed on, for the alert editor's preview: the same
+ * reductions as the background (`compute/daily-signals.ts`), fetched only for the levels the
+ * chosen condition needs.
+ */
+export function useAlertHistory(
+  ids: MaybeRefOrGetter<readonly InstrumentId[]>,
+  needs: MaybeRefOrGetter<ReadonlySet<MetricData>>,
+) {
+  const calendars = useMarketCalendars()
+  const key = computed(() => toValue(ids).toSorted().join('|'))
+  const daily = useQuery({
+    queryKey: computed(() => ['alert-history', 'd', key.value] as const),
+    queryFn: ({ signal }) => fetchCandles(toValue(ids), 'd', { signal }),
+    enabled: computed(() => toValue(needs).has('daily') && toValue(ids).length > 0),
+    staleTime: HISTORY_STALE_MS,
+    select: (data) => {
+      const bars: Partial<Record<InstrumentId, DailyBars>> = {}
+      for (const id of toValue(ids)) {
+        const candles = data[id]
+        if (candles?.length) bars[id] = dailyBars(candles, marketOf(id).timeZone)
+      }
+      return bars
+    },
+  })
+  const intraday = useQuery({
+    queryKey: computed(() => ['alert-history', '5m', key.value] as const),
+    queryFn: ({ signal }) =>
+      fetchCandles(toValue(ids), '5m', { signal, futuresHolidays: calendars.value.fut }),
+    enabled: computed(() => toValue(needs).has('intraday') && toValue(ids).length > 0),
+    staleTime: HISTORY_STALE_MS,
+    select: (data) => {
+      const profiles: Partial<Record<InstrumentId, IntradayProfile>> = {}
+      const now = new Date()
+      for (const id of toValue(ids)) {
+        const candles = data[id]
+        if (!candles?.length) continue
+        const market = marketOf(id)
+        // The preview compares the quote's own day: outside the session that is the last day
+        // in the bars (after the close, on a weekend), which must stay out of its average.
+        const trading = marketPhase(market, now, calendars.value[venueOf(id)]).trading
+        const today = trading
+          ? marketDate(venueOf(id), now)
+          : zonedClock(new Date(candles.at(-1)!.time * 1000), market.timeZone).date
+        const profile = intradayProfile(candles, market.timeZone, today, market.sessions[0]!)
+        if (profile) profiles[id] = profile
+      }
+      return profiles
+    },
+  })
+  return {
+    daily: computed(() => daily.data.value ?? {}),
+    intraday: computed(() => intraday.data.value ?? {}),
+    loading: computed(() => daily.isFetching.value || intraday.isFetching.value),
+  }
+}

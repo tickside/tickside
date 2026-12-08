@@ -1,6 +1,7 @@
 import type { Alert } from '@/domain/alerts'
-import type { InstrumentId } from '@tickside/core/domain/instrument'
-import { marketOf, zonedClock } from '@tickside/core/domain/market'
+import type { DailyBars, IntradayProfile } from '@tickside/core/compute/daily-signals'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { marketDate, marketOf, zonedClock } from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
 
 import {
@@ -58,6 +59,9 @@ export interface EvaluationInput {
   /** Pairs (`pairKey`) whose conditions held on their last check. */
   held: ReadonlySet<string>
   now: number
+  /** Daily bars and intraday profiles by instrument, for K-line conditions (absent: none hold). */
+  daily?: Partial<Record<InstrumentId, DailyBars | null>>
+  intraday?: Partial<Record<InstrumentId, IntradayProfile | null>>
 }
 
 /**
@@ -78,7 +82,16 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
       if (!quote) continue
       const key = pairKey(alert.id, id)
       checked.add(key)
-      const context = { quote, history: historyFor(id, samples[id] ?? [], now), now }
+      // A quote left from an earlier trading day (before the open) is no bar of today's.
+      const today = marketDate(venueOf(id), new Date(now))
+      const current = quote.time > 0 && marketDate(venueOf(id), new Date(quote.time)) === today
+      const context = {
+        quote,
+        history: historyFor(id, samples[id] ?? [], now),
+        now,
+        daily: current ? (input.daily?.[id] ?? null) : null,
+        intraday: current ? (input.intraday?.[id] ?? null) : null,
+      }
       const holds = alert.conditions.every((condition) => conditionHolds(condition, context))
       if (!holds) continue
       held.add(key)

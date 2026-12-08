@@ -29,6 +29,9 @@ const QUOTE: Quote = {
 vi.mock('@/queries/quotes', () => ({
   useQuotes: () => ({ data: ref({ 'tse:2330': QUOTE }) }),
 }))
+vi.mock('@/queries/alert-history', () => ({
+  useAlertHistory: () => ({ daily: ref({}), intraday: ref({}), loading: ref(false) }),
+}))
 vi.mock('@/queries/directory', () => ({
   useLocalDirectory: () => ({ data: ref([]), isFetching: ref(false), isError: ref(false) }),
   useUsSearch: () => ({ data: ref([]), isFetching: ref(false) }),

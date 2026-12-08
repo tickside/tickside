@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Alert, GroupMembers } from '@/domain/alerts'
 import { TAIEX, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { Candle } from '@tickside/core/domain/candle'
 import type { Quote } from '@tickside/core/domain/quote'
+import { EMPTY_ALERT_HISTORY, type AlertHistory } from '@/platform/user-data/alert-history-storage'
 import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import { EMPTY_BACKGROUND_STATE, type BackgroundState } from '@/platform/user-data/background-state'
 
 import { badgeText, buildBadge } from './badge'
+import { refreshHistory, type FetchCandles } from './history'
 import { notificationId, runTick, targetOfNotification, type TickDeps } from './tick'
 
 const IN_SESSION = new Date('2026-12-03T10:00:00+08:00') // Thursday, Taiwan session
@@ -39,8 +42,10 @@ function harness(
   now: () => Date,
   prices: () => Partial<Record<InstrumentId, Quote>>,
   groups: GroupMembers[] = [],
+  candles: (period: 'd' | '5m') => Partial<Record<InstrumentId, Candle[]>> = () => ({}),
 ) {
   let stored = alerts
+  let history: AlertHistory = EMPTY_ALERT_HISTORY
   let state: BackgroundState = {
     ...EMPTY_BACKGROUND_STATE,
     holidays: { fetchedAt: now().getTime(), dates: [] },
@@ -64,13 +69,24 @@ function harness(
       return Object.fromEntries(Object.entries(prices()).filter(([id]) => wanted.has(id)))
     }),
     fetchTwHolidays: vi.fn<TickDeps['fetchTwHolidays']>(async () => []),
+    fetchCandles: vi.fn<TickDeps['fetchCandles']>(async (ids, period) => {
+      const all = candles(period)
+      return Object.fromEntries(ids.flatMap((id) => (all[id] ? [[id, all[id]]] : [])))
+    }),
+    loadHistory: vi.fn<TickDeps['loadHistory']>(async () => history),
+    saveHistory: vi.fn<TickDeps['saveHistory']>(async (next) => {
+      history = next
+    }),
+    clearHistory: vi.fn<TickDeps['clearHistory']>(async () => {
+      history = EMPTY_ALERT_HISTORY
+    }),
     notify: vi.fn<TickDeps['notify']>(async () => undefined),
     appendLog: vi.fn<TickDeps['appendLog']>(async (entries) => {
       log.push(...entries)
     }),
     setBadge: vi.fn<TickDeps['setBadge']>(async () => undefined),
   } satisfies TickDeps
-  return { deps, alerts: () => stored, state: () => state, log }
+  return { deps, alerts: () => stored, state: () => state, history: () => history, log }
 }
 
 const alert = (extra: Partial<Alert> = {}): Alert => ({
@@ -249,5 +265,188 @@ describe('notification ids', () => {
     expect(targetOfNotification(notificationId('a1', 'tse:2330'))).toBe('tse:2330')
     expect(targetOfNotification(notificationId('a1', null))).toBe('alerts')
     expect(targetOfNotification('other')).toBeNull()
+  })
+})
+
+/** Daily bars dated on the weekdays before 2026-12-03, oldest first, all closing at `close`. */
+function dailyCandles(count: number, close: number): Candle[] {
+  const bars: Candle[] = []
+  for (let t = Date.parse('2026-12-02T00:00:00+08:00'); bars.length < count; t -= 86_400_000) {
+    const day = new Date(t + 8 * 3_600_000).getUTCDay()
+    if (day === 0 || day === 6) continue
+    bars.unshift({ time: t / 1000, open: close, high: close, low: close, close, volume: 1 })
+  }
+  return bars
+}
+
+describe('runTick with K-line conditions', () => {
+  // Above the 5-day average: four days at 100 and today's 104 average 100.8.
+  const aboveMa = alert({
+    conditions: [{ metric: 'ma-gap', op: 'gte', value: 0, params: { days: 5 } }],
+  })
+  const bars = { 'tse:2330': dailyCandles(30, 100) }
+
+  it('fetches daily bars once for the day and fires on them', async () => {
+    const h = harness(
+      [aboveMa],
+      () => IN_SESSION,
+      () => ({ 'tse:2330': quote('tse:2330', 104, { time: IN_SESSION.getTime() }) }),
+      [],
+      (period) => (period === 'd' ? bars : {}),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    expect(h.deps.fetchCandles).toHaveBeenCalledWith(['tse:2330'], 'd')
+    expect(h.state().history).toBe(true)
+    await runTick(h.deps)
+    expect(h.deps.fetchCandles).toHaveBeenCalledOnce()
+  })
+
+  it('reads and fetches nothing for quote-only alerts', async () => {
+    const h = harness(
+      [alert()],
+      () => IN_SESSION,
+      () => ({ 'tse:2330': quote('tse:2330', 106) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.fetchCandles).not.toHaveBeenCalled()
+    expect(h.deps.loadHistory).not.toHaveBeenCalled()
+    expect(h.state().history).toBe(false)
+  })
+
+  it('removes the stored history once the last K-line alert is gone', async () => {
+    const h = harness(
+      [aboveMa],
+      () => IN_SESSION,
+      () => ({ 'tse:2330': quote('tse:2330', 99, { time: IN_SESSION.getTime() }) }),
+      [],
+      (period) => (period === 'd' ? bars : {}),
+    )
+    await runTick(h.deps)
+    expect(Object.keys(h.history().daily)).toEqual(['tse:2330'])
+    await h.deps.saveAlerts([alert()], h.alerts())
+    await runTick(h.deps)
+    expect(h.deps.clearHistory).toHaveBeenCalledOnce()
+    expect(h.state().history).toBe(false)
+  })
+
+  it('does not hold without bars, and asks again only after ten minutes', async () => {
+    let now = IN_SESSION
+    let available = false
+    const h = harness(
+      [aboveMa],
+      () => now,
+      () => ({ 'tse:2330': quote('tse:2330', 104, { time: now.getTime() }) }),
+      [],
+      (period) => (period === 'd' && available ? bars : {}),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).not.toHaveBeenCalled()
+    available = true
+    now = new Date(IN_SESSION.getTime() + 5 * 60_000)
+    await runTick(h.deps)
+    expect(h.deps.fetchCandles).toHaveBeenCalledOnce()
+    now = new Date(IN_SESSION.getTime() + 10 * 60_000)
+    await runTick(h.deps)
+    expect(h.deps.fetchCandles).toHaveBeenCalledTimes(2)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+  })
+  it('keeps the bars through a tick without quotes, instead of fetching them again', async () => {
+    let quotes = true
+    const h = harness(
+      [aboveMa],
+      () => IN_SESSION,
+      () => (quotes ? { 'tse:2330': quote('tse:2330', 99, { time: IN_SESSION.getTime() }) } : {}),
+      [],
+      (period) => (period === 'd' ? bars : {}),
+    )
+    await runTick(h.deps)
+    quotes = false
+    await runTick(h.deps)
+    quotes = true
+    await runTick(h.deps)
+    expect(h.deps.fetchCandles).toHaveBeenCalledOnce()
+    expect(h.deps.clearHistory).not.toHaveBeenCalled()
+  })
+
+  it('does not take a quote left from the day before as today', async () => {
+    const yesterday = IN_SESSION.getTime() - 24 * 3_600_000
+    const h = harness(
+      [aboveMa],
+      () => IN_SESSION,
+      () => ({ 'tse:2330': quote('tse:2330', 104, { time: yesterday }) }),
+      [],
+      (period) => (period === 'd' ? bars : {}),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshHistory', () => {
+  const fetchCandles = vi.fn<FetchCandles>(async (ids) =>
+    Object.fromEntries(ids.map((id) => [id, dailyCandles(30, 100)])),
+  )
+  const monday = new Date('2026-12-07T10:00:00+08:00')
+  const tuesday = new Date('2026-12-08T10:00:00+08:00')
+
+  it('fetches again on the next market day and drops instruments no longer needed', async () => {
+    const first = await refreshHistory(
+      EMPTY_ALERT_HISTORY,
+      { daily: ['tse:2330', 'tse:2317'], intraday: [] },
+      new Set(['tse:2330', 'tse:2317']),
+      monday,
+      fetchCandles,
+    )
+    expect(first.changed).toBe(true)
+    const same = await refreshHistory(
+      first.history,
+      { daily: ['tse:2330'], intraday: [] },
+      new Set(['tse:2330', 'tse:2317']),
+      monday,
+      fetchCandles,
+    )
+    expect(Object.keys(same.history.daily)).toEqual(['tse:2330'])
+    expect(same.changed).toBe(true)
+    expect(fetchCandles).toHaveBeenCalledOnce()
+    const next = await refreshHistory(
+      same.history,
+      { daily: ['tse:2330'], intraday: [] },
+      new Set(['tse:2330']),
+      tuesday,
+      fetchCandles,
+    )
+    expect(fetchCandles).toHaveBeenLastCalledWith(['tse:2330'], 'd')
+    expect(next.history.daily['tse:2330']?.day).toBe('2026-12-08')
+  })
+
+  it('fetches futures again when the night session opens the next trading day', async () => {
+    const fetchFut = vi.fn<FetchCandles>(async (ids) =>
+      Object.fromEntries(ids.map((id) => [id, dailyCandles(30, 100)])),
+    )
+    const needs = { daily: ['fut:WTX&' as const], intraday: [] }
+    const live = new Set<InstrumentId>(['fut:WTX&'])
+    const day = await refreshHistory(EMPTY_ALERT_HISTORY, needs, live, monday, fetchFut)
+    const night = new Date('2026-12-07T15:01:00+08:00')
+    const after = await refreshHistory(day.history, needs, live, night, fetchFut)
+    expect(fetchFut).toHaveBeenCalledTimes(2)
+    expect(after.history.daily['fut:WTX&']?.day).toBe('2026-12-08')
+  })
+
+  it('keeps an entry while its market is closed, without fetching', async () => {
+    const fetchAny = vi.fn<FetchCandles>(async () => ({}))
+    const stored = {
+      daily: { 'us:AAPL': { day: '2026-12-04', at: 0, data: null } },
+      intraday: {},
+    }
+    const kept = await refreshHistory(
+      stored,
+      { daily: ['us:AAPL'], intraday: [] },
+      new Set(),
+      tuesday,
+      fetchAny,
+    )
+    expect(fetchAny).not.toHaveBeenCalled()
+    expect(kept.history.daily['us:AAPL']).toEqual(stored.daily['us:AAPL'])
   })
 })

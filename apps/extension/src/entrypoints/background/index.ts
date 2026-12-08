@@ -1,6 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background'
 
 import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
+import { fetchCandles } from '@tickside/core/services/candles'
 import { fetchQuoteBatch } from '@tickside/core/services/quotes'
 import {
   clearNotification,
@@ -13,6 +14,11 @@ import {
   setBadge,
 } from '@/platform/background-apis'
 import { logRequestsInDev } from '@/platform/dev-request-log'
+import {
+  clearAlertHistory,
+  loadAlertHistory,
+  saveAlertHistory,
+} from '@/platform/user-data/alert-history-storage'
 import { appendAlertLog } from '@/platform/user-data/alert-log-storage'
 import { loadAlerts, saveAlerts } from '@/platform/user-data/alerts-storage'
 import { loadBackgroundState, saveBackgroundState } from '@/platform/user-data/background-state'
@@ -40,6 +46,10 @@ function tick() {
     loadTrend: async () => (await loadSettings()).trend,
     fetchQuotes: async (ids) => (await fetchQuoteBatch(ids)).quotes,
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
+    fetchCandles: (ids, period) => fetchCandles(ids, period),
+    loadHistory: loadAlertHistory,
+    saveHistory: saveAlertHistory,
+    clearHistory: clearAlertHistory,
     notify,
     appendLog: appendAlertLog,
     setBadge,

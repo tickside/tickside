@@ -18,6 +18,8 @@ export interface BackgroundState {
   holidays: { fetchedAt: number; dates: string[] } | null
   /** Last badge shown: restored when the browser restarts, and outside the session. */
   badge: { text: string; color: string; title: string } | null
+  /** Whether candle history for K-line alerts is stored (`alert-history-storage`). */
+  history: boolean
 }
 
 export const EMPTY_BACKGROUND_STATE: BackgroundState = {
@@ -25,6 +27,7 @@ export const EMPTY_BACKGROUND_STATE: BackgroundState = {
   held: [],
   holidays: null,
   badge: null,
+  history: false,
 }
 
 const KEY = 'background'
@@ -45,6 +48,7 @@ const schema = z.object({
   badge: z.optional(
     z.nullable(z.object({ text: z.string(), color: z.string(), title: z.string() })),
   ),
+  history: z.optional(z.boolean()),
 })
 
 export async function loadBackgroundState(): Promise<BackgroundState> {
@@ -55,6 +59,7 @@ export async function loadBackgroundState(): Promise<BackgroundState> {
     held: parsed.data.held ?? [],
     holidays: parsed.data.holidays ?? null,
     badge: parsed.data.badge ?? null,
+    history: parsed.data.history ?? false,
   }
 }
 

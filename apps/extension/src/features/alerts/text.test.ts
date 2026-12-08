@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { describeConditions } from './text'
+import { alertSentence, describeConditions } from './text'
 
 describe('describeConditions', () => {
   it('shows the threshold as stored, never rounded to the tick', () => {
@@ -17,6 +17,25 @@ describe('describeConditions', () => {
     )
     expect(describeConditions([{ metric: 'volume', op: 'gte', value: 1500 }], 'tse:2330')).toBe(
       '成交量 ≥ 1,500 張',
+    )
+  })
+})
+
+describe('alertSentence', () => {
+  const once = { repeat: 'once', cooldownMinutes: 10 } as const
+
+  it('reads as one sentence for one instrument or many', () => {
+    expect(alertSentence('台積電 2330', '跌幅 ≥ 3%', once, false)).toBe(
+      '台積電 2330 跌幅 ≥ 3% 時通知，只通知一次',
+    )
+    expect(alertSentence('群組「自選」', '觸及漲停', once, true)).toBe(
+      '群組「自選」任一檔觸及漲停時通知，每檔只通知一次',
+    )
+  })
+
+  it('keeps a space between 任一檔 and a condition in Latin letters', () => {
+    expect(alertSentence('台積電等 3 檔', 'RSI(14) ≥ 70', once, true)).toBe(
+      '台積電等 3 檔任一檔 RSI(14) ≥ 70 時通知，每檔只通知一次',
     )
   })
 })

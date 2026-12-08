@@ -1,4 +1,4 @@
-import { METRICS, metricValue } from '@/compute/alert-metrics'
+import { METRICS, metricValue, type MetricContext } from '@/compute/alert-metrics'
 import type { Firing } from '@/compute/alerts'
 import { describeCondition, describeValue, type ConditionFormat } from '@/compute/alert-templates'
 import type { Alert, AlertCondition, AlertTarget, GroupMembers } from '@/domain/alerts'
@@ -95,7 +95,9 @@ export function alertSentence(
         : `每次重新成立都通知（間隔 ${alert.cooldownMinutes} 分鐘）`
   // A space after a number (`≥ 3% 時`), none after Chinese (`觸及漲停時`).
   const gap = /[\u4e00-\u9fff]$/u.test(conditions) ? '' : ' '
-  return `${target}${many ? '任一檔' : ' '}${conditions}${gap}時通知，${how}`
+  // 任一檔 before Latin text (RSI, KD) keeps a space, as between any CJK and Latin text.
+  const any = /^[A-Za-z0-9]/u.test(conditions) ? '任一檔 ' : '任一檔'
+  return `${target}${many ? any : ' '}${conditions}${gap}時通知，${how}`
 }
 
 /** `台積電`, `台積電、鴻海`, `台積電等 5 檔`, `群組「半導體」`, `已刪除的群組`. */
@@ -125,17 +127,29 @@ export function instrumentName(id: InstrumentId, sourceName?: string): string {
 const FLAG_WORDS: Record<string, [on: string, off: string]> = {
   'at-limit-up': ['在漲停', '不在漲停'],
   'at-limit-down': ['在跌停', '不在跌停'],
+  'n-day-high': ['已創新高', '未創新高'],
+  'n-day-low': ['已創新低', '未創新低'],
+  'prev-high-break': ['高於昨日高點', '未突破昨日高點'],
+  'prev-low-break': ['低於昨日低點', '未跌破昨日低點'],
+  'kd-golden': ['今天黃金交叉', '今天沒有黃金交叉'],
+  'kd-dead': ['今天死亡交叉', '今天沒有死亡交叉'],
+  'bb-upper': ['在上軌以上', '在上軌以內'],
+  'bb-lower': ['在下軌以下', '在下軌以內'],
 }
 
 /**
  * The metric's current value for the editor's preview, e.g. `+1.25%`, `12,345 張`, `在漲停`.
  * `null` for metrics only the background can judge (they compare against earlier checks).
  */
-export function previewValue(condition: AlertCondition, quote: Quote): string | null {
+export function previewValue(
+  condition: AlertCondition,
+  quote: Quote,
+  history: Pick<MetricContext, 'daily' | 'intraday'> = {},
+): string | null {
   const metric = METRICS.get(condition.metric)
   if (!metric || metric.needsHistory) return null
   const id = quote.id
-  const value = metricValue(condition, { quote, history: [], now: Date.now() })
+  const value = metricValue(condition, { quote, history: [], now: Date.now(), ...history })
   if (value === null) return '—'
   if (typeof value === 'boolean') {
     const words = FLAG_WORDS[condition.metric]
@@ -147,10 +161,18 @@ export function previewValue(condition: AlertCondition, quote: Quote): string | 
       return formatPriceOf(id, value)
     case 'change':
     case 'gap':
+    case 'ma-gap':
       return formatPercent(value)
     case 'volume':
     case 'limit-up-bid':
       return format.volume(value)
+    case 'rsi':
+      return counts.format(Number(value.toFixed(1)))
+    case 'up-streak':
+    case 'down-streak':
+      return `${value} 天`
+    case 'volume-ratio':
+      return `${counts.format(Number(value.toFixed(2)))} 倍`
     default:
       return format.percent(value)
   }

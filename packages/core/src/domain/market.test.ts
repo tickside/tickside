@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   activeSession,
   isQuoteWindow,
+  marketDate,
   MARKETS,
   sessionBounds,
   marketPhase,
@@ -174,5 +175,22 @@ describe('marketPhase', () => {
     expect(phase('tse', taipei('2026-12-06T10:00'))).toBe('休市')
     expect(phase('tse', taipei('2026-12-25T10:00'))).toBe('休市')
     expect(phase('us', newYork('2026-12-03T08:00', '-05:00'))).toBe('未開盤')
+  })
+})
+
+describe('marketDate', () => {
+  it('dates a futures night with the next trading day, as daily bars do', () => {
+    expect(marketDate('fut', taipei('2026-12-07T14:00'))).toBe('2026-12-07')
+    expect(marketDate('fut', taipei('2026-12-07T15:00'))).toBe('2026-12-08')
+    expect(marketDate('fut', taipei('2026-12-08T02:00'))).toBe('2026-12-08')
+    // Friday night belongs to Monday.
+    expect(marketDate('fut', taipei('2026-12-04T20:00'))).toBe('2026-12-07')
+    expect(marketDate('fut', taipei('2026-12-05T03:00'))).toBe('2026-12-07')
+  })
+
+  it('is the local calendar date elsewhere', () => {
+    expect(marketDate('tse', taipei('2026-12-07T20:00'))).toBe('2026-12-07')
+    // 22:30 in Taipei is 09:30 in New York, the same day.
+    expect(marketDate('us', taipei('2026-12-08T01:00'))).toBe('2026-12-07')
   })
 })

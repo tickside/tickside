@@ -207,3 +207,33 @@ export function marketPhase(market: Market, at: Date, holidays?: HolidayCalendar
 export function taipeiDate(at: Date): string {
   return zonedClock(at, 'Asia/Taipei').date
 }
+
+/** Futures night session start, Taipei time: from here the next trading day has begun. */
+const FUTURES_NIGHT_OPEN = 15 * 60
+const FUTURES_NIGHT_CLOSE = 5 * 60
+
+/**
+ * The trading date `at` belongs to, as daily bars date it. A futures night session (15:00 to
+ * 05:00) counts toward the next trading day (data-sources §2.1, verified 2026-12-07: the night
+ * opens a new daily bar dated the next day); elsewhere it is the local calendar date. Holidays
+ * are not skipped: a night before a holiday is dated on the holiday, which has no bar of its own.
+ */
+export function marketDate(venue: Venue, at: Date): string {
+  const { date, minutes } = zonedClock(at, MARKETS[venue].timeZone)
+  if (venue !== 'fut') return date
+  if (minutes >= FUTURES_NIGHT_OPEN) return nextWeekday(date)
+  if (minutes < FUTURES_NIGHT_CLOSE) {
+    // After midnight: the session started the evening before.
+    const start = new Date(`${date}T00:00:00Z`)
+    start.setUTCDate(start.getUTCDate() - 1)
+    return nextWeekday(start.toISOString().slice(0, 10))
+  }
+  return date
+}
+
+function nextWeekday(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`)
+  do day.setUTCDate(day.getUTCDate() + 1)
+  while (day.getUTCDay() === 0 || day.getUTCDay() === 6)
+  return day.toISOString().slice(0, 10)
+}

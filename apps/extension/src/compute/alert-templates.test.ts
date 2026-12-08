@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
+import type { InstrumentId } from '@tickside/core/domain/instrument'
+
 import {
   buildCondition,
   describeCondition,
@@ -80,5 +82,46 @@ describe('describeCondition', () => {
     )
     expect(describeValue({ metric: 'price', op: 'gte', value: 1 }, 101, format)).toBeNull()
     expect(describeValue({ metric: 'new-high', op: 'true' }, true, format)).toBeNull()
+  })
+})
+
+const say = (id: string, input: number | null, param?: number) =>
+  describeCondition(buildCondition(byId(id), input, param), format)
+const offeredFor = (list: InstrumentId[]) => templatesFor(list).map((t) => t.id)
+
+describe('K-line templates', () => {
+  it('put the chosen period into the sentence', () => {
+    expect(say('ma-above', 0, 60)).toBe('高於 60 日均線 ≥ 0%')
+    expect(say('ma-below', 2, 20)).toBe('低於 20 日均線 ≥ 2%')
+    expect(say('range-high', null, 250)).toBe('創 52 週新高')
+    expect(say('range-low', null, 60)).toBe('創 60 日新低')
+    expect(say('rsi-high', 80, 6)).toBe('RSI(6) ≥ 80')
+    expect(say('up-streak', 3)).toBe('連漲 ≥ 3 天')
+    expect(say('volume-ratio', 2.5)).toBe('量比 ≥ 2.5 倍')
+    // The minutes of the intraday templates still read as before.
+    expect(say('surge', 1, 5)).toBe('5 分鐘內急漲 ≥ 1%')
+  })
+
+  it('store plain numbers as typed', () => {
+    expect(buildCondition(byId('rsi-low'), 30, 14)).toEqual({
+      metric: 'rsi',
+      op: 'lte',
+      value: 30,
+      params: { period: 14 },
+    })
+    expect(toInputValue(byId('volume-ratio'), 2)).toBe(2)
+  })
+
+  it('describe the value that fired', () => {
+    const ma = buildCondition(byId('ma-above'), 0, 20)
+    expect(describeValue(ma, 0.0312, format)).toBe('距 20 日均線 +3.12%')
+    expect(describeValue(buildCondition(byId('rsi-high'), 70, 14), 72.345, format)).toBe('RSI 72.3')
+  })
+
+  it('offer the volume ratio only for Taiwan stocks', () => {
+    expect(offeredFor(['tse:2330'])).toContain('volume-ratio')
+    expect(offeredFor(['fut:WTX&'])).not.toContain('volume-ratio')
+    expect(offeredFor(['tse:t00'])).not.toContain('volume-ratio')
+    expect(offeredFor(['us:AAPL'])).toContain('ma-above')
   })
 })

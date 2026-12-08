@@ -9,23 +9,39 @@ import { METRICS, type MetricValue } from './alert-metrics'
  * condition model: a stored condition maps back to its template by (metric, op).
  */
 
-export type TemplateCategory = '價格' | '漲跌' | '盤中走勢' | '成交量' | '漲跌停'
+export type TemplateCategory =
+  | '價格'
+  | '漲跌'
+  | '盤中走勢'
+  | 'K 線'
+  | '技術指標'
+  | '成交量'
+  | '漲跌停'
 export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   '價格',
   '漲跌',
   '盤中走勢',
+  'K 線',
+  '技術指標',
   '成交量',
   '漲跌停',
 ]
 
-/** How the editor's number maps to the stored value: percent inputs are fractions, signs flip. */
-export type InputUnit = 'price' | 'percent' | 'volume'
+/**
+ * How the editor's number maps to the stored value: percent inputs are fractions, signs flip;
+ * `number` is stored as typed (RSI, days, a ratio), with the template's suffix.
+ */
+export type InputUnit = 'price' | 'percent' | 'volume' | 'number'
 
 export interface TemplateParam {
   key: string
   label: string
   options: readonly number[]
   default: number
+  /** An option in the editor's menu, e.g. `5 分鐘內`, `20 日線`. */
+  optionLabel: (value: number) => string
+  /** The template's label with the parameter in it, e.g. `5 分鐘內急漲 ≥`, `高於 20 日均線 ≥`. */
+  describe: (value: number, label: string) => string
 }
 
 export interface AlertTemplate {
@@ -45,7 +61,40 @@ const MINUTES: TemplateParam = {
   label: '分鐘',
   options: [1, 3, 5, 10, 15],
   default: 5,
+  optionLabel: (n) => `${n} 分鐘內`,
+  describe: (n, label) => `${n} 分鐘內${label}`,
 }
+
+const MA_DAYS: TemplateParam = {
+  key: 'days',
+  label: '均線',
+  options: [5, 10, 20, 60],
+  default: 20,
+  optionLabel: (n) => `${n} 日線`,
+  describe: (n, label) => label.replace('均線', ` ${n} 日均線`),
+}
+
+/** 250 trading days is shown as 52 weeks. */
+const RANGE_DAYS: TemplateParam = {
+  key: 'days',
+  label: '區間',
+  options: [20, 60, 250],
+  default: 20,
+  optionLabel: (n) => (n === 250 ? '52 週' : `${n} 日`),
+  describe: (n, label) => label.replace('區間', n === 250 ? ' 52 週' : ` ${n} 日`),
+}
+
+const RSI_PERIOD: TemplateParam = {
+  key: 'period',
+  label: '週期',
+  options: [6, 14],
+  default: 14,
+  optionLabel: (n) => `${n} 日`,
+  describe: (n, label) => label.replace('RSI', `RSI(${n})`),
+}
+
+/** Bars the K-line conditions are computed on: today is the live quote (daily-signals.ts). */
+const TODAY_LIVE = '今天用現價計算'
 
 export const TEMPLATES: readonly AlertTemplate[] = [
   {
@@ -166,6 +215,130 @@ export const TEMPLATES: readonly AlertTemplate[] = [
     input: { unit: 'percent', sign: 1, suffix: '%', default: 5 },
   },
   {
+    id: 'ma-above',
+    category: 'K 線',
+    label: '高於均線 ≥',
+    hint: `現價高於均線的幅度，0% 就是站上均線（均線含今天，${TODAY_LIVE}）`,
+    metric: 'ma-gap',
+    op: 'gte',
+    input: { unit: 'percent', sign: 1, suffix: '%', default: 0 },
+    param: MA_DAYS,
+  },
+  {
+    id: 'ma-below',
+    category: 'K 線',
+    label: '低於均線 ≥',
+    hint: `現價低於均線的幅度，0% 就是跌破均線（均線含今天，${TODAY_LIVE}）`,
+    metric: 'ma-gap',
+    op: 'lte',
+    input: { unit: 'percent', sign: -1, suffix: '%', default: 0 },
+    param: MA_DAYS,
+  },
+  {
+    id: 'range-high',
+    category: 'K 線',
+    label: '創區間新高',
+    hint: '今天的最高價高於之前的每一天（52 週要有約一年的日 K；台指期只有約半年，不會成立）',
+    metric: 'n-day-high',
+    op: 'true',
+    param: RANGE_DAYS,
+  },
+  {
+    id: 'range-low',
+    category: 'K 線',
+    label: '創區間新低',
+    hint: '今天的最低價低於之前的每一天（52 週要有約一年的日 K；台指期只有約半年，不會成立）',
+    metric: 'n-day-low',
+    op: 'true',
+    param: RANGE_DAYS,
+  },
+  {
+    id: 'prev-high-break',
+    category: 'K 線',
+    label: '突破昨日高點',
+    hint: '現價高於昨天的最高價',
+    metric: 'prev-high-break',
+    op: 'true',
+  },
+  {
+    id: 'prev-low-break',
+    category: 'K 線',
+    label: '跌破昨日低點',
+    hint: '現價低於昨天的最低價',
+    metric: 'prev-low-break',
+    op: 'true',
+  },
+  {
+    id: 'up-streak',
+    category: 'K 線',
+    label: '連漲 ≥',
+    hint: `連續幾天收盤比前一天高，包含今天（${TODAY_LIVE}）`,
+    metric: 'up-streak',
+    op: 'gte',
+    input: { unit: 'number', sign: 1, suffix: '天', default: 3 },
+  },
+  {
+    id: 'down-streak',
+    category: 'K 線',
+    label: '連跌 ≥',
+    hint: `連續幾天收盤比前一天低，包含今天（${TODAY_LIVE}）`,
+    metric: 'down-streak',
+    op: 'gte',
+    input: { unit: 'number', sign: 1, suffix: '天', default: 3 },
+  },
+  {
+    id: 'kd-golden',
+    category: '技術指標',
+    label: 'KD 黃金交叉',
+    hint: `日 KD(9) 的 K 值今天由下往上穿過 D 值（${TODAY_LIVE}）`,
+    metric: 'kd-golden',
+    op: 'true',
+  },
+  {
+    id: 'kd-dead',
+    category: '技術指標',
+    label: 'KD 死亡交叉',
+    hint: `日 KD(9) 的 K 值今天由上往下穿過 D 值（${TODAY_LIVE}）`,
+    metric: 'kd-dead',
+    op: 'true',
+  },
+  {
+    id: 'rsi-high',
+    category: '技術指標',
+    label: 'RSI ≥',
+    hint: `日 RSI，常用 70 以上視為過熱（${TODAY_LIVE}）`,
+    metric: 'rsi',
+    op: 'gte',
+    input: { unit: 'number', sign: 1, default: 70 },
+    param: RSI_PERIOD,
+  },
+  {
+    id: 'rsi-low',
+    category: '技術指標',
+    label: 'RSI ≤',
+    hint: `日 RSI，常用 30 以下視為超賣（${TODAY_LIVE}）`,
+    metric: 'rsi',
+    op: 'lte',
+    input: { unit: 'number', sign: 1, default: 30 },
+    param: RSI_PERIOD,
+  },
+  {
+    id: 'bb-upper',
+    category: '技術指標',
+    label: '觸及布林上軌',
+    hint: `現價在 20 日、2 倍標準差的布林上軌以上（${TODAY_LIVE}）`,
+    metric: 'bb-upper',
+    op: 'true',
+  },
+  {
+    id: 'bb-lower',
+    category: '技術指標',
+    label: '觸及布林下軌',
+    hint: `現價在 20 日、2 倍標準差的布林下軌以下（${TODAY_LIVE}）`,
+    metric: 'bb-lower',
+    op: 'true',
+  },
+  {
     id: 'volume',
     category: '成交量',
     label: '成交量 ≥',
@@ -173,6 +346,15 @@ export const TEMPLATES: readonly AlertTemplate[] = [
     metric: 'volume',
     op: 'gte',
     input: { unit: 'volume', sign: 1, default: 1000 },
+  },
+  {
+    id: 'volume-ratio',
+    category: '成交量',
+    label: '量比 ≥',
+    hint: '今天到目前的成交量 ÷ 過去 5 日同一時刻的平均；開盤 5 分鐘後才判斷',
+    metric: 'volume-ratio',
+    op: 'gte',
+    input: { unit: 'number', sign: 1, suffix: '倍', default: 2 },
   },
   {
     id: 'limit-up',
@@ -257,8 +439,9 @@ export interface ConditionFormat {
 export function describeCondition(condition: AlertCondition, format: ConditionFormat): string {
   const template = templateOf(condition)
   if (!template) return `${condition.metric} ${condition.op} ${condition.value ?? ''}`.trim()
-  const minutes = template.param ? condition.params?.[template.param.key] : undefined
-  const label = minutes === undefined ? template.label : `${minutes} 分鐘內${template.label}`
+  const param = template.param ? condition.params?.[template.param.key] : undefined
+  const label =
+    param === undefined ? template.label : template.param!.describe(param, template.label)
   if (!template.input || condition.value === undefined) return label
   return `${label} ${formatInput(template, condition.value, format)}`
 }
@@ -275,6 +458,10 @@ function formatInput(template: AlertTemplate, stored: number, format: ConditionF
     }
     case 'volume':
       return format.volume(stored)
+    case 'number': {
+      const suffix = template.input.suffix
+      return `${Number(stored.toFixed(2))}${suffix ? ` ${suffix}` : ''}`
+    }
     default:
       return String(stored)
   }
@@ -308,6 +495,16 @@ export function describeValue(
       return `量 ${format.volume(value)}`
     case 'limit-up-bid':
       return `漲停委買 ${format.volume(value)}`
+    case 'ma-gap':
+      return `距 ${condition.params?.days ?? 20} 日均線 ${signed(value, format)}`
+    case 'rsi':
+      return `RSI ${Number(value.toFixed(1))}`
+    case 'up-streak':
+      return `連漲 ${value} 天`
+    case 'down-streak':
+      return `連跌 ${value} 天`
+    case 'volume-ratio':
+      return `量比 ${Number(value.toFixed(2))} 倍`
     default:
       return formatInput(template, value, format)
   }

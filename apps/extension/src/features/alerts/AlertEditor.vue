@@ -2,7 +2,7 @@
 import { Trash2, TriangleAlert } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 
-import { conditionHolds, conditionsApply, METRICS } from '@/compute/alert-metrics'
+import { conditionHolds, conditionsApply, dataNeeded, METRICS } from '@/compute/alert-metrics'
 import {
   buildCondition,
   TEMPLATE_CATEGORIES,
@@ -22,6 +22,7 @@ import {
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { roundToTick } from '@tickside/core/domain/tick'
+import { useAlertHistory } from '@/queries/alert-history'
 import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
 import { cn } from '@/ui/cn'
@@ -91,11 +92,10 @@ const templateGroups = computed(() =>
       .map((t) => ({ value: t.id, label: t.label })),
   })).filter((group) => group.options.length > 0),
 )
-const minuteGroups = computed(() => [
-  {
-    options: (template.value.param?.options ?? []).map((m) => ({ value: m, label: `${m} 分鐘內` })),
-  },
-])
+const paramGroups = computed(() => {
+  const p = template.value.param
+  return [{ options: (p?.options ?? []).map((n) => ({ value: n, label: p!.optionLabel(n) })) }]
+})
 
 function defaultInput(t: AlertTemplate): string {
   if (!t.input) return ''
@@ -211,6 +211,15 @@ const suffix = computed(() =>
 /** Members the condition cannot be checked for (e.g. an index in a group, for volume). */
 const skipped = computed(() => members.value.filter((id) => !conditionsApply(conditions.value, id)))
 const judgedByBackground = computed(() => METRICS.get(template.value.metric)?.needsHistory === true)
+// K-line conditions are previewed on the same candle history the background uses.
+const history = useAlertHistory(
+  () => members.value.slice(0, 50),
+  () => dataNeeded(conditions.value),
+)
+const historyOf = (id: InstrumentId) => ({
+  daily: history.daily.value[id] ?? null,
+  intraday: history.intraday.value[id] ?? null,
+})
 const checked = computed(() => members.value.filter((id) => !skipped.value.includes(id)))
 const evaluated = computed(() =>
   judgedByBackground.value
@@ -220,12 +229,12 @@ const evaluated = computed(() =>
         return {
           id,
           name: nameOf(id),
-          value: quote ? previewValue(condition.value, quote) : null,
+          value: quote ? previewValue(condition.value, quote, historyOf(id)) : null,
           holds:
             quote !== undefined &&
             inputValid.value &&
             conditions.value.every((c) =>
-              conditionHolds(c, { quote, history: [], now: Date.now() }),
+              conditionHolds(c, { quote, history: [], now: Date.now(), ...historyOf(id) }),
             ),
         }
       }),
@@ -342,7 +351,7 @@ const segment = (active: boolean) =>
             <SelectField
               v-if="template.param"
               v-model="param"
-              :groups="minuteGroups"
+              :groups="paramGroups"
               :label="template.param.label"
               class="w-22 shrink-0"
             />

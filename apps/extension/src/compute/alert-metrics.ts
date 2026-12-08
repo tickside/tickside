@@ -1,8 +1,23 @@
 import type { AlertCondition } from '@/domain/alerts'
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { marketOf, zonedClock } from '@tickside/core/domain/market'
+import { marketDate, marketOf, zonedClock } from '@tickside/core/domain/market'
 import { changeRatio, type Quote, type QuoteSample } from '@tickside/core/domain/quote'
 
+import {
+  breaksPreviousRange,
+  isNewHigh,
+  isNewLow,
+  kdCross,
+  maGap,
+  rsiNow,
+  streak,
+  touchesBand,
+  volumeRatio,
+  withLiveBar,
+  type DailyBars,
+  type IntradayProfile,
+  type LiveSeries,
+} from '@tickside/core/compute/daily-signals'
 import { amplitude } from '@tickside/core/compute/quote-metrics'
 
 /**
@@ -19,7 +34,14 @@ export interface MetricContext {
   /** Earlier samples of the same trading day, oldest first (this check excluded). */
   history: readonly Sample[]
   now: number
+  /** Recent daily bars, for metrics with `data: 'daily'`; `null` or absent until fetched. */
+  daily?: DailyBars | null
+  /** Average volume by time of day, for metrics with `data: 'intraday'`. */
+  intraday?: IntradayProfile | null
 }
+
+/** History a metric needs beyond the quote, fetched once a day by whoever evaluates it. */
+export type MetricData = 'daily' | 'intraday'
 
 export type MetricValue = number | boolean | null
 
@@ -33,6 +55,7 @@ export interface MetricDef {
   evaluate: (context: MetricContext, params: Readonly<Record<string, number>>) => MetricValue
   /** Needs samples from earlier checks: unknown until the background has watched for a while. */
   needsHistory?: boolean
+  data?: MetricData
 }
 
 export function atLimitUp(quote: Quote): boolean {
@@ -51,6 +74,62 @@ const hasVolume = (id: InstrumentId) => !isIndex(id)
 
 /** Half a check interval: a sample counts as "N minutes ago" within this margin. */
 const SAMPLE_TOLERANCE_MS = 15_000
+
+/** Taiwan stocks and ETFs: their 5-minute bars and quotes count volume in the same lots. */
+const hasIntradayProfile = (id: InstrumentId) =>
+  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+
+/**
+ * The daily series with the quote as the bar of its own trading day (`compute/daily-signals.ts`;
+ * a futures night counts toward the next day). Whether that day is today is the caller's concern:
+ * the background drops a quote left from an earlier day (`compute/alerts.ts`).
+ */
+function liveSeries({ daily, quote }: MetricContext): LiveSeries | null {
+  if (!daily || quote.time <= 0) return null
+  return withLiveBar(daily, quote, marketDate(venueOf(quote.id), new Date(quote.time)))
+}
+
+function dailyMetric(
+  id: string,
+  type: MetricDef['type'],
+  evaluate: (series: LiveSeries, params: Readonly<Record<string, number>>) => MetricValue,
+): MetricDef {
+  return {
+    id,
+    type,
+    appliesTo: all,
+    data: 'daily',
+    evaluate: (context, params) => {
+      const series = liveSeries(context)
+      return series ? evaluate(series, params) : null
+    },
+  }
+}
+
+const dailyMetrics: MetricDef[] = [
+  dailyMetric('ma-gap', 'number', (s, p) => maGap(s, p.days ?? 20)),
+  dailyMetric('n-day-high', 'flag', (s, p) => isNewHigh(s, p.days ?? 20)),
+  dailyMetric('n-day-low', 'flag', (s, p) => isNewLow(s, p.days ?? 20)),
+  dailyMetric('prev-high-break', 'flag', (s) => breaksPreviousRange(s, 'up')),
+  dailyMetric('prev-low-break', 'flag', (s) => breaksPreviousRange(s, 'down')),
+  dailyMetric('up-streak', 'number', (s) => streak(s, 'up')),
+  dailyMetric('down-streak', 'number', (s) => streak(s, 'down')),
+  dailyMetric('kd-golden', 'flag', (s) => kdCross(s, 'golden')),
+  dailyMetric('kd-dead', 'flag', (s) => kdCross(s, 'dead')),
+  dailyMetric('rsi', 'number', (s, p) => rsiNow(s, p.period ?? 14)),
+  dailyMetric('bb-upper', 'flag', (s) => touchesBand(s, 'upper')),
+  dailyMetric('bb-lower', 'flag', (s) => touchesBand(s, 'lower')),
+  {
+    id: 'volume-ratio',
+    type: 'number',
+    appliesTo: hasIntradayProfile,
+    data: 'intraday',
+    evaluate: ({ intraday, quote }) =>
+      intraday && quote.volume !== null && quote.time > 0
+        ? volumeRatio(intraday, quote.volume, quote.time, marketOf(quote.id).timeZone)
+        : null,
+  },
+]
 
 const metrics: MetricDef[] = [
   { id: 'price', type: 'number', appliesTo: all, evaluate: ({ quote }) => quote.price },
@@ -150,7 +229,19 @@ const metrics: MetricDef[] = [
   },
 ]
 
-export const METRICS: ReadonlyMap<string, MetricDef> = new Map(metrics.map((m) => [m.id, m]))
+export const METRICS: ReadonlyMap<string, MetricDef> = new Map(
+  [...metrics, ...dailyMetrics].map((m) => [m.id, m]),
+)
+
+/** The history levels these conditions need (none for quote-only conditions). */
+export function dataNeeded(conditions: readonly AlertCondition[]): Set<MetricData> {
+  const needed = new Set<MetricData>()
+  for (const condition of conditions) {
+    const data = METRICS.get(condition.metric)?.data
+    if (data) needed.add(data)
+  }
+  return needed
+}
 
 export function metricValue(condition: AlertCondition, context: MetricContext): MetricValue {
   const metric = METRICS.get(condition.metric)
