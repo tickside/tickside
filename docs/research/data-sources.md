@@ -295,7 +295,8 @@ Content-Type: application/json
 - [已驗證 2026-12-08] **小台（`MXF`）的清單夾著週契約**（`MX2L6-F`，小臺指期 W2），排在月契約前面，所以近月要用 `^{CID}[A-L]\d-[FM]$` 只挑月契約。
 - 商品代號：[已驗證 2026-12-08] Yahoo `WTX`→`TXF`、`WMT`→`MXF`、`WTM`→`TMF`、`WTE`→`EXF`、`WTF`→`FXF`、`WXI`→`XIF`、`WGT`→`GTF`。
 - [推論] 夜盤的 `CDate` 是開盤那天（16:51 讀到 `20261208`），所以 15:00 之前的夜盤時間屬於隔天；未在午夜後實測。
-- tickside 用途：`data/sources/taifex/mis-quotes.ts`。Yahoo 對期貨回傳沒有價格時（14:41–15:00 的空窗，見 roadmap），`services/quotes.ts` 用它補上該時段的最後成交。
+- [已驗證 2026-12-08 17:00] 櫃買期 `GTF`、非金電 `XIF` 沒有夜盤：`MarketType 1` 回 `RtCode "2"`（查無資料）。曾回過一次 Cloudflare 525。
+- tickside 用途：`data/sources/taifex/mis-quotes.ts`。只在交易日 13:45–15:00（Yahoo 14:41 起不給期貨價格的空窗，見 roadmap）、而且 Yahoo 沒有價格時，`services/quotes.ts` 用它補日盤的最後成交，逾時 3 秒。其他時段 Yahoo 沒有價格代表沒有成交（冷門合約），期交所也一樣，所以不查。
 
 ### 6.1 期交所 OpenAPI（盤後）
 

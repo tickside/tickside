@@ -4,7 +4,7 @@ import misFixture from '../../tests/fixtures/mis/stock-info.json'
 import taifexDay from '../../tests/fixtures/taifex/mis-quote-list-txf-day.json'
 import yahooIndices from '../../tests/fixtures/yahoo/stock-list-indices.json'
 import yahooQuotes from '../../tests/fixtures/yahoo/stock-list.json'
-import { fetchQuoteBatch, fetchQuoteGroup, futuresSessionAt, quoteSourceOf } from './quotes'
+import { fetchQuoteBatch, fetchQuoteGroup, inFuturesGap, quoteSourceOf } from './quotes'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -68,15 +68,17 @@ describe('fetchQuoteBatch', () => {
   })
 })
 
-const at = (time: string) => futuresSessionAt(new Date(`2026-12-08T${time}+08:00`))
+const at = (dateTime: string) => inFuturesGap(new Date(`${dateTime}+08:00`))
 
-describe('futuresSessionAt', () => {
-  it('is the day session from 08:45 until the night session opens at 15:00', () => {
-    expect(at('08:44:00')).toBe('night')
-    expect(at('08:45:00')).toBe('day')
-    expect(at('14:50:00')).toBe('day')
-    expect(at('15:00:00')).toBe('night')
-    expect(at('02:00:00')).toBe('night')
+describe('inFuturesGap', () => {
+  it('is 13:45 until 15:00 on weekdays, Taipei', () => {
+    expect(at('2026-12-08T13:44:00')).toBe(false)
+    expect(at('2026-12-08T13:45:00')).toBe(true)
+    expect(at('2026-12-08T14:59:00')).toBe(true)
+    expect(at('2026-12-08T15:00:00')).toBe(false)
+    expect(at('2026-12-08T03:00:00')).toBe(false)
+    // Saturday
+    expect(at('2026-12-12T14:30:00')).toBe(false)
   })
 })
 
@@ -122,6 +124,14 @@ describe('fetchQuoteGroup: the 14:41–15:00 futures gap', () => {
     stub(unavailable)
     const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, gapTime)
     expect(quotes['fut:WTX&']).toMatchObject({ price: null, prevClose: 42_022 })
+  })
+
+  it('does not ask TAIFEX outside the gap: a priceless thin contract at night stays as is', async () => {
+    const calls = stub(() => json(taifexDay))
+    const night = new Date('2026-12-08T17:00:00+08:00')
+    const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, night)
+    expect(quotes['fut:WTX&']!.price).toBeNull()
+    expect(calls.map((c) => c.host)).toEqual(['yahoo'])
   })
 
   it('does not ask TAIFEX when Yahoo has a price', async () => {

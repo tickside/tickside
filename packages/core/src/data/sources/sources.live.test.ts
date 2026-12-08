@@ -84,6 +84,8 @@ describe('TAIFEX MIS quote list', () => {
     expect(day[TX_NEAR]?.prevClose).toBeGreaterThan(0)
     expect(day['fut:WTX@']?.prevClose).toBeGreaterThan(0)
     expect(day['fut:WMT&']?.prevClose).toBeGreaterThan(0)
+    // 小台 lists weekly contracts first; the near month is a monthly one, named like 小臺指期126.
+    expect(day['fut:WMT&']?.name).toMatch(/^小臺指期\d{3}$/)
     expect(night[TX_NEAR]?.prevClose).toBeGreaterThan(0)
   })
 })

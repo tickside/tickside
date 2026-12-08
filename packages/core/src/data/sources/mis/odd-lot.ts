@@ -44,16 +44,19 @@ function taipeiTime(date: string | undefined, time: string | undefined): number 
 /**
  * The after-hours odd-lot auction from a `getStockInfo.jsp` response's `oz/ov/ob/oa/ot` fields
  * (verified 2026-12-08 against TWSE TWT53U: 2330 42,794 shares at 2,140). Rows without a match
- * time have no auction to report yet.
+ * time have no auction to report yet; neither do rows dated after `now`.
  */
 export function normalizeAfterHoursOddLots(
   response: StockInfoResponse,
+  now: number = Date.now(),
 ): Record<InstrumentId, OddLotAfterHours> {
   const result: Record<InstrumentId, OddLotAfterHours> = {}
   for (const row of response.msgArray ?? []) {
     const id = fromMisChannel(row.ex, row.ch)
     const time = taipeiTime(row.d, row.ot)
-    if (!id || time === null) continue
+    // A match "later than now" is an earlier day's auction under today's date `d` (unverified
+    // whether MIS does that before 14:30); its real date is unknown, so leave it out.
+    if (!id || time === null || time > now + 60_000) continue
     result[id] = {
       price: positive(row.oz),
       volume: positive(row.ov),

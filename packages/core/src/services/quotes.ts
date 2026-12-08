@@ -1,9 +1,5 @@
 import { fetchMisQuotes } from '../data/sources/mis/stock-info'
-import {
-  fetchTaifexMisQuotes,
-  hasTaifexQuote,
-  type FuturesSession,
-} from '../data/sources/taifex/mis-quotes'
+import { fetchTaifexMisQuotes, hasTaifexQuote } from '../data/sources/taifex/mis-quotes'
 import { fetchYahooQuotes } from '../data/sources/yahoo/stock-list'
 import { venueOf, type InstrumentId } from '../domain/instrument'
 import { zonedClock } from '../domain/market'
@@ -94,28 +90,36 @@ export async function fetchQuoteBatch(
   return batch
 }
 
-/** The TAIFEX session in progress, or the one that last closed: day 08:45–15:00 Taipei. */
-export function futuresSessionAt(now: Date): FuturesSession {
-  const { minutes } = zonedClock(now, 'Asia/Taipei')
-  return minutes >= 8 * 60 + 45 && minutes < 15 * 60 ? 'day' : 'night'
+/**
+ * Whether `now` is between the futures day close (13:45) and the night open (15:00) on a weekday,
+ * Taipei: the only time Yahoo is known to drop the futures price (roadmap, verified 2026-12-08).
+ */
+export function inFuturesGap(now: Date): boolean {
+  const { weekday, minutes } = zonedClock(now, 'Asia/Taipei')
+  return weekday >= 1 && weekday <= 5 && minutes >= 13 * 60 + 45 && minutes < 15 * 60
 }
+
+/** A gap fill must not hold up the rest of the group for long. */
+const GAP_FILL_TIMEOUT_MS = 3_000
 
 /**
  * Yahoo drops the near-month futures price to `"-"` from 14:41 until the night session opens at
- * 15:00 (roadmap, verified 2026-12-08). For futures Yahoo leaves without a price, ask TAIFEX's
- * own quote page for the session's last trade. Best effort: a TAIFEX failure keeps Yahoo's quote.
+ * 15:00. In that window only, futures Yahoo leaves without a price get the day session's last
+ * trade from TAIFEX's own quote page. Outside it a missing price means no trade (a thin contract),
+ * which TAIFEX cannot fill either. Best effort: a TAIFEX failure keeps Yahoo's quote.
  */
 async function fillFuturesGaps(
   quotes: Record<InstrumentId, Quote>,
   signal: AbortSignal | undefined,
   now: Date,
 ): Promise<void> {
+  if (!inFuturesGap(now)) return
   const gaps = Object.values(quotes)
     .filter((quote) => quote.price === null && hasTaifexQuote(quote.id))
     .map((quote) => quote.id)
   if (gaps.length === 0) return
   try {
-    const filled = await fetchTaifexMisQuotes(gaps, futuresSessionAt(now), signal)
+    const filled = await fetchTaifexMisQuotes(gaps, 'day', signal, GAP_FILL_TIMEOUT_MS)
     for (const id of gaps) {
       const taifex = filled[id]
       if (taifex?.price != null) quotes[id] = { ...taifex, name: quotes[id]!.name }

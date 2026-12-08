@@ -29,7 +29,8 @@ describe('normalizeOddLots (getOddInfo, recorded 2026-12-08 16:43 Taipei, after 
 })
 
 describe('normalizeAfterHoursOddLots (getStockInfo oz/ov/ob/oa/ot, same evening)', () => {
-  const auctions = normalizeAfterHoursOddLots(stockInfoResponseSchema.parse(afterHours))
+  const evening = Date.parse('2026-12-08T16:43:00+08:00')
+  const auctions = normalizeAfterHoursOddLots(stockInfoResponseSchema.parse(afterHours), evening)
 
   it('reads the 14:30 auction, matching TWSE TWT53U', () => {
     expect(auctions['tse:2330']).toEqual({
@@ -44,19 +45,26 @@ describe('normalizeAfterHoursOddLots (getStockInfo oz/ov/ob/oa/ot, same evening)
 
   it('reports nothing for a row without an auction time', () => {
     const row = stockInfoResponseSchema.parse(afterHours).msgArray![0]!
-    const none = normalizeAfterHoursOddLots({
-      rtcode: '0000',
-      msgArray: [{ ...row, ot: undefined, oz: '-', ov: '-' }],
-    })
+    const none = normalizeAfterHoursOddLots(
+      { rtcode: '0000', msgArray: [{ ...row, ot: undefined, oz: '-', ov: '-' }] },
+      evening,
+    )
     expect(none).toEqual({})
   })
 
   it('keeps an auction with no match as a null price', () => {
     const row = stockInfoResponseSchema.parse(afterHours).msgArray![0]!
-    const unmatched = normalizeAfterHoursOddLots({
-      rtcode: '0000',
-      msgArray: [{ ...row, oz: '-', ov: '0' }],
-    })
+    const unmatched = normalizeAfterHoursOddLots(
+      { rtcode: '0000', msgArray: [{ ...row, oz: '-', ov: '0' }] },
+      evening,
+    )
     expect(unmatched['tse:2330']).toMatchObject({ price: null, volume: null, bid: 2140 })
+  })
+
+  it("leaves out an auction dated after now: an earlier day's match under today's date", () => {
+    const morning = Date.parse('2026-12-08T10:00:00+08:00')
+    expect(normalizeAfterHoursOddLots(stockInfoResponseSchema.parse(afterHours), morning)).toEqual(
+      {},
+    )
   })
 })

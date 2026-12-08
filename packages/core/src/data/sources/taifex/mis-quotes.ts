@@ -10,7 +10,7 @@ import { TAIFEX_SOURCE } from './client'
 
 export const TAIFEX_MIS_QUOTES = 'https://mis.taifex.com.tw/futures/api/getQuoteList'
 
-/** mis.taifex.com.tw is a separate host; asked only when Yahoo has no futures price. */
+/** mis.taifex.com.tw is a separate host; asked only in the 13:45–15:00 futures gap. */
 export const taifexMisLimiter = createRateLimiter({
   limit: 4,
   windowMs: 5_000,
@@ -137,6 +137,7 @@ export async function fetchTaifexMisQuotes(
   ids: readonly InstrumentId[],
   session: FuturesSession,
   signal?: AbortSignal,
+  timeoutMs?: number,
 ): Promise<Record<InstrumentId, Quote>> {
   const byProduct = new Map<string, InstrumentId[]>()
   for (const id of ids.filter(hasTaifexQuote)) {
@@ -159,6 +160,7 @@ export async function fetchTaifexMisQuotes(
       const response = await requestJson(TAIFEX_MIS_QUOTES, quoteListSchema, {
         source: TAIFEX_SOURCE,
         signal,
+        timeoutMs,
         limiter: taifexMisLimiter,
         init: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body },
       })
