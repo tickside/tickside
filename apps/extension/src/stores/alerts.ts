@@ -12,13 +12,20 @@ import {
   targetMembers,
   updateAlert,
   type Alert,
+  AlertError,
   type AlertDraft,
 } from '@/domain/alerts'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { loadAlerts, onAlertsChanged, saveAlerts } from '@/platform/user-data/alerts-storage'
 
+import { canCombine } from '@/compute/alert-metrics'
+
 import { createPersistedState } from './persisted-state'
 import { useWatchlist, type WatchlistStore } from './watchlist'
+
+function assertCombinable(draft: AlertDraft) {
+  if (!canCombine(draft.conditions)) throw new AlertError('盤後的籌碼條件只能和籌碼條件一起設定')
+}
 
 export type AlertStatus = 'watching' | 'spent' | 'paused' | 'orphaned'
 
@@ -71,11 +78,13 @@ export function createAlertsStore(watchlist: WatchlistStore = useWatchlist()) {
     find: (id: string) => list.value.find((alert) => alert.id === id),
     /** Returns the new alert's id. */
     add(draft: AlertDraft): string {
+      assertCombinable(draft)
       const id = crypto.randomUUID().slice(0, 8)
       alerts.update((current) => addAlert(current, draft, { id, now: Date.now() }))
       return id
     },
     update(id: string, draft: AlertDraft) {
+      assertCombinable(draft)
       alerts.update((current) => updateAlert(current, id, draft))
     },
     /** Removes and returns what `restore` needs to undo it. */

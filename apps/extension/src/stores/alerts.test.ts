@@ -68,4 +68,23 @@ describe('alerts store', () => {
     // Group-wide alerts do not mark rows one by one.
     expect(store.watched.value.has(member)).toBe(false)
   })
+
+  it('refuses post-close chip conditions beside quote or K-line ones, which could never hold', async () => {
+    const store = createAlertsStore(createWatchlistStore())
+    await store.ready
+    const foreign = { metric: 'foreign-net', op: 'gte', value: 1000 } as const
+    const margin = { metric: 'margin-change', op: 'gte', value: 500 } as const
+    const rsi = { metric: 'rsi', op: 'lte', value: 30, params: { period: 14 } } as const
+    expect(() => store.add({ ...draft, conditions: [foreign, draft.conditions[0]!] })).toThrow(
+      '只能和籌碼條件',
+    )
+    expect(() => store.add({ ...draft, conditions: [rsi, foreign] })).toThrow('只能和籌碼條件')
+    // Chips with chips, and quote with K-line, are fine.
+    expect(store.add({ ...draft, conditions: [foreign, margin] })).toBeTruthy()
+    const id = store.add({ ...draft, conditions: [draft.conditions[0]!, rsi] })
+    expect(() => store.update(id, { ...draft, conditions: [margin, rsi] })).toThrow(
+      '只能和籌碼條件',
+    )
+    expect(store.alerts.value).toHaveLength(2)
+  })
 })

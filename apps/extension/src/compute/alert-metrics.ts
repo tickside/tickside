@@ -296,6 +296,15 @@ export function isPostClose(conditions: readonly AlertCondition[]): boolean {
   return [...dataNeeded(conditions)].some((data) => POST_CLOSE_DATA.has(data))
 }
 
+/**
+ * Whether these conditions can share one alert. Post-close conditions are judged once a data day
+ * without a quote, so a quote or K-line condition beside them would never hold: they only combine
+ * with each other (docs/plans/alerts-v2.md C).
+ */
+export function canCombine(conditions: readonly AlertCondition[]): boolean {
+  return conditions.every((condition) => isPostClose([condition]) === isPostClose(conditions))
+}
+
 /** The history levels these conditions need (none for quote-only conditions). */
 export function dataNeeded(conditions: readonly AlertCondition[]): Set<MetricData> {
   const needed = new Set<MetricData>()
