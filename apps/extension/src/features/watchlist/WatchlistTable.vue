@@ -198,7 +198,7 @@ const indicator = computed(() => {
           :title="column.hint ? `${column.hint}（點一下排序）` : `依${column.label}排序`"
           :class="
             cn(
-              'inline-flex items-center gap-0.5 rounded-sm hover:text-foreground',
+              'inline-flex items-center gap-0.5 rounded-sm align-top hover:text-foreground',
               sort?.column === column.id && 'font-medium text-foreground',
             )
           "
