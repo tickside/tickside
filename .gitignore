@@ -10,3 +10,4 @@ web-ext.config.ts
 *.zip
 research/extracted/
 research/pretty/
+.playwright-mcp/
