@@ -8,7 +8,7 @@ import type { TabDef, Zone } from './layout'
 /**
  * One zone's row of tabs (ADR 0017), inside that zone's `TabsRoot`. Clicking the selected tab
  * again expands the zone, or restores it (owner's suggestion, 2026-12-09): no separate button.
- * The selected tab carries a small icon inside its label, so the zoom is discoverable and its
+ * The selected tab carries a small icon just after its label, so the zoom is discoverable and its
  * state visible on the tab itself. Enter or Space on the selected tab does the same; Z / Shift+Z
  * work from anywhere on the page.
  */
@@ -56,14 +56,14 @@ defineExpose({
   >
     <TabsList
       ref="list"
-      class="flex h-9 min-w-0 items-end gap-4 text-xs"
+      class="flex h-9 min-w-0 items-end gap-5 text-xs"
       :aria-label="`${where(zone)}分頁`"
     >
       <TabsTrigger
         v-for="tab in tabs"
         :key="tab.id"
         :value="tab.id"
-        class="-mb-px flex h-9 shrink-0 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground"
+        class="relative -mb-px flex h-9 shrink-0 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground"
         :title="
           tab.id === selected
             ? expanded
@@ -84,9 +84,19 @@ defineExpose({
           :aria-label="`${alerts} 個監看中`"
           >{{ alerts }}</span
         >
+        <!-- Out of the flow, in the gap after the tab: a tab keeps its width whether selected or
+             not, so the row does not shift under the pointer (owner, 2026-12-09). -->
         <template v-if="tab.id === selected">
-          <Minimize2 v-if="expanded" class="size-3 text-foreground" aria-hidden="true" />
-          <Maximize2 v-else class="size-3 text-subtle-foreground" aria-hidden="true" />
+          <Minimize2
+            v-if="expanded"
+            class="absolute top-1/2 left-full ml-0.5 size-3 -translate-y-1/2 text-foreground"
+            aria-hidden="true"
+          />
+          <Maximize2
+            v-else
+            class="absolute top-1/2 left-full ml-0.5 size-3 -translate-y-1/2 text-subtle-foreground"
+            aria-hidden="true"
+          />
           <span class="sr-only">{{ expanded ? '，已放大' : '' }}</span>
         </template>
       </TabsTrigger>

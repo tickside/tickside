@@ -254,8 +254,11 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         :expanded="expanded === 'upper'"
         @toggle="toggle('upper')"
       />
+      <!-- tabindex -1: the zone's own scroller (or its controls) is the Tab stop; reka's default 0
+           would add a second stop over the same content. -->
       <TabsContent
         :value="upperTab"
+        tabindex="-1"
         class="flex min-h-0 flex-col overflow-hidden"
         :class="expanded === 'upper' || fullscreen ? 'flex-1' : ''"
         :style="expanded === 'upper' || fullscreen ? undefined : { height: `${heights.upper}px` }"
@@ -294,7 +297,11 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         :alerts="armedAlerts"
         @toggle="toggle('lower')"
       />
-      <TabsContent :value="lowerTab" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <TabsContent
+        :value="lowerTab"
+        tabindex="-1"
+        class="flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
         <LowerZone
           :instrument-id="instrumentId"
           :tab="lowerTab"
