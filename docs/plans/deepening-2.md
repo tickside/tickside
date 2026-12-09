@@ -1,0 +1,81 @@
+# 深化第二期：基本面、注意處置、分價與明細、概念股
+
+- **狀態**：規劃完成，等使用者看過（2026-12-09）。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
+- 能力與端點的事實見 [research/core-surfaces-frontier.md](../research/core-surfaces-frontier.md) §2.2、§2.3、§2.5、§5.2（排序 11、12、14、15、16，都是 `[已驗證 2026-12-08]`，以 2330 實測）。
+- 進度以 [roadmap.md](../roadmap.md) 為準。本檔只放還沒做的部分；做完併入架構文件、DESIGN.md、mcp.md 與 ADR，然後刪除。
+
+## 決策（agent，可推翻）
+
+1. **基本面的歷史只用 Yahoo。** 月營收 60 個月、季 EPS 20 季、股利回到 1992、行事曆、本益比河流，只有 Yahoo `StockServices` 有；證交所與櫃買 OpenAPI 只有最新一期。
+   - 不做官方備援：備援只能補最新一期，畫面上的歷史還是會壞，多一條路徑換不到多少可用性。官方資料只拿來在契約測試裡核對數字（月營收與累計 EPS，frontier §2.3 已核對過一次）。
+   - Yahoo 被收掉時：基本分頁的歷史失效，顯示來源錯誤；評價（本益比、殖利率、淨值比）與除權息仍走證交所與櫃買，不受影響。
+   - 寫成 ADR（`provisional`）。**何時重新檢討**：Yahoo 端點改版或連續失效；或使用者需要官方口徑（例如合併與個體營收的差別）。
+2. **打開子分頁才抓，長期快取。** 基本面一天最多變一次，`staleTime` 12 小時、不輪詢；注意與處置一天一次；分價與明細只在分頁開著、而且在交易時段才輪詢。
+3. **美股不擴充基本面。** 台灣 Yahoo 的 `revenues` 對美股回 404、`symbolCalendars` 回空；美股的〔評價〕維持現狀。
+
+## 批次 A：基本分頁（台股個股、ETF）
+
+| 子分頁 | 內容 | 端點 |
+|---|---|---|
+| 〔評價〕 | 既有的本益比、殖利率、淨值比；加上本益比河流（月均價對 6 條倍數線） | `perRiver` |
+| 〔營收〕 | 月營收、月增、年增、累計年增；近 12 個月的長條 | `revenues;period=month` |
+| 〔獲利〕 | 季 EPS、季增、年增、近四季合計 | `revenues;period=quarter` |
+| 〔股利〕 | 每年的現金與股票股利、殖利率、填息天數；除權息從〔評價〕搬過來（ADR 0017 已定）；**填息進度**（除息前收盤對現價，在 `compute/`） | `dividendsByYear`＋報價 |
+| 〔公司〕 | 行事曆：除權息、法說會、股東會、停券 | `symbolCalendars` |
+| ETF〔概況〕〔成分〕〔配息〕 | 資料卡（規模、經理費、標的指數、報酬）；前十大持股與產業權重；配息歷史 | `etfInfo` |
+
+- **core**：`data/sources/yahoo/fundamentals.ts`（五個端點各自的 zod schema 與正規化，fixture 用錄製的真實回應）、`domain/fundamentals.ts` 的型別、`compute/` 的填息進度、`services/fundamentals.ts`。
+- **MCP**：新工具 `get_fundamentals`（`id`、`parts`：revenue、eps、dividends、calendar、peRiver），格式依 mcp.md 的規則；ETF 的資料卡之後再決定要不要另開工具。
+- **介面**：派 `tickside-extension-designer`。子分頁多了以後（個股 5 個）在 popup 寬度是否放得下，由它驗證。
+- **動手前先實測**（frontier 只測過 2330）：上櫃代號（`.TWO`）、ETF 能不能用 `dividendsByYear`、新上市（營收不滿 60 個月）、金融股與 KY 股的 EPS、沒有配過股利的個股。
+
+## 批次 B：注意股、處置股
+
+- 證交所 `announcement/notice`、`punish`，櫃買的對應公告（frontier §2.2 的 4 份 OpenAPI），每天各一個請求。
+- **先量**：證交所與櫃買當天公告的時刻（frontier 的開放問題），結果寫進 `domain/publication.ts` 的 `PUBLISHED_BY`；也量每份檔案的大小。
+- 顯示：詳情標題副標的中性標籤（樣式 ADR 0017 已定）、自選列；處置要顯示期間與撮合間隔。
+- MCP：`get_quotes` 加 `flags`。
+- 成本：只有畫面上有台股時才抓，每天一次。
+
+## 批次 C：分價與成交明細
+
+- 下排新分頁「分價」：`priceByVolumes` 當日 10 個價位（一個請求），可切換近一季的價格區間。
+- 上排新分頁「明細」：`priceByTimes` 第一頁，最新 30 筆 5 秒快照（不是逐筆，frontier §4），往回翻按需載入。
+- 兩者只在分頁開著、而且在交易時段才輪詢。
+- 不在範圍：五檔放大版的盤口視覺化（feature-gaps B24，使用者 2026-12-08：這次不做）；全天明細的累積（§5.3 的大項）。
+
+## 批次 D：概念股與集團股
+
+- 類股頁加「概念」「集團」：清單 101 組與 65 組，來自 `tw.stock.yahoo.com/class` HTML 裡的 `StockClassesStore`；成分用 `getClassQuotes` 帶 `categoryName`，按需抓、每頁 30 檔附報價。
+- 清單是解析 HTML，比 JSON 端點脆弱：清單寫成 core 的常數，`test:live` 和線上比對差異，差異出現時再更新；不在執行時抓 HTML。
+- 只做「打開一組看成分」；101 組全部算強弱排行是 §5.3 的族群輪動，另估成本。
+- MCP：`get_sector_constituents`（類股、概念、集團共用）。
+
+## 插在批次之間的小項
+
+- 新高、新低家數（frontier §5.2 第 18 項）：漲跌家數分頁，收盤後 4 個請求。
+- 市值、週轉率（第 17 項）：報價統計；股數來自 `t187ap03_L`（1.3 MB），只在需要時抓、長期快取，不在背景定期抓（「沒有啟用的功能不能產生執行成本」）。
+- 盤後零股改從報價的 `getStockInfo` 回應一併解析，省掉一次請求（core-surfaces.md 已記）。
+
+## 順序與每批的流程
+
+順序 A → B → C → D，依 frontier §5.2 的「頻率 × 價值 ÷ 成本」。B 的公布時刻要在交易日下午量，所以可以在 A 進行時先量。
+
+每一批：
+
+1. core：先實測，錄 fixture，寫解析器、測試與 `test:live`。
+2. 跑一次 MCP 工具（stdio）。
+3. 派 designer 做介面。
+4. 主 agent 整合：`pnpm verify`，再到 dev 瀏覽器看一次。
+5. 派 `tickside-reviewer`。
+6. 提交，更新 roadmap。
+
+## 之後
+
+- frontier §5.3 的三件大事：全市場廣度、族群輪動、盤中明細的累積。使用者都想做，但要先估成本（core-surfaces.md「使用者的指示」）。第二期做完後派 `tickside-scout` 估算，再請使用者排序。
+- K 線畫線（core-surfaces.md 優化第 5 項）。
+
+## 開放問題
+
+- ETF 的配息歷史要用 `dividendsByYear` 還是 `etfInfo`：批次 A 動手前實測後決定。
+- 個股的〔公司〕在只有行事曆時，內容可能太少；公司資料、主要業務來自 `t187ap03_L` 與 profile HTML，要不要一起做，看 designer 的版面再決定。
