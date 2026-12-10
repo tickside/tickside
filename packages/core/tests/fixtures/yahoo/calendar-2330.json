@@ -1,0 +1,475 @@
+{
+    "calendars": [
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2027-03-11T00:00:00+08:00",
+            "eventId": "Div-2330-20270408",
+            "eventType": "dividend",
+            "eventTypeName": "\u9664\u6b0a\u606f",
+            "createdTs": "2026-12-10T00:25:01+08:00",
+            "updatedTs": "2026-12-09T17:00:17+08:00",
+            "detail": {
+                "exDate": "2027-03-11T00:00:00+08:00",
+                "payDate": "2027-04-08T00:00:00+08:00",
+                "stock": null,
+                "cash": "9.00"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-12-10T00:00:00+08:00",
+            "eventId": "Div-2330-20270107",
+            "eventType": "dividend",
+            "eventTypeName": "\u9664\u6b0a\u606f",
+            "createdTs": "2026-12-10T00:25:01+08:00",
+            "updatedTs": "2026-12-09T17:00:17+08:00",
+            "detail": {
+                "exDate": "2026-12-10T00:00:00+08:00",
+                "payDate": "2027-01-07T00:00:00+08:00",
+                "stock": null,
+                "cash": "7.00"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-12-09T00:00:00+08:00",
+            "eventId": "StopLon-2330-20261209",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-12-09T18:08:05+08:00",
+            "updatedTs": "2026-12-09T11:20:02+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-12-08T00:00:00+08:00",
+            "eventId": "StopLon-2330-20261208",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-12-08T18:08:08+08:00",
+            "updatedTs": "2026-12-08T11:20:48+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-12-07T00:00:00+08:00",
+            "eventId": "StopLon-2330-20261207",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-12-07T18:07:23+08:00",
+            "updatedTs": "2026-12-07T11:20:39+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-12-04T00:00:00+08:00",
+            "eventId": "StopLon-2330-20261204",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-12-04T18:07:20+08:00",
+            "updatedTs": "2026-12-04T11:20:02+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-11-30T00:00:00+08:00",
+            "eventId": "InvMet-2330-20261130",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-12-10T00:25:02+08:00",
+            "updatedTs": "2026-12-09T17:00:25+08:00",
+            "detail": {
+                "date": "2026-11-30T23:55:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "The Phoenician Hotel",
+                "information": "\u53c3\u52a0\u745e\u9280\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eUBS Global Technology and AI Conference\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-11-18T00:00:00+08:00",
+            "eventId": "InvMet-2330-20261118",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-12-10T00:25:02+08:00",
+            "updatedTs": "2026-12-09T17:00:25+08:00",
+            "detail": {
+                "date": "2026-11-18T08:30:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "MANDARIN ORIENTAL SINGAPORE",
+                "information": "\u53c3\u52a0\u6469\u6839\u58eb\u4e39\u5229\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eTwenty-Fifth Annual Asia Pacific Summit\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-11-16T00:00:00+08:00",
+            "eventId": "InvMet-2330-20261116",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-12-10T00:25:02+08:00",
+            "updatedTs": "2026-12-09T17:00:25+08:00",
+            "detail": {
+                "date": "2026-11-16T09:00:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "Grand Hyatt Hong Kong",
+                "information": "\u53c3\u52a0\u6469\u6839\u5927\u901a\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eAPAC Technology, Innovation and Growth (TIG) Conference\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-10-15T00:00:00+08:00",
+            "eventId": "InvMet-2330-20261015",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-11-15T18:07:48+08:00",
+            "updatedTs": "2026-11-15T17:01:22+08:00",
+            "detail": {
+                "date": "2026-10-15T14:00:00+08:00",
+                "corpReviewId": "1",
+                "corpReviewName": "\u570b\u5167",
+                "place": "\u7dda\u4e0a\u6cd5\u8aaa\u6703",
+                "information": "\u672c\u516c\u53f8\u53ec\u958b\u6cd5\u4eba\u8aaa\u660e\u6703"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-16T00:00:00+08:00",
+            "eventId": "Div-2330-20261008",
+            "eventType": "dividend",
+            "eventTypeName": "\u9664\u6b0a\u606f",
+            "createdTs": "2026-12-10T00:25:01+08:00",
+            "updatedTs": "2026-12-09T17:00:17+08:00",
+            "detail": {
+                "exDate": "2026-09-16T00:00:00+08:00",
+                "payDate": "2026-10-08T00:00:00+08:00",
+                "stock": null,
+                "cash": "7.00"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-15T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260915",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-09-15T18:07:31+08:00",
+            "updatedTs": "2026-09-15T11:20:47+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-14T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260914",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-09-14T18:07:22+08:00",
+            "updatedTs": "2026-09-14T11:20:02+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-14T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260914",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-10-14T18:08:00+08:00",
+            "updatedTs": "2026-10-14T17:06:33+08:00",
+            "detail": {
+                "date": "2026-09-14T08:00:00+08:00",
+                "corpReviewId": "1",
+                "corpReviewName": "\u570b\u5167",
+                "place": "W Hotel Taipei",
+                "information": "\u53c3\u52a0\u745e\u9280\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eUBS Taiwan Summit 2026\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-11T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260911",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-09-11T18:07:22+08:00",
+            "updatedTs": "2026-09-11T11:20:04+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-10T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260910",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-09-10T18:08:03+08:00",
+            "updatedTs": "2026-09-10T11:20:04+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-09-08T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260908",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-10-08T18:07:54+08:00",
+            "updatedTs": "2026-10-08T17:00:14+08:00",
+            "detail": {
+                "date": "2026-09-08T23:10:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "Palace Hotel - San Francisco",
+                "information": "\u53c3\u52a0\u7f8e\u5546\u9ad8\u76db\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eGoldman Sachs Communacopia + Technology Conference 2026\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-08-24T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260824",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-09-24T18:07:49+08:00",
+            "updatedTs": "2026-09-24T17:07:01+08:00",
+            "detail": {
+                "date": "2026-08-24T21:30:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "Four Seasons Hotel Chicago",
+                "information": "\u53c3\u52a0\u300eJefferies 2026 Semiconductor, IT Hardware & Communications Technology Conference\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-07-16T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260716",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-08-16T18:07:18+08:00",
+            "updatedTs": "2026-08-16T17:01:11+08:00",
+            "detail": {
+                "date": "2026-07-16T14:00:00+08:00",
+                "corpReviewId": "1",
+                "corpReviewName": "\u570b\u5167",
+                "place": "\u53f0\u5317\u6587\u83ef\u6771\u65b9\u9152\u5e97B2\u6587\u83ef\u5ef3\uff08\u53f0\u5317\u5e02\u677e\u5c71\u5340\u6566\u5316\u5317\u8def158\u865f\uff09",
+                "information": "\u672c\u516c\u53f8\u53ec\u958b115\u5e74\u7b2c\u4e8c\u5b63\u6cd5\u4eba\u8aaa\u660e\u6703"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-06-11T00:00:00+08:00",
+            "eventId": "Div-2330-20260709",
+            "eventType": "dividend",
+            "eventTypeName": "\u9664\u6b0a\u606f",
+            "createdTs": "2026-12-10T00:25:01+08:00",
+            "updatedTs": "2026-12-09T17:00:17+08:00",
+            "detail": {
+                "exDate": "2026-06-11T00:00:00+08:00",
+                "payDate": "2026-07-09T00:00:00+08:00",
+                "stock": null,
+                "cash": "6.00"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-06-10T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260610",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-06-10T18:07:32+08:00",
+            "updatedTs": "2026-06-10T11:19:28+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-06-09T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260609",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-06-09T18:07:22+08:00",
+            "updatedTs": "2026-06-09T11:20:02+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-06-08T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260608",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-06-08T18:07:22+08:00",
+            "updatedTs": "2026-06-08T11:19:31+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-06-05T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260605",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-06-05T18:07:20+08:00",
+            "updatedTs": "2026-06-05T11:19:34+08:00"
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-06-04T00:00:00+08:00",
+            "eventId": "ShMet-2330-20260604",
+            "eventType": "shareHoldersMeeting",
+            "eventTypeName": "\u80a1\u6771\u6703",
+            "createdTs": "2026-07-04T18:07:20+08:00",
+            "updatedTs": "2026-07-04T17:02:57+08:00",
+            "detail": {
+                "date": "2026-06-04T09:00:00+08:00",
+                "place": "\u65b0\u7af9\u7e23\u7af9\u5317\u5e02\u5149\u660e\u516d\u8def\u6771\u4e00\u6bb5265\u865f3\u6a13(\u65b0\u7af9\u559c\u4f86\u767b\u5927\u98ef\u5e97)",
+                "startOfNonTransfer": "2026-04-06T00:00:00+08:00",
+                "endOfNonTransfer": "2026-06-04T00:00:00+08:00",
+                "startOfNonFinancing": null,
+                "endOfNonFinancing": null,
+                "startOfNonShort": "2026-03-26T00:00:00+08:00",
+                "endOfNonShort": "2026-03-31T00:00:00+08:00",
+                "lastTransferDate": "2026-04-02T00:00:00+08:00",
+                "lastPaybackDate": "2026-03-26T00:00:00+08:00",
+                "electSupervisor": "0",
+                "isElectSupervisor": false,
+                "electDirector": "0",
+                "isElectDirector": false,
+                "cash": "6.00",
+                "stock": null,
+                "fromRetainedEarning": null,
+                "fromCapitalReserve": "0.00",
+                "cashCapitalIncreaseK": null,
+                "subscriptionPrice": null,
+                "cashCapitalDecreaseK": null,
+                "capitalDecreaseRatio": null,
+                "reElectDirector": null,
+                "reElectSupervisor": null,
+                "byElectDirector": null,
+                "byElectSupervisor": null,
+                "reElectIndDirector": null,
+                "reElectIndSupervisor": null,
+                "byElectIndDirector": null,
+                "byElectIndSupervisor": null
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-05-29T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260529",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-06-29T18:07:21+08:00",
+            "updatedTs": "2026-06-29T17:00:54+08:00",
+            "detail": {
+                "date": "2026-05-29T08:30:00+08:00",
+                "corpReviewId": "1",
+                "corpReviewName": "\u570b\u5167",
+                "place": "\u53f0\u5317\u6587\u83ef\u6771\u65b9\u9152\u5e97",
+                "information": "\u53c3\u52a0\u6469\u6839\u58eb\u4e39\u5229\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eAsia AI Summit 2026\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-05-26T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260526",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-06-26T18:07:30+08:00",
+            "updatedTs": "2026-06-26T17:00:31+08:00",
+            "detail": {
+                "date": "2026-05-26T08:00:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "FOUR SEASONS HOTEL HONG KONG",
+                "information": "\u53c3\u52a0\u745e\u9280\u8b49\u5238\u6240\u8209\u8fa6\u4e4b\u300eAsian Investment Conference 2026\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-04-25T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260425",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-05-25T18:07:26+08:00",
+            "updatedTs": "2026-05-25T17:02:04+08:00",
+            "detail": {
+                "date": "2026-04-25T00:00:00+08:00",
+                "corpReviewId": "2",
+                "corpReviewName": "\u570b\u5916",
+                "place": "\u7f8e\u570b\u4e9e\u5229\u6851\u90a3\u5dde",
+                "information": "\u672c\u516c\u53f8\u8209\u8fa6\u300eTSMC 2026 Investor Day\u300f"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-04-16T00:00:00+08:00",
+            "eventId": "InvMet-2330-20260416",
+            "eventType": "earningsCall",
+            "eventTypeName": "\u6cd5\u8aaa\u6703",
+            "createdTs": "2026-05-16T18:07:19+08:00",
+            "updatedTs": "2026-05-16T17:04:32+08:00",
+            "detail": {
+                "date": "2026-04-16T14:00:00+08:00",
+                "corpReviewId": "1",
+                "corpReviewName": "\u570b\u5167",
+                "place": "\u7dda\u4e0a\u6cd5\u8aaa\u6703",
+                "information": "\u672c\u516c\u53f8115\u5e74\u7b2c\u4e00\u5b63\u6cd5\u4eba\u8aaa\u660e\u6703"
+            }
+        },
+        {
+            "symbol": "2330.TW",
+            "symbolName": "\u53f0\u7a4d\u96fb",
+            "exchange": "TAI",
+            "date": "2026-03-31T00:00:00+08:00",
+            "eventId": "StopLon-2330-20260331",
+            "eventType": "stopLon",
+            "eventTypeName": "\u505c\u5238",
+            "createdTs": "2026-03-31T18:07:21+08:00",
+            "updatedTs": "2026-03-31T11:19:42+08:00"
+        }
+    ],
+    "pagination": null
+}

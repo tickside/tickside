@@ -11,6 +11,19 @@ import type { Quote } from '@tickside/core/domain/quote'
 import type { MarketData } from './market-data'
 import { isoInZone } from './time'
 import { registerTools } from './tools'
+import {
+  dividendsSchema,
+  normalizeDividends,
+  normalizeMonthlyRevenue,
+  normalizePeRiver,
+  normalizeQuarterlyResults,
+  peRiverSchema,
+  revenuesSchema,
+} from '@tickside/core/data/sources/yahoo/fundamentals'
+import dividends2330 from '../../../packages/core/tests/fixtures/yahoo/dividends-2330.json'
+import river2330 from '../../../packages/core/tests/fixtures/yahoo/per-river-2330.json'
+import month2330 from '../../../packages/core/tests/fixtures/yahoo/revenues-month-2330.json'
+import quarter2330 from '../../../packages/core/tests/fixtures/yahoo/revenues-quarter-2330.json'
 
 const MONDAY_11AM = new Date('2026-12-07T11:00:00+08:00')
 
@@ -49,6 +62,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       options: { ok: false, reason: 'none' },
     }),
     optionsStructure: async () => null,
+    fundamentals: async () => ({}),
     institutionalHistory: async () => ({ reports: [], next: null }),
     putCallHistory: async () => ({ days: [], next: null }),
     majorHolders: async () => ({ weeks: [], next: null }),
@@ -912,5 +926,70 @@ describe('isoInZone', () => {
     const at = Date.parse('2026-07-01T14:30:00Z')
     expect(isoInZone(at, 'America/New_York')).toBe('2026-07-01T10:30:00-04:00')
     expect(isoInZone(at, 'Asia/Taipei')).toBe('2026-07-01T22:30:00+08:00')
+  })
+})
+
+describe('get_fundamentals', () => {
+  const fundamentals = vi.fn<MarketData['fundamentals']>(async () => ({
+    revenue: {
+      ok: true,
+      value: normalizeMonthlyRevenue(revenuesSchema.parse(month2330).data.result.revenues),
+    },
+    earnings: {
+      ok: true,
+      value: normalizeQuarterlyResults(revenuesSchema.parse(quarter2330).data.result.revenues),
+    },
+    dividends: {
+      ok: true,
+      value: normalizeDividends(dividendsSchema.parse(dividends2330), '2026-12-10'),
+    },
+    peRiver: { ok: true, value: normalizePeRiver(peRiverSchema.parse(river2330)) },
+    calendar: { ok: false, reason: '[yahoo] http: HTTP 503' },
+  }))
+
+  it('gives revenue in 億元 and changes in percent, within the asked limits', async () => {
+    const result = (
+      await call(fakeData({ fundamentals }), 'get_fundamentals', {
+        id: '2330',
+        months: 3,
+        payouts: 2,
+      })
+    ).json()
+    expect(fundamentals).toHaveBeenCalledWith('tse:2330', expect.arrayContaining(['revenue']))
+    expect(result.monthlyRevenue).toHaveLength(3)
+    // 586,890,319,000 元, +59.71 % (TWSE t187ap05_L agrees).
+    expect(result.monthlyRevenue[0]).toMatchObject({
+      month: '2026-10',
+      revenue億元: 5868.9,
+      yoyPercent: 59.71,
+    })
+    expect(result.quarterly[0]).toMatchObject({
+      quarter: '2026-Q3',
+      eps: 29.43,
+      epsYoyPercent: 68.75,
+      revenue億元: 14942.43,
+    })
+    expect(result.asOf).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/))
+    expect(result.dividends.payouts).toHaveLength(2)
+    // Announced for 2027-03-11: flagged, without a close or a yield yet.
+    expect(result.dividends.payouts[0]).toMatchObject({
+      upcoming: true,
+      previousClose: null,
+      cashYieldPercent: null,
+    })
+    expect(result.dividends.byPayYear[0]).toMatchObject({
+      year: '2027',
+      cash: 16,
+      cashYieldPercent: 0.75,
+    })
+    expect(result.peRiver.months).toHaveLength(12)
+    expect(result.peRiver.months.at(-1).bands).toHaveLength(6)
+    expect(result.unavailable).toEqual([{ part: 'calendar', reason: '[yahoo] http: HTTP 503' }])
+  })
+
+  it('refuses an index, which has no company history', async () => {
+    const result = await call(fakeData({ fundamentals }), 'get_fundamentals', { id: 'tse:t00' })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('基本面資料')
   })
 })

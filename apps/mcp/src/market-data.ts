@@ -30,6 +30,11 @@ import { fetchMarketOverview, type MarketOverview } from '@tickside/core/service
 import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes'
 import { fetchStockChips, type StockChips } from '@tickside/core/services/stock-chips'
 import {
+  fetchFundamentals,
+  type FundamentalPart,
+  type Fundamentals,
+} from '@tickside/core/services/fundamentals'
+import {
   fetchDistributionHistory,
   fetchMajorHolderHistory,
   type DistributionHistoryPage,
@@ -46,6 +51,8 @@ export interface MarketData {
   quotes(ids: readonly InstrumentId[]): Promise<QuoteBatch>
   overview(): Promise<MarketOverview>
   stockChips(id: InstrumentId, days: number): Promise<StockChips>
+  /** Yahoo's company history: revenue, EPS, dividends, events, P/E river. */
+  fundamentals(id: InstrumentId, parts: readonly FundamentalPart[]): Promise<Fundamentals>
   derivatives(commodity: FuturesCommodity, days: number): Promise<DerivativesPositioning>
   /** TXO structure for `date`, or the latest day TAIFEX has; about 600 KB per day fetched. */
   optionsStructure(date?: string): Promise<OptionsStructure | null>
@@ -137,6 +144,7 @@ export function liveMarketData(): MarketData {
   // TAIFEX downloads: post-close data, but today's arrives in the afternoon; keep it briefly.
   const derivatives = new Map<string, () => Promise<DerivativesPositioning>>()
   const options = new Map<string, () => Promise<OptionsStructure | null>>()
+  const fundamentalPages = new Map<string, () => Promise<Fundamentals>>()
   const institutionalPages = new Map<string, () => Promise<InstitutionalHistoryPage>>()
   const putCallPages = new Map<string, () => Promise<PutCallHistory>>()
   // Weekly data, published once a week: half a day is fresh enough.
@@ -165,6 +173,15 @@ export function liveMarketData(): MarketData {
     quotes: (ids) => fetchQuoteBatch(ids, undefined, { extendedHours: true }),
     overview: () => fetchMarketOverview(),
     stockChips: (id, days) => fetchStockChips(id, days, { shareholderTable }),
+    // Changes at most daily (revenue by the 10th, EPS quarterly); a failed part is kept briefly.
+    fundamentals: (id, parts) =>
+      memo(fundamentalPages, `${id}:${parts.join(',')}`, () =>
+        cached(
+          (result: Fundamentals) =>
+            Object.values(result).every((part) => part.ok) ? 6 * HOUR : DEGRADED_TTL,
+          () => fetchFundamentals(id, parts),
+        ),
+      )(),
     derivatives: (commodity, days) =>
       memo(derivatives, `${commodity}:${days}`, () =>
         cached(10 * MINUTE, () => fetchDerivativesPositioning({ commodity, days })),

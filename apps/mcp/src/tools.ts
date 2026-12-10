@@ -16,12 +16,14 @@ import {
 } from '@tickside/core/domain/instrument'
 import { MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
 import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
+import { FUNDAMENTAL_PARTS } from '@tickside/core/services/fundamentals'
 
 import { describeError, type MarketData } from './market-data'
 import { dateInZone, isoInZone } from './time'
 import {
   candlesView,
   fallbackView,
+  fundamentalsView,
   INDICATORS,
   instrumentView,
   marketStatusView,
@@ -98,13 +100,17 @@ export async function resolveIds(
 }
 
 /** One listed or OTC security (stock or ETF), or the tool's error for anything else. */
-async function listedSecurity(input: string, data: MarketData): Promise<InstrumentId | ToolResult> {
+async function listedSecurity(
+  input: string,
+  data: MarketData,
+  what = '集保資料',
+): Promise<InstrumentId | ToolResult> {
   const { ids, unknown } = await resolveIds([input], data)
   const id = ids[0]
   if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
   const venue = venueOf(id)
   if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
-    return fail(`${id} 沒有集保資料：只有上市、上櫃的個股與 ETF 有。`)
+    return fail(`${id} 沒有${what}：只有上市、上櫃的個股與 ETF 有。`)
   }
   return id
 }
@@ -287,6 +293,43 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         const id = await listedSecurity(input, data)
         if (typeof id !== 'string') return id
         return ok(majorHolderView(id, await data.majorHolders(id, to)))
+      }),
+  )
+
+  server.registerTool(
+    'get_fundamentals',
+    {
+      title: '基本面歷史',
+      description: `一檔台股（上市、上櫃個股與 ETF）的公司歷史：月營收（最多 60 個月，含月增、年增、累計）、單季 EPS 與營收（最多 20 季）、股利（每次配息配股與依發放年度的彙總，最早到 1990 年代，含殖利率與填息天數）、公司行事曆（除權息、法說會、股東會、停券）、本益比河流（近 12 個月的均價、近四季 EPS 與 6 條本益比倍數的價格）。ETF 只有股利、行事曆與河流的價格。資料來自 Yahoo 股市，美股沒有。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('台股 id 或代號'),
+        parts: z
+          .array(z.enum(FUNDAMENTAL_PARTS))
+          .min(1)
+          .optional()
+          .describe(
+            '要哪些部分：revenue 月營收、earnings 單季 EPS、dividends 股利、calendar 行事曆、peRiver 本益比河流；省略時全部',
+          ),
+        months: z.number().int().min(1).max(60).default(13).describe('月營收回傳幾個月'),
+        quarters: z.number().int().min(1).max(20).default(8).describe('單季資料回傳幾季'),
+        payouts: z
+          .number()
+          .int()
+          .min(1)
+          .max(80)
+          .default(12)
+          .describe('股利回傳幾筆（每次發放與年度彙總各自計算）'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input, parts, months, quarters, payouts }) =>
+      run(async () => {
+        const id = await listedSecurity(input, data, '基本面資料')
+        if (typeof id !== 'string') return id
+        const wanted = [...new Set(parts ?? FUNDAMENTAL_PARTS)].toSorted()
+        const result = await data.fundamentals(id, wanted)
+        const asOf = dateInZone(now().getTime(), MARKETS.tse.timeZone)
+        return ok(fundamentalsView(id, result, { months, quarters, payouts }, asOf))
       }),
   )
 

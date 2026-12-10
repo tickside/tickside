@@ -626,6 +626,35 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
   - 賣超分點的 `volume` 是正數（賣超量）；tickside 一律換成「淨額 = 買 − 賣」，賣超為負。
   - 集中度的分母用 Yahoo 日 K 的成交量（張），在 `services/stock-chips.ts` 組合；12/04 的 2330 算出 −8.27%，和 Yahoo 的 `tradeVolumeRate` 0.0827 一致（Yahoo 不帶正負號）。
 
+## 13. 公司歷史：Yahoo `revenues`、`dividendsByYear`、`symbolCalendars`、`perRiver`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.revenues;period=month;symbol=2330.TW
+GET …/StockServices.revenues;period=quarter;symbol=2330.TW
+GET …/StockServices.dividendsByYear;symbol=2330.TW
+GET …/StockServices.symbolCalendars;symbol=2330.TW
+GET …/StockServices.perRiver;symbol=2330.TW
+```
+
+- **誰在用**：tickside（core `data/sources/yahoo/fundamentals.ts`，[ADR 0019](../decisions/0019-company-history-from-yahoo.md)）。非官方端點，從 Yahoo 前端程式找到；只支援台股（美股 `revenues` 回 404、`symbolCalendars` 回空，frontier §2.3）。
+- **涵蓋** [已驗證 2026-12-10 11:40，8 檔，都是 HTTP 200]：上市（2330）、上櫃（6488）、金融（2881）、KY（8466）五個端點都有資料。ETF（0050、00878）的 `revenues` 是空陣列，股利與行事曆有，`perRiver` 沒有倍數線（`pers` 是 null）。剛上市的 7823 只有 11 個月營收、沒有股利。虧損的 6550 沒有股利，`perRiver` 沒有倍數線、`avgPrice` 有 null、`epsAcc4Q` 是負數。
+- **`revenues`**：`data.result.revenues[]`，新到舊。數字都是字串，百分比是百分數（`"59.71"`）。
+  - 月：60 個月，`date` 是月初（`2026-10-01T00:00:00+08:00`）；`revenue`（元）、`revenueAcc`（累計）、`revenueMoM`、`revenueQoQ`、`revenueYoY`、`revenueYoYAcc`；`lastYear` 是去年同月的同組欄位；`eps` 在月資料裡是 `"0.00"`，不用。[已驗證 2026-12-08] 2330 10 月 586,890,319,000 元、年增 59.71%，與證交所 `t187ap05_L` 相同。
+  - 季：20 季，`date` 是季末月的月初（`2026-09-01` 是 Q3）；`eps` 是**單季**，不是累計：2026 Q1–Q3 為 22.08、27.25、29.43，合計 78.76，證交所 `t187ap14_L` 的累計 78.75（四捨五入差）。
+  - 各檔的最新月份不同：12/10 時 2330 到 10 月、6488 與 7823 已有 11 月（月營收在次月 10 日前公布）。
+  - 金融股的 `revenue` 是淨收益，季增可能很大（2881 去年同季的季增 3185%）。
+- **`dividendsByYear`**：`dividendByYear[]`，新到舊，2330 有 68 列，回到 1992 年。三種列：
+  - `recordType: "YEAR"` 而且沒有 `exDate`：年度彙總，通常是一年配多次的那幾年（也有沒配息的年度：2881 的 `yearBySort` 2009、`cash` 是 `"-"`），`yearBySort` 是**現金發放年度**（2330 的 2026 Q2 在 2026-12-10 除息、2027-01-07 發放，算進 2027），`exDividend.cash`、`exRight.stock`、`ytmCashByExDate`（殖利率，百分數）。
+  - `"SUB"`：一次發放。`year`（所屬年度）、`period`（`FY`、`H1`、`H2`、`Q1`…`Q4`）、`exDate`、`exDatePreviousClose`（`{raw}`，早年是 `"-"`）、`exDividend`（`cash`、`cashPayDate`、`date` 除息日、`recoveryDays` 填息天數、`recoveryExpired`）、`exRight`（`stock`、`stockPayDate`、`date` 除權日、`fromCapitalReserve`、`fromRetainedEarning`）。
+  - `"YEAR"` 而且有 `exDate`：一年只配一次，同時是彙總與發放。
+  - 配股與配息的日期可以不同：2881 2024 年度配息 2025-07-01 除息、配股 0.25 元 2025-09-25 除權。`stock` 的單位是元（以面額計）。
+  - [已驗證 2026-12-10，審查時用證交所 STOCK_DAY 核對] **`exDatePreviousClose` 是列上 `exDate` 前一個交易日的收盤，`exDate` 是兩個日期裡較晚的那個**：2881 2024 年度的 `exDatePreviousClose` 是 89（09/24，除權前），除息前（06/30）是 87.30；`ytmCashByExDate` 4.87 卻是 4.25 ÷ 87.30，用的是除息前收盤。2023 年度同樣。所以兩個日期不同時，core 不採用這個收盤（`previousClose` 為 null），殖利率照用。
+  - **已公告、還沒除息的列**：`exDatePreviousClose` 與 `ytmCashByExDate` 是錄製當時的最新收盤與以它算的殖利率（2330 2026 Q3 除息日 2027-03-11，`exDatePreviousClose` 2120），`isUpcoming` 卻是 false，不可靠。core 依日期自己判斷 `upcoming`，這時不給收盤與殖利率。
+  - [推論] `recoveryDays` 是除息後回到除息前收盤的交易日數，null 是還沒填息；`recoveryExpired` 的意思沒有查證。
+- **`symbolCalendars`**：`calendars[]` 最多 30 筆，新到舊，`pagination` 是 null。`eventType`：`dividend`（`detail` 有 `exDate`、`payDate`、`cash`、`stock`）、`earningsCall`（`date` 含時刻、`corpReviewName` 國內／國外、`place`、`information`）、`shareHoldersMeeting`（`date`、`place`、`startOfNonTransfer`／`endOfNonTransfer` 停止過戶）、`stopLon`（停券：停止融券賣出，通常在股東會與除權息前後；沒有 `detail`）。2330 的 30 筆裡有 13 筆停券。
+- **`perRiver`**：`date`（`2022/01`…`2026/12`，舊到新，60 個月）、`avgPrice`（月均價）、`epsAcc4Q`（近四季 EPS）、`pers`（6 個倍數，例如 12.5 … 34.9）、`"0"`…`"5"`（各倍數的價格，等於倍數 × 近四季 EPS：12.5 × 23.01 ≈ 287.63）。都是字串。近四季 EPS 不是正數或資料不夠時，`pers` 是 null，也沒有 `"0"`…`"5"`。
+- 資料量：月營收約 29 KB、季 9 KB、股利 7–31 KB、行事曆 12 KB、河流 5 KB。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |

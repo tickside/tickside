@@ -46,6 +46,8 @@ import {
 } from '@tickside/core/services/institutional-totals'
 import type { ReportPeriod } from '@tickside/core/domain/report-periods'
 import type { BrokerChips, StockChips } from '@tickside/core/services/stock-chips'
+import type { Fundamentals } from '@tickside/core/services/fundamentals'
+import type { CompanyEvent } from '@tickside/core/domain/fundamentals'
 import type { FuturesGroupSummary, OptionsGroupBias } from '@tickside/core/compute/derivatives'
 
 import { dateInZone, isoInZone } from './time'
@@ -823,5 +825,148 @@ export function distributionHistoryView(id: InstrumentId, page: DistributionHist
     })),
     missingWeeks: page.missing,
     next: page.next,
+  }
+}
+
+const 億 = (value: number | null): number | null => round(value === null ? null : value / 1e8, 2)
+
+const EVENT_KIND: Record<CompanyEvent['kind'], string> = {
+  dividend: '除權息',
+  'earnings-call': '法說會',
+  'shareholders-meeting': '股東會',
+  'stop-lending': '停券（停止融券賣出）',
+  other: '其他',
+}
+
+function eventView(event: CompanyEvent) {
+  switch (event.kind) {
+    case 'dividend':
+      return {
+        date: event.date,
+        kind: EVENT_KIND.dividend,
+        cash: event.cash,
+        stock: event.stock,
+        payDate: event.payDate,
+      }
+    case 'earnings-call':
+      return {
+        date: event.date,
+        kind: EVENT_KIND['earnings-call'],
+        at: event.at,
+        scope: event.scope,
+        place: event.place,
+        information: event.information,
+      }
+    case 'shareholders-meeting':
+      return {
+        date: event.date,
+        kind: EVENT_KIND['shareholders-meeting'],
+        at: event.at,
+        place: event.place,
+        noTransfer: event.noTransfer,
+      }
+    case 'stop-lending':
+      return { date: event.date, kind: EVENT_KIND['stop-lending'] }
+    default:
+      return { date: event.date, kind: event.label }
+  }
+}
+
+export interface FundamentalsLimits {
+  months: number
+  quarters: number
+  payouts: number
+}
+
+export function fundamentalsView(
+  id: InstrumentId,
+  f: Fundamentals,
+  limits: FundamentalsLimits,
+  asOf: string,
+) {
+  const unavailable = Object.entries(f).flatMap(([part, result]) =>
+    result.ok ? [] : [{ part, reason: result.reason }],
+  )
+  const river = f.peRiver?.ok ? f.peRiver.value : null
+  const riverMonths = river ? Math.min(12, river.months.length) : 0
+  return {
+    id,
+    asOf,
+    source: 'Yahoo 股市（非官方端點）',
+    units: {
+      revenue億元: '新台幣億元',
+      Percent: '百分比，例如 59.71 是 +59.71%',
+      eps: '元／股，單季（不是累計）',
+      cash: '現金股利，元／股',
+      stock: '股票股利，元／股（以面額計；面額 10 元時 1 元 = 每千股配 100 股）',
+    },
+    ...(f.revenue?.ok
+      ? {
+          monthlyRevenue: f.revenue.value.slice(0, limits.months).map((m) => ({
+            month: m.month,
+            revenue億元: 億(m.revenue),
+            momPercent: percent(m.mom),
+            yoyPercent: percent(m.yoy),
+            ytd億元: 億(m.ytd),
+            ytdYoyPercent: percent(m.ytdYoy),
+          })),
+        }
+      : {}),
+    ...(f.earnings?.ok
+      ? {
+          quarterly: f.earnings.value.slice(0, limits.quarters).map((q) => ({
+            quarter: q.quarter,
+            eps: q.eps,
+            epsQoqPercent: percent(q.epsQoq),
+            epsYoyPercent: percent(q.epsYoy),
+            revenue億元: 億(q.revenue),
+            revenueYoyPercent: percent(q.revenueYoy),
+          })),
+        }
+      : {}),
+    ...(f.dividends?.ok
+      ? {
+          dividends: {
+            byPayYear: f.dividends.value.years.slice(0, limits.payouts).map((y) => ({
+              year: y.year,
+              cash: y.cash,
+              stock: y.stock,
+              cashYieldPercent: percent(y.cashYield),
+            })),
+            payouts: f.dividends.value.payouts.slice(0, limits.payouts).map((p) => ({
+              fiscalYear: p.fiscalYear,
+              period: p.period,
+              upcoming: p.upcoming,
+              cash: p.cash?.amount ?? null,
+              cashExDate: p.cash?.exDate ?? null,
+              cashPayDate: p.cash?.payDate ?? null,
+              recoveryDays: p.cash?.recoveryDays ?? null,
+              stock: p.stock?.amount ?? null,
+              stockExDate: p.stock?.exDate ?? null,
+              previousClose: p.previousClose,
+              cashYieldPercent: percent(p.cashYield),
+            })),
+          },
+        }
+      : {}),
+    ...(f.calendar?.ok ? { events: f.calendar.value.map(eventView) } : {}),
+    ...(river
+      ? {
+          peRiver: {
+            multiples: river.multiples,
+            months: river.months.slice(-riverMonths).map((month, k) => {
+              const i = river.months.length - riverMonths + k
+              return {
+                month,
+                avgPrice: river.avgPrice[i] ?? null,
+                eps4q: river.eps4q[i] ?? null,
+                bands: river.bands.map((band) => band[i] ?? null),
+              }
+            }),
+          },
+        }
+      : {}),
+    ...(unavailable.length > 0 ? { unavailable } : {}),
+    note: '各清單由新到舊（peRiver 由舊到新，最近 12 個月；最後一個月還沒過完，avgPrice 是月初到今天的均價）。月營收在次月 10 日前公布，所以最新一個月可能還是上上個月。空陣列表示沒有這種資料（ETF 沒有營收與 EPS；新上市或沒配過股利的公司沒有股利），不是錯誤；失敗的部分列在 unavailable。upcoming 為 true 的股利已公告、除權息日在 asOf 之後：previousClose、cashYieldPercent、recoveryDays 都還沒有。股利依現金發放年度彙總（byPayYear），去年度第四季的股利會算在今年；發放年度在 asOf 之後或還沒過完的彙總可能不完整，也可能含還沒除息的金額。previousClose 是除息日前一個交易日的收盤；配股與配息不同天時，來源只給除權日前的收盤，這裡就是 null。recoveryDays 是除息後幾個交易日回到除息前收盤（填息），null 表示還沒填息或來源沒有。peRiver 的 bands 對應 multiples（本益比倍數）× 近四季 EPS；近四季 EPS 不是正數時沒有 bands。金融股的「營收」是淨收益，季增年增可能很大。',
   }
 }

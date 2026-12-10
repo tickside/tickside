@@ -1,0 +1,765 @@
+{
+    "dividendByYear": [
+        {
+            "exDate": "2026-07-01T00:00:00+08:00",
+            "year": "2025",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "4.25",
+            "isUpcoming": false,
+            "ytmCashByExDate": "3.28",
+            "ytmCashAccByPayDateY": "3.28",
+            "exDatePreviousClose": {
+                "fmt": "129.5",
+                "raw": "129.5",
+                "sort": 129.5
+            },
+            "exDividend": {
+                "cash": "4.25",
+                "cashPayDate": "2026-07-31T00:00:00+08:00",
+                "cashPayYear": "2026",
+                "date": "2026-07-01T00:00:00+08:00",
+                "recoveryDays": "18",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2026",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2025-09-25T00:00:00+08:00",
+            "year": "2024",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "4.50",
+            "isUpcoming": false,
+            "ytmCashByExDate": "4.87",
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "89.0",
+                "raw": "89",
+                "sort": 89
+            },
+            "exDividend": {
+                "cash": "4.25",
+                "cashPayDate": "2025-07-31T00:00:00+08:00",
+                "cashPayYear": "2025",
+                "date": "2025-07-01T00:00:00+08:00",
+                "recoveryDays": "32",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2025-09-25T00:00:00+08:00",
+                "fromCapitalReserve": "0.25",
+                "fromRetainedEarning": "0",
+                "stock": "0.25",
+                "stockPayDate": "2025-11-14T00:00:00+08:00",
+                "stockPayYear": "2025",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2025",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2024-09-09T00:00:00+08:00",
+            "year": "2023",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "3.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "2.78",
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "92.5",
+                "raw": "92.5",
+                "sort": 92.5
+            },
+            "exDividend": {
+                "cash": "2.50",
+                "cashPayDate": "2024-08-21T00:00:00+08:00",
+                "cashPayYear": "2024",
+                "date": "2024-07-19T00:00:00+08:00",
+                "recoveryDays": "19",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2024-09-09T00:00:00+08:00",
+                "fromCapitalReserve": "0.5",
+                "fromRetainedEarning": "0",
+                "stock": "0.50",
+                "stockPayDate": "2024-10-15T00:00:00+08:00",
+                "stockPayYear": "2024",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2024",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2023-09-04T00:00:00+08:00",
+            "year": "2022",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "2.31",
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "64.8",
+                "raw": "64.8",
+                "sort": 64.8
+            },
+            "exDividend": {
+                "cash": "1.50",
+                "cashPayDate": "2023-08-18T00:00:00+08:00",
+                "cashPayYear": "2023",
+                "date": "2023-07-20T00:00:00+08:00",
+                "recoveryDays": "6",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2023-09-04T00:00:00+08:00",
+                "fromCapitalReserve": "0.5",
+                "fromRetainedEarning": "0",
+                "stock": "0.50",
+                "stockPayDate": "2023-10-13T00:00:00+08:00",
+                "stockPayYear": "2023",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2023",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2022-09-22T00:00:00+08:00",
+            "year": "2021",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "4.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "5.91",
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "56.5",
+                "raw": "56.5",
+                "sort": 56.5
+            },
+            "exDividend": {
+                "cash": "3.50",
+                "cashPayDate": "2022-08-25T00:00:00+08:00",
+                "cashPayYear": "2022",
+                "date": "2022-07-27T00:00:00+08:00",
+                "recoveryDays": "12",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2022-09-22T00:00:00+08:00",
+                "fromCapitalReserve": "0.5",
+                "fromRetainedEarning": "0",
+                "stock": "0.50",
+                "stockPayDate": "2022-10-31T00:00:00+08:00",
+                "stockPayYear": "2022",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2022",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2021-09-06T00:00:00+08:00",
+            "year": "2020",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "4.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "3.53",
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "84.8",
+                "raw": "84.8",
+                "sort": 84.8
+            },
+            "exDividend": {
+                "cash": "3.00",
+                "cashPayDate": "2021-08-24T00:00:00+08:00",
+                "cashPayYear": "2021",
+                "date": "2021-07-26T00:00:00+08:00",
+                "recoveryDays": "27",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2021-09-06T00:00:00+08:00",
+                "fromCapitalReserve": "1",
+                "fromRetainedEarning": "0",
+                "stock": "1.00",
+                "stockPayDate": "2021-10-29T00:00:00+08:00",
+                "stockPayYear": "2021",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2021",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2020-07-01T00:00:00+08:00",
+            "year": "2019",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "4.56",
+            "ytmCashAccByPayDateY": "4.56",
+            "exDatePreviousClose": {
+                "fmt": "43.90",
+                "raw": "43.9",
+                "sort": 43.9
+            },
+            "exDividend": {
+                "cash": "2.00",
+                "cashPayDate": "2020-07-28T00:00:00+08:00",
+                "cashPayYear": "2020",
+                "date": "2020-07-01T00:00:00+08:00",
+                "recoveryDays": "93",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2020",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2019-07-04T00:00:00+08:00",
+            "year": "2018",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "4.34",
+            "ytmCashAccByPayDateY": "4.34",
+            "exDatePreviousClose": {
+                "fmt": "46.10",
+                "raw": "46.1",
+                "sort": 46.1
+            },
+            "exDividend": {
+                "cash": "2.00",
+                "cashPayDate": "2019-08-08T00:00:00+08:00",
+                "cashPayYear": "2019",
+                "date": "2019-07-04T00:00:00+08:00",
+                "recoveryDays": "98",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2019",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2018-06-26T00:00:00+08:00",
+            "year": "2017",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.30",
+            "isUpcoming": false,
+            "ytmCashByExDate": "4.32",
+            "ytmCashAccByPayDateY": "4.32",
+            "exDatePreviousClose": {
+                "fmt": "53.2",
+                "raw": "53.2",
+                "sort": 53.2
+            },
+            "exDividend": {
+                "cash": "2.30",
+                "cashPayDate": "2018-07-23T00:00:00+08:00",
+                "cashPayYear": "2018",
+                "date": "2018-06-26T00:00:00+08:00",
+                "recoveryDays": "659",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2018",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2017-07-03T00:00:00+08:00",
+            "year": "2016",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "4.13",
+            "ytmCashAccByPayDateY": "4.13",
+            "exDatePreviousClose": {
+                "fmt": "48.45",
+                "raw": "48.45",
+                "sort": 48.45
+            },
+            "exDividend": {
+                "cash": "2.00",
+                "cashPayDate": "2017-07-28T00:00:00+08:00",
+                "cashPayYear": "2017",
+                "date": "2017-07-03T00:00:00+08:00",
+                "recoveryDays": "44",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2017",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2016-06-27T00:00:00+08:00",
+            "year": "2015",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": "5.24",
+            "ytmCashAccByPayDateY": "5.24",
+            "exDatePreviousClose": {
+                "fmt": "36.70",
+                "raw": "36.7",
+                "sort": 36.7
+            },
+            "exDividend": {
+                "cash": "2.00",
+                "cashPayDate": "2016-07-21T00:00:00+08:00",
+                "cashPayYear": "2016",
+                "date": "2016-06-27T00:00:00+08:00",
+                "recoveryDays": "14",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2016",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2015-06-30T00:00:00+08:00",
+            "year": "2014",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "3.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "62.7",
+                "raw": "62.7",
+                "sort": 62.7
+            },
+            "exDividend": {
+                "cash": "3.00",
+                "cashPayDate": "2015-07-24T00:00:00+08:00",
+                "cashPayYear": "2015",
+                "date": "2015-06-30T00:00:00+08:00",
+                "recoveryDays": "1424",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2015",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2014-06-23T00:00:00+08:00",
+            "year": "2013",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.50",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.50",
+                "cashPayDate": "2014-07-30T00:00:00+08:00",
+                "cashPayYear": "2014",
+                "date": "2014-06-23T00:00:00+08:00",
+                "recoveryDays": "12",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2014",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2013-07-01T00:00:00+08:00",
+            "year": "2012",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.00",
+                "cashPayDate": "2013-07-26T00:00:00+08:00",
+                "cashPayYear": "2013",
+                "date": "2013-07-01T00:00:00+08:00",
+                "recoveryDays": "10",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2013",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2012-08-09T00:00:00+08:00",
+            "year": "2011",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.4981",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "0.9987",
+                "cashPayDate": "2012-09-05T00:00:00+08:00",
+                "cashPayYear": "2012",
+                "date": "2012-08-09T00:00:00+08:00",
+                "recoveryDays": "30",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2012-08-09T00:00:00+08:00",
+                "fromCapitalReserve": "0",
+                "fromRetainedEarning": "0.499369",
+                "stock": "0.4994",
+                "stockPayDate": "2012-09-21T00:00:00+08:00",
+                "stockPayYear": "2012",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2012",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2011-08-17T00:00:00+08:00",
+            "year": "2010",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.4984",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "0.9989",
+                "cashPayDate": "2011-09-09T00:00:00+08:00",
+                "cashPayYear": "2011",
+                "date": "2011-08-17T00:00:00+08:00",
+                "recoveryDays": "717",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2011-08-17T00:00:00+08:00",
+                "fromCapitalReserve": "0",
+                "fromRetainedEarning": "0.499457",
+                "stock": "0.4995",
+                "stockPayDate": "2011-09-30T00:00:00+08:00",
+                "stockPayYear": "2011",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2011",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2010-08-11T00:00:00+08:00",
+            "year": "2009",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "2.4973",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.9979",
+                "cashPayDate": "2010-09-01T00:00:00+08:00",
+                "cashPayYear": "2010",
+                "date": "2010-08-11T00:00:00+08:00",
+                "recoveryDays": "174",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": {
+                "date": "2010-08-11T00:00:00+08:00",
+                "fromCapitalReserve": "0",
+                "fromRetainedEarning": "0.499464",
+                "stock": "0.4995",
+                "stockPayDate": "2010-09-21T00:00:00+08:00",
+                "stockPayYear": "2010",
+                "recoveryDays": null,
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "yearBySort": "2010",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": null,
+            "year": "2009",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "0.00",
+            "isUpcoming": null,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": null,
+            "exDividend": {
+                "cash": "-",
+                "cashPayDate": null,
+                "cashPayYear": null,
+                "date": null,
+                "recoveryDays": null,
+                "recoveryExpired": null,
+                "isUpcoming": null
+            },
+            "exRight": {
+                "date": null,
+                "fromCapitalReserve": null,
+                "fromRetainedEarning": null,
+                "stock": "-",
+                "stockPayDate": null,
+                "stockPayYear": null,
+                "recoveryDays": null,
+                "recoveryExpired": null,
+                "isUpcoming": null
+            },
+            "yearBySort": "2009",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2008-07-03T00:00:00+08:00",
+            "year": "2007",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.50",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.50",
+                "cashPayDate": "2008-07-31T00:00:00+08:00",
+                "cashPayYear": "2008",
+                "date": "2008-07-03T00:00:00+08:00",
+                "recoveryDays": "209",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2008",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2007-07-19T00:00:00+08:00",
+            "year": "2006",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.00",
+                "cashPayDate": "2007-08-14T00:00:00+08:00",
+                "cashPayYear": "2007",
+                "date": "2007-07-19T00:00:00+08:00",
+                "recoveryDays": "3",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2007",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2006-07-20T00:00:00+08:00",
+            "year": "2005",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.15",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.15",
+                "cashPayDate": "2006-08-10T00:00:00+08:00",
+                "cashPayYear": "2006",
+                "date": "2006-07-20T00:00:00+08:00",
+                "recoveryDays": "42",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2006",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2005-07-21T00:00:00+08:00",
+            "year": "2004",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.70",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.70",
+                "cashPayDate": null,
+                "cashPayYear": "2005",
+                "date": "2005-07-21T00:00:00+08:00",
+                "recoveryDays": "195",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2005",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2004-07-21T00:00:00+08:00",
+            "year": "2003",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.5951",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.5951",
+                "cashPayDate": "2004-08-10T00:00:00+08:00",
+                "cashPayYear": "2004",
+                "date": "2004-07-21T00:00:00+08:00",
+                "recoveryDays": "23",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2004",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2003-07-22T00:00:00+08:00",
+            "year": "2002",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.1979",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.1979",
+                "cashPayDate": "2003-08-12T00:00:00+08:00",
+                "cashPayYear": "2003",
+                "date": "2003-07-22T00:00:00+08:00",
+                "recoveryDays": "3",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2003",
+            "recordType": "YEAR"
+        },
+        {
+            "exDate": "2002-06-20T00:00:00+08:00",
+            "year": "2001",
+            "period": "FY",
+            "symbol": "2881",
+            "totalDividend": "1.00",
+            "isUpcoming": false,
+            "ytmCashByExDate": null,
+            "ytmCashAccByPayDateY": null,
+            "exDatePreviousClose": {
+                "fmt": "-",
+                "raw": "-",
+                "sort": null
+            },
+            "exDividend": {
+                "cash": "1.00",
+                "cashPayDate": "2002-07-12T00:00:00+08:00",
+                "cashPayYear": "2002",
+                "date": "2002-06-20T00:00:00+08:00",
+                "recoveryDays": "3",
+                "recoveryExpired": false,
+                "isUpcoming": false
+            },
+            "exRight": null,
+            "yearBySort": "2002",
+            "recordType": "YEAR"
+        }
+    ]
+}

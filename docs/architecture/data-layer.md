@@ -14,7 +14,8 @@ packages/core/src/data/
     mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts（台股報價的備援、盤後零股）
     yahoo/           Yahoo 股市：client.ts（yahooLimiter、{raw} 數字解析）、
                      stock-list.ts（台股、期貨、美股報價）、chart.ts（各市場 K 線）、
-                     autocomplete.ts（美股搜尋）
+                     autocomplete.ts（美股搜尋）、fundamentals.ts（月營收、單季 EPS、股利、
+                     公司行事曆、本益比河流，ADR 0019）
     twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）
     tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）
 ```

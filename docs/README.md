@@ -45,6 +45,7 @@
 | [0016](decisions/0016-us-extended-hours.md) | 美股延長時段：多段時段、報價分開、選用的 Nasdaq 權限 | accepted（owner），部分 provisional |
 | [0017](decisions/0017-detail-dual-zone-registry.md) | 詳情頁改為上下雙區，分頁依商品類型登記 | accepted（owner）＋ provisional |
 | [0018](decisions/0018-taiwan-quotes-from-yahoo.md) | 台股報價改以 Yahoo 為主，MIS 降為備援 | provisional |
+| [0019](decisions/0019-company-history-from-yahoo.md) | 公司歷史（營收、EPS、股利、行事曆、河流）只用 Yahoo | provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

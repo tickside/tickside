@@ -103,3 +103,127 @@ export function exRightsLabel(event: ExRightsEvent): string {
   if (cash && rights) return '除權息'
   return rights ? '除權' : '除息'
 }
+
+/*
+ * Company history from Yahoo (data-sources §13): monthly revenue, quarterly earnings, dividends,
+ * the company calendar and the P/E river. Taiwan securities only; ratios are fractions
+ * (0.5971 for +59.71 %), money in NT$.
+ */
+
+/** One month's revenue as reported (consolidated where the company reports so). */
+export interface MonthlyRevenue {
+  /** `YYYY-MM`. */
+  month: string
+  revenue: number
+  /** Year to date, including this month. */
+  ytd: number | null
+  mom: number | null
+  yoy: number | null
+  ytdYoy: number | null
+}
+
+/** One quarter's revenue and EPS. EPS is the quarter's own, not cumulative. */
+export interface QuarterlyResult {
+  /** `YYYY-Qn`. */
+  quarter: string
+  revenue: number | null
+  revenueQoq: number | null
+  revenueYoy: number | null
+  eps: number | null
+  epsQoq: number | null
+  epsYoy: number | null
+}
+
+/**
+ * One distribution: a cash dividend, a stock dividend, or both (their ex dates can differ).
+ * `stock` is in NT$ per share at par (1 元 = 100 shares per 1,000), as companies announce it.
+ */
+export interface DividendPayout {
+  /** The fiscal year it is paid from, and its period: `FY`, `H1`, `H2`, `Q1`…`Q4`. */
+  fiscalYear: string
+  period: string
+  /** Its (first) ex date is after the day it was read: announced, not yet ex. */
+  upcoming: boolean
+  cash: {
+    amount: number
+    exDate: string
+    payDate: string | null
+    /**
+     * Trading days until the price regained the close before the ex date (填息); `null` while
+     * it has not. [Inference] `recoveryExpired` marks one Yahoo stopped counting.
+     */
+    recoveryDays: number | null
+    recoveryExpired: boolean
+  } | null
+  stock: { amount: number; exDate: string; payDate: string | null } | null
+  /**
+   * The close on the trading day before the cash ex date. `null` while upcoming, for older years
+   * the source lacks, and when the stock goes ex later than the cash: Yahoo's close is then the
+   * one before the stock ex date (data-sources §13).
+   */
+  previousClose: number | null
+  /** The cash dividend over the close before its ex date (Yahoo's figure); `null` while upcoming. */
+  cashYield: number | null
+}
+
+/** Dividends summed by the year the cash is paid in, as Yahoo groups them. */
+export interface DividendYear {
+  year: string
+  cash: number | null
+  stock: number | null
+  /** The year's cash over each payout's previous close, summed. */
+  cashYield: number | null
+}
+
+export interface DividendHistory {
+  /** Newest first. */
+  payouts: DividendPayout[]
+  /** Newest first. */
+  years: DividendYear[]
+}
+
+/** A dated company event. Dates are `YYYY-MM-DD`, times ISO with offset. */
+export type CompanyEvent =
+  | {
+      kind: 'dividend'
+      date: string
+      exDate: string | null
+      payDate: string | null
+      cash: number | null
+      stock: number | null
+    }
+  | {
+      kind: 'earnings-call'
+      date: string
+      at: string | null
+      /** 國內 or 國外, as the source says. */
+      scope: string | null
+      place: string | null
+      information: string | null
+    }
+  | {
+      kind: 'shareholders-meeting'
+      date: string
+      at: string | null
+      place: string | null
+      /** Book closure (停止過戶), `YYYY-MM-DD`. */
+      noTransfer: { from: string; to: string } | null
+    }
+  /** 停券: margin short selling (融券賣出) stops from this day. */
+  | { kind: 'stop-lending'; date: string }
+  | { kind: 'other'; date: string; label: string }
+
+/**
+ * Monthly average price against six P/E multiples of the trailing four quarters' EPS. Without a
+ * positive EPS (losses, a new listing, an ETF) there are no multiples, only prices and EPS.
+ */
+export interface PeRiver {
+  /** `YYYY-MM`, oldest first. */
+  months: string[]
+  avgPrice: (number | null)[]
+  eps4q: (number | null)[]
+  /** Ascending, e.g. 12.5 … 34.9; empty without bands. */
+  multiples: number[]
+  /** One price series per multiple, aligned with `months`. */
+  bands: (number | null)[][]
+}

@@ -20,6 +20,13 @@ import { fetchTaifexPutCallRatio } from './taifex/put-call-ratio'
 import { createTdccQuerySession } from './tdcc/query'
 import { fetchYahooHolderStats } from './yahoo/holder-stats'
 import {
+  fetchYahooCalendar,
+  fetchYahooDividends,
+  fetchYahooMonthlyRevenue,
+  fetchYahooPeRiver,
+  fetchYahooQuarterlyResults,
+} from './yahoo/fundamentals'
+import {
   fetchTwseInstitutionalSpan,
   fetchTwseInstitutionalTotals,
 } from './twse/institutional-totals'
@@ -371,4 +378,36 @@ describe('shareholder history (Yahoo holderStats, TDCC qryStock)', () => {
     const tdcc = await session.query('2330', '2025-12-12')
     expect(tdcc?.levels[14]).toMatchObject({ holders: 1529, ratio: 0.8646 })
   }, 60_000)
+})
+
+describe('company history (Yahoo revenues, dividendsByYear, symbolCalendars, perRiver)', () => {
+  it('gives five years of revenue and EPS, dividends, events and a P/E river for 2330', async () => {
+    const [months, quarters, dividends, events, river] = await Promise.all([
+      fetchYahooMonthlyRevenue('tse:2330'),
+      fetchYahooQuarterlyResults('tse:2330'),
+      fetchYahooDividends('tse:2330'),
+      fetchYahooCalendar('tse:2330'),
+      fetchYahooPeRiver('tse:2330'),
+    ])
+    expect(months.length).toBeGreaterThanOrEqual(59)
+    expect(months[0]!.revenue).toBeGreaterThan(1e11)
+    // data-sources §13: 2026-10 was 586,890,319,000, equal to TWSE t187ap05_L.
+    expect(months.find((m) => m.month === '2026-10')?.revenue).toBe(586_890_319_000)
+    expect(quarters.find((q) => q.quarter === '2026-Q3')?.eps).toBe(29.43)
+    expect(dividends.payouts.at(-1)?.fiscalYear).toBe('1991')
+    expect(events.length).toBeGreaterThan(0)
+    expect(river.multiples).toHaveLength(6)
+    expect(river.bands).toHaveLength(6)
+  }, 30_000)
+
+  it('answers an ETF and an OTC stock too', async () => {
+    const [etfRevenue, etfDividends, otcRevenue] = await Promise.all([
+      fetchYahooMonthlyRevenue('tse:0050'),
+      fetchYahooDividends('tse:0050'),
+      fetchYahooMonthlyRevenue('otc:6488'),
+    ])
+    expect(etfRevenue).toEqual([])
+    expect(etfDividends.payouts.length).toBeGreaterThan(10)
+    expect(otcRevenue.length).toBeGreaterThanOrEqual(59)
+  }, 30_000)
 })

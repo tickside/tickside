@@ -1,6 +1,6 @@
 # 深化第二期：基本面、注意處置、分價與明細、概念股
 
-- **狀態**：規劃完成，等使用者看過（2026-12-09）。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
+- **狀態**：批次 A 的 core 與 MCP 完成（2026-12-10），下一步是批次 A 的介面。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
 - 能力與端點的事實見 [research/core-surfaces-frontier.md](../research/core-surfaces-frontier.md) §2.2、§2.3、§2.5、§5.2（排序 11、12、14、15、16，都是 `[已驗證 2026-12-08]`，以 2330 實測）。
 - 進度以 [roadmap.md](../roadmap.md) 為準。本檔只放還沒做的部分；做完併入架構文件、DESIGN.md、mcp.md 與 ADR，然後刪除。
 
@@ -9,7 +9,7 @@
 1. **基本面的歷史只用 Yahoo。** 月營收 60 個月、季 EPS 20 季、股利回到 1992、行事曆、本益比河流，只有 Yahoo `StockServices` 有；證交所與櫃買 OpenAPI 只有最新一期。
    - 不做官方備援：備援只能補最新一期，畫面上的歷史還是會壞，多一條路徑換不到多少可用性。官方資料只拿來在契約測試裡核對數字（月營收與累計 EPS，frontier §2.3 已核對過一次）。
    - Yahoo 被收掉時：基本分頁的歷史失效，顯示來源錯誤；評價（本益比、殖利率、淨值比）與除權息仍走證交所與櫃買，不受影響。
-   - 寫成 ADR（`provisional`）。**何時重新檢討**：Yahoo 端點改版或連續失效；或使用者需要官方口徑（例如合併與個體營收的差別）。
+   - 寫成 [ADR 0019](../decisions/0019-company-history-from-yahoo.md)（`provisional`）。
 2. **打開子分頁才抓，長期快取。** 基本面一天最多變一次，`staleTime` 12 小時、不輪詢；注意與處置一天一次；分價與明細只在分頁開著、而且在交易時段才輪詢。
 3. **美股不擴充基本面。** 台灣 Yahoo 的 `revenues` 對美股回 404、`symbolCalendars` 回空；美股的〔評價〕維持現狀。
 
@@ -24,10 +24,15 @@
 | 〔公司〕 | 行事曆：除權息、法說會、股東會、停券 | `symbolCalendars` |
 | ETF〔概況〕〔成分〕〔配息〕 | 資料卡（規模、經理費、標的指數、報酬）；前十大持股與產業權重；配息歷史 | `etfInfo` |
 
-- **core**：`data/sources/yahoo/fundamentals.ts`（五個端點各自的 zod schema 與正規化，fixture 用錄製的真實回應）、`domain/fundamentals.ts` 的型別、`compute/` 的填息進度、`services/fundamentals.ts`。
-- **MCP**：新工具 `get_fundamentals`（`id`、`parts`：revenue、eps、dividends、calendar、peRiver），格式依 mcp.md 的規則；ETF 的資料卡之後再決定要不要另開工具。
-- **介面**：派 `tickside-extension-designer`。子分頁多了以後（個股 5 個）在 popup 寬度是否放得下，由它驗證。
-- **動手前先實測**（frontier 只測過 2330）：上櫃代號（`.TWO`）、ETF 能不能用 `dividendsByYear`、新上市（營收不滿 60 個月）、金融股與 KY 股的 EPS、沒有配過股利的個股。
+- **core＋MCP 完成（2026-12-10）**：`data/sources/yahoo/fundamentals.ts`、`domain/fundamentals.ts` 的型別、`compute/dividends.ts` 的填息進度、`services/fundamentals.ts`、MCP 的 `get_fundamentals`。端點的事實（8 檔各類型的實測）見 data-sources §13。
+- **還沒做**：
+  - 介面：派 `tickside-extension-designer`。個股的基本分頁會有 5 個子分頁，在 popup 寬度放不放得下由它驗證。
+  - ETF 的〔概況〕資料卡與〔成分〕：`etfInfo` 還沒接（frontier §2.4）。ETF 的〔配息〕直接用 `dividendsByYear`（0050 有 54 列，已實測）。
+  - 實測時看到的呈現問題要交給 designer：
+    - 金融股的營收是淨收益，季增可能很大；
+    - 各檔的最新月營收月份不同；
+    - 虧損股與 ETF 的河流沒有倍數線；
+    - 股利依「現金發放年度」彙總，所以去年 Q4 的股利會算在今年。
 
 ## 批次 B：注意股、處置股
 
@@ -77,5 +82,4 @@
 
 ## 開放問題
 
-- ETF 的配息歷史要用 `dividendsByYear` 還是 `etfInfo`：批次 A 動手前實測後決定。
 - 個股的〔公司〕在只有行事曆時，內容可能太少；公司資料、主要業務來自 `t187ap03_L` 與 profile HTML，要不要一起做，看 designer 的版面再決定。
