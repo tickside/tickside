@@ -24,6 +24,8 @@ const PERSISTED: Record<string, number> = {
   extras: 24 * 60 * 60_000,
   // 基本's company history (queries/company-history.ts `companyKeys`): 5–20 KB per part shown.
   company: 12 * 60 * 60_000,
+  // 注意、處置 lists (queries/trading-notices.ts `noticeKeys`), keyed by day: ~10–20 KB.
+  notices: 24 * 60 * 60_000,
 }
 
 const SAVE_DELAY_MS = 2_000

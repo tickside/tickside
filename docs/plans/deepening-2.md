@@ -1,6 +1,6 @@
 # 深化第二期：基本面、注意處置、分價與明細、概念股
 
-- **狀態**：批次 A 完成（2026-12-10：core、MCP、介面），下一步是批次 B。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
+- **狀態**：批次 A、B 完成（2026-12-10），下一步是批次 C。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
 - 能力與端點的事實見 [research/core-surfaces-frontier.md](../research/core-surfaces-frontier.md) §2.2、§2.3、§2.5、§5.2（排序 11、12、14、15、16，都是 `[已驗證 2026-12-08]`，以 2330 實測）。
 - 進度以 [roadmap.md](../roadmap.md) 為準。本檔只放還沒做的部分；做完併入架構文件、DESIGN.md、mcp.md 與 ADR，然後刪除。
 
@@ -35,11 +35,12 @@
 
 ## 批次 B：注意股、處置股
 
-- 證交所 `announcement/notice`、`punish`，櫃買的對應公告（frontier §2.2 的 4 份 OpenAPI），每天各一個請求。
-- **先量**：證交所與櫃買當天公告的時刻（frontier 的開放問題），結果寫進 `domain/publication.ts` 的 `PUBLISHED_BY`；也量每份檔案的大小。
-- 顯示：詳情標題副標的中性標籤（樣式 ADR 0017 已定）、自選列；處置要顯示期間與撮合間隔。
-- MCP：`get_quotes` 加 `flags`。
-- 成本：只有畫面上有台股時才抓，每天一次。
+- **core＋MCP 完成（2026-12-10）**：證交所 RWD 與櫃買網站的注意、處置頁（不用 OpenAPI，原因見 data-sources §14），`services/trading-notices.ts`（4 個請求）、`compute/trading-flags.ts`、MCP `get_quotes` 的 `flags`。擴充功能的 `queries/trading-notices.ts`（`useTradingFlags`）。
+- **介面完成（2026-12-10）**：自選列（一個標籤，處置優先）與詳情頁名稱後的標籤（點開說明：期間、撮合間隔、交易所原文）；名單沒取到時說明。規則在 DESIGN.md「注意股、處置股」，寫法在 frontend.md。
+- **還沒做**：
+  - 量公布時刻，改 `PUBLISHED_BY.notices`（暫定 18:30，2026-12-10 17:06 兩所都還沒公布）。
+  - 置頂格、排行、類股成分、搜尋結果沒有標籤；要加就沿用 `FlagTag` 與 `features/watchlist/trading-flags.ts`，但會讓更多畫面觸發抓名單。
+  - 「近期已達注意標準累計次數」（證交所 `notetrans`、櫃買 `tpex_trading_warning_note`，可能被處置的預告）沒有接。
 
 ## 批次 C：分價與成交明細
 

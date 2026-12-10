@@ -11,6 +11,11 @@ export const PUBLISHED_BY = {
   institutional: 17 * 60 + 30,
   /** 融資融券、借券: 21:15 for 2330, 21:45 for 0050 (2026-12-09, one day). */
   margin: 22 * 60 + 30,
+  /**
+   * 注意、處置 announcements of TWSE and TPEx (data-sources §14): not out at 17:01 on 2026-12-10;
+   * [未驗證] the time they appear.
+   */
+  notices: 18 * 60 + 30,
 } as const
 
 export type PostCloseDataset = keyof typeof PUBLISHED_BY
@@ -30,6 +35,13 @@ export function isTaiwanTradingDate(date: string, holidays?: HolidayCalendar): b
 export function previousTaiwanTradingDate(date: string, holidays?: HolidayCalendar): string {
   let day = shift(date, -1)
   while (!isTaiwanTradingDate(day, holidays)) day = shift(day, -1)
+  return day
+}
+
+/** The trading day after `date` (`YYYY-MM-DD`). */
+export function nextTaiwanTradingDate(date: string, holidays?: HolidayCalendar): string {
+  let day = shift(date, 1)
+  while (!isTaiwanTradingDate(day, holidays)) day = shift(day, 1)
   return day
 }
 

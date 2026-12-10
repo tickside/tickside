@@ -54,6 +54,8 @@ import {
   fetchTpexInstitutionalTotals,
 } from './tpex/institutional-totals'
 import { fetchYahooBrokerTrades } from './yahoo/broker-trades'
+import { fetchTpexAttention, fetchTpexDispositions } from './tpex/announcements'
+import { fetchTwseAttention, fetchTwseDispositions } from './twse/announcements'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -187,6 +189,35 @@ describe('valuation and ex-rights (TWSE, TPEx)', () => {
     const [twse, tpex] = await Promise.all([fetchTwseExRights(), fetchTpexExRights()])
     expect(Object.keys(twse).length).toBeGreaterThan(0)
     expect(Object.keys(tpex).length).toBeGreaterThan(0)
+  })
+})
+
+describe('attention and disposition announcements (TWSE, TPEx)', () => {
+  // A month back always has some on both markets (data-sources §14: about 10 a day each).
+  const to = new Date().toISOString().slice(0, 10)
+  const from = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)
+
+  it('lists attention announcements within the range asked for', async () => {
+    const [twse, tpex] = await Promise.all([
+      fetchTwseAttention(from, to),
+      fetchTpexAttention(from, to),
+    ])
+    for (const notices of [twse, tpex]) {
+      expect(notices.length).toBeGreaterThan(0)
+      expect(notices.every((n) => n.announced >= from && n.announced <= to)).toBe(true)
+    }
+  })
+
+  it('lists dispositions whose period overlaps the range, with a matching interval', async () => {
+    const [twse, tpex] = await Promise.all([
+      fetchTwseDispositions(from, to),
+      fetchTpexDispositions(from, to),
+    ])
+    for (const dispositions of [twse, tpex]) {
+      expect(dispositions.length).toBeGreaterThan(0)
+      expect(dispositions.every((d) => d.to >= from && d.from <= to && d.from <= d.to)).toBe(true)
+      expect(dispositions.some((d) => d.matchEveryMinutes !== null)).toBe(true)
+    }
   })
 })
 

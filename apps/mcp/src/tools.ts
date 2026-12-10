@@ -14,15 +14,18 @@ import {
   type InstrumentId,
   type Venue,
 } from '@tickside/core/domain/instrument'
-import { MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
+import { MARKETS, zonedClock, type HolidayCalendar } from '@tickside/core/domain/market'
 import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
 import { FUNDAMENTAL_PARTS } from '@tickside/core/services/fundamentals'
+import { tradingFlagsOn } from '@tickside/core/compute/trading-flags'
+import { isTaiwanTradingDate, PUBLISHED_BY } from '@tickside/core/domain/publication'
 
-import { describeError, type MarketData } from './market-data'
+import { describeError, type MarketData, type QuoteBatch } from './market-data'
 import { dateInZone, isoInZone } from './time'
 import {
   candlesView,
   fallbackView,
+  flagsView,
   fundamentalsView,
   INDICATORS,
   instrumentView,
@@ -115,6 +118,11 @@ async function listedSecurity(
   return id
 }
 
+const EMPTY_BATCH: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
+
+const isTaiwanSecurity = (id: InstrumentId) =>
+  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+
 async function holidaysFor(data: MarketData, venue: Venue, now: Date): Promise<HolidayCalendar> {
   const year = Number(dateInZone(now.getTime(), MARKETS[venue].timeZone).slice(0, 4))
   return data.holidays(venue, year)
@@ -146,7 +154,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_quotes',
     {
       title: '即時報價',
-      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股、期貨與美股都來自 Yahoo（台股盤中近即時，Yahoo 失敗時改用證交所 MIS；美股延遲約 15 分鐘）。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。${ID_HELP}`,
+      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股、期貨與美股都來自 Yahoo（台股盤中近即時，Yahoo 失敗時改用證交所 MIS；美股延遲約 15 分鐘）。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。台股被證交所或櫃買列為注意股、處置股時附 flags：attention 是注意公告（tickside 在公告日與下一個交易日都列出，這是本工具的慣例，交易所沒有規定注意期間；公告在收盤後傍晚才公布），disposition 是處置期間、措施與撮合間隔（分鐘），尚未開始的處置也會列出。${ID_HELP}`,
       inputSchema: {
         ids: z.array(z.string()).min(1).max(50).describe('商品 id 或台股代號'),
       },
@@ -156,16 +164,46 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
       run(async () => {
         const at = now()
         const { ids, unknown } = await resolveIds(inputs, data)
-        const batch =
-          ids.length > 0 ? await data.quotes(ids) : { quotes: {}, failed: [], fallbacks: [] }
+        // 注意、處置 only concern Taiwan securities; a failure must not hide the quotes.
+        const flagged = ids.filter((id) => isTaiwanSecurity(id))
+        const [batch, notices] = await Promise.all([
+          ids.length > 0 ? data.quotes(ids) : EMPTY_BATCH,
+          flagged.length > 0
+            ? data.tradingNotices().catch((error: unknown) => describeError(error))
+            : null,
+        ])
         const calendars = new Map<Venue, HolidayCalendar>()
         for (const venue of new Set(ids.map(venueOf))) {
           calendars.set(venue, await holidaysFor(data, venue, at))
         }
+        const clock = zonedClock(at, 'Asia/Taipei')
+        const twHolidays = calendars.get('tse') ?? calendars.get('otc')
+        const flags =
+          notices && typeof notices !== 'string'
+            ? tradingFlagsOn(notices, clock.date, twHolidays)
+            : null
+        // Before the evening's announcements, flags only reach the previous trading day's.
+        const todayPending =
+          flagged.length > 0 &&
+          isTaiwanTradingDate(clock.date, twHolidays) &&
+          clock.minutes < PUBLISHED_BY.notices
+        const flagFailures =
+          typeof notices === 'string'
+            ? [{ markets: ['tse', 'otc'], reason: notices }]
+            : (notices?.failed ?? [])
+                .filter((f) => flagged.some((id) => venueOf(id) === f.market))
+                .map((f) => ({ markets: [f.market], reason: f.reason }))
         const failedIds = new Set(batch.failed.flatMap((f) => f.ids))
         const quotes = ids.flatMap((id) => {
           const quote = batch.quotes[id]
-          return quote ? [quoteView(quote, at, calendars.get(venueOf(id)))] : []
+          return quote
+            ? [
+                {
+                  ...quoteView(quote, at, calendars.get(venueOf(id))),
+                  ...flagsView(flags?.get(id)),
+                },
+              ]
+            : []
         })
         const missing = ids.filter((id) => !batch.quotes[id] && !failedIds.has(id))
         return ok({
@@ -179,6 +217,18 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
               }
             : {}),
           ...(batch.failed.length > 0 ? { failedSources: batch.failed } : {}),
+          ...(todayPending
+            ? {
+                flagsNote: `今天（${clock.date}）的注意、處置公告在收盤後傍晚才公布，flags 只含前一個交易日以前的公告；今天是否被列入，晚上再查。`,
+              }
+            : {}),
+          ...(flagFailures.length > 0
+            ? {
+                flagsUnavailable: flagFailures,
+                flagsUnavailableNote:
+                  '這些市場的注意、處置名單沒有取得：沒有 flags 不代表沒有被注意或處置。',
+              }
+            : {}),
           ...(batch.fallbacks.length > 0
             ? { fallbackSources: batch.fallbacks.map(fallbackView) }
             : {}),

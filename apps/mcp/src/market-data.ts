@@ -41,6 +41,7 @@ import {
   type MajorHolderPage,
 } from '@tickside/core/services/shareholders'
 import { createTdccQuerySession } from '@tickside/core/data/sources/tdcc/query'
+import { fetchTradingNotices, type TradingNotices } from '@tickside/core/services/trading-notices'
 
 /**
  * What the tools need from `@tickside/core`, behind one interface so tests can substitute data.
@@ -75,6 +76,8 @@ export interface MarketData {
   ): Promise<DistributionHistoryPage>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
   ranking(kind: RankingKind, market: RankingMarket): Promise<Ranking>
+  /** Both exchanges' attention and disposition lists for today (Taipei). */
+  tradingNotices(): Promise<TradingNotices>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
   directory(): Promise<readonly DirectoryEntry[]>
   searchUs(query: string): Promise<DirectoryEntry[]>
@@ -82,7 +85,7 @@ export interface MarketData {
   holidays(venue: Venue, year: number): Promise<HolidayCalendar>
 }
 
-export type { QuoteBatch }
+export type { QuoteBatch, TradingNotices }
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -155,6 +158,9 @@ export function liveMarketData(): MarketData {
   // Put/call days before today never change; a span reaching today may still gain its day.
   const settledTtl = (to: string | undefined) =>
     to !== undefined && to < taipeiDate(new Date()) ? 24 * HOUR : 10 * MINUTE
+  // Announced once a day after the close (data-sources §14); keyed by Taipei date, so a new day
+  // asks again. Half an hour catches the evening's announcements without asking all day.
+  const noticePages = new Map<string, () => Promise<TradingNotices>>()
   // TDCC publishes one 2.4 MB file a week; keep it for half a day.
   const shareholderTable = cached(12 * HOUR, () => fetchTdccDistribution())
 
@@ -248,6 +254,22 @@ export function liveMarketData(): MarketData {
           ? new Set([...(await holidays('fut', year - 1)), ...(await holidays('fut', year))])
           : undefined
       return (await fetchCandles([id], period, { futuresHolidays }))[id] ?? []
+    },
+    async tradingNotices() {
+      const at = new Date()
+      const date = taipeiDate(at)
+      const year = Number(date.slice(0, 4))
+      // The previous trading day may be in last year in early January.
+      const calendar = new Set([
+        ...(await holidays('tse', year - 1)),
+        ...(await holidays('tse', year)),
+      ])
+      return memo(noticePages, date, () =>
+        cached(
+          (notices: TradingNotices) => (notices.failed.length > 0 ? DEGRADED_TTL : 30 * MINUTE),
+          () => fetchTradingNotices(at, calendar),
+        ),
+      )()
     },
     ranking: (kind, market) => fetchYahooRanking(kind, market),
     directory: async () => (await directory()).entries,

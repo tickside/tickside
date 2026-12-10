@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TriangleAlert } from '@lucide/vue'
 import { useElementSize, useEventListener, useIntervalFn, useNow } from '@vueuse/core'
 import { TabsContent, TabsRoot } from 'reka-ui'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
@@ -14,9 +15,17 @@ import { describeFailure } from '@/queries/errors'
 import { useQuoteExtras } from '@/queries/fundamentals'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
+import { useTradingFlags } from '@/queries/trading-notices'
 import { useAlerts } from '@/stores/alerts'
 import { useUi } from '@/stores/ui'
 import { extendedView } from '@/ui/extended-hours'
+import {
+  exchangeOf,
+  flagsView,
+  unknownMarkets,
+  unknownNote,
+} from '@/features/watchlist/trading-flags'
+import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
@@ -145,6 +154,23 @@ const figures = computed(() =>
     : null,
 )
 
+// 注意、處置 (fetched only for a Taiwan security): tags in the subtitle that open the details
+// under the header, so the period, the matching interval and the reasons are one click away.
+const trading = useTradingFlags(() => [props.instrumentId])
+const flags = computed(() =>
+  flagsView(trading.flagsOf.value(props.instrumentId), calendars.value.tse),
+)
+const flagsUnknown = computed(() =>
+  unknownNote(
+    unknownMarkets([props.instrumentId], trading.unavailable.value, trading.isError.value),
+  ),
+)
+const flagsOpen = ref(false)
+watch(
+  () => props.instrumentId,
+  () => (flagsOpen.value = false),
+)
+
 // The split depends on the page's height only (`zoneHeights`), so switching tabs never moves it.
 // The header is measured: a US security's extended-hours line makes it taller.
 const page = useTemplateRef<HTMLElement>('page')
@@ -197,10 +223,57 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     <!-- pt-2: with the search bar folded away, the header would otherwise touch the top edge. -->
     <div v-show="!fullscreen" ref="head" class="@container/header shrink-0 bg-background pt-2">
       <PageHeader :title="label.name" @back="emit('back')">
+        <template #marks>
+          <button
+            v-if="flags"
+            type="button"
+            class="relative -mx-1 flex shrink-0 items-center gap-1 rounded-sm px-1 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-accent"
+            :class="flagsOpen && 'bg-accent'"
+            :aria-expanded="flagsOpen"
+            aria-controls="trading-flags"
+            :title="`${flags.hint}\n${flagsOpen ? '點一下收起' : '點一下展開'}`"
+            @click="flagsOpen = !flagsOpen"
+          >
+            <!-- A narrow header shows the first tag only (a disposition outranks attention) and
+                 a count of the rest; screen readers, the hover and the details have them all.
+                 The ::before stretches the hit area to 24 px without making the row taller. -->
+            <span
+              v-for="(tag, index) in flags.tags"
+              :key="tag.kind"
+              :class="
+                index > 0 ? 'sr-only @[22rem]/header:not-sr-only @[22rem]/header:flex' : 'flex'
+              "
+            >
+              <FlagTag :tag="tag" />
+            </span>
+            <span
+              v-if="flags.tags.length > 1"
+              class="text-2xs text-subtle-foreground @[22rem]/header:hidden"
+              aria-hidden="true"
+              >+{{ flags.tags.length - 1 }}</span
+            >
+          </button>
+          <span
+            v-else-if="flagsUnknown"
+            class="flex shrink-0 items-center"
+            role="img"
+            :aria-label="flagsUnknown"
+            :title="flagsUnknown"
+          >
+            <TriangleAlert class="size-3 text-warning" aria-hidden="true" />
+          </span>
+        </template>
         <template #subtitle>
           <span>{{ label.code }}</span>
-          <span>{{ market.label }}</span>
-          <span v-if="extras.data.value?.sector">{{ extras.data.value.sector }}</span>
+          <span :title="extras.data.value?.sector ?? undefined">{{ market.label }}</span>
+          <!-- The sector gives way in a narrow header (the market's hover keeps it) and
+               truncates where it shows. -->
+          <span
+            v-if="extras.data.value?.sector"
+            class="hidden min-w-0 truncate @[22rem]/header:block"
+            :title="extras.data.value.sector"
+            >{{ extras.data.value.sector }}</span
+          >
           <span>{{ phase.label }}</span>
         </template>
         <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
@@ -228,6 +301,27 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         </div>
         <WatchlistMenu :instrument-id="instrumentId" :label="label.name" />
       </PageHeader>
+      <!-- 注意、處置 in full: the facts on the first line, the exchange's words under it. -->
+      <div
+        v-if="flags && flagsOpen"
+        id="trading-flags"
+        class="max-h-36 overflow-y-auto border-y px-3 py-2 text-xs"
+      >
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
+          <template v-for="(line, index) in flags.lines" :key="index">
+            <dt class="pt-px"><FlagTag :tag="line.tag" /></dt>
+            <dd class="min-w-0">
+              <p>{{ line.summary }}</p>
+              <p v-for="reason in line.reasons" :key="reason" class="text-muted-foreground">
+                {{ reason }}
+              </p>
+            </dd>
+          </template>
+        </dl>
+        <p class="mt-1.5 text-2xs text-subtle-foreground">
+          來自{{ exchangeOf(instrumentId) }}的公告
+        </p>
+      </div>
       <ErrorState
         v-if="quoteError"
         class="h-auto"

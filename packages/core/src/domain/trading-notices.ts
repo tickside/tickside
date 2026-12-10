@@ -1,0 +1,32 @@
+import type { InstrumentId } from './instrument'
+
+/**
+ * One 公布注意交易資訊 announcement (TWSE, TPEx): the security met an attention criterion on the
+ * trading day `announced`. Neither exchange states how long it counts; tickside shows it that day
+ * and the next trading day (a product convention, data-sources §14).
+ */
+export interface AttentionNotice {
+  id: InstrumentId
+  /** `YYYY-MM-DD`. */
+  announced: string
+  /** The criterion met, as the exchange words it. */
+  reason: string
+}
+
+/**
+ * One 處置 (disposition): from `from` to `to` (trading days, inclusive) the security trades by
+ * periodic call auction and buyers must prepay.
+ */
+export interface Disposition {
+  id: InstrumentId
+  /** `YYYY-MM-DD`, the day it was announced; it takes effect the next trading day. */
+  announced: string
+  from: string
+  to: string
+  /** 第一次處置、第二次處置、再次處置、人工管制撮合…, as the exchange words it. */
+  measure: string
+  /** Why: 連續三次、最近十個營業日已有六次…, as the exchange words it. */
+  reason: string
+  /** Minutes between matches (「約每二分鐘撮合一次」); `null` when the text does not say. */
+  matchEveryMinutes: number | null
+}

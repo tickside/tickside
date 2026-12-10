@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { createRateLimiter } from '../data/http/rate-limiter'
+import type * as TpexClient from '../data/sources/tpex/client'
+import type * as TwseClient from '../data/sources/twse/client'
+
+import tpexAttention from '../../tests/fixtures/tpex/attention-20261208-09.json'
+import tpexDisposal from '../../tests/fixtures/tpex/disposal-20261210.json'
+import twseNotice from '../../tests/fixtures/twse/notice-20261208-09.json'
+import twsePunish from '../../tests/fixtures/twse/punish-20261210.json'
+import { fetchTradingNotices } from './trading-notices'
+
+vi.mock('../data/sources/tpex/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof TpexClient>()),
+  tpexLimiter: createRateLimiter({ limit: 1000, windowMs: 1 }),
+}))
+vi.mock('../data/sources/twse/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof TwseClient>()),
+  twseLimiter: createRateLimiter({ limit: 1000, windowMs: 1 }),
+}))
+
+afterEach(() => vi.unstubAllGlobals())
+
+const answers: [string, unknown][] = [
+  ['announcement/notice', twseNotice],
+  ['announcement/punish', twsePunish],
+  ['bulletin/attention', tpexAttention],
+  ['bulletin/disposal', tpexDisposal],
+]
+
+function stub(fail?: string) {
+  const urls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      urls.push(url)
+      if (fail && url.includes(fail)) return Promise.resolve(new Response('', { status: 503 }))
+      const body = answers.find(([path]) => url.includes(path))?.[1]
+      return Promise.resolve(new Response(JSON.stringify(body)))
+    }),
+  )
+  return urls
+}
+
+describe('fetchTradingNotices', () => {
+  it('asks for attention since the previous trading day and dispositions from today on', async () => {
+    const urls = stub()
+    // Monday 12/07: attention since Friday 12/04, dispositions 12/07 to 12/21.
+    const notices = await fetchTradingNotices(new Date('2026-12-07T18:00:00+08:00'))
+    expect(notices.date).toBe('2026-12-07')
+    expect(urls).toHaveLength(4)
+    expect(urls).toContainEqual(
+      expect.stringContaining('notice?startDate=20261204&endDate=20261207'),
+    )
+    expect(urls).toContainEqual(
+      expect.stringContaining('punish?startDate=20261207&endDate=20261221'),
+    )
+    expect(urls).toContainEqual(
+      expect.stringContaining('attention?startDate=2026/12/04&endDate=2026/12/07'),
+    )
+    expect(urls).toContainEqual(
+      expect.stringContaining('disposal?startDate=2026/12/07&endDate=2026/12/21'),
+    )
+    expect(notices.attention.some((n) => n.id.startsWith('tse:'))).toBe(true)
+    expect(notices.dispositions.some((n) => n.id.startsWith('otc:'))).toBe(true)
+    expect(notices.failed).toEqual([])
+  })
+
+  it('keeps one market when the other fails, and names the failed one', async () => {
+    stub('tpex.org.tw')
+    const notices = await fetchTradingNotices(new Date('2026-12-10T18:00:00+08:00'))
+    expect(notices.failed.map((f) => f.market)).toEqual(['otc'])
+    expect(notices.attention.length).toBeGreaterThan(0)
+    expect(notices.attention.every((n) => n.id.startsWith('tse:'))).toBe(true)
+    expect(notices.dispositions.every((n) => n.id.startsWith('tse:'))).toBe(true)
+  })
+
+  it('rejects when cancelled instead of reporting both markets as failed', async () => {
+    stub()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      fetchTradingNotices(new Date('2026-12-10T18:00:00+08:00'), undefined, controller.signal),
+    ).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})

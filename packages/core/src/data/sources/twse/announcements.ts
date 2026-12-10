@@ -1,0 +1,105 @@
+import { z } from 'zod/mini'
+
+import type { AttentionNotice, Disposition } from '../../../domain/trading-notices'
+import { SourceError } from '../../http/errors'
+import { requestJson } from '../../http/request'
+import {
+  idFor,
+  matchEveryMinutes,
+  plainText,
+  readColumns,
+  rocDate,
+  rocPeriod,
+} from '../announcement-table'
+import { TWSE_SOURCE, twseLimiter } from './client'
+
+// docs/research/data-sources.md §14: TWSE's RWD announcement pages, filtered by a date range.
+const tableSchema = z.object({
+  stat: z.string(),
+  fields: z.optional(z.array(z.string())),
+  data: z.optional(z.array(z.array(z.union([z.string(), z.number()])))),
+})
+
+export type TwseAnnouncementResponse = z.infer<typeof tableSchema>
+export { tableSchema as twseAnnouncementSchema }
+
+/** TWSE's answer when a range has nothing (it also answers `OK` with no rows). */
+const NO_DATA = '沒有符合條件的資料'
+
+function failer(page: string) {
+  return (message: string): never => {
+    throw new SourceError('schema', TWSE_SOURCE, `announcement/${page} ${message}`)
+  }
+}
+
+function rowsOf(response: TwseAnnouncementResponse, page: string) {
+  if (response.stat.includes(NO_DATA)) return null
+  if (response.stat !== 'OK') {
+    throw new SourceError('upstream', TWSE_SOURCE, `announcement/${page} stat ${response.stat}`)
+  }
+  const rows = response.data ?? []
+  return rows.length === 0 ? null : { fields: response.fields ?? [], rows }
+}
+
+/** One row per announcement; a security announced on two days has two rows. */
+export function normalizeTwseAttention(response: TwseAnnouncementResponse): AttentionNotice[] {
+  const table = rowsOf(response, 'notice')
+  if (!table) return []
+  const fail = failer('notice')
+  const columns = { code: '證券代號', reason: '注意交易資訊', date: '日期' }
+  return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
+    id: idFor('tse', cell('code'), fail),
+    announced: rocDate(cell('date')) ?? fail(`date ${cell('date')}`),
+    reason: plainText(cell('reason')),
+  }))
+}
+
+export function normalizeTwseDispositions(response: TwseAnnouncementResponse): Disposition[] {
+  const table = rowsOf(response, 'punish')
+  if (!table) return []
+  const fail = failer('punish')
+  const columns = {
+    announced: '公布日期',
+    code: '證券代號',
+    reason: '處置條件',
+    period: '處置起迄時間',
+    measure: '處置措施',
+    detail: '處置內容',
+  }
+  return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
+    id: idFor('tse', cell('code'), fail),
+    announced: rocDate(cell('announced')) ?? fail(`date ${cell('announced')}`),
+    ...(rocPeriod(cell('period')) ?? fail(`period ${cell('period')}`)),
+    measure: cell('measure'),
+    reason: plainText(cell('reason')),
+    matchEveryMinutes: matchEveryMinutes(cell('detail')),
+  }))
+}
+
+const compact = (date: string) => date.replaceAll('-', '')
+
+function fetchPage(name: 'notice' | 'punish', from: string, to: string, signal?: AbortSignal) {
+  const url = `https://www.twse.com.tw/rwd/zh/announcement/${name}?startDate=${compact(from)}&endDate=${compact(to)}&response=json`
+  return requestJson(url, tableSchema, { source: TWSE_SOURCE, signal, limiter: twseLimiter })
+}
+
+/** Attention announcements made from `from` to `to` (`YYYY-MM-DD`), warrants included. */
+export async function fetchTwseAttention(
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<AttentionNotice[]> {
+  return normalizeTwseAttention(await fetchPage('notice', from, to, signal))
+}
+
+/**
+ * Dispositions whose period overlaps `from`–`to`, including ones announced today that start
+ * on the next trading day.
+ */
+export async function fetchTwseDispositions(
+  from: string,
+  to: string,
+  signal?: AbortSignal,
+): Promise<Disposition[]> {
+  return normalizeTwseDispositions(await fetchPage('punish', from, to, signal))
+}

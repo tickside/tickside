@@ -15,6 +15,7 @@ import { useAlerts } from '@/stores/alerts'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { extendedView } from '@/ui/extended-hours'
+import { FlagTag } from '@/ui/flag-tag'
 import {
   endInstrumentDrag,
   instrumentDrag,
@@ -26,6 +27,7 @@ import {
 import type { ColumnDef } from './columns'
 import { dropIntoGroup } from './actions'
 import { nextSort } from './sort'
+import type { FlagsView } from './trading-flags'
 import WatchlistCell from './WatchlistCell.vue'
 
 // Loaded on the first right-click or ⋯ (reka's menu is already in a shared lazy chunk).
@@ -47,6 +49,8 @@ const props = defineProps<{
   sort: WatchlistSort | null
   /** Quotes are still loading: cells without one show a skeleton instead of a dash. */
   loading?: boolean
+  /** 注意、處置 of the securities that have one. */
+  flags?: Partial<Record<InstrumentId, FlagsView>>
 }>()
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
@@ -272,7 +276,21 @@ const indicator = computed(() => {
               <span :class="row.extended && 'sr-only @[7.5rem]/name:not-sr-only'">{{
                 row.code
               }}</span>
-              <span v-if="row.status && !row.extended">{{ row.status }}</span>
+              <!-- 注意、處置 right after the code, ahead of the status. One tag fits: a
+                   disposition outranks attention; the hover and the detail page's header
+                   have every notice. -->
+              <FlagTag
+                v-if="flags?.[row.id]"
+                :tag="flags[row.id]!.primary"
+                :title="row.status ? `${flags[row.id]!.hint}\n${row.status}` : flags[row.id]!.hint"
+              />
+              <!-- Beside a tag in a narrow name cell (a 320 px panel) the status gives way
+                   rather than be cut mid-word; the tag's hover ends with it. -->
+              <span
+                v-if="row.status && !row.extended"
+                :class="flags?.[row.id] && 'sr-only @[6rem]/name:not-sr-only'"
+                >{{ row.status }}</span
+              >
               <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
                    move is what the line is for. -->
               <Bell

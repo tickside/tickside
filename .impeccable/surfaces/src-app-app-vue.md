@@ -25,3 +25,5 @@ FORM: canon（業界標準，使用者選擇，品質參考 Apple Stocks、Rayca
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
 2026-12-08：自選清單加入「盤中」檢視（外盤比、今/昨量；均價與昨量在自訂欄位），排行加「全部」與漲停打開／跌停打開，類股加成交比重；規範寫在 DESIGN.md。
+
+2026-12-10：注意股、處置股的標籤加進自選列的名稱儲存格第二行（代號後、狀態前，只放一個，處置優先）；名單沒取到時清單最下面一行說明；規範寫在 DESIGN.md「注意股、處置股」。

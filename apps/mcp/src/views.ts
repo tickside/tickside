@@ -54,6 +54,7 @@ import type { BrokerChips, StockChips } from '@tickside/core/services/stock-chip
 import type { Fundamentals } from '@tickside/core/services/fundamentals'
 import type { CompanyEvent } from '@tickside/core/domain/fundamentals'
 import type { FuturesGroupSummary, OptionsGroupBias } from '@tickside/core/compute/derivatives'
+import type { TradingFlags } from '@tickside/core/compute/trading-flags'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -91,6 +92,31 @@ export function instrumentView(entry: DirectoryEntry) {
 
 function levelView(level: PriceLevel) {
   return { price: level.price === 'market' ? '市價' : level.price, size: level.size }
+}
+
+/** 注意、處置 as the tool shows them; `{}` when the security has neither. */
+export function flagsView(flags: TradingFlags | undefined) {
+  if (!flags) return {}
+  const { attention, disposition } = flags
+  return {
+    flags: {
+      ...(attention.length > 0
+        ? { attention: attention.map(({ announced, reason }) => ({ announced, reason })) }
+        : {}),
+      ...(disposition
+        ? {
+            disposition: {
+              status: disposition.state === 'active' ? '處置中' : '已公告、尚未開始',
+              from: disposition.from,
+              to: disposition.to,
+              measure: disposition.measure,
+              reason: disposition.reason,
+              matchEveryMinutes: disposition.matchEveryMinutes,
+            },
+          }
+        : {}),
+    },
+  }
 }
 
 export function quoteView(quote: Quote, now: Date, holidays: HolidayCalendar | undefined) {

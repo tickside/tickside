@@ -575,7 +575,6 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 ## 10. 候選來源（尚未調查）
 
 - 公開資訊觀測站：月營收、重大訊息。
-- 注意股、處置股公告。
 - 美股與期貨新聞：Yahoo 台灣的 `ApacStreamService`（Y 用於期貨，參數要從 HTML 組出來）、`quote/{sym}/news` 的內嵌 JSON；都比 RSS 脆弱，尚未實測。
 
 ## 11. 個股籌碼：Yahoo `tradesWithQuoteStats`、`creditsWithQuoteStats`
@@ -662,6 +661,28 @@ GET …/StockServices.perRiver;symbol=2330.TW
 - **`symbolCalendars`**：`calendars[]` 最多 30 筆，新到舊，`pagination` 是 null。`eventType`：`dividend`（`detail` 有 `exDate`、`payDate`、`cash`、`stock`）、`earningsCall`（`date` 含時刻、`corpReviewName` 國內／國外、`place`、`information`）、`shareHoldersMeeting`（`date`、`place`、`startOfNonTransfer`／`endOfNonTransfer` 停止過戶）、`stopLon`（停券：停止融券賣出，通常在股東會與除權息前後；沒有 `detail`）。2330 的 30 筆裡有 13 筆停券。
 - **`perRiver`**：`date`（`2022/01`…`2026/12`，舊到新，60 個月）、`avgPrice`（月均價）、`epsAcc4Q`（近四季 EPS）、`pers`（6 個倍數，例如 12.5 … 34.9）、`"0"`…`"5"`（各倍數的價格，等於倍數 × 近四季 EPS：12.5 × 23.01 ≈ 287.63）。都是字串。近四季 EPS 不是正數或資料不夠時，`pers` 是 null，也沒有 `"0"`…`"5"`。
 - 資料量：月營收約 29 KB、季 9 KB、股利 7–31 KB、行事曆 12 KB、河流 5 KB。
+
+## 14. 注意股、處置股：證交所 RWD `announcement/notice`、`punish`，櫃買 `bulletin/attention`、`disposal`
+
+```
+GET https://www.twse.com.tw/rwd/zh/announcement/notice?startDate=20261208&endDate=20261210&response=json
+GET https://www.twse.com.tw/rwd/zh/announcement/punish?startDate=20261210&endDate=20261224&response=json
+GET https://www.tpex.org.tw/www/zh-tw/bulletin/attention?startDate=2026/12/08&endDate=2026/12/10&response=json
+GET https://www.tpex.org.tw/www/zh-tw/bulletin/disposal?startDate=2026/12/10&endDate=2026/12/24&response=json
+```
+
+- 用途：注意股與處置股的標示（自選列、詳情標題、MCP `get_quotes` 的 `flags`）。
+- tickside 用法：`packages/core/src/data/sources/{twse,tpex}/announcements.ts`，由 `services/trading-notices.ts` 組合（注意從前一個交易日到今天、處置從今天起 14 天，共 4 個請求），`compute/trading-flags.ts` 算某一天的標示。
+- 為什麼不用 OpenAPI（`openapi.twse.com.tw/v1/announcement/notice`、`punish`，櫃買 `tpex_trading_warning_information`、`tpex_disposal_information`）：[已驗證 2026-12-10 16:54] 都只有「最新一份」、不能指定日期；證交所的 `notice` 在當天名單公布前只回一列全空的佔位（`Code: ""`），連前一天的也看不到；櫃買的 `Last-Modified` 是 16:00，內容仍是前一天。RWD 頁可以查區間，一次拿到前一天與今天。
+- [已驗證 2026-12-10，錄製 `tests/fixtures/{twse,tpex}/` 的 `notice-*`、`punish-*`、`attention-*`、`disposal-*`]
+  - 區間的意義不同：**注意依公告日**篩選；**處置依處置期間重疊**篩選（查 12/10–01/10 會回 12/03 公告、期間 12/04–12/10 的華通），所以今天公告、明天才開始的處置也查得到。
+  - 證交所：`fields` 加 `data`（列是陣列，第一格「編號」是數字）。注意的日期是 `115.12.09`，處置的公布日期是 `115/12/09`、期間是 `115/12/10～115/12/16`（全形波浪號）。沒有資料時 `stat: "OK"`、`data: []`。注意含權證（6 碼代號）。
+  - 櫃買：`tables[0]` 的 `fields` 加 `data`，`stat: "ok"`。期間是 `115/12/10~115/12/18`（半形）。處置的「證券名稱」格夾著連結（`同亨(../../mainboard/...)`）；「注意交易資訊」多款時以 `<br>` 分隔。**沒有新處置的日子會插一列佔位**：代號空白、「處置內容」是「本日無處置資料」（查 11/10–12/10 看到 5 列），tickside 略過代號空白的列。
+  - 注意的期間：兩所都沒有寫一則注意公告「算到哪天」。櫃買標題的「公布注意期間為 X 至 Y」只是回顯查詢的 startDate、endDate（查 12/01–12/09 就回 12/01 至 12/09，tickside-reviewer 2026-12-10 驗證），不是規則。tickside 的慣例：公告日當天（公布後）與下一個交易日都顯示「注意」，因為公告在收盤後，下一個交易日是投資人實際要留意的那天。[推論] 其他看盤軟體也大致如此，未查證。
+  - 撮合間隔寫在處置全文裡：證交所「約每二分鐘撮合一次」（國字，也看過「約每十分鐘」「約每四十五分鐘」以分盤集合競價），櫃買「約每2分鐘」。一個月內的處置都是 2 分鐘，只有措施寫「人工管制撮合」的兩筆不同。**全文可能寫兩個不同的間隔**（2026 全年證交所 4 筆、櫃買 17 筆，tickside-reviewer 驗證）：可轉債同時寫自己的與標的股票的（76101：5 與 20 分鐘），8 月新制的修正附註也寫新舊兩個，先後順序不固定；tickside 此時回 `null`，不猜。
+  - 處置措施：證交所有「第一次處置」「第二次處置」「人工管制撮合」；櫃買有「第一次處置」「再次處置」。同一檔可能同時有兩筆期間重疊的處置（櫃買 68702 騰雲二：12/04 公告的到 12/11、12/09 公告的再次處置 12/10 起）。
+  - 大小：證交所注意兩天約 2–7 KB、處置約 12 KB；櫃買注意兩天約 12 KB、處置約 24 KB（處置全文佔大部分）。一個月的證交所注意約 500 列。
+  - 公布時刻：2026-12-10 16:54–17:01 兩所的當天注意與當天公告的處置都還沒出現（frontier 的 14:53 也是空的）。[未驗證] 實際時刻，量測中；`PUBLISHED_BY.notices` 暫定 18:30。
 
 ## 風險整理
 

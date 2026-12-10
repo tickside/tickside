@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { TriangleAlert } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
@@ -12,6 +13,7 @@ import { extendedIds, useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuoteExtrasList } from '@/queries/fundamentals'
 import { useQuotes } from '@/queries/quotes'
 import { useDailyReferences } from '@/queries/technical'
+import { useTradingFlags } from '@/queries/trading-notices'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
@@ -22,6 +24,7 @@ import { columnsNeed, resolveView, viewColumns, type RowData } from './columns'
 import ExtendedHoursPrompt from './ExtendedHoursPrompt.vue'
 import GroupTabs from './GroupTabs.vue'
 import { sortItems } from './sort'
+import { flagsView, unknownMarkets, unknownNote, type FlagsView } from './trading-flags'
 import WatchlistTable from './WatchlistTable.vue'
 
 const emit = defineEmits<{ open: [id: InstrumentId]; manage: [] }>()
@@ -87,6 +90,21 @@ const technical = computed(() => {
   return result
 })
 
+// 注意、處置: fetched only while the group holds a Taiwan security (the hook decides).
+const trading = useTradingFlags(items)
+const flags = computed(() => {
+  const result: Partial<Record<InstrumentId, FlagsView>> = {}
+  for (const id of items.value) {
+    const flagged = flagsView(trading.flagsOf.value(id), calendars.value.tse)
+    if (flagged) result[id] = flagged
+  }
+  return result
+})
+// A missing tag must not read as a clean bill when the lists did not arrive.
+const flagsUnknown = computed(() =>
+  unknownNote(unknownMarkets(items.value, trading.unavailable.value, trading.isError.value)),
+)
+
 function rowOf(id: InstrumentId): RowData | undefined {
   const quote = quotes.data.value[id]
   return (
@@ -148,7 +166,16 @@ function onEmptyDrop() {
       :technical="technical"
       :figures="figures"
       :figures-loading="extras.isLoading.value"
+      :flags="flags"
       @open="emit('open', $event)"
     />
+    <!-- Under the rows and quiet: a note, not a prompt; nothing to do but know. -->
+    <p
+      v-if="items.length > 0 && flagsUnknown"
+      class="flex gap-1.5 border-t px-3 py-2 text-2xs text-subtle-foreground"
+    >
+      <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+      <span>{{ flagsUnknown }}</span>
+    </p>
   </section>
 </template>

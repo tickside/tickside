@@ -83,6 +83,12 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     ],
     searchUs: async () => [],
     holidays: async () => new Set(),
+    tradingNotices: async () => ({
+      date: '2026-12-07',
+      attention: [],
+      dispositions: [],
+      failed: [],
+    }),
     ...overrides,
   }
 }
@@ -174,6 +180,78 @@ describe('get_quotes', () => {
       expect.objectContaining({ from: 'yahoo', to: 'mis', ids: ['tse:t00'] }),
     ])
     expect(result.fallbackSources[0].note).toContain('落後')
+  })
+
+  it('flags Taiwan securities under attention or disposition, and only those', async () => {
+    const asked: string[] = []
+    const data = fakeData({
+      tradingNotices: async () => {
+        asked.push('notices')
+        return {
+          date: '2026-12-07',
+          // Friday 12/04's announcement still counts on Monday 12/07; 12/02's does not.
+          attention: [
+            { id: 'tse:3051', announced: '2026-12-04', reason: '六日漲幅達 33%' },
+            { id: 'tse:2330', announced: '2026-12-02', reason: '舊的' },
+          ],
+          dispositions: [
+            {
+              id: 'tse:3051',
+              announced: '2026-12-07',
+              from: '2026-12-08',
+              to: '2026-12-14',
+              measure: '第一次處置',
+              reason: '連續三次',
+              matchEveryMinutes: 2,
+            },
+          ],
+          failed: [],
+        }
+      },
+    })
+    const result = (await call(data, 'get_quotes', { ids: ['tse:3051', 'tse:2330'] })).json()
+    expect(result.quotes[0].flags).toEqual({
+      attention: [{ announced: '2026-12-04', reason: '六日漲幅達 33%' }],
+      disposition: {
+        status: '已公告、尚未開始',
+        from: '2026-12-08',
+        to: '2026-12-14',
+        measure: '第一次處置',
+        reason: '連續三次',
+        matchEveryMinutes: 2,
+      },
+    })
+    expect(result.quotes[1].flags).toBeUndefined()
+    // 11:00 on a trading day: today's announcements are still to come.
+    expect(result.flagsNote).toContain('2026-12-07')
+
+    await call(data, 'get_quotes', { ids: ['us:NVDA', 'tse:t00'] })
+    expect(asked).toHaveLength(1)
+  })
+
+  it('keeps the quotes and says the flags are missing when the lists fail', async () => {
+    const data = fakeData({
+      tradingNotices: async () => ({
+        date: '2026-12-07',
+        attention: [],
+        dispositions: [],
+        failed: [{ market: 'otc', reason: '[tpex] http: 503' }],
+      }),
+    })
+    const tse = (await call(data, 'get_quotes', { ids: ['tse:3051'] })).json()
+    expect(tse.flagsUnavailable).toBeUndefined()
+    const otc = (await call(data, 'get_quotes', { ids: ['otc:6488'] })).json()
+    expect(otc.quotes).toHaveLength(1)
+    expect(otc.flagsUnavailable).toEqual([{ markets: ['otc'], reason: '[tpex] http: 503' }])
+
+    const broken = fakeData({
+      tradingNotices: async () => {
+        throw new Error('[twse] timeout')
+      },
+    })
+    const result = (await call(broken, 'get_quotes', { ids: ['tse:3051'] })).json()
+    expect(result.quotes).toHaveLength(1)
+    expect(result.flagsUnavailable[0].reason).toBe('[twse] timeout')
   })
 
   it('reads the holiday calendar for the market status', async () => {
