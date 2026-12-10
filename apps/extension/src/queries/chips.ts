@@ -120,11 +120,37 @@ export function marginView(days: StockMarginDay[]): MarginView | null {
   }
 }
 
+/**
+ * For a few minutes after publishing, Yahoo answers with the new day and the previous one in turn
+ * (data-sources §11, observed 2026-12-09). A refetch keeps what is shown unless its answer is at
+ * least as recent, so the shown day never goes back; a same-day answer replaces it, because Yahoo
+ * revises a day's foreign holding in the evening.
+ */
+export function noOlderThan<T>(
+  next: T | null,
+  shown: T | null | undefined,
+  dateOf: (view: T) => string,
+): T | null {
+  if (shown === null || shown === undefined) return next
+  return next === null || dateOf(next) < dateOf(shown) ? shown : next
+}
+
+/** The day the trading describes, then the day of the foreign holding (which lags behind). */
+export const institutionalDate = (view: InstitutionalView) =>
+  `${view.summary.date}|${view.foreignHoldingDate ?? ''}`
+const marginDate = (view: MarginView) => view.summary.date
+const brokersDate = (view: BrokersView) => view.days.at(-1)?.date ?? ''
+
 export function useStockInstitutional(id: MaybeRefOrGetter<InstrumentId>) {
+  const client = useQueryClient()
   return useQuery({
     queryKey: computed(() => ['chips', 'institutional', toValue(id)] as const),
-    queryFn: async ({ signal }) =>
-      institutionalView(await fetchYahooInstitutionalHistory(toValue(id), CHIP_DAYS, signal)),
+    queryFn: async ({ queryKey, signal }) =>
+      noOlderThan(
+        institutionalView(await fetchYahooInstitutionalHistory(toValue(id), CHIP_DAYS, signal)),
+        client.getQueryData<InstitutionalView | null>(queryKey),
+        institutionalDate,
+      ),
     enabled: computed(() => hasStockChips(toValue(id))),
     staleTime: POST_CLOSE_STALE_MS,
     refetchInterval: POST_CLOSE_STALE_MS,
@@ -132,10 +158,15 @@ export function useStockInstitutional(id: MaybeRefOrGetter<InstrumentId>) {
 }
 
 export function useStockMargin(id: MaybeRefOrGetter<InstrumentId>) {
+  const client = useQueryClient()
   return useQuery({
     queryKey: computed(() => ['chips', 'margin', toValue(id)] as const),
-    queryFn: async ({ signal }) =>
-      marginView(await fetchYahooMarginHistory(toValue(id), CHIP_DAYS, signal)),
+    queryFn: async ({ queryKey, signal }) =>
+      noOlderThan(
+        marginView(await fetchYahooMarginHistory(toValue(id), CHIP_DAYS, signal)),
+        client.getQueryData<MarginView | null>(queryKey),
+        marginDate,
+      ),
     enabled: computed(() => hasStockChips(toValue(id))),
     staleTime: POST_CLOSE_STALE_MS,
     refetchInterval: POST_CLOSE_STALE_MS,
@@ -297,7 +328,7 @@ export function useStockBrokers(id: MaybeRefOrGetter<InstrumentId>) {
   const client = useQueryClient()
   return useQuery({
     queryKey: computed(() => ['chips', 'brokers', toValue(id)] as const),
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ queryKey, signal }) => {
       const instrument = toValue(id)
       const [days, volumes] = await Promise.all([
         fetchYahooBrokerTrades(instrument, BROKER_HISTORY_MAX_DAYS, signal),
@@ -313,7 +344,11 @@ export function useStockBrokers(id: MaybeRefOrGetter<InstrumentId>) {
             () => null,
           ),
       ])
-      return brokersView(days, volumes)
+      return noOlderThan(
+        brokersView(days, volumes),
+        client.getQueryData<BrokersView | null>(queryKey),
+        brokersDate,
+      )
     },
     enabled: computed(() => hasStockChips(toValue(id))),
     staleTime: POST_CLOSE_STALE_MS,

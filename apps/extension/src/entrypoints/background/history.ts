@@ -225,8 +225,9 @@ async function refreshChipLevel<T extends { date: string[] }>(
   const record = (id: InstrumentId, series: T | undefined) => {
     const before = next[id]
     const day = series ? seriesDate(series) : null
+    // Yahoo can serve an older day again just after publishing (data-sources §11): never go back.
     next[id] =
-      series && day
+      series && day && day >= (before?.day ?? '')
         ? { day, at: now.getTime(), data: series }
         : { day: before?.day ?? '', at: now.getTime(), data: before?.data ?? null }
     changed = true

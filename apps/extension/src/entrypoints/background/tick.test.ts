@@ -627,6 +627,27 @@ describe('refreshChips', () => {
     expect(f.institutional.mock.calls.flatMap(([ids]) => ids)).toEqual(['tse:2330'])
   })
 
+  it('keeps the stored day when Yahoo answers with an older one while publishing', async () => {
+    // Wednesday evening, Tuesday stored; Yahoo serves Monday again for a few minutes (2026-12-09).
+    const history = storedChips(
+      { 'tse:2330': '2026-12-08', 'tse:2317': '2026-12-08' },
+      Date.parse('2026-12-09T10:00:00+08:00'),
+    )
+    const f = chipFetchers({ 'tse:2330': '2026-12-07', 'tse:2317': '2026-12-07' })
+    const result = await refreshChips(
+      history,
+      needs,
+      new Date('2026-12-09T18:00:00+08:00'),
+      new Set(),
+      f,
+    )
+    expect(f.institutional).toHaveBeenCalled()
+    expect(result.history.institutional['tse:2330']).toMatchObject({
+      day: '2026-12-08',
+      data: chipsUpTo('2026-12-08'),
+    })
+  })
+
   it('spends at most the budget of a check and says more is left', async () => {
     const many = Array.from(
       { length: CHIP_REQUESTS_PER_CHECK + 5 },
