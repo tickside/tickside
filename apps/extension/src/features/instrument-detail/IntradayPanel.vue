@@ -47,11 +47,38 @@ const props = withDefaults(
 const LEGEND_INSET = 20
 
 const candles = useCandles(() => [props.instrumentId], '1m')
-const fetched = computed(() => candles.data.value?.[props.instrumentId] ?? [])
+const minutes = computed(() => candles.data.value?.[props.instrumentId] ?? [])
 const market = computed(() => marketOf(props.instrumentId))
 const priceFormatter = computed(() => priceFormatterOf(props.instrumentId))
 
+// From about 14:40 until the night opens at 15:00, Yahoo's futures 1-minute bars already belong
+// to the coming night session and are empty, while the quote still carries the day's last trade
+// (data-sources §2.1). The session that trade closed is then drawn from 5-minute bars, which span
+// several days. Asked only while the minute bars are empty and the quote's trade is in a session
+// that has ended: just after 15:00 the quote is already the night's while the minute bars catch up.
+const closedSession = computed(() => {
+  const quote = props.quote
+  if (venueOf(props.instrumentId) !== 'fut' || !candles.isSuccess.value) return null
+  if (minutes.value.length > 0 || quote?.price == null || !quote.time) return null
+  const bounds = sessionBounds(market.value, new Date(quote.time))
+  if (!bounds || bounds.end.getTime() > Date.now()) return null
+  return { start: bounds.start.getTime() / 1000, end: bounds.end.getTime() / 1000 }
+})
+const fiveMinute = useCandles(
+  () => [props.instrumentId],
+  '5m',
+  () => closedSession.value !== null,
+)
+const fetched = computed(() => {
+  const span = closedSession.value
+  if (!span) return minutes.value
+  return (fiveMinute.data.value?.[props.instrumentId] ?? []).filter(
+    (bar) => bar.time > span.start && bar.time <= span.end,
+  )
+})
+
 const session = computed(() => {
+  if (closedSession.value) return closedSession.value
   const last = fetched.value.at(-1)
   const bounds = last ? sessionBounds(market.value, new Date(last.time * 1000)) : null
   return bounds && { start: bounds.start.getTime() / 1000, end: bounds.end.getTime() / 1000 }
@@ -63,7 +90,7 @@ const session = computed(() => {
 // quotes; it keeps the one-minute refresh.
 const bars = computed(() => {
   const span = session.value
-  if (!span || !props.quote) return fetched.value
+  if (!span || !props.quote || closedSession.value) return fetched.value
   const current = activeSession(market.value, new Date(span.start * 1000))
   if (current && crossesMidnight(current)) return fetched.value
   return withLiveQuote(
@@ -88,7 +115,10 @@ const legend = computed(() => {
   const base = props.quote?.prevClose ?? null
   const move = base === null ? null : bar.close - base
   return {
-    time: marketTimeFormat(market.value.timeZone, true).timeFormatter(bar.time as UTCTimestamp),
+    // 5-minute bars (the futures gap) say so: their volumes are five minutes' worth.
+    time:
+      marketTimeFormat(market.value.timeZone, true).timeFormatter(bar.time as UTCTimestamp) +
+      (closedSession.value ? ' · 5分' : ''),
     price: formatPriceOf(props.instrumentId, bar.close),
     tone: trendClass(move),
     // Points and percent, as in the header.
@@ -140,7 +170,13 @@ const legend = computed(() => {
         :top-inset="legendAt === 'overlay' ? LEGEND_INSET : undefined"
         @hover="hoveredTime = $event"
       />
-      <Spinner v-else-if="candles.isFetching.value" />
+      <Spinner v-else-if="candles.isFetching.value || fiveMinute.isFetching.value" />
+      <ErrorState
+        v-else-if="closedSession && fiveMinute.isError.value"
+        title="無法取得走勢"
+        :detail="describeFailure(fiveMinute.error.value, fiveMinute.dataUpdatedAt.value)"
+        @retry="fiveMinute.refetch()"
+      />
       <ErrorState
         v-else-if="candles.isError.value"
         title="無法取得走勢"
