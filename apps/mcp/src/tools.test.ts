@@ -206,6 +206,15 @@ const week = (date: string): Candle[] => [
   },
 ]
 
+const usBar = (et: string): Candle => ({
+  time: Date.parse(`2026-12-07T${et}-05:00`) / 1000,
+  open: 1,
+  high: 1,
+  low: 1,
+  close: 1,
+  volume: 10,
+})
+
 describe('get_candles', () => {
   // 30 daily bars closing at 1, 2, …, 30.
   const bars: Candle[] = Array.from({ length: 30 }, (_, i) => ({
@@ -248,6 +257,18 @@ describe('get_candles', () => {
       await call(settled, 'get_candles', { id: 'tse:2330', period: '30m' }, afterClose)
     ).json()
     expect(closed.lastBarInProgress).toBe(false)
+  })
+
+  it('reads US minute bars by their start: one begun before now is still forming', async () => {
+    // Regression 2026-12-10: Yahoo labels US bars by their start (AAPL's first is 09:30).
+    const data = fakeData({ candles: async () => [usBar('09:59:00'), usBar('10:00:00')] })
+    const at = new Date('2026-12-07T10:00:30-05:00')
+    const result = (await call(data, 'get_candles', { id: 'us:AAPL', period: '1m' }, at)).json()
+    expect(result.lastBarInProgress).toBe(true)
+    expect(result.note).toContain('開始')
+    const later = new Date('2026-12-07T10:01:00-05:00')
+    const done = (await call(data, 'get_candles', { id: 'us:AAPL', period: '1m' }, later)).json()
+    expect(done.lastBarInProgress).toBe(false)
   })
 
   it("treats today's daily bar as forming only while the market trades", async () => {

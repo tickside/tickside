@@ -11,7 +11,12 @@ import {
   sma,
   type Series,
 } from '@tickside/core/compute/indicators'
-import { periodKey, type Candle, type CandlePeriod } from '@tickside/core/domain/candle'
+import {
+  intradayBarLabel,
+  periodKey,
+  type Candle,
+  type CandlePeriod,
+} from '@tickside/core/domain/candle'
 import type {
   FuturesPosition,
   InstitutionalFlows,
@@ -180,19 +185,33 @@ const asPercent = (values: Series) => values.map((v) => (v === null ? null : v *
 
 const DAILY_OR_LONGER: ReadonlySet<CandlePeriod> = new Set(['d', 'w', 'm'])
 
+const INTRADAY_SECONDS: Record<Exclude<CandlePeriod, 'd' | 'w' | 'm'>, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '30m': 1800,
+  '60m': 3600,
+}
+
 /**
- * Whether the last bar is still forming. Intraday bars are labelled with their close time
- * (data-sources §2.1), so one that closes after `now` is unfinished; a daily or longer bar is
- * unfinished while the market trades in the period it covers.
+ * Whether the last bar is still forming. An intraday bar is unfinished while its close is after
+ * `now`: Yahoo labels Taiwan bars by their close and US bars by their start (`intradayBarLabel`,
+ * data-sources §2.1). A daily or longer bar is unfinished while the market trades in the period
+ * it covers.
  */
 function lastBarInProgress(
+  id: InstrumentId,
   period: CandlePeriod,
   last: Candle,
   now: Date,
   trading: boolean,
   timeZone: string,
 ): boolean {
-  if (period !== 'd' && period !== 'w' && period !== 'm') return last.time * 1000 > now.getTime()
+  if (period !== 'd' && period !== 'w' && period !== 'm') {
+    const length = INTRADAY_SECONDS[period] ?? 0
+    const close = intradayBarLabel(venueOf(id)) === 'end' ? last.time : last.time + length
+    return close * 1000 > now.getTime()
+  }
   if (!trading) return false
   const barDate = dateInZone(last.time * 1000, timeZone)
   const today = dateInZone(now.getTime(), timeZone)
@@ -272,10 +291,12 @@ export function candlesView(
     barsAvailable: bars.length,
     barsReturned: bars.length - start,
     lastBarInProgress:
-      last !== undefined && lastBarInProgress(period, last, now, trading, market.timeZone),
+      last !== undefined && lastBarInProgress(id, period, last, now, trading, market.timeZone),
     note: DAILY_OR_LONGER.has(period)
       ? '日、週、月 K 只給日期。lastBarInProgress 為 true 時，最後一根是盤中還沒收完的 K 棒，收盤價是目前價。指標不足期數時為 null。'
-      : '分 K 的 time 是 K 棒的「結束」時間，例如 30 分 K 的 09:30 涵蓋 09:00–09:30。lastBarInProgress 為 true 時，最後一根還沒走完。指標不足期數時為 null。',
+      : intradayBarLabel(venueOf(id)) === 'end'
+        ? '分 K 的 time 是 K 棒的「結束」時間，例如 30 分 K 的 09:30 涵蓋 09:00–09:30。lastBarInProgress 為 true 時，最後一根還沒走完。指標不足期數時為 null。'
+        : '美股分 K 的 time 是 K 棒的「開始」時間，例如 30 分 K 的 09:30 涵蓋 09:30–10:00；16:00 那一根是收盤價的標記，量為 0。lastBarInProgress 為 true 時，最後一根還沒走完。指標不足期數時為 null。',
     ...(indicators.length > 0
       ? {
           indicatorParams: Object.fromEntries(
