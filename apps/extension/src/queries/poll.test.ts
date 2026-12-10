@@ -80,8 +80,8 @@ describe('usePollWhileOpen', () => {
     vi.useFakeTimers()
     vi.setSystemTime(taipei('2026-12-08', '13:30'))
     const queryFn = mountPolledQuery()
-    // 13:30 → 13:40: the window (to 13:35) ends; then a quiet hour.
-    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    // 13:30 → 13:55: the window (to 13:50) ends; then a quiet hour.
+    await vi.advanceTimersByTimeAsync(25 * 60_000)
     const afterClose = queryFn.mock.calls.length
     await vi.advanceTimersByTimeAsync(60 * 60_000)
     expect(queryFn.mock.calls.length).toBe(afterClose)

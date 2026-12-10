@@ -43,11 +43,13 @@ describe('Taiwan stocks', () => {
     expect(sessionName('tse', taipei(time))).toBe(name)
   })
 
-  it('polls from the 08:30 pre-open auction to a few minutes after the close', () => {
+  it('polls from the 08:30 pre-open auction until Yahoo has had time to post the close', () => {
     expect(isQuoteWindow('tse', taipei('2026-12-03T08:29'))).toBe(false)
     expect(isQuoteWindow('tse', taipei('2026-12-03T08:30'))).toBe(true)
-    expect(isQuoteWindow('otc', taipei('2026-12-03T13:34'))).toBe(true)
-    expect(isQuoteWindow('otc', taipei('2026-12-03T13:35'))).toBe(false)
+    // Yahoo posted 2454's closing auction at 13:44 on 2026-12-10.
+    expect(isQuoteWindow('otc', taipei('2026-12-03T13:45'))).toBe(true)
+    expect(isQuoteWindow('otc', taipei('2026-12-03T13:49'))).toBe(true)
+    expect(isQuoteWindow('otc', taipei('2026-12-03T13:50'))).toBe(false)
   })
 })
 

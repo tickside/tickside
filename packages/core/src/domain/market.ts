@@ -56,7 +56,9 @@ const TW_STOCK = {
   currency: 'TWD',
   volumeUnit: '張',
   sessions: [{ name: '盤中', open: hm(9), close: hm(13, 30) }],
-  quotePadding: { before: 30, after: 5 },
+  // After: Yahoo can post the 13:30 closing auction late (2454 at 13:44 on 2026-12-10,
+  // data-sources §1.3); polling stopped at 13:35 would keep the last continuous trade.
+  quotePadding: { before: 30, after: 20 },
   preOpenAuction: true,
 } as const
 
