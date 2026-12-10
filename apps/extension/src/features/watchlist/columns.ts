@@ -110,7 +110,7 @@ export const COLUMNS: readonly ColumnDef[] = [
   {
     id: 'outsideShare',
     label: '外盤比',
-    hint: '外盤（買方以賣價成交）占內外盤合計的比例，本時段累計（期貨夜盤只算夜盤）；高於 50% 表示買方較積極',
+    hint: '外盤（買方以賣價成交）占內外盤合計的比例，本時段累計（期貨夜盤只算夜盤）；高於 50% 表示買方較積極。集合競價沒有主動方，Yahoo 不計開盤競價、收盤競價大多算成外盤，所以收盤後會偏高',
     width: 'w-12',
     needs: ['quote', 'extras'],
     sortValue: ({ figures }) => figures?.outsideShare ?? null,
