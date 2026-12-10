@@ -165,6 +165,7 @@ HMR 會反覆重新掛載元件，popup 每次打開也是重新載入。以下�
 - [已驗證 2026-12-07，WXT 0.21.5、Chrome 158] background 的程式一改，WXT 會 reload 擴充功能，結果擴充功能變成**停用**，重開 `pnpm dev` 後也維持停用。到 `chrome://extensions` 重新啟用即可，或在該頁執行 `chrome.management.setEnabled(<id>, true)`。
 - [已驗證 2026-12-07，同上] 改 `wxt.config.ts`（manifest）時更嚴重：擴充功能先被停用，接著從 `chrome.management` 消失。用 CDP 的 `Extensions.loadUnpacked` 載回 `.output/chrome-mv3-dev` 即可，id 不變，local 與 sync storage 都還在。
 - 要讓 agent 用 CDP 操作 dev 瀏覽器：在 git-ignored 的 `apps/extension/web-ext.config.ts` 用 `defineWebExtConfig` 的 `chromiumArgs` 加上 `--remote-debugging-port=<port>`，並同時帶上 `--user-data-dir=./.wxt/chrome-data`。
+  - 目前用的埠是 `9333`（避開日常 Chrome 常用的 9222）。Claude Code 的 chrome-devtools MCP 在本專案用 local scope 覆蓋全域設定，指向這個埠：`claude mcp add --scope local chrome-devtools -- mise exec node@26 -- npx -y chrome-devtools-mcp@latest --browserUrl http://127.0.0.1:9333`（存在 `~/.claude.json` 的本專案區塊，不進版控；全域的 `--autoConnect` 會連到日常的 Chrome）。新 session 才生效；`pnpm dev` 沒開時 MCP 連不上，屬正常。
 
 ## 量測方式
 
