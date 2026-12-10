@@ -682,7 +682,7 @@ export function derivativesView(contract: string, p: DerivativesPositioning) {
       percentile: '0 到 1：date 那天的淨未平倉在 historyFrom 起每一天之中的位置，1 是最偏多',
       changeStreak: '淨未平倉連續增加（正）或減少（負）的天數',
     },
-    note: '期交所盤後資料，date 是資料所屬的交易日。當天的未平倉約 14:45 才公布（只觀察過一次），之前看到的是前一交易日。',
+    note: '期交所盤後資料，date 是資料所屬的交易日。當天的未平倉約 14:45 才公布（觀察過兩天），之前看到的是前一交易日。',
     futures: p.futures.ok
       ? {
           date: p.futures.value.summary.date,

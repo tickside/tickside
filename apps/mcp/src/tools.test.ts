@@ -455,7 +455,7 @@ describe('get_stock_chips', () => {
     expect(result.institutional.publication).toEqual({
       latestDate: '2026-12-04',
       upToDate: true,
-      todayPending: '2026-12-07 的資料預計 18:00 後才有',
+      todayPending: '2026-12-07 的資料預計 17:30 後才有',
     })
     expect(result.institutional.foreignHoldingPercent).toBe(67.56)
     expect(result.institutional.foreignHoldingDate).toBe('2026-12-04')

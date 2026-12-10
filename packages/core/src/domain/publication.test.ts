@@ -18,13 +18,23 @@ describe('publicationStatus', () => {
       latest: '2026-12-04',
       expected: '2026-12-04',
       upToDate: true,
-      pending: { date: '2026-12-07', dueBy: '18:00' },
+      pending: { date: '2026-12-07', dueBy: '17:30' },
     })
   })
 
   it("flags a source that still lacks today's data after it is due", () => {
-    const status = publicationStatus('margin', '2026-12-04', at('2026-12-07T22:30:00'))
+    const status = publicationStatus('margin', '2026-12-04', at('2026-12-07T22:45:00'))
     expect(status).toMatchObject({ expected: '2026-12-07', upToDate: false, pending: null })
+  })
+
+  it('gives a slow margin publication until 22:30 before calling it late', () => {
+    // 0050's margin data came at 21:45 on 2026-12-09, 2330's at 21:15.
+    const status = publicationStatus('margin', '2026-12-04', at('2026-12-07T22:15:00'))
+    expect(status).toMatchObject({
+      expected: '2026-12-04',
+      upToDate: true,
+      pending: { date: '2026-12-07', dueBy: '22:30' },
+    })
   })
 
   it('is satisfied when the data is out earlier than the schedule assumes', () => {

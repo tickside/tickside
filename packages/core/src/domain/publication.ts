@@ -1,15 +1,16 @@
 import { zonedClock, type HolidayCalendar } from './market'
 
 /**
- * When Taiwan's post-close datasets are reliably out, in Taipei minutes after midnight.
- * [Assumption, docs/plans/core-data.md] Deliberately late so a slow publication is reported as
- * "not yet published" rather than "stale"; tighten once the real times are measured.
+ * When Yahoo's per-stock post-close datasets (data/sources/yahoo/chips.ts) are reliably out, in
+ * Taipei minutes after midnight. Deliberately later than observed, so a slow publication is
+ * reported as "not yet published" rather than "stale". Measured times are in
+ * docs/research/data-sources.md §11 (few observations: keep the margin until more days are seen).
  */
 export const PUBLISHED_BY = {
-  /** 三大法人 (TWSE T86 / Yahoo). */
-  institutional: 18 * 60,
-  /** 融資融券、借券. */
-  margin: 22 * 60,
+  /** 三大法人: first seen 16:41–16:50, steady from 17:00 (2026-12-07, 12-09). */
+  institutional: 17 * 60 + 30,
+  /** 融資融券、借券: 21:15 for 2330, 21:45 for 0050 (2026-12-09, one day). */
+  margin: 22 * 60 + 30,
 } as const
 
 export type PostCloseDataset = keyof typeof PUBLISHED_BY

@@ -91,7 +91,7 @@ describe('postCloseNote', () => {
   it('during Monday’s session shows Friday’s date and when today’s data is due', () => {
     expect(postCloseNote('institutional', '2026-12-04', taipei('2026-12-07T12:43:00'))).toEqual({
       date: '12/4',
-      note: '今日 18:00 後公布',
+      note: '今日 17:30 後公布',
       late: false,
     })
   })
