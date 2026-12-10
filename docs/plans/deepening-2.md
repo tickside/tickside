@@ -1,6 +1,6 @@
 # 深化第二期：基本面、注意處置、分價與明細、概念股
 
-- **狀態**：批次 A 的 core 與 MCP 完成（2026-12-10），下一步是批次 A 的介面。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
+- **狀態**：批次 A 完成（2026-12-10：core、MCP、介面），下一步是批次 B。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
 - 能力與端點的事實見 [research/core-surfaces-frontier.md](../research/core-surfaces-frontier.md) §2.2、§2.3、§2.5、§5.2（排序 11、12、14、15、16，都是 `[已驗證 2026-12-08]`，以 2330 實測）。
 - 進度以 [roadmap.md](../roadmap.md) 為準。本檔只放還沒做的部分；做完併入架構文件、DESIGN.md、mcp.md 與 ADR，然後刪除。
 
@@ -25,14 +25,14 @@
 | ETF〔概況〕〔成分〕〔配息〕 | 資料卡（規模、經理費、標的指數、報酬）；前十大持股與產業權重；配息歷史 | `etfInfo` |
 
 - **core＋MCP 完成（2026-12-10）**：`data/sources/yahoo/fundamentals.ts`、`domain/fundamentals.ts` 的型別、`compute/dividends.ts` 的填息進度、`services/fundamentals.ts`、MCP 的 `get_fundamentals`。端點的事實（8 檔各類型的實測）見 data-sources §13。
+- **介面完成（2026-12-10）**：個股〔評價〕（加本益比河流）〔營收〕〔獲利〕〔股利〕〔公司〕、ETF〔配息〕的歷史；規則在 DESIGN.md「基本分頁」，寫法在 frontend.md「基本分頁」。
+- **待使用者確認的設計規則**（designer 提出，agent 轉告，可推翻）：公司數字（營收、EPS、成長率、填息進度）不上紅綠；成長率一位小數、100% 以上取整數；金額單位依整張表在億元與萬元間切換；半年期標成 H1／H2；股利表用完整除息日、不插年份列。
 - **還沒做**：
-  - 介面：派 `tickside-extension-designer`。個股的基本分頁會有 5 個子分頁，在 popup 寬度放不放得下由它驗證。
-  - ETF 的〔概況〕資料卡與〔成分〕：`etfInfo` 還沒接（frontier §2.4）。ETF 的〔配息〕直接用 `dividendsByYear`（0050 有 54 列，已實測）。
-  - 實測時看到的呈現問題要交給 designer：
-    - 金融股的營收是淨收益，季增可能很大；
-    - 各檔的最新月營收月份不同；
-    - 虧損股與 ETF 的河流沒有倍數線；
-    - 股利依「現金發放年度」彙總，所以去年 Q4 的股利會算在今年。
+  - ETF〔概況〕的資料卡與〔成分〕（`etfInfo`，frontier §2.4）。
+  - 0050〔概況〕的「評價」顯示「沒有評價資料」：[推論] 證交所的本益比表不含 ETF，和這次改動前相同。
+  - popup 半區的〔評價〕，河流只露出約 50 px，要捲動才看得到；等使用者操作後再決定要不要把評價三格收成一列。
+  - 〔公司〕只有行事曆，沒有公司資料與主要業務（`t187ap03_L`、profile HTML）；2330、6550 的行事曆合併停券後各有十幾列，內容不算少，等使用者看過再決定。
+  - 次月 10 日營收公布期限遇到假日沒有順延（2027-01-10、2027-10-10 是星期日），隔天會先出現「尚未公布」的警示。
 
 ## 批次 B：注意股、處置股
 

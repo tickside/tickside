@@ -27,6 +27,10 @@ const SAMPLES: Record<DetailKind, InstrumentId> = {
 // Available height = page − header 58 − upper tabs 36 − lower tabs 37 − status bar 36 (measured).
 const available = (page: number) => page - 58 - 36 - 37 - 36
 const ids = (tabs: readonly { id: string }[]) => tabs.map((tab) => tab.id)
+const labels = (id: InstrumentId) =>
+  resolveLayout(id)
+    .subsOf('fundamentals')
+    .map((sub) => `${sub.id}:${sub.label}`)
 
 describe('detailKindOf', () => {
   it.each(Object.entries(SAMPLES))('%s ← %s', (kind, id) => {
@@ -104,9 +108,26 @@ describe('resolveLayout: the tabs of each kind (ADR 0017)', () => {
     expect(ids(resolveLayout('otc:o00').subsOf('chips'))).toEqual(['spot'])
   })
 
-  it('splits an ETF’s 基本 in two but leaves a stock’s with one sub-tab (no sub-tab row)', () => {
-    expect(ids(resolveLayout('tse:0050').subsOf('fundamentals'))).toEqual(['overview', 'dividends'])
-    expect(ids(resolveLayout('tse:2330').subsOf('fundamentals'))).toEqual(['valuation'])
+  it('gives a stock’s 基本 five sub-tabs, an ETF’s two and a US stock’s one (no sub-tab row)', () => {
+    expect(labels('tse:2330')).toEqual([
+      'valuation:評價',
+      'revenue:營收',
+      'earnings:獲利',
+      'dividends:股利',
+      'company:公司',
+    ])
+    expect(labels('tse:0050')).toEqual(['overview:概況', 'dividends:配息'])
+    expect(labels('us:AAPL')).toEqual(['valuation:評價'])
+  })
+
+  it('never gives one kind two sub-tabs with the same id', () => {
+    for (const kind of DETAIL_KINDS) {
+      const layout = resolveLayout(SAMPLES[kind])
+      for (const tab of layout.upper) {
+        const subs = ids(layout.subsOf(tab.id))
+        expect(new Set(subs).size).toBe(subs.length)
+      }
+    }
   })
 
   it('reopens the remembered tabs and sub-tab', () => {

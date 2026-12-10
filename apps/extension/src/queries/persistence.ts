@@ -22,6 +22,8 @@ const PERSISTED: Record<string, number> = {
   technical: 12 * 60 * 60_000,
   // The watchlist's 盤中 columns (queries/fundamentals.ts `extrasKeys`), a few KB per group.
   extras: 24 * 60 * 60_000,
+  // 基本's company history (queries/company-history.ts `companyKeys`): 5–20 KB per part shown.
+  company: 12 * 60 * 60_000,
 }
 
 const SAVE_DELAY_MS = 2_000

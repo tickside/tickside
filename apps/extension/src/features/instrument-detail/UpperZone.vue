@@ -128,6 +128,7 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
           :instrument-id="instrumentId"
           :kind="kind"
           :sub="sub"
+          :expanded="expanded"
           :quote="quote"
           :extras="extras"
           :extras-loading="extrasLoading"

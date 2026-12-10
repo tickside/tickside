@@ -210,13 +210,17 @@ export function normalizeDividends(
   return { payouts, years }
 }
 
-/** Every distribution Yahoo has (2330: back to 1992); empty for a company that never paid. */
+/**
+ * Every distribution Yahoo has (2330: back to 1992); empty for a company that never paid. `today`
+ * (Taipei) decides which are upcoming; a caller caching per day passes the day of its key.
+ */
 export async function fetchYahooDividends(
   id: InstrumentId,
   signal?: AbortSignal,
+  today: string = taipeiDate(new Date()),
 ): Promise<DividendHistory> {
   const path = `StockServices.dividendsByYear;symbol=${symbolOf(id)}`
-  return normalizeDividends(await get(path, dividendsSchema, signal), taipeiDate(new Date()))
+  return normalizeDividends(await get(path, dividendsSchema, signal), today)
 }
 
 // ── Company calendar: StockServices.symbolCalendars ──────────────────────────────────────────

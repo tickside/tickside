@@ -14,8 +14,9 @@ import { formatCompact, formatPriceOf } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
 /**
- * The 基本 tab: exchange-published P/E, yield and P/B for Taiwan stocks with their announced
- * ex-rights / ex-dividend dates, or trailing figures from Yahoo for US stocks.
+ * Exchange-published P/E, yield and P/B for Taiwan securities (基本〔評價〕〔概況〕), or trailing
+ * figures from Yahoo for US stocks; or the announced ex-rights / ex-dividend dates (基本〔股利〕
+ * 〔配息〕, ADR 0017).
  */
 const props = defineProps<{
   instrumentId: InstrumentId
@@ -25,8 +26,8 @@ const props = defineProps<{
   /** Taiwan stocks list ex-rights events (an empty list then means "none announced"). */
   taiwan: boolean
   loading: boolean
-  /** An ETF splits them across 基本〔概況〕 and 〔配息〕 (ADR 0017). */
-  part?: 'all' | 'valuation' | 'exRights'
+  /** Which of the two blocks this sub-tab shows. */
+  part: 'valuation' | 'exRights'
 }>()
 
 const fixed = (value: number | null, digits = 2) => (value === null ? '—' : value.toFixed(digits))
@@ -88,7 +89,7 @@ const events = computed(() =>
 </script>
 
 <template>
-  <section v-if="part !== 'exRights'" aria-labelledby="detail-valuation">
+  <section v-if="part === 'valuation'" aria-labelledby="detail-valuation">
     <h2
       id="detail-valuation"
       class="flex h-8 items-center justify-between px-3 text-2xs font-medium text-muted-foreground"
@@ -121,11 +122,7 @@ const events = computed(() =>
       <p v-else class="text-xs text-muted-foreground">沒有評價資料</p>
     </div>
   </section>
-  <section
-    v-if="taiwan && part !== 'valuation'"
-    aria-labelledby="detail-exrights"
-    :class="part !== 'exRights' && 'border-t'"
-  >
+  <section v-if="taiwan && part === 'exRights'" aria-labelledby="detail-exrights">
     <h2
       id="detail-exrights"
       class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"

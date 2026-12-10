@@ -86,10 +86,15 @@ export const TABS: readonly TabDef[] = [
     label: '基本',
     zone: 'upper',
     kinds: ['stock', 'etf', 'us'],
+    // A stock's 股利 and an ETF's 配息 share an id: the same block, named the way each is paid.
     subs: [
       { id: 'valuation', label: '評價', kinds: ['stock', 'us'] },
       { id: 'overview', label: '概況', kinds: ['etf'] },
+      { id: 'revenue', label: '營收', kinds: ['stock'] },
+      { id: 'earnings', label: '獲利', kinds: ['stock'] },
+      { id: 'dividends', label: '股利', kinds: ['stock'] },
       { id: 'dividends', label: '配息', kinds: ['etf'] },
+      { id: 'company', label: '公司', kinds: ['stock'] },
     ],
   },
   {

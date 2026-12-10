@@ -2,7 +2,7 @@
 version: 1
 slug: "src-features-instrument-detail-instrumentdetail-vue"
 primary_target: "src/features/instrument-detail/InstrumentDetail.vue"
-related_targets: ["src/features/instrument-detail/UpperZone.vue","src/features/instrument-detail/LowerZone.vue","src/features/instrument-detail/ZoneTabRow.vue","src/features/instrument-detail/layout.ts","src/features/instrument-detail/chips/ChipsZone.vue","src/features/instrument-detail/chips/PostCloseHeading.vue"]
+related_targets: ["src/features/instrument-detail/UpperZone.vue","src/features/instrument-detail/LowerZone.vue","src/features/instrument-detail/ZoneTabRow.vue","src/features/instrument-detail/layout.ts","src/features/instrument-detail/chips/ChipsZone.vue","src/features/instrument-detail/chips/PostCloseHeading.vue","src/features/instrument-detail/FundamentalsZone.vue","src/features/instrument-detail/fundamentals/PeRiverSection.vue"]
 ---
 
 # 詳情頁（單一商品，上下雙區：上排走勢、技術、基本、籌碼；下排報價、五檔、零股…提醒）
@@ -22,4 +22,4 @@ FIRST VIEWPORT: 標題列（名稱、代號與市場、20 px 價格與漲跌、�
 
 FORM: canon（同首頁），表格是行情表式的數字格線：左側標籤欄、右側四個等寬數字欄（每欄最寬 6rem，寬面板時數字靠右聚在一起）；seed: none (pinned)，「沿用既有的視覺語言，不另起一套」（擴充功能設計者規範）。
 
-FINISH: unreviewed and undocumented is unfinished; 籌碼分頁 2026-12-07 經 finish review（修正：期現價差另起小標、單位移到表頭、萬以欄為單位、全分頁共用一組數字欄）；子分頁、主力、期貨歷史與選擇權結構於 2026-12-07 加入；大盤法人歷史、Put/Call 走勢與往回載入於同日加入；集保歷史（千張大戶趨勢、完整分級與選用權限的說明流程）與關於頁的聲明於 2026-12-07 加入；規範寫在 DESIGN.md「詳情頁」。走勢分頁的盤中深化（昨量與今/昨量、52 週高低、期貨的價差與委買委賣、指數的委買委賣與鎖漲跌停）於 2026-12-08 加入，沿用報價統計的格線與內外盤的構造，不另立樣式。ETF 淨值與折溢價、盤中零股（五檔沿用最佳五檔）與盤後零股於 2026-12-08 加入，同樣沿用報價統計的格線；時間與日期寫在區塊標題列右側。雙區版（ADR 0017）於 2026-12-08 實作：分頁登記在 `layout.ts`，放大與全螢幕兩層，半區用 28 px 區塊標題與 32 px 子分頁列；規範寫在 DESIGN.md「詳情頁」。
+FINISH: unreviewed and undocumented is unfinished; 籌碼分頁 2026-12-07 經 finish review（修正：期現價差另起小標、單位移到表頭、萬以欄為單位、全分頁共用一組數字欄）；子分頁、主力、期貨歷史與選擇權結構於 2026-12-07 加入；大盤法人歷史、Put/Call 走勢與往回載入於同日加入；集保歷史（千張大戶趨勢、完整分級與選用權限的說明流程）與關於頁的聲明於 2026-12-07 加入；規範寫在 DESIGN.md「詳情頁」。走勢分頁的盤中深化（昨量與今/昨量、52 週高低、期貨的價差與委買委賣、指數的委買委賣與鎖漲跌停）於 2026-12-08 加入，沿用報價統計的格線與內外盤的構造，不另立樣式。ETF 淨值與折溢價、盤中零股（五檔沿用最佳五檔）與盤後零股於 2026-12-08 加入，同樣沿用報價統計的格線；時間與日期寫在區塊標題列右側。雙區版（ADR 0017）於 2026-12-08 實作：分頁登記在 `layout.ts`，放大與全螢幕兩層，半區用 28 px 區塊標題與 32 px 子分頁列；規範寫在 DESIGN.md「詳情頁」。 基本分頁的公司歷史（台股個股〔評價〕加本益比河流、〔營收〕〔獲利〕〔股利〕〔公司〕；ETF〔配息〕加配息歷史）於 2026-12-10 加入：沿用籌碼的格線、標題列與三種狀態，長條與河流是中性色（公司數字不是價格，不上紅綠），河流的帶以 `foreground` 透明度由便宜到貴漸深；半區與放大同樣內容，只有河流放大時變高。

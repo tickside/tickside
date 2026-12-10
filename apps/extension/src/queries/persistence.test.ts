@@ -4,6 +4,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { saveQueryCache } from '@/platform/user-data/query-cache-storage'
 
+import { companyKeys } from './company-history'
 import { restoreQueryCache, snapshotQueries } from './persistence'
 
 const HOUR = 60 * 60_000
@@ -22,6 +23,15 @@ describe('snapshotQueries', () => {
     expect(snapshotQueries(client, NOW)).toEqual([
       { key: ['quotes', 'mis', 'tse:2330'], data: { a: 1 }, updatedAt: NOW - HOUR },
     ])
+  })
+
+  it('keeps a company’s history for 12 hours, so a reopened popup shows 基本 at once', () => {
+    const client = new QueryClient()
+    const fresh = companyKeys.part('revenue', 'tse:2330')
+    const stale = companyKeys.part('earnings', 'tse:2330')
+    client.setQueryData(fresh, [1], { updatedAt: NOW - 11 * HOUR })
+    client.setQueryData(stale, [2], { updatedAt: NOW - 13 * HOUR })
+    expect(snapshotQueries(client, NOW).map((entry) => entry.key)).toEqual([fresh])
   })
 })
 

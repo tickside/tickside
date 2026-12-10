@@ -950,8 +950,9 @@ export function fundamentalsView(
           dividends: {
             byPayYear: f.dividends.value.years.slice(0, limits.payouts).map((y) => ({
               year: y.year,
-              cash: y.cash,
-              stock: y.stock,
+              // Yahoo's sums carry float noise in the fourth decimal (11.2496 for 11.25).
+              cash: round(y.cash, 3),
+              stock: round(y.stock, 3),
               cashYieldPercent: percent(y.cashYield),
             })),
             payouts: f.dividends.value.payouts.slice(0, limits.payouts).map((p) => ({
