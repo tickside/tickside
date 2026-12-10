@@ -19,7 +19,8 @@ import { marketTimeFormat } from './time'
  * volume underneath, on the full session's time scale so a session in progress stays partial.
  */
 const props = defineProps<{
-  bars: readonly { time: number; close: number; volume: number }[]
+  /** `volume` is `null` for a bar started from the live quote before the next fetch: no column. */
+  bars: readonly { time: number; close: number; volume: number | null }[]
   prevClose: number | null
   /** Session bounds, epoch seconds. */
   start: number
@@ -74,11 +75,15 @@ function render() {
   const up = resolveColor('--volume-up')
   const down = resolveColor('--volume-down')
   volume.setData(
-    bars.map((bar, i) => ({
-      time: bar.time as UTCTimestamp,
-      value: bar.volume,
-      color: bar.close >= (bars[i - 1]?.close ?? base) ? up : down,
-    })),
+    bars.map((bar, i) =>
+      bar.volume === null
+        ? { time: bar.time as UTCTimestamp }
+        : {
+            time: bar.time as UTCTimestamp,
+            value: bar.volume,
+            color: bar.close >= (bars[i - 1]?.close ?? base) ? up : down,
+          },
+    ),
   )
   // fitContent() ignores trailing whitespace; pin the logical range to the whole session instead.
   chart.timeScale().setVisibleLogicalRange({ from: 0, to: points.length - 1 })

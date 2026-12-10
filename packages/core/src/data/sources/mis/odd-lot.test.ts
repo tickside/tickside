@@ -22,6 +22,17 @@ describe('normalizeOddLots (getOddInfo, recorded 2026-12-08 16:43 Taipei, after 
     expect(books['tse:2330']!.bids).toHaveLength(5)
   })
 
+  it('has no price before the first match, even with a trial price (`pz`)', () => {
+    const row = intraday.msgArray[0]!
+    const [book] = Object.values(
+      normalizeOddLots({
+        rtcode: '0000',
+        msgArray: [{ ...row, z: '-', trade: undefined, pz: '2100.0000' }],
+      }),
+    )
+    expect(book?.price).toBeNull()
+  })
+
   it('covers ETFs and OTC stocks', () => {
     expect(books['tse:0050']).toMatchObject({ price: 91.5, volume: 7_734_452 })
     expect(books['otc:6488']).toMatchObject({ price: 544, prevClose: 533 })

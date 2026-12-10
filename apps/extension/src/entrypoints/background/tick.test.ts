@@ -159,6 +159,57 @@ describe('runTick', () => {
     expect(h.deps.fetchQuotes.mock.calls[1]![0]).not.toContain('tse:2330')
   })
 
+  it('does not judge Taiwan quotes in the pre-open auction, only once the session opens', async () => {
+    // Regression (2026-12-10): at 08:30 a pre-open trial price (00632R at -9.40 %) fired a
+    // 跌幅 ≥ 3 % alert. Trial prices are not trades; the session's first trade is at 09:00.
+    let now = new Date('2026-12-03T08:30:00+08:00')
+    const h = harness(
+      [alert({ conditions: [{ metric: 'change', op: 'lte', value: -0.03 }] })],
+      () => now,
+      () => ({ 'tse:2330': quote('tse:2330', 90.6), [TAIEX]: quote(TAIEX, 99) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).not.toHaveBeenCalled()
+    expect(h.state().samples['tse:2330']).toBeUndefined()
+    // The badge still follows the pre-open quotes.
+    expect(h.deps.setBadge).toHaveBeenCalled()
+
+    now = new Date('2026-12-03T09:00:30+08:00')
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+  })
+
+  it("lets a `rearm` alert that held at yesterday's close notify again on the new day", async () => {
+    // Review 2026-12-10: pre-open quotes used to be judged and (priceless) clear the held state;
+    // skipping them must not carry yesterday's state into today's session.
+    let now = new Date('2026-12-02T13:29:00+08:00')
+    let price = 96
+    const h = harness(
+      [alert({ conditions: [{ metric: 'change', op: 'lte', value: -0.03 }], repeat: 'rearm' })],
+      () => now,
+      () => ({ 'tse:2330': quote('tse:2330', price), [TAIEX]: quote(TAIEX, 99) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledTimes(1)
+
+    now = new Date('2026-12-03T08:40:00+08:00')
+    await runTick(h.deps)
+    now = new Date('2026-12-03T09:00:30+08:00')
+    price = 95
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledTimes(2)
+  })
+
+  it("still judges the closing auction's result after 13:30", async () => {
+    const h = harness(
+      [alert()],
+      () => new Date('2026-12-03T13:31:00+08:00'),
+      () => ({ 'tse:2330': quote('tse:2330', 106), [TAIEX]: quote(TAIEX, 99) }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+  })
+
   it('checks every member of a group and sends one notification for several', async () => {
     const groups = [{ id: 'g', name: '自選', items: ['tse:2330', 'tse:2317'] as InstrumentId[] }]
     const h = harness(

@@ -59,11 +59,16 @@ describe('normalizeStockInfo edge cases', () => {
     expect(quote?.price).toBe(2315)
   })
 
-  it('falls back to `pz` when there is no trade object', () => {
+  it('never takes the trial price `pz` for a trade (pre-open auction, no trade yet)', () => {
+    // Regression (2026-12-10): before the open `z` and `trade` are empty and `pz` holds the
+    // auction's trial price; taken as the price, it fired a 跌幅 alert at 08:30 (00632R -9.40 %).
     const [quote] = Object.values(
-      normalizeStockInfo({ rtcode: '0000', msgArray: [{ ...row, z: '-', pz: '99.5' }] }),
+      normalizeStockInfo({
+        rtcode: '0000',
+        msgArray: [{ ...row, z: '-', pz: '99.5' }],
+      }),
     )
-    expect(quote?.price).toBe(99.5)
+    expect(quote?.price).toBeNull()
   })
 
   it('reports null when there is no trade at all', () => {

@@ -11,7 +11,13 @@ import {
 import { evaluateAlerts, evaluatePostClose, type Firing } from '@/compute/alerts'
 import { activeMembers, recordFirings, type Alert, type GroupMembers } from '@/domain/alerts'
 import { isInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { isQuoteWindow, taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
+import {
+  inPreOpenAuction,
+  isQuoteWindow,
+  MARKETS,
+  taipeiDate,
+  type HolidayCalendar,
+} from '@tickside/core/domain/market'
 import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import type { Quote } from '@tickside/core/domain/quote'
 import { nyseHolidays } from '@tickside/core/domain/us-holidays'
@@ -193,10 +199,20 @@ export async function runTick(deps: TickDeps): Promise<void> {
     return
   }
 
-  const quotes = await deps.fetchQuotes(
+  const fetched = await deps.fetchQuotes(
     [...live, ...extendedOnly],
     extendedOnly.size > 0 ? { extendedHours: true } : undefined,
   )
+  // Pre-open auction quotes carry trial prices, not trades: they feed the badge but no alert or
+  // sample until the session opens (regression 2026-12-10, 00632R at 08:30).
+  const quotes: typeof fetched = {}
+  const newDay = new Set<InstrumentId>()
+  for (const quote of Object.values(fetched)) {
+    if (!quote) continue
+    const venue = venueOf(quote.id)
+    if (inPreOpenAuction(MARKETS[venue], now, calendars[venue])) newDay.add(quote.id)
+    else quotes[quote.id] = quote
+  }
   // K lines and samples are the regular session's: an extended check adds neither.
   const kLine = await store.candles(new Set(live), now)
   const { firings, held } = evaluateAlerts({
@@ -206,6 +222,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     samples: state.samples,
     held: new Set(state.held),
     extendedOnly,
+    newDay,
     now: at,
     daily: dataOf(kLine.daily),
     intraday: dataOf(kLine.intraday),
@@ -221,7 +238,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     if (next.length > 0) samples[id] = next
   }
 
-  const badge = buildBadge(quotes, await deps.loadTrend())
+  const badge = buildBadge(fetched, await deps.loadTrend())
   if (badge) await deps.setBadge(badge)
 
   // Post-close alerts last: a long first fetch of their data does not hold up the session's.

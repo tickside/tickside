@@ -25,7 +25,8 @@
   - 美股延長時段（[ADR 0016](decisions/0016-us-extended-hours.md)）：core、MCP、擴充功能的資料層與介面完成（2026-12-08），設計規則與 popup 裡的授權使用者都確認過；置頂區也顯示，授權提示搬到清單上方；提醒可選「含盤前、盤後與夜間」。
   - 詳情頁的資訊架構與 registry 重構完成（2026-12-08，[ADR 0017](decisions/0017-detail-dual-zone-registry.md)）：參考三竹的上下雙區，各自可放大。使用者 2026-12-09：「詳情頁先這樣」。
   - **下一步：深化第二期**，計畫見 [plans/deepening-2.md](plans/deepening-2.md)（基本分頁 → 注意與處置 → 分價與明細 → 概念股），等使用者看過。
-  - 修正（2026-12-10，使用者回報走勢圖最後一根和標題價格不同）：MIS 的 `trade.z` 可能舊好幾分鐘、快照落後而且會倒退，台股報價改以 Yahoo 為主，MIS 降為備援（[ADR 0018](decisions/0018-taiwan-quotes-from-yahoo.md)）。還沒做：分時圖每 60 秒才重抓，最後一點仍可能和每 5 秒更新的標題差一分鐘內的變動（performance.md「圖表」預留的 `series.update` 做法）。
+  - 修正（2026-12-10，使用者回報走勢圖最後一根和標題價格不同）：MIS 的 `trade.z` 可能舊好幾分鐘、快照落後而且會倒退，台股報價改以 Yahoo 為主，MIS 降為備援（[ADR 0018](decisions/0018-taiwan-quotes-from-yahoo.md)）。分時圖的最後一點在兩次重抓之間跟著報價走（`compute/live-bars.ts`，期貨夜盤除外）。
+  - 修正（2026-12-10，使用者回報 08:30 的跌幅提醒）：00632R 以開盤前的試撮價（MIS `pz`，−9.40%）觸發。core 不再拿 `pz` 當價格；背景在開盤前的集合競價不判斷提醒、不記樣本（`MARKETS.preOpenAuction`）。[未驗證] Yahoo 在 08:30–09:00 與 13:25–13:30 回試撮價還是最後成交（data-sources §1.3）。
 
 ### 已完成
 

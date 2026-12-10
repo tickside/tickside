@@ -2,8 +2,15 @@
 import type { UTCTimestamp } from 'lightweight-charts'
 import { computed, ref, watch } from 'vue'
 
-import type { InstrumentId } from '@tickside/core/domain/instrument'
-import { marketOf, sessionBounds } from '@tickside/core/domain/market'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { withLiveQuote } from '@tickside/core/compute/live-bars'
+import { intradayBarLabel } from '@tickside/core/domain/candle'
+import {
+  activeSession,
+  crossesMidnight,
+  marketOf,
+  sessionBounds,
+} from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
 import { useCandles } from '@/queries/candles'
 import IntradayChart from '@/ui/chart/IntradayChart.vue'
@@ -40,14 +47,31 @@ const props = withDefaults(
 const LEGEND_INSET = 20
 
 const candles = useCandles(() => [props.instrumentId], '1m')
-const bars = computed(() => candles.data.value?.[props.instrumentId] ?? [])
+const fetched = computed(() => candles.data.value?.[props.instrumentId] ?? [])
 const market = computed(() => marketOf(props.instrumentId))
 const priceFormatter = computed(() => priceFormatterOf(props.instrumentId))
 
 const session = computed(() => {
-  const last = bars.value.at(-1)
+  const last = fetched.value.at(-1)
   const bounds = last ? sessionBounds(market.value, new Date(last.time * 1000)) : null
   return bounds && { start: bounds.start.getTime() / 1000, end: bounds.end.getTime() / 1000 }
+})
+
+// Bars come every minute, the quote every 5 s: between fetches the last point follows the quote,
+// so the chart and the header show one price. Not yet in the futures night session: its bars
+// cross midnight and are partly realigned (compute/futures-night), not checked against live
+// quotes; it keeps the one-minute refresh.
+const bars = computed(() => {
+  const span = session.value
+  if (!span || !props.quote) return fetched.value
+  const current = activeSession(market.value, new Date(span.start * 1000))
+  if (current && crossesMidnight(current)) return fetched.value
+  return withLiveQuote(
+    fetched.value,
+    props.quote,
+    span,
+    intradayBarLabel(venueOf(props.instrumentId)),
+  )
 })
 
 // The minute under the crosshair (or the latest), against the previous close.
@@ -70,7 +94,8 @@ const legend = computed(() => {
     // Points and percent, as in the header.
     points: base === null || move === null ? '—' : formatChangeOf(props.instrumentId, move, base),
     percent: base === null || move === null ? '—' : formatPercent(move / base),
-    volume: formatCompact(bar.volume),
+    // A bar started from the live quote has no volume until the next fetch.
+    volume: bar.volume === null ? '—' : formatCompact(bar.volume),
   }
 })
 </script>

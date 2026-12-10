@@ -77,6 +77,13 @@ export interface EvaluationInput {
    * alerts that include those sessions check them, on the extended trade.
    */
   extendedOnly?: ReadonlySet<InstrumentId>
+  /**
+   * Instruments in their market's pre-open auction: not judged (their prices are trials), and a
+   * new trading day is about to start, so session alerts' held state for them ends here; a
+   * `rearm` alert that held at yesterday's close can notify again on today's move. Post-close
+   * pairs, judged per data date, keep theirs.
+   */
+  newDay?: ReadonlySet<InstrumentId>
   now: number
   /** Daily bars and intraday profiles by instrument, for K-line conditions (absent: none hold). */
   daily?: Partial<Record<InstrumentId, DailyBars | null>>
@@ -138,8 +145,16 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
       }
     }
   }
+  // A new trading day ends session alerts' held state (see `newDay`).
+  const ended = new Set<string>()
+  for (const alert of alerts) {
+    if (isPostClose(alert.conditions)) continue
+    for (const id of members.get(alert.id) ?? []) {
+      if (input.newDay?.has(id)) ended.add(pairKey(alert.id, id))
+    }
+  }
   for (const key of input.held) {
-    if (!checked.has(key) && live.has(key.split('|')[0]!)) held.add(key)
+    if (!checked.has(key) && !ended.has(key) && live.has(key.split('|')[0]!)) held.add(key)
   }
   return { firings, held }
 }

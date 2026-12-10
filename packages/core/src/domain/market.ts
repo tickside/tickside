@@ -42,6 +42,11 @@ export interface Market {
    * feeds (Yahoo US quotes lag 15 min) after.
    */
   quotePadding: { before: number; after: number }
+  /**
+   * Whether the padding before a session is a pre-open call auction: quotes then carry trial
+   * prices, not trades (MIS `pz`, data-sources §1.1), so nothing should be judged on them.
+   */
+  preOpenAuction: boolean
 }
 
 const hm = (hours: number, minutes = 0) => hours * 60 + minutes
@@ -52,6 +57,7 @@ const TW_STOCK = {
   volumeUnit: '張',
   sessions: [{ name: '盤中', open: hm(9), close: hm(13, 30) }],
   quotePadding: { before: 30, after: 5 },
+  preOpenAuction: true,
 } as const
 
 export const MARKETS: Readonly<Record<Venue, Market>> = {
@@ -68,6 +74,7 @@ export const MARKETS: Readonly<Record<Venue, Market>> = {
       { name: '夜盤', open: hm(15), close: hm(5) },
     ],
     quotePadding: { before: 15, after: 5 },
+    preOpenAuction: true,
   },
   us: {
     venue: 'us',
@@ -83,7 +90,9 @@ export const MARKETS: Readonly<Record<Venue, Market>> = {
       { name: '盤後', open: hm(16), close: hm(20), kind: 'extended' },
       { name: '夜間', open: hm(21), close: hm(4), kind: 'extended', runsFor: 'next' },
     ],
+    // The padding before the open only covers Yahoo's 15-minute delay; no auction to read.
     quotePadding: { before: 5, after: 20 },
+    preOpenAuction: false,
   },
 }
 
@@ -346,6 +355,14 @@ export function preOpenSession(
 ): TradingSession | null {
   const hit = locateSession(market, at, { before: market.quotePadding.before, after: 0 }, holidays)
   return hit && hit.elapsed < 0 ? hit.session : null
+}
+
+/**
+ * Whether `at` is in a market's pre-open call auction (08:30–09:00 for Taiwan stocks): quotes are
+ * polled then, but their prices are trials, so alerts and samples wait for the open.
+ */
+export function inPreOpenAuction(market: Market, at: Date, holidays?: HolidayCalendar): boolean {
+  return market.preOpenAuction && preOpenSession(market, at, holidays) !== null
 }
 
 /** The night session is the one running past midnight. */

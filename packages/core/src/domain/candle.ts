@@ -1,10 +1,22 @@
+import type { Venue } from './instrument'
+
 export type CandlePeriod = '1m' | '5m' | '15m' | '30m' | '60m' | 'd' | 'w' | 'm'
+
+/**
+ * Which end of its minute Yahoo labels a 1-minute bar by (verified 2026-12-10, data-sources
+ * §2.1): Taiwan stocks and futures by the close (the first bars are 09:01 and 08:46), US stocks
+ * by the start (the first is 09:30 with the opening auction's volume, the last 16:00).
+ */
+export function intradayBarLabel(venue: Venue): 'start' | 'end' {
+  return venue === 'us' ? 'start' : 'end'
+}
 
 export interface Candle {
   /**
-   * Epoch seconds (UTC). Intraday bars carry the bar's close time, as Yahoo labels them, and the
-   * last bar may still be forming (data-sources.md §2.1); for daily and longer bars read only the
-   * date in the market's time zone.
+   * Epoch seconds (UTC). Intraday bars carry the time Yahoo labels them by: the close for Taiwan
+   * stocks and futures, the start for US stocks (`intradayBarLabel`, verified for 1-minute bars);
+   * the last bar may still be forming (data-sources.md §2.1). For daily and longer bars read only
+   * the date in the market's time zone.
    */
   time: number
   open: number

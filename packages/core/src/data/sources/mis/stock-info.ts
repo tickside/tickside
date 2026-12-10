@@ -72,9 +72,10 @@ export function normalizeStockInfo(response: StockInfoResponse): Record<Instrume
     quotes[id] = {
       id,
       name: row.n,
-      // In the continuous session `z` is usually "-"; the last trade sits in `trade.z`
-      // (data-sources.md §1.1). No trade yet today → null, never a bid or the previous close.
-      price: positive(row.z) ?? positive(row.trade?.z) ?? positive(row.pz),
+      // In the continuous session `z` is usually "-"; `trade.z` is a real but possibly stale
+      // trade (data-sources.md §1.1). `pz` is an auction's trial price, never a trade. No trade
+      // yet today → null, never a trial, a bid or the previous close.
+      price: positive(row.z) ?? positive(row.trade?.z),
       prevClose,
       open: positive(row.o),
       high: positive(row.h),

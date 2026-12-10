@@ -20,7 +20,8 @@ export function normalizeOddLots(
     const prevClose = positive(row.y)
     if (!id || prevClose === null) continue
     result[id] = {
-      price: positive(row.z) ?? positive(row.trade?.z) ?? positive(row.pz),
+      // A trade only: `pz` is a trial price before the first match (stock-info.ts).
+      price: positive(row.z) ?? positive(row.trade?.z),
       prevClose,
       volume: positive(row.v),
       bids: levels(row.b, row.g),
