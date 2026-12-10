@@ -16,7 +16,8 @@ function stubUpstream(putCall: () => Promise<Response>) {
     'fetch',
     vi.fn((url: string) => {
       if (url.includes('mis.twse')) return json(misFixture)
-      if (url.includes('fields=avgPrice')) return json(extras)
+      // Extras ask for `fields=avgPrice;`, quotes for `fields=avgPrice%2Corderbook;`.
+      if (url.includes('fields=avgPrice;')) return json(extras)
       if (url.includes('yahoo')) return json(yahooQuotes)
       if (url.includes('BFI82U')) return json(totals)
       if (url.includes('PutCallRatio')) return putCall()

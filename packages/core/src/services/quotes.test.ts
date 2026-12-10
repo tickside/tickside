@@ -3,43 +3,72 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import misFixture from '../../tests/fixtures/mis/stock-info.json'
 import nasdaqPre from '../../tests/fixtures/nasdaq/watchlist-pre.json'
 import taifexDay from '../../tests/fixtures/taifex/mis-quote-list-txf-day.json'
-import yahooIndices from '../../tests/fixtures/yahoo/stock-list-indices.json'
+import yahooTaiwan from '../../tests/fixtures/yahoo/stock-list-limit-up.json'
 import yahooQuotes from '../../tests/fixtures/yahoo/stock-list.json'
-import { fetchQuoteBatch, fetchQuoteGroup, inFuturesGap, quoteSourceOf } from './quotes'
+import { fetchQuoteBatch, fetchQuoteGroup, inFuturesGap, quoteGroupOf } from './quotes'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const json = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body)))
 const unavailable = () => Promise.resolve(new Response('nope', { status: 503 }))
 
-/** Answers MIS and Yahoo requests from the given handlers and records which hosts were hit. */
-function stubSources(mis: () => Promise<Response>, yahoo: () => Promise<Response>) {
+/**
+ * Answers MIS and Yahoo requests and records which hosts were hit. Yahoo's handler sees the URL,
+ * so a test can answer the Taiwan group and the other group differently.
+ */
+function stubSources(mis: () => Promise<Response>, yahoo: (url: string) => Promise<Response>) {
   const hosts: string[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
       const isMis = url.includes('mis.twse')
       hosts.push(isMis ? 'mis' : 'yahoo')
-      return isMis ? mis() : yahoo()
+      return isMis ? mis() : yahoo(url)
     }),
   )
   return hosts
 }
 
-describe('quoteSourceOf', () => {
-  it('routes Taiwan securities to MIS and the rest to Yahoo', () => {
-    expect(quoteSourceOf('tse:2330')).toBe('mis')
-    expect(quoteSourceOf('otc:6488')).toBe('mis')
-    expect(quoteSourceOf('fut:WTX&')).toBe('yahoo')
-    expect(quoteSourceOf('us:NVDA')).toBe('yahoo')
+const taiwanUrl = (url: string) => /\.TWO?\b|%5ETW/.test(url)
+
+describe('quoteGroupOf', () => {
+  it('groups Taiwan securities and indices apart from futures and US stocks', () => {
+    expect(quoteGroupOf('tse:2330')).toBe('tw')
+    expect(quoteGroupOf('otc:6488')).toBe('tw')
+    expect(quoteGroupOf('tse:t00')).toBe('tw')
+    expect(quoteGroupOf('fut:WTX&')).toBe('other')
+    expect(quoteGroupOf('us:NVDA')).toBe('other')
+  })
+})
+
+describe('fetchQuoteGroup', () => {
+  it('names the source that answered, so callers compare quote times within one source', async () => {
+    stubSources(() => json(misFixture), unavailable)
+    expect((await fetchQuoteGroup('tw', ['tse:2330'])).source).toBe('mis')
+    stubSources(unavailable, () => json(yahooTaiwan))
+    expect((await fetchQuoteGroup('tw', ['tse:2330'])).source).toBe('yahoo')
   })
 })
 
 describe('fetchQuoteBatch', () => {
-  it('keeps the quotes of a source that answered when the other one fails', async () => {
-    stubSources(() => json(misFixture), unavailable)
+  it('quotes Taiwan securities from Yahoo, not MIS, whose last trade can be minutes old', async () => {
+    // Regression (2026-12-10): MIS's `trade.z` showed 2454 at 3785 seven minutes after it had
+    // moved to 3760, so the header disagreed with the intraday chart (data-sources §1.1).
+    const hosts = stubSources(
+      () => json(misFixture),
+      () => json(yahooTaiwan),
+    )
+    const batch = await fetchQuoteBatch(['tse:2330', 'tse:3715'])
+    expect(hosts).toEqual(['yahoo'])
+    expect(batch.quotes['tse:2330']).toMatchObject({ price: 2115 })
+    expect(batch.quotes['tse:3715']?.bids[0]).toEqual({ price: 'market', size: 9123 })
+    expect(batch.fallbacks).toEqual([])
+  })
+
+  it('keeps the quotes of a group that answered when the other one fails', async () => {
+    stubSources(unavailable, (url) => (taiwanUrl(url) ? json(yahooTaiwan) : unavailable()))
     const batch = await fetchQuoteBatch(['tse:2330', 'us:NVDA'])
-    expect(batch.quotes['tse:2330']?.price).toEqual(expect.any(Number))
+    expect(batch.quotes['tse:2330']?.price).toBe(2115)
     expect(batch.quotes['us:NVDA']).toBeUndefined()
     expect(batch.failed).toEqual([
       { source: 'yahoo', ids: ['us:NVDA'], reason: '[yahoo] http: HTTP 503' },
@@ -47,24 +76,38 @@ describe('fetchQuoteBatch', () => {
     expect(batch.fallbacks).toEqual([])
   })
 
-  it('quotes Taiwan indices from Yahoo when MIS fails, and says so', async () => {
-    const hosts = stubSources(unavailable, () => json(yahooIndices))
-    const batch = await fetchQuoteBatch(['tse:t00', 'otc:o00'])
-    expect(hosts).toEqual(['mis', 'yahoo'])
+  it('quotes Taiwan securities and indices from MIS when Yahoo fails, and says so', async () => {
+    const hosts = stubSources(() => json(misFixture), unavailable)
+    const batch = await fetchQuoteBatch(['tse:2330', 'tse:t00', 'otc:o00'])
+    expect(hosts).toEqual(['yahoo', 'mis'])
+    expect(batch.quotes['tse:2330']?.price).toBe(2315)
     expect(batch.quotes['tse:t00']?.price).toEqual(expect.any(Number))
-    expect(batch.quotes['otc:o00']?.price).toEqual(expect.any(Number))
     expect(batch.failed).toEqual([])
     expect(batch.fallbacks).toEqual([
-      { from: 'mis', to: 'yahoo', reason: '[mis] http: HTTP 503', ids: ['tse:t00', 'otc:o00'] },
+      {
+        from: 'yahoo',
+        to: 'mis',
+        reason: '[yahoo] http: HTTP 503',
+        ids: ['tse:2330', 'tse:t00', 'otc:o00'],
+      },
     ])
   })
 
-  it("reports MIS's own error when the fallback fails too", async () => {
+  it('has no fallback for futures and US stocks', async () => {
+    const hosts = stubSources(() => json(misFixture), unavailable)
+    const batch = await fetchQuoteBatch(['fut:WTX&'])
+    expect(hosts).toEqual(['yahoo'])
+    expect(batch.failed).toEqual([
+      { source: 'yahoo', ids: ['fut:WTX&'], reason: '[yahoo] http: HTTP 503' },
+    ])
+  })
+
+  it("reports Yahoo's own error when MIS fails too", async () => {
     stubSources(unavailable, () => Promise.reject(new TypeError('Failed to fetch')))
     const batch = await fetchQuoteBatch(['tse:2330'])
     expect(batch.quotes).toEqual({})
     expect(batch.failed).toEqual([
-      { source: 'mis', ids: ['tse:2330'], reason: '[mis] http: HTTP 503' },
+      { source: 'yahoo', ids: ['tse:2330'], reason: expect.stringContaining('[yahoo]') },
     ])
   })
 })
@@ -108,7 +151,7 @@ describe('fetchQuoteGroup: the 14:41–15:00 futures gap', () => {
 
   it("fills the price from TAIFEX's day session and keeps Yahoo's name", async () => {
     const calls = stub(() => json(taifexDay))
-    const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&', 'us:AAPL'], undefined, gapTime)
+    const { quotes } = await fetchQuoteGroup('other', ['fut:WTX&', 'us:AAPL'], undefined, gapTime)
     expect(quotes['fut:WTX&']).toMatchObject({
       price: 39_069,
       prevClose: 38_911,
@@ -123,21 +166,21 @@ describe('fetchQuoteGroup: the 14:41–15:00 futures gap', () => {
 
   it("keeps Yahoo's priceless quote when TAIFEX fails", async () => {
     stub(unavailable)
-    const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, gapTime)
+    const { quotes } = await fetchQuoteGroup('other', ['fut:WTX&'], undefined, gapTime)
     expect(quotes['fut:WTX&']).toMatchObject({ price: null, prevClose: 42_022 })
   })
 
   it('does not ask TAIFEX outside the gap: a priceless thin contract at night stays as is', async () => {
     const calls = stub(() => json(taifexDay))
     const night = new Date('2026-12-08T17:00:00+08:00')
-    const { quotes } = await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, night)
+    const { quotes } = await fetchQuoteGroup('other', ['fut:WTX&'], undefined, night)
     expect(quotes['fut:WTX&']!.price).toBeNull()
     expect(calls.map((c) => c.host)).toEqual(['yahoo'])
   })
 
   it('does not ask TAIFEX when Yahoo has a price', async () => {
     const calls = stub(() => json(taifexDay), yahooQuotes)
-    await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, gapTime)
+    await fetchQuoteGroup('other', ['fut:WTX&'], undefined, gapTime)
     expect(calls.map((c) => c.host)).toEqual(['yahoo'])
   })
 })
@@ -177,7 +220,7 @@ describe('fetchQuoteGroup: US extended hours (ADR 0016)', () => {
   it('adds the last pre-market trade beside the regular figures, which stay', async () => {
     stubNasdaq(() => json(nasdaqPre))
     const { quotes } = await fetchQuoteGroup(
-      'yahoo',
+      'other',
       ['us:AAPL', 'fut:WTX&'],
       undefined,
       preMarket,
@@ -185,7 +228,7 @@ describe('fetchQuoteGroup: US extended hours (ADR 0016)', () => {
     )
     const yahooOnly = await (async () => {
       stubNasdaq(() => unavailable())
-      return (await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket, on)).quotes[
+      return (await fetchQuoteGroup('other', ['us:AAPL'], undefined, preMarket, on)).quotes[
         'us:AAPL'
       ]
     })()
@@ -203,13 +246,13 @@ describe('fetchQuoteGroup: US extended hours (ADR 0016)', () => {
   it('attaches nothing when the quote is not the close the trade follows', async () => {
     // The recorded Yahoo AAPL is the 2026-12-02 close: a change against it would span days.
     stubNasdaq(() => json(nasdaqPre), yahooQuotes)
-    const { quotes } = await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket, on)
+    const { quotes } = await fetchQuoteGroup('other', ['us:AAPL'], undefined, preMarket, on)
     expect(quotes['us:AAPL']?.extended).toBeUndefined()
   })
 
   it('keeps the quotes as they are when Nasdaq fails', async () => {
     stubNasdaq(unavailable)
-    const { quotes } = await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket, on)
+    const { quotes } = await fetchQuoteGroup('other', ['us:AAPL'], undefined, preMarket, on)
     expect(quotes['us:AAPL']?.price).toEqual(expect.any(Number))
     expect(quotes['us:AAPL']?.extended).toBeUndefined()
   })
@@ -217,19 +260,19 @@ describe('fetchQuoteGroup: US extended hours (ADR 0016)', () => {
   it('does not ask Nasdaq during the regular session, nor without US ids', async () => {
     const hosts = stubNasdaq(() => json(nasdaqPre))
     await fetchQuoteGroup(
-      'yahoo',
+      'other',
       ['us:AAPL'],
       undefined,
       new Date('2026-12-08T11:00:00-05:00'),
       on,
     )
-    await fetchQuoteGroup('yahoo', ['fut:WTX&'], undefined, preMarket, on)
+    await fetchQuoteGroup('other', ['fut:WTX&'], undefined, preMarket, on)
     expect(hosts).toEqual(['yahoo', 'yahoo'])
   })
 
   it('does not ask Nasdaq unless the caller opts in (the extension lacks the permission)', async () => {
     const hosts = stubNasdaq(() => json(nasdaqPre))
-    const { quotes } = await fetchQuoteGroup('yahoo', ['us:AAPL'], undefined, preMarket)
+    const { quotes } = await fetchQuoteGroup('other', ['us:AAPL'], undefined, preMarket)
     expect(hosts).toEqual(['yahoo'])
     expect(quotes['us:AAPL']?.extended).toBeUndefined()
   })

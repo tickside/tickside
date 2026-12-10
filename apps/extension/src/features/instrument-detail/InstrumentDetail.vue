@@ -109,7 +109,7 @@ const armedAlerts = computed(() => alerts.activeCount(props.instrumentId))
 
 // Shown only while there is no quote at all; a stale quote stays on screen instead.
 const quoteError = computed(() =>
-  quote.value ? null : (quotes.errors.value.mis ?? quotes.errors.value.yahoo ?? null),
+  quote.value ? null : (quotes.errors.value.tw ?? quotes.errors.value.other ?? null),
 )
 
 const summary = computed(() => {
@@ -222,7 +222,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
             <span :class="extended.tone">{{ extended.percent }}</span>
           </div>
         </div>
-        <div v-else-if="!quotes.errors.value.mis && !quotes.errors.value.yahoo" class="space-y-1.5">
+        <div v-else-if="!quotes.errors.value.tw && !quotes.errors.value.other" class="space-y-1.5">
           <Skeleton class="ml-auto h-5 w-20" />
           <Skeleton class="ml-auto h-3 w-14" />
         </div>

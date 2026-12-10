@@ -15,7 +15,7 @@
 GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_6488.tw|tse_t00.tw&json=1&delay=0&_=<timestamp>
 ```
 
-- **誰在用**：D（盯盤的報價主來源，每 5 秒一次）。
+- **誰在用**：D（盯盤的報價主來源，每 5 秒一次）；tickside 只在 Yahoo 失敗時用它報台股（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
 - **驗證**：[已驗證 2026-12-03] 上市、上櫃個股、加權指數 `tse_t00.tw`、櫃買指數 `otc_o00.tw`、寶島指數 `tse_FRMSA.tw` 都有回應。多檔股票用 `|` 串在同一個請求。
 - **代號格式**：`{tse|otc}_{代號}.tw`。
 - **回應**：`msgArray[]`，每檔一個物件。常用欄位如下（含意依盯盤的解析程式與實際回應比對）：
@@ -24,7 +24,7 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 |---|---|---|
 | `c` / `n` / `nf` | 代號 / 簡稱 / 全名 | |
 | `ex` / `ch` | 市場（tse/otc）/ 頻道（`2330.tw`） | 盯盤用 `${ex}_${ch}` 當 key |
-| `z` | 最新成交價 | [已驗證 2026-12-04 盤中] **盤中大多是 `-`**，真正的最後成交價在 `trade.z`（另有 `trade.t` 成交時間）。tickside 的取法是 `z → trade.z → pz`，都沒有就視為今日尚無成交；盯盤還會再退到第一檔買價與昨收 |
+| `z` | 最新成交價 | [已驗證 2026-12-10 盤中] **盤中大多是 `-`**，只有剛好在快照時刻成交的那幾檔才有值（此時 `trade.t` 等於快照時間）。core 的取法是 `z → trade.z → pz`，都沒有就視為今日尚無成交；盯盤還會再退到第一檔買價與昨收 |
 | `y` | 昨收（參考價） | |
 | `o` / `h` / `l` | 開 / 高 / 低 | |
 | `v` | 累積成交量（張） | |
@@ -33,11 +33,12 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 | `a` / `f` | 五檔賣價 / 賣量，用 `_` 分隔 | [推論] 鎖跌停時的市價委賣與 `b` 相同，以 `0.0000` 排在第一檔，未實測 |
 | `b` / `g` | 五檔買價 / 買量，用 `_` 分隔 | [已驗證 2026-12-07 盤中] 市價委買以價格 `0.0000` 排在第一檔，常見於鎖漲停：3051 `b=0.0000_21.0500_…`、`g=1668_188_…`（市價 1668 張、漲停價 188 張）；沒有市價單時第一檔就是漲停價（2314）。tickside 解析成 `price: 'market'` 的一檔，錄製回應見 `packages/core/tests/fixtures/mis/stock-info-limit-up.json` |
 | `t` / `tlong` | 成交時間字串 / 毫秒時間戳 | 盯盤用 `tlong` 防止新資料被舊資料覆蓋 |
-| `trade{}` | 最後一筆成交：`z` 價、`t` 時間、`v` 量 | [已驗證 2026-12-04 盤中] |
+| `trade{}` | `z` 價、`t` 時間、`v` 量、`ft` | [已驗證 2026-12-10 盤中，22 檔熱門股] **不是最後一筆成交**，可能舊好幾分鐘：2454 的 `trade` 停在 10:33:16 的 3,785，到 10:42 五檔已是 3,765／3,770、Yahoo 3,765；3008 落後 17 分鐘、差 50 元；同一輪有 8–9 檔落後超過 60 秒。`v` 大多是 1–4 張。2026-12-04 記成「真正的最後成交價」是錯的。確切語意不明。tickside 因此改以 Yahoo 為台股報價主來源（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)） |
 | `pz`、`ps` | 試撮相關欄位 | [未驗證] 盤中觀察到 `pz`、`ps` 為 `-`，確切含意待查 |
 | `oz` / `ov` / `ob` / `oa` / `ot` | **盤後零股**的成交價 / 成交股數 / 最後買價 / 最後賣價 / 撮合時間 | [已驗證 2026-12-08] 和證交所 `TWT53U` 相同：2330 成交 42,794 股、價 2,140、買 2,140、賣 2,145、`14:30:00`。盤後零股的價格範圍「同當日普通交易」，也就是以當日開盤參考價（同一列的 `y`）為基準（[證交所 introduce008](https://www.twse.com.tw/downloads/zh/trading/introduce/introduce008.pdf)，2005 年的說明，當時幅度是 7%，現行普通交易是 10%），所以漲跌對 `y`；[推論] 上櫃適用同樣的規則，沒有找到櫃買中心的出處。當晚實測成交價不一定等於收盤或參考價（2454：`y` 3,725、`z` 3,775、`oz` 3,780）。`TWT53U` 本身沒有漲跌欄。日期取同列的 `d`（`20261208`）。[已觀察 2026-12-07 11:04，3 檔] 當天撮合前沒有 `oz`、`ov`、`ot` 這些鍵，不會留著前一天的值（`tests/fixtures/mis/stock-info-limit-up.json`）；[已驗證 2026-12-09 08:30–09:00，2330，7 次] 開盤前也沒有這些鍵。[已驗證 2026-12-09，2330，每分鐘一次] 14:25 起先出現 `ob`／`oa`（2,125／2,130）、`oz` `"0.0000"`、`ov` `"-"`、`ot` `14:25:00`（撮合前的揭示，core 的 `positive` 把 0 當成沒有成交）；撮合結果 `ot` `14:30:00`、`oz` 2,130、`ov` 38,380 股在 14:31:14 還沒有，14:32:14 才讀到，所以「14:31 後每分鐘重問一次」是必要的。core 以 `d` + `ot` 標時間，讓畫面看得出是哪一天 |
 | `d` | 交易日 `YYYYMMDD` | |
 
+- **快照落後且會倒退**：[已驗證 2026-12-10 10:37–10:44 盤中，單日觀測] 快照時間（`%`、`tlong`）比牆上時間落後約 10 秒到 2 分鐘（10:37:43 讀到 10:35:56）；連續請求時會倒退，例如 2330 的 `v` 從 11,129 變回 11,118 張、快照從 10:42:36 退回 10:42:05。同一時間 Yahoo `stockList` 只落後 2–6 秒，成交量一路遞增。[推論] MIS 背後有多台伺服器，各自延遲不同。沒有跨日觀測，不知道是不是常態。
 - **偶發空回應**：[已驗證 2026-12-04] 連續請求時偶爾回傳空 body，會被當成 `parse` 錯誤，下一次輪詢就會恢復。
 - **限流**：所有 MIS 請求排成單一佇列並自我限流。證交所實際的封鎖門檻未知。
 - **時段**：盯盤只在台北時間週一至週五 09:00–13:35 輪詢（第 84–89 行）。
@@ -77,7 +78,8 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
 - **誰在用**：
   - Y：台股、期貨報價的主來源，大盤 tooltip 也用它。
   - D：個股詳情頁的內外盤、均價、成交值、產業，每 10 秒。
-  - **tickside**：期貨與美股報價的主來源（`packages/core/src/data/sources/yahoo/stock-list.ts`）。
+  - **tickside**：台股、期貨與美股報價的主來源（`packages/core/src/data/sources/yahoo/stock-list.ts`，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
+  - [已驗證 2026-12-10 盤中，審查時實測 3 檔] 今天還沒成交的台股，`price`、`regularMarketTime`、`limitUpPrice`、`limitDownPrice` 都是 `"-"`（MIS 同時有漲跌停價），所以 tickside 在第一筆成交前沒有漲跌停價。`regularMarketTime` 是最後一筆成交的時間，冷門股會比現在早很多（9941A 在 10:53 時是 09:20:38），不能當成「現在」用。
 - **[已驗證 2026-12-03] 細節**：
   - 回應順序和請求順序不一定相同。
   - 美股有 `exchangeDataDelayedBy: 15`（延遲 15 分鐘），台股與期貨為 0。
@@ -106,6 +108,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
     - 美股有 `epsTrailingTwelveMonths`、`trailingPE`、`marketCap`（如 `"3.636T"`）、`fiftyTwoWeekHigh` / `fiftyTwoWeekLow`；台股這些欄位為 `null`。
     - tickside 用法：`fetchYahooQuoteExtras`，詳情頁每 15 秒（盤中）。
   - 五檔：`orderbook[]`，每檔有 `bid`、`ask`、`bidVol`、`askVol`、`bidVolK`、`askVolK`
+    - [已驗證 2026-12-10 盤中，4 檔漲停股] 市價委託排在第一檔，`bid` 是字串 `市價`（量和 MIS 的 `0.0000` 檔相同：3715 是 9,125 張）；鎖漲停時賣方各檔是 `-`。core 解析成 `price: 'market'`，錄製回應見 `packages/core/tests/fixtures/yahoo/stock-list-limit-up.json`
   - 其他：`sectorName`、`marketStatus`、`exchange`（TAI / TWO / TFE / NMS…）、`holdingType`、`openInterest`（期貨）
   - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
 - **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。[已驗證 2026-12-08] 上限依檔數而定、不是 URL 長度：70 檔正常、75 檔以上 HTTP 400（64 檔長代號也正常）。core 保守地每 50 檔切一個請求（`STOCK_LIST_BATCH`）。

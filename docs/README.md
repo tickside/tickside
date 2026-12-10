@@ -39,11 +39,12 @@
 | [0010](decisions/0010-detail-tabs-and-chart-panes.md) | 詳情頁改為分頁；技術圖支援多個可調整的副圖 | accepted（owner）；分頁部分 superseded by 0017 |
 | [0011](decisions/0011-alerts-v2.md) | 提醒 v2：指標登錄表、提醒對象、頻率模式、一個提醒一個 item | accepted（owner）＋ provisional |
 | [0012](decisions/0012-monorepo-core-and-mcp.md) | Monorepo：資料與計算拆成 `@tickside/core`，新增 MCP server | accepted（owner）＋ provisional |
-| [0013](decisions/0013-core-services.md) | core 的 services 層：跨來源與計算的組合 | provisional |
+| [0013](decisions/0013-core-services.md) | core 的 services 層：跨來源與計算的組合 | provisional；報價路由 superseded by 0018 |
 | [0014](decisions/0014-optional-host-permissions.md) | 只有部分使用者會用到的來源，走選用 host 權限 | accepted（owner） |
 | [0015](decisions/0015-trial-distribution.md) | 給同事試用：固定擴充功能 ID，提供資料備份 | accepted（owner） |
 | [0016](decisions/0016-us-extended-hours.md) | 美股延長時段：多段時段、報價分開、選用的 Nasdaq 權限 | accepted（owner），部分 provisional |
 | [0017](decisions/0017-detail-dual-zone-registry.md) | 詳情頁改為上下雙區，分頁依商品類型登記 | accepted（owner）＋ provisional |
+| [0018](decisions/0018-taiwan-quotes-from-yahoo.md) | 台股報價改以 Yahoo 為主，MIS 降為備援 | provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

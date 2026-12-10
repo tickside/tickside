@@ -118,7 +118,7 @@ packages/core/
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
-  src/services/       quotes.ts（依市場分流、MIS 失敗改用 Yahoo）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）
+  src/services/       quotes.ts（台股與其他分兩組，都以 Yahoo 為主，台股失敗改用 MIS）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）
   tests/fixtures/     錄製的上游回應（單元測試用）
 apps/mcp/             src/tools.ts（工具定義）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
 apps/extension/src/
@@ -140,13 +140,14 @@ apps/extension/design/     icon.svg（圖示原稿）
 
 ```
 PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
-                                     │  依 venue 分成兩組（services/quotes 的 quoteSourceOf）：
-                                     │    tse / otc → MIS；fut / us → Yahoo stockList
-                                     │  每組一個 query：key ['quotes', source, 排序後的 ids]
+                                     │  依 venue 分成兩組（services/quotes 的 quoteGroupOf）：
+                                     │    tw（tse / otc）、other（fut / us），都打 Yahoo stockList
+                                     │  每組一個 query：key ['quotes', group, 排序後的 ids]
+                                     │  防倒退（mergeNewer）只在同一個來源的兩次回應之間比
                                      │  refetchInterval：組內任一市場在輪詢時段內才每 5 秒輪詢（domain/market）
                                      │  staleTime 5 秒：重新掛載（含 dev HMR）不會多發請求
                                      ▼
-                         services/quotes.ts 的 fetchQuoteGroup：MIS 失敗時改用 Yahoo
+                         services/quotes.ts 的 fetchQuoteGroup：台股那組 Yahoo 失敗時改用 MIS
                                      ▼
                  data/sources/mis/stock-info.ts      data/sources/yahoo/stock-list.ts
                                      │  各自的限流器（popup 與 side panel 共用額度）

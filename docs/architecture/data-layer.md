@@ -11,9 +11,9 @@ packages/core/src/data/
     request.ts       requestJson / requestText：逾時、限流、JSON 解析、zod 驗證
     rate-limiter.ts  滑動視窗限流、單一 FIFO 佇列、可共用的計數儲存
   sources/
-    mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts（台股報價）
+    mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts（台股報價的備援、盤後零股）
     yahoo/           Yahoo 股市：client.ts（yahooLimiter、{raw} 數字解析）、
-                     stock-list.ts（期貨、美股報價）、chart.ts（各市場 K 線）、
+                     stock-list.ts（台股、期貨、美股報價）、chart.ts（各市場 K 線）、
                      autocomplete.ts（美股搜尋）
     twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）
     tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）
@@ -54,7 +54,7 @@ packages/core/src/data/
 
 - 來源模組只碰一個端點。要用到兩個以上來源，或把資料接上計算時，寫在 `packages/core/src/services/`（[ADR 0013](../decisions/0013-core-services.md)）。
 - 現有的 services：
-  - `quotes.ts`：依市場分到 MIS 或 Yahoo；MIS 失敗時改用 Yahoo，結果裡註明用了備援。只在交易日 13:45–15:00、Yahoo 對期貨沒有給價格時（14:41 起的空窗），向期交所 MIS 補日盤的最後成交（逾時 3 秒）；補不到就保留 Yahoo 的報價。
+  - `quotes.ts`：分成台股（證券與指數）與其他（期貨、美股）兩組，各發一個批次請求，都以 Yahoo 為主；台股那組失敗時改用 MIS，結果裡註明用了備援（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)：MIS 的成交價可能落後數分鐘）。只在交易日 13:45–15:00、Yahoo 對期貨沒有給價格時（14:41 起的空窗），向期交所 MIS 補日盤的最後成交（逾時 3 秒）；補不到就保留 Yahoo 的報價。
   - `odd-lot.ts`：一檔的盤中零股與盤後零股（MIS 兩個請求，各自成敗）。
   - `directory.ts`：證券清單（固定項目、證交所、櫃買）。
   - `calendars.ts`：休市日（今年加明年；美股在本機計算）。

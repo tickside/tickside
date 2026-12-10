@@ -189,9 +189,11 @@ const dailyMetrics: MetricDef[] = [
     type: 'number',
     appliesTo: hasIntradayProfile,
     data: 'intraday',
-    evaluate: ({ intraday, quote }) =>
+    // Against the usual volume by now: a quote's time is its last trade (Yahoo), which for a
+    // thin stock is long before now and would inflate the ratio. No time is no trade today yet.
+    evaluate: ({ intraday, quote, now }) =>
       intraday && quote.volume !== null && quote.time > 0
-        ? volumeRatio(intraday, quote.volume, quote.time, marketOf(quote.id).timeZone)
+        ? volumeRatio(intraday, quote.volume, now, marketOf(quote.id).timeZone)
         : null,
   },
 ]

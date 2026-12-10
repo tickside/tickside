@@ -1,0 +1,278 @@
+[
+    {
+        "ask": {
+            "raw": "-",
+            "fmt": "-",
+            "sort": null
+        },
+        "bid": {
+            "raw": "\u5e02\u50f9",
+            "fmt": "\u5e02\u50f9",
+            "sort": null
+        },
+        "change": {
+            "raw": "14.5",
+            "fmt": "14.50",
+            "sort": 14.5
+        },
+        "changePercent": "9.80%",
+        "changeStatus": "up",
+        "exchange": "TAI",
+        "holdingType": "EQUITY",
+        "limitDown": false,
+        "limitDownPrice": {
+            "raw": "133.5",
+            "fmt": "133.5",
+            "sort": 133.5
+        },
+        "limitUp": true,
+        "limitUpPrice": {
+            "raw": "162.5",
+            "fmt": "162.5",
+            "sort": 162.5
+        },
+        "marketStatus": "open",
+        "openInterest": null,
+        "messageBoardId": "finmb_symbol_3715_lang_zh",
+        "optionType": null,
+        "previousVolume": "26421000",
+        "price": {
+            "raw": "162.5",
+            "fmt": "162.5",
+            "sort": 162.5
+        },
+        "priceDiff": null,
+        "regularMarketDayHigh": {
+            "raw": "162.5",
+            "fmt": "162.5",
+            "sort": 162.5
+        },
+        "regularMarketDayLow": {
+            "raw": "162.5",
+            "fmt": "162.5",
+            "sort": 162.5
+        },
+        "regularMarketOpen": {
+            "raw": "162.5",
+            "fmt": "162.5",
+            "sort": 162.5
+        },
+        "regularMarketPreviousClose": {
+            "raw": "148",
+            "fmt": "148.0",
+            "sort": 148
+        },
+        "regularMarketTime": "2026-12-10T02:44:42Z",
+        "relatedSymbol": null,
+        "relatedSymbolName": null,
+        "sectorId": "44",
+        "sectorName": "\u96fb\u5b50\u96f6\u7d44\u4ef6",
+        "strikePrice": null,
+        "symbol": "3715.TW",
+        "symbolName": "\u5b9a\u7a4e\u6295\u63a7",
+        "systexId": "3715",
+        "turnoverM": "687.7",
+        "volume": "4232000",
+        "currency": "TWD",
+        "epsTrailingTwelveMonths": null,
+        "exchangeDataDelayedBy": 0,
+        "fiftyTwoWeekHigh": null,
+        "fiftyTwoWeekLow": null,
+        "marketCap": null,
+        "marketState": null,
+        "trailingPE": null,
+        "avgPrice": "162.5",
+        "inMarket": 0,
+        "outMarket": 2445,
+        "orderbook": [
+            {
+                "ask": "-",
+                "askVol": 0,
+                "bid": "\u5e02\u50f9",
+                "bidVol": 9123000,
+                "askVolK": 0,
+                "bidVolK": 9123
+            },
+            {
+                "ask": "-",
+                "askVol": 0,
+                "bid": "162.5",
+                "bidVol": 2461000,
+                "askVolK": 0,
+                "bidVolK": 2461
+            },
+            {
+                "ask": "-",
+                "askVol": 0,
+                "bid": "162.0",
+                "bidVol": 18000,
+                "askVolK": 0,
+                "bidVolK": 18
+            },
+            {
+                "ask": "-",
+                "askVol": 0,
+                "bid": "161.5",
+                "bidVol": 14000,
+                "askVolK": 0,
+                "bidVolK": 14
+            },
+            {
+                "ask": "-",
+                "askVol": 0,
+                "bid": "161.0",
+                "bidVol": 313000,
+                "askVolK": 0,
+                "bidVolK": 313
+            }
+        ],
+        "indexMeta": null,
+        "singleVolume": "1000",
+        "singleVolumeK": "1",
+        "previousVolumeK": 26421,
+        "volumeK": 4232,
+        "totalMarketVolK": 2445,
+        "inMarketPercentage": "0.00%",
+        "outMarketPercentage": "100.00%",
+        "sumAskVolK": 0,
+        "sumBidVolK": 11929
+    },
+    {
+        "ask": {
+            "raw": "2120",
+            "fmt": "2,120",
+            "sort": 2120
+        },
+        "bid": {
+            "raw": "2115",
+            "fmt": "2,115",
+            "sort": 2115
+        },
+        "change": {
+            "raw": "0",
+            "fmt": "0.00",
+            "sort": 0
+        },
+        "changePercent": "0.00%",
+        "changeStatus": "equal",
+        "exchange": "TAI",
+        "holdingType": "EQUITY",
+        "limitDown": false,
+        "limitDownPrice": {
+            "raw": "1905",
+            "fmt": "1,905",
+            "sort": 1905
+        },
+        "limitUp": false,
+        "limitUpPrice": {
+            "raw": "2320",
+            "fmt": "2,320",
+            "sort": 2320
+        },
+        "marketStatus": "open",
+        "openInterest": null,
+        "messageBoardId": "finmb_380075_lang_zh",
+        "optionType": null,
+        "previousVolume": "24606000",
+        "price": {
+            "raw": "2115",
+            "fmt": "2,115",
+            "sort": 2115
+        },
+        "priceDiff": null,
+        "regularMarketDayHigh": {
+            "raw": "2160",
+            "fmt": "2,160",
+            "sort": 2160
+        },
+        "regularMarketDayLow": {
+            "raw": "2110",
+            "fmt": "2,110",
+            "sort": 2110
+        },
+        "regularMarketOpen": {
+            "raw": "2160",
+            "fmt": "2,160",
+            "sort": 2160
+        },
+        "regularMarketPreviousClose": {
+            "raw": "2115",
+            "fmt": "2,115",
+            "sort": 2115
+        },
+        "regularMarketTime": "2026-12-10T02:45:10Z",
+        "relatedSymbol": null,
+        "relatedSymbolName": null,
+        "sectorId": "40",
+        "sectorName": "\u534a\u5c0e\u9ad4",
+        "strikePrice": null,
+        "symbol": "2330.TW",
+        "symbolName": "\u53f0\u7a4d\u96fb",
+        "systexId": "2330",
+        "turnoverM": "23911.55",
+        "volume": "11185000",
+        "currency": "TWD",
+        "epsTrailingTwelveMonths": null,
+        "exchangeDataDelayedBy": 0,
+        "fiftyTwoWeekHigh": null,
+        "fiftyTwoWeekLow": null,
+        "marketCap": null,
+        "marketState": null,
+        "trailingPE": null,
+        "avgPrice": "2137",
+        "inMarket": 5538,
+        "outMarket": 3458,
+        "orderbook": [
+            {
+                "ask": "2120",
+                "askVol": 129000,
+                "bid": "2115",
+                "bidVol": 135000,
+                "askVolK": 129,
+                "bidVolK": 135
+            },
+            {
+                "ask": "2125",
+                "askVol": 268000,
+                "bid": "2110",
+                "bidVol": 378000,
+                "askVolK": 268,
+                "bidVolK": 378
+            },
+            {
+                "ask": "2130",
+                "askVol": 260000,
+                "bid": "2105",
+                "bidVol": 489000,
+                "askVolK": 260,
+                "bidVolK": 489
+            },
+            {
+                "ask": "2135",
+                "askVol": 302000,
+                "bid": "2100",
+                "bidVol": 842000,
+                "askVolK": 302,
+                "bidVolK": 842
+            },
+            {
+                "ask": "2140",
+                "askVol": 343000,
+                "bid": "2095",
+                "bidVol": 182000,
+                "askVolK": 343,
+                "bidVolK": 182
+            }
+        ],
+        "indexMeta": null,
+        "singleVolume": "1000",
+        "singleVolumeK": "1",
+        "previousVolumeK": 24606,
+        "volumeK": 11185,
+        "totalMarketVolK": 8996,
+        "inMarketPercentage": "61.56%",
+        "outMarketPercentage": "38.44%",
+        "sumAskVolK": 1302,
+        "sumBidVolK": 2026
+    }
+]

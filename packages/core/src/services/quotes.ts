@@ -8,10 +8,26 @@ import type { ExtendedTrade, Quote } from '../domain/quote'
 
 export type QuoteSource = 'mis' | 'yahoo'
 
-/** TWSE/TPEx come from MIS (closest to real time); futures and US stocks from Yahoo. */
-export function quoteSourceOf(id: InstrumentId): QuoteSource {
+/**
+ * Quotes are fetched in groups, one batched request per group: Taiwan securities and indices
+ * (`tw`), and everything else (`other`: futures, US). Each group polls on its own markets' hours
+ * and has its own fallback.
+ */
+export type QuoteGroupKey = 'tw' | 'other'
+
+export function quoteGroupOf(id: InstrumentId): QuoteGroupKey {
   const venue = venueOf(id)
-  return venue === 'tse' || venue === 'otc' ? 'mis' : 'yahoo'
+  return venue === 'tse' || venue === 'otc' ? 'tw' : 'other'
+}
+
+/**
+ * Yahoo first for every group (ADR 0018): MIS's continuous-session snapshots lag Yahoo by tens of
+ * seconds, and its last-trade field can be minutes old (data-sources §1.1). MIS stays as the
+ * fallback for Taiwan securities; futures and US stocks have no second source.
+ */
+const ROUTES: Record<QuoteGroupKey, { primary: QuoteSource; fallback?: QuoteSource }> = {
+  tw: { primary: 'yahoo', fallback: 'mis' },
+  other: { primary: 'yahoo' },
 }
 
 type QuoteFetcher = (
@@ -21,14 +37,14 @@ type QuoteFetcher = (
 
 const FETCHERS: Record<QuoteSource, QuoteFetcher> = { mis: fetchMisQuotes, yahoo: fetchYahooQuotes }
 
-/**
- * Where a source's instruments go when it fails. Yahoo also quotes Taiwan securities and the
- * TAIEX / TPEx indices, a little slower and without MIS's market-order queue.
- */
-const FALLBACK: Partial<Record<QuoteSource, QuoteSource>> = { mis: 'yahoo' }
-
 export interface QuoteGroup {
   quotes: Record<InstrumentId, Quote>
+  /**
+   * The source that answered. Quote times are comparable only within one source (MIS's snapshot
+   * time, Yahoo's last-trade time), so a caller guarding against older snapshots compares
+   * answers of the same source only.
+   */
+  source: QuoteSource
   /** Set when the primary source failed and these quotes came from the fallback. */
   fallback?: { from: QuoteSource; to: QuoteSource; reason: string }
 }
@@ -43,16 +59,17 @@ export interface QuoteOptions {
 }
 
 /**
- * One batched request for ids that share `source`, falling back to the next source when it
- * fails. Throws the primary source's error when the fallback fails too.
+ * One batched request for ids of one group, falling back to the group's second source when the
+ * first fails. Throws the primary source's error when the fallback fails too.
  */
 export async function fetchQuoteGroup(
-  source: QuoteSource,
+  group: QuoteGroupKey,
   ids: InstrumentId[],
   signal?: AbortSignal,
   now: Date = new Date(),
   options: QuoteOptions = {},
 ): Promise<QuoteGroup> {
+  const { primary: source, fallback: to } = ROUTES[group]
   try {
     const quotes = await FETCHERS[source](ids, signal)
     if (source === 'yahoo') {
@@ -61,13 +78,12 @@ export async function fetchQuoteGroup(
         options.extendedHours ? attachExtended(quotes, signal, now) : undefined,
       ])
     }
-    return { quotes }
+    return { quotes, source }
   } catch (error) {
-    const to = FALLBACK[source]
     if (!to || signal?.aborted) throw error
     try {
       const quotes = await FETCHERS[to](ids, signal)
-      return { quotes, fallback: { from: source, to, reason: messageOf(error) } }
+      return { quotes, source: to, fallback: { from: source, to, reason: messageOf(error) } }
     } catch {
       throw error
     }
@@ -81,26 +97,26 @@ export interface QuoteBatch {
   fallbacks: (NonNullable<QuoteGroup['fallback']> & { ids: InstrumentId[] })[]
 }
 
-/** Quotes for any mix of venues: one request per source, each with its fallback. */
+/** Quotes for any mix of venues: one request per group, each with its fallback. */
 export async function fetchQuoteBatch(
   ids: readonly InstrumentId[],
   signal?: AbortSignal,
   options: QuoteOptions = {},
 ): Promise<QuoteBatch> {
-  const groups = new Map<QuoteSource, InstrumentId[]>()
+  const groups = new Map<QuoteGroupKey, InstrumentId[]>()
   for (const id of new Set(ids)) {
-    const source = quoteSourceOf(id)
-    groups.set(source, [...(groups.get(source) ?? []), id])
+    const group = quoteGroupOf(id)
+    groups.set(group, [...(groups.get(group) ?? []), id])
   }
   const batch: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
   await Promise.all(
-    [...groups].map(async ([source, group]) => {
+    [...groups].map(async ([group, members]) => {
       try {
-        const result = await fetchQuoteGroup(source, group, signal, new Date(), options)
+        const result = await fetchQuoteGroup(group, members, signal, new Date(), options)
         Object.assign(batch.quotes, result.quotes)
-        if (result.fallback) batch.fallbacks.push({ ...result.fallback, ids: group })
+        if (result.fallback) batch.fallbacks.push({ ...result.fallback, ids: members })
       } catch (error) {
-        batch.failed.push({ source, ids: group, reason: messageOf(error) })
+        batch.failed.push({ source: ROUTES[group].primary, ids: members, reason: messageOf(error) })
       }
     }),
   )

@@ -150,16 +150,16 @@ describe('get_quotes', () => {
         quotes: { 'tse:t00': quote('tse:t00', 105) },
         failed: [],
         fallbacks: [
-          { from: 'mis', to: 'yahoo', reason: '[mis] network: request failed', ids: ['tse:t00'] },
+          { from: 'yahoo', to: 'mis', reason: '[yahoo] network: request failed', ids: ['tse:t00'] },
         ],
       }),
     })
     const result = (await call(data, 'get_quotes', { ids: ['tse:t00'] })).json()
     expect(result.quotes).toHaveLength(1)
     expect(result.fallbackSources).toEqual([
-      expect.objectContaining({ from: 'mis', to: 'yahoo', ids: ['tse:t00'] }),
+      expect.objectContaining({ from: 'yahoo', to: 'mis', ids: ['tse:t00'] }),
     ])
-    expect(result.fallbackSources[0].note).toContain('沒有市價委託量')
+    expect(result.fallbackSources[0].note).toContain('落後')
   })
 
   it('reads the holiday calendar for the market status', async () => {

@@ -48,6 +48,14 @@ describe('mergeNewer', () => {
     ).toBe(103)
   })
 
+  it('takes an incoming quote without a time: the source says there is no trade today yet', () => {
+    // Regression (review 2026-12-10): Yahoo answers an untraded stock with no time; yesterday's
+    // cached quote must not stand in for today.
+    const previous = { 'tse:2330': quote({ price: 101, time: 2_000 }) } as const
+    const merged = mergeNewer(previous, { 'tse:2330': quote({ price: null, time: 0 }) })
+    expect(merged['tse:2330']).toMatchObject({ price: null, time: 0 })
+  })
+
   it('drops ids that are no longer requested', () => {
     const previous = { 'tse:2330': quote({}), 'otc:6488': quote({ id: 'otc:6488' }) } as const
     const merged = mergeNewer(previous, { 'tse:2330': quote({ time: 5_000 }) })

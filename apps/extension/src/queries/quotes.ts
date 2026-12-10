@@ -4,7 +4,13 @@ import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue'
 import { extendedQuoteOf } from '@tickside/core/compute/extended-hours'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { mergeNewer, type ExtendedTrade, type Quote } from '@tickside/core/domain/quote'
-import { fetchQuoteGroup, quoteSourceOf, type QuoteSource } from '@tickside/core/services/quotes'
+import {
+  fetchQuoteGroup,
+  quoteGroupOf,
+  type QuoteGroup,
+  type QuoteGroupKey,
+  type QuoteSource,
+} from '@tickside/core/services/quotes'
 
 import { extendedIds, useExtendedTrades } from './extended-quotes'
 import { usePollWhileOpen } from './poll'
@@ -13,23 +19,40 @@ export const QUOTE_POLL_MS = 5_000
 
 type QuoteMap = Record<InstrumentId, Quote>
 
-export { quoteSourceOf }
+export { quoteGroupOf }
 
 export const quoteKeys = {
   all: ['quotes'] as const,
-  list: (source: QuoteSource, ids: readonly InstrumentId[]) =>
-    ['quotes', source, ids.toSorted().join('|')] as const,
+  list: (group: QuoteGroupKey, ids: readonly InstrumentId[]) =>
+    ['quotes', group, ids.toSorted().join('|')] as const,
 }
 
-function useSourceQuotes(source: QuoteSource, ids: ComputedRef<InstrumentId[]>) {
+/**
+ * The quotes to keep after an answer: guarded against an older snapshot only when the previous
+ * answer came from the same source, since MIS's and Yahoo's quote times mean different things
+ * (core `QuoteGroup.source`). After a switch of source, or on the first answer since mounting
+ * (the cache may hold another day's or another source's quotes), the answer is taken as it is.
+ */
+export function nextQuotes(
+  previous: QuoteMap | undefined,
+  previousSource: QuoteSource | undefined,
+  answer: QuoteGroup,
+): QuoteMap {
+  return previousSource === answer.source ? mergeNewer(previous, answer.quotes) : answer.quotes
+}
+
+function useGroupQuotes(group: QuoteGroupKey, ids: ComputedRef<InstrumentId[]>) {
   const queryClient = useQueryClient()
-  const key = computed(() => quoteKeys.list(source, ids.value))
+  const key = computed(() => quoteKeys.list(group, ids.value))
+  let lastSource: QuoteSource | undefined
 
   return useQuery({
     queryKey: key,
     queryFn: async ({ signal }) => {
-      const { quotes: next } = await fetchQuoteGroup(source, ids.value, signal)
-      return mergeNewer(queryClient.getQueryData<QuoteMap>(key.value), next)
+      const answer = await fetchQuoteGroup(group, ids.value, signal)
+      const kept = nextQuotes(queryClient.getQueryData<QuoteMap>(key.value), lastSource, answer)
+      lastSource = answer.source
+      return kept
     },
     enabled: computed(() => ids.value.length > 0),
     // A remount (navigation, dev HMR) within one poll interval reuses the cache instead of
@@ -49,25 +72,26 @@ export interface QuoteOptions {
 }
 
 /**
- * Live quotes for any mix of venues. Ids are split by source so each source gets one batched
- * request per poll, and each source polls only while one of its venues can move.
+ * Live quotes for any mix of venues. Ids are split into core's quote groups (Taiwan securities,
+ * everything else) so each group gets one batched request per poll, polls only while one of its
+ * venues can move, and falls back on its own.
  */
 export function useQuotes(
   ids: MaybeRefOrGetter<readonly InstrumentId[]>,
   options: QuoteOptions = {},
 ) {
-  const bySource = computed(() => {
-    const groups: Record<QuoteSource, InstrumentId[]> = { mis: [], yahoo: [] }
-    for (const id of toValue(ids)) groups[quoteSourceOf(id)].push(id)
+  const byGroup = computed(() => {
+    const groups: Record<QuoteGroupKey, InstrumentId[]> = { tw: [], other: [] }
+    for (const id of toValue(ids)) groups[quoteGroupOf(id)].push(id)
     return groups
   })
-  const mis = useSourceQuotes(
-    'mis',
-    computed(() => bySource.value.mis),
+  const tw = useGroupQuotes(
+    'tw',
+    computed(() => byGroup.value.tw),
   )
-  const yahoo = useSourceQuotes(
-    'yahoo',
-    computed(() => bySource.value.yahoo),
+  const other = useGroupQuotes(
+    'other',
+    computed(() => byGroup.value.other),
   )
 
   const extended = useExtendedTrades(ids, options.extended === true)
@@ -77,7 +101,7 @@ export function useQuotes(
 
   return {
     data: computed<QuoteMap>(() => {
-      const quotes: QuoteMap = { ...mis.data.value, ...yahoo.data.value }
+      const quotes: QuoteMap = { ...tw.data.value, ...other.data.value }
       const trades = extended.data.value
       if (!trades) return quotes
       for (const id of extendedIds(Object.values(quotes).map((quote) => quote.id))) {
@@ -97,10 +121,10 @@ export function useQuotes(
       }
       return quotes
     }),
-    /** Per-source errors; one failing source does not hide the other's quotes. */
-    errors: computed(() => ({ mis: mis.error.value, yahoo: yahoo.error.value })),
+    /** Per-group errors; one failing group does not hide the other's quotes. */
+    errors: computed(() => ({ tw: tw.error.value, other: other.error.value })),
     /** First load in progress (disabled queries do not count). */
-    isLoading: computed(() => mis.isLoading.value || yahoo.isLoading.value),
-    refetch: () => Promise.all([mis.refetch(), yahoo.refetch(), extended.refetch()]),
+    isLoading: computed(() => tw.isLoading.value || other.isLoading.value),
+    refetch: () => Promise.all([tw.refetch(), other.refetch(), extended.refetch()]),
   }
 }

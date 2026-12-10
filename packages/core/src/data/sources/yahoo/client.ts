@@ -8,9 +8,12 @@ export const YAHOO_RESOURCE = 'https://tw.stock.yahoo.com/_td-stock/api/resource
 /**
  * One budget for every Yahoo request from every extension page. No known threshold; requests are
  * batched (one per poll per resource), so this mostly guards against bugs and dev reload loops.
+ * 12 since Taiwan quotes moved here from MIS (ADR 0018): MIS's 4 plus Yahoo's former 8, so the
+ * same traffic goes out no faster than before. The home page alone polls up to four quote
+ * groups (pinned and watchlist, Taiwan and other) per page every 5 s.
  */
 export const yahooLimiter = createRateLimiter({
-  limit: 8,
+  limit: 12,
   windowMs: 5_000,
   store: sharedLimiterStore('tickside:limiter:yahoo'),
 })

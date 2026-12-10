@@ -46,7 +46,8 @@ export function quoteRows(input: QuoteRowsInput): QuoteRow[] {
   if (x?.avgPrice != null) {
     rows.push({ label: '均價', value: price(x.avgPrice), tone: trendClass(move(x.avgPrice)) })
   }
-  // MIS quotes an index without volume; the market's order statistics carry it.
+  // Yahoo quotes an index with volume; MIS, its fallback, does not, and the market's order
+  // statistics carry it (same unit, verified 2026-12-10).
   const volume = q.volume ?? x?.orderFlow?.tradedVolume ?? null
   if (volume !== null) rows.push({ label: '成交量', value: `${formatCompact(volume)} ${unit}` })
   if (f?.prevVolume != null) {

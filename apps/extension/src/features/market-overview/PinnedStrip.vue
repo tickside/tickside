@@ -9,7 +9,7 @@ import { PinnedError } from '@/domain/pinned'
 import { spotIndexOf } from '@tickside/core/domain/futures'
 import { basisLabel } from '@/queries/futures-basis'
 import { useMarketPhases } from '@/queries/market-phase'
-import { quoteSourceOf, useQuotes } from '@/queries/quotes'
+import { quoteGroupOf, useQuotes } from '@/queries/quotes'
 import { usePinned } from '@/stores/pinned'
 import { extendedView } from '@/ui/extended-hours'
 import { formatChangeOf, formatPercent, formatPriceOf, formatSigned, trendClass } from '@/ui/format'
@@ -47,7 +47,7 @@ const tiles = computed(() =>
       quote,
       extended: quote ? extendedView(id, quote, new Date()) : null,
       phase: phaseOf.value(id),
-      failed: !quote && errors.value[quoteSourceOf(id)] != null,
+      failed: !quote && errors.value[quoteGroupOf(id)] != null,
     }
   }),
 )

@@ -70,7 +70,9 @@ export function changeRatio(quote: Quote): number | null {
 
 /**
  * Keeps whichever quote is newer per id. Upstreams occasionally serve an older snapshot after a
- * newer one; without this the displayed price jumps backwards.
+ * newer one; without this the displayed price jumps backwards. Only meaningful between answers of
+ * one source: `time` is MIS's snapshot time but Yahoo's last-trade time. An incoming quote without
+ * a time (no trade today yet) is taken as it is, never outranked by an earlier day's quote.
  */
 export function mergeNewer(
   previous: Readonly<Record<InstrumentId, Quote>> | undefined,
@@ -80,7 +82,7 @@ export function mergeNewer(
   const merged: Record<InstrumentId, Quote> = {}
   for (const quote of Object.values(next)) {
     const old = previous[quote.id]
-    const base = old && old.time > quote.time ? old : quote
+    const base = old && quote.time > 0 && old.time > quote.time ? old : quote
     // The extended price has its own clock. One missing from a response (Nasdaq is best effort)
     // stays until a regular trade is newer than it: the next regular session has begun.
     const candidates = [quote.extended, old?.extended].filter((x) => x !== undefined)

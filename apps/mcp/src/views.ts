@@ -502,7 +502,8 @@ export function overviewView(
 export function fallbackView(fallback: MarketOverview['quotes']['fallbacks'][number]) {
   return {
     ...fallback,
-    note: `${fallback.from} 失敗，改用 ${fallback.to} 的報價；五檔沒有市價委託量，時間可能稍晚。`,
+    // The only fallback left is MIS for Taiwan securities (ADR 0018).
+    note: `${fallback.from} 失敗，改用 ${fallback.to} 的報價；成交價可能落後數十秒到數分鐘。`,
   }
 }
 

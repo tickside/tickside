@@ -6,6 +6,7 @@ import { SP500, TAIEX, TPEX_INDEX, TX_NEAR, yahooLookup } from '../../../domain/
 
 import extrasFixture from '../../../../tests/fixtures/yahoo/stock-list-extras.json'
 import indicesFixture from '../../../../tests/fixtures/yahoo/stock-list-indices.json'
+import limitUpFixture from '../../../../tests/fixtures/yahoo/stock-list-limit-up.json'
 import orderFlowFixture from '../../../../tests/fixtures/yahoo/stock-list-order-flow.json'
 import fixture from '../../../../tests/fixtures/yahoo/stock-list.json'
 import {
@@ -56,6 +57,33 @@ describe('normalizeStockList (recorded 2026-12-03 ~18:00 Taipei: futures night s
 
   it('converts Taiwan stock volume from shares to lots', () => {
     expect(quotes[TAIEX]?.volume).toBe(10037430)
+  })
+})
+
+describe('normalizeStockList (recorded 2026-12-10 10:45 Taipei: TW session, 3715 locked limit-up)', () => {
+  const quotes = normalizeStockList(
+    stockListResponseSchema.parse(limitUpFixture),
+    yahooLookup(['tse:3715', 'tse:2330']),
+  )
+
+  it('keeps the market-order queue Yahoo labels 市價, in lots, ahead of the priced levels', () => {
+    const locked = quotes['tse:3715']!
+    expect(locked.price).toBe(162.5)
+    expect(locked.limitUp).toBe(162.5)
+    expect(locked.bids.slice(0, 2)).toEqual([
+      { price: 'market', size: 9123 },
+      { price: 162.5, size: 2461 },
+    ])
+    // Nothing offered at a locked limit: Yahoo's "-" levels are no levels.
+    expect(locked.asks).toEqual([])
+  })
+
+  it('parses a stock trading normally with lot-sized depth and the trade time', () => {
+    const tsmc = quotes['tse:2330']!
+    expect(tsmc).toMatchObject({ price: 2115, prevClose: expect.any(Number) })
+    expect(tsmc.bids[0]).toEqual({ price: 2115, size: 135 })
+    expect(tsmc.asks[0]).toEqual({ price: 2120, size: 129 })
+    expect(tsmc.time).toBe(Date.parse('2026-12-10T02:45:10Z'))
   })
 })
 

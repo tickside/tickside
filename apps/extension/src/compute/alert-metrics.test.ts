@@ -104,6 +104,27 @@ describe('intraday metrics', () => {
   })
 })
 
+describe('volume ratio', () => {
+  // Average cumulative volume by minute of the day (Taipei): 1,000 lots by 10:00, 3,000 by 13:30.
+  const intraday = { marks: [540, 600, 810], cumulative: [0, 1_000, 3_000], days: 20 }
+  const ratio = (q: Quote) =>
+    metricValue(
+      { metric: 'volume-ratio', op: 'gte', value: 2 },
+      { quote: q, history: [], now: NOW, intraday },
+    )
+
+  it("compares today's volume with the usual volume by now, not by the last trade", () => {
+    // Regression (review 2026-12-10): a quote's time is its last trade (Yahoo); a stock last
+    // traded at 09:20 looked three times busier than usual at 10:00.
+    const lastTradeAt0920 = Date.parse('2026-12-03T09:20:00+08:00')
+    expect(ratio(quote(100, { volume: 1_000, time: lastTradeAt0920 }))).toBeCloseTo(1)
+  })
+
+  it('is unknown before the first trade of the day', () => {
+    expect(ratio(quote(null, { volume: null, time: 0 }))).toBeNull()
+  })
+})
+
 describe('price limits', () => {
   it('detects limit up / down and an opening after a check at the limit', () => {
     expect(holds({ metric: 'at-limit-up', op: 'true' }, quote(110))).toBe(true)

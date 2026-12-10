@@ -45,6 +45,9 @@ export type StockListResponse = z.infer<typeof stockListResponseSchema>
 /** Yahoo counts Taiwan stock volume in shares; our unit for TWSE/TPEx is lots (張). */
 const SHARES_PER_LOT = 1000
 
+/** Yahoo's label for the market-order level in `orderbook` (verified 2026-12-10, §1.3). */
+const MARKET_ORDER = '市價'
+
 export function normalizeStockList(
   response: StockListResponse,
   lookup: ReadonlyMap<string, InstrumentId>,
@@ -58,10 +61,13 @@ export function normalizeStockList(
     const perUnit = venue === 'tse' || venue === 'otc' ? SHARES_PER_LOT : 1
     const toUnit = (n: number | null) => (n === null ? null : n / perUnit)
     const levels = (side: 'bid' | 'ask'): PriceLevel[] =>
-      (row.orderbook ?? []).flatMap((level) => {
-        const price = rawNumber(level[side] ?? null)
-        const size = level[side === 'bid' ? 'bidVol' : 'askVol'] ?? 0
-        return price !== null && price > 0 ? [{ price, size: size / perUnit }] : []
+      (row.orderbook ?? []).flatMap((level): PriceLevel[] => {
+        const label = level[side] ?? null
+        const size = (level[side === 'bid' ? 'bidVol' : 'askVol'] ?? 0) / perUnit
+        // The market-order queue (市價) heads the book at a locked limit, as in MIS (§1.3).
+        if (label === MARKET_ORDER) return size > 0 ? [{ price: 'market', size }] : []
+        const price = rawNumber(label)
+        return price !== null && price > 0 ? [{ price, size }] : []
       })
     const time = row.regularMarketTime ? Date.parse(row.regularMarketTime) : Number.NaN
     quotes[id] = {
@@ -84,8 +90,9 @@ export function normalizeStockList(
 }
 
 /**
- * Quotes for any venue in one request (comma-separated symbols). Primary source for futures and
- * US stocks; US equities are delayed 15 minutes by Yahoo.
+ * Quotes for any venue in one request (comma-separated symbols). The primary source for every
+ * venue (ADR 0018); US equities are delayed 15 minutes by Yahoo. `time` is the last trade, `0`
+ * before today's first trade.
  */
 export async function fetchYahooQuotes(
   ids: readonly InstrumentId[],
