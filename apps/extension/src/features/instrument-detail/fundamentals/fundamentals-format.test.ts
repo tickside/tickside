@@ -7,10 +7,12 @@ import {
   epsChange,
   fillInProgress,
   fillLabel,
+  fillPercent,
   foldCalendar,
   formatDollarSum,
   formatDollars,
   formatGrowth,
+  growthTrend,
   moneyUnit,
   nextRevenue,
   payoutLabel,
@@ -51,6 +53,21 @@ describe('formatGrowth', () => {
     expect(formatGrowth(-0.0004)).toBe('0.0%')
     expect(formatGrowth(null)).toBe('—')
     expect(formatGrowth(Number.POSITIVE_INFINITY)).toBe('—')
+  })
+})
+
+describe('growthTrend', () => {
+  it('follows the sign formatGrowth shows, so a figure written 0.0% has no colour', () => {
+    expect(growthTrend(0.5971)).toBe('up')
+    expect(growthTrend(-0.0057)).toBe('down')
+    expect(growthTrend(31.85)).toBe('up')
+    // −0.04 % is written 0.0% without a sign; a green 0.0% would contradict the text.
+    expect(growthTrend(-0.0004)).toBeNull()
+    expect(growthTrend(0.0004)).toBeNull()
+    expect(growthTrend(0.0005)).toBe('up') // written +0.1%
+    expect(growthTrend(0)).toBeNull()
+    expect(growthTrend(null)).toBeNull()
+    expect(growthTrend(Number.NaN)).toBeNull()
   })
 })
 
@@ -100,26 +117,31 @@ describe('quarters', () => {
     expect(quarterBefore('2026-Q2', 6)).toBe('2024-Q4')
   })
 
-  it('says what happened across a loss instead of a percentage', () => {
-    expect(epsChange(2.13, 4.27, -0.5012)).toBe('−50.1%')
-    expect(epsChange(1.2, -0.3, 5)).toBe('轉盈')
-    expect(epsChange(-0.4, 0.9, -1.44)).toBe('轉虧')
-    // Yahoo reports +31.63% for a loss that narrowed; that reads like growth.
-    expect(epsChange(-0.67, -0.98, 0.3163)).toBe('續虧')
-    expect(epsChange(null, 1, 0.1)).toBe('—')
+  it('says what happened across a loss instead of a percentage, with its colour', () => {
+    expect(epsChange(2.13, 4.27, -0.5012)).toEqual({ text: '−50.1%', trend: 'down' })
+    expect(epsChange(4.27, 2.4, 0.7792)).toEqual({ text: '+77.9%', trend: 'up' })
+    expect(epsChange(1.2, -0.3, 5)).toEqual({ text: '轉盈', trend: 'up' })
+    expect(epsChange(-0.4, 0.9, -1.44)).toEqual({ text: '轉虧', trend: 'down' })
+    // Yahoo reports +31.63% for a loss that narrowed; that reads like growth, so no red either.
+    expect(epsChange(-0.67, -0.98, 0.3163)).toEqual({ text: '續虧', trend: null })
+    expect(epsChange(null, 1, 0.1)).toEqual({ text: '—', trend: null })
   })
 
   it('trusts Yahoo’s ratio only for a profit when the earlier quarter is not loaded', () => {
-    expect(epsChange(3.13, undefined, -0.6038)).toBe('−60.4%')
-    expect(epsChange(-0.5, undefined, 0.2)).toBe('—')
+    expect(epsChange(3.13, undefined, -0.6038)).toEqual({ text: '−60.4%', trend: 'down' })
+    expect(epsChange(-0.5, undefined, 0.2)).toEqual({ text: '—', trend: null })
     // Past +100 % the earlier quarter may have been a loss (2409: 0.21 after −0.12 is +275%).
-    expect(epsChange(0.21, undefined, 2.75)).toBe('—')
+    expect(epsChange(0.21, undefined, 2.75)).toEqual({ text: '—', trend: null })
   })
 
   it('does not call a quarter at exactly zero a loss', () => {
-    expect(epsChange(0, 0.5, -1)).toBe('−100%')
-    expect(epsChange(0, -0.3, 1)).toBe('—')
-    expect(epsChange(0.4, 0, null)).toBe('—')
+    expect(epsChange(0, 0.5, -1)).toEqual({ text: '−100%', trend: 'down' })
+    expect(epsChange(0, -0.3, 1)).toEqual({ text: '—', trend: null })
+    expect(epsChange(0.4, 0, null)).toEqual({ text: '—', trend: null })
+  })
+
+  it('colours a change computed without Yahoo’s ratio by its own sign', () => {
+    expect(epsChange(1, 2, null)).toEqual({ text: '−50.0%', trend: 'down' })
   })
 
   it('sums the trailing four quarters only when all four are there', () => {
@@ -147,8 +169,10 @@ describe('quarters', () => {
       q('2025-Q3', 2.82),
       q('2025-Q2', 0.49),
     ])
-    expect(rows[1]!.yoy).toBe('+771%')
-    expect(rows[0]!.qoq).toBe('−50.1%')
+    expect(rows[1]!.yoy).toEqual({ text: '+771%', trend: 'up' })
+    expect(rows[0]!.qoq).toEqual({ text: '−50.1%', trend: 'down' })
+    // The year-over-year trend each bar takes: Q3 against 2.82 fell, Q2 against 0.49 rose.
+    expect(rows.map((r) => r.yoy.trend)).toEqual(['down', 'up', null, null, null, null])
   })
 })
 
@@ -252,6 +276,13 @@ describe('dividends', () => {
     const found = fillInProgress([newest, stale], { price: 2140, date: '2026-12-10' })
     expect(fillLabel(stale, found)).toBe('未填息')
     expect(fillLabel(newest, found)).toBe('100%')
+  })
+
+  it('colours the fill by its whole percent: up once above 0 %, neutral at 0 %, capped at 100', () => {
+    expect(fillPercent(3 / 7)).toEqual({ percent: 42, trend: 'up' })
+    expect(fillPercent(0.004)).toEqual({ percent: 0, trend: null })
+    expect(fillPercent(0)).toEqual({ percent: 0, trend: null })
+    expect(fillPercent(1.6)).toEqual({ percent: 100, trend: 'up' })
   })
 
   it('gives no progress to a payout with a stock dividend (its reference divides by new shares)', () => {

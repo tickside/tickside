@@ -1,19 +1,29 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { barGeometry } from './fundamentals-format'
+import { barGeometry, type Trend } from './fundamentals-format'
 
 /**
- * Neutral bars for a company figure over time (monthly revenue, quarterly EPS), oldest first, on a
- * zero line. Revenue and earnings are not price moves, so no red or green (DESIGN.md
- * 「The Price-Only Red/Green Rule」); the bar the readout describes is darker. Reports the bar
- * under the pointer, like the sparklines.
+ * Bars for a company figure over time (monthly revenue, quarterly EPS), oldest first, on a zero
+ * line. Each bar takes the colour of its year-over-year change (owner 2026-12-10), translucent
+ * like volume bars; the bar the readout describes is solid. Without a change it stays neutral.
+ * Reports the bar under the pointer, like the sparklines.
  */
 const props = defineProps<{
   values: readonly (number | null)[]
+  /** Each bar's year-over-year trend, aligned with `values`. */
+  trends: readonly Trend[]
   /** The bar the readout above describes. */
   active: number
 }>()
+
+const FILL = {
+  up: { rest: 'fill-volume-up', active: 'fill-up' },
+  down: { rest: 'fill-volume-down', active: 'fill-down' },
+  none: { rest: 'fill-foreground/20', active: 'fill-foreground/70' },
+} as const
+const fillOf = (index: number) =>
+  FILL[props.trends[index] ?? 'none'][index === props.active ? 'active' : 'rest']
 const emit = defineEmits<{ hover: [index: number | null] }>()
 
 const WIDTH = 100
@@ -45,7 +55,7 @@ function onMove(event: PointerEvent) {
       :y="bar.y"
       :width="bar.width"
       :height="Math.max(bar.height, 0.4)"
-      :class="bar.index === active ? 'fill-foreground/70' : 'fill-foreground/20'"
+      :class="fillOf(bar.index)"
     />
     <line
       x1="0"

@@ -13,8 +13,9 @@ import { formatDollars, monthLabel, riverGeometry, riverLabels } from './fundame
 
 /**
  * 基本〔評價〕's P/E river (本益比河流): five years of monthly average price against six multiples
- * of the trailing four quarters' EPS, as Yahoo computes them. The bands are neutral and darken
- * toward the dear end, so where the price runs reads as cheap or dear without red or green. A
+ * of the trailing four quarters' EPS, as Yahoo computes them. The bands are valuation zones, not
+ * moves, so never red or green: the overlay hues at low opacity, cool at the cheap end and warm at
+ * the dear end (cyan, blue, magenta, orange, amber), so where the price runs reads at a glance. A
  * loss or a new listing has no bands: the section says why instead of drawing a bare price line.
  */
 const props = defineProps<{
@@ -35,12 +36,19 @@ const geometry = computed(() =>
 const labels = computed(() =>
   geometry.value && river.value ? riverLabels(geometry.value, river.value, 14) : [],
 )
+/**
+ * Cheapest first, a monotonic walk round the hue wheel (200 → 250 → 320 → 50 → 75), and the
+ * opacity rises with it so the bands also deepen toward the dear end: at one opacity the amber
+ * band, the lightest hue, read lighter than the cheapest. Amber needs the biggest step; dark
+ * needs more throughout, or the bands turn to mud. Checked by relative luminance: monotonic in
+ * both themes (light 0.88 → 0.62, dark 0.027 → 0.098).
+ */
 const BAND_FILL = [
-  'fill-foreground/4',
-  'fill-foreground/7',
-  'fill-foreground/10',
-  'fill-foreground/13',
-  'fill-foreground/16',
+  'fill-series-4/10 dark:fill-series-4/18',
+  'fill-series-2/15 dark:fill-series-2/24',
+  'fill-series-3/20 dark:fill-series-3/30',
+  'fill-series-5/25 dark:fill-series-5/36',
+  'fill-series-1/45 dark:fill-series-1/42',
 ]
 
 const hovered = ref<number | null>(null)

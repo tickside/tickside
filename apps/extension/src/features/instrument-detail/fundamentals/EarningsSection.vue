@@ -7,7 +7,14 @@ import { useQuarterlyResults } from '@/queries/company-history'
 import ChipsState from '../chips/ChipsState.vue'
 import { CHIPS_GRID as grid, CHIPS_MORE } from '../chips/grid'
 import PostCloseHeading from '../chips/PostCloseHeading.vue'
-import { formatDollars, quarterLabel, quarterRows, yearToDate } from './fundamentals-format'
+import {
+  type Change,
+  formatDollars,
+  quarterLabel,
+  quarterRows,
+  trendText,
+  yearToDate,
+} from './fundamentals-format'
 import HistoryBars from './HistoryBars.vue'
 
 /**
@@ -39,8 +46,12 @@ watch(
 )
 const rows = computed(() => (expanded.value ? all.value : all.value.slice(0, SHORT)))
 const yearOf = (quarter: string) => quarter.slice(0, 4)
-/** Words (轉盈…) are a reading, not a figure: quieter than the numbers around them. */
-const isWord = (text: string) => !/\d/.test(text) && text !== '—'
+/**
+ * Changes take the up/down colours (owner 2026-12-10): 轉盈 up, 轉虧 down; 續虧 is a reading, not a
+ * figure, so it is quieter than the numbers around it.
+ */
+const tone = (change: Change) =>
+  change.text === '續虧' ? 'text-muted-foreground' : trendText(change.trend)
 
 const summary = computed(() => {
   const first = recent.value[0]
@@ -79,13 +90,15 @@ const summary = computed(() => {
         <template v-if="shown">
           <span class="text-foreground">EPS {{ formatDollars(shown.eps) }} 元</span>
           <span class="truncate text-muted-foreground"
-            >季增 {{ shown.qoq }} · 年增 {{ shown.yoy }}</span
+            >季增 <span :class="tone(shown.qoq)">{{ shown.qoq.text }}</span> · 年增
+            <span :class="tone(shown.yoy)">{{ shown.yoy.text }}</span></span
           >
         </template>
       </div>
       <div class="h-12 px-3" role="img" :aria-label="summary">
         <HistoryBars
           :values="recent.map((q) => q.eps)"
+          :trends="recent.map((q) => q.yoy.trend)"
           :active="active"
           @hover="hovered = $event"
         />
@@ -108,12 +121,8 @@ const summary = computed(() => {
         <div :class="grid" class="h-6 text-xs">
           <span class="text-muted-foreground">{{ row.quarter.slice(5) }}</span>
           <span class="text-right">{{ formatDollars(row.eps) }}</span>
-          <span class="text-right" :class="isWord(row.qoq) && 'text-muted-foreground'">{{
-            row.qoq
-          }}</span>
-          <span class="text-right" :class="isWord(row.yoy) && 'text-muted-foreground'">{{
-            row.yoy
-          }}</span>
+          <span class="text-right" :class="tone(row.qoq)">{{ row.qoq.text }}</span>
+          <span class="text-right" :class="tone(row.yoy)">{{ row.yoy.text }}</span>
           <span class="text-right">{{ formatDollars(row.trailing) }}</span>
         </div>
       </template>
@@ -126,7 +135,8 @@ const summary = computed(() => {
         {{ expanded ? `只看近 ${SHORT} 季` : `顯示近 ${all.length} 季` }}
       </button>
       <p class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
-        EPS 是單季的，不是累計；季增、年增是 EPS 的變化，前後有一季虧損時寫成轉盈、轉虧或續虧。來自
+        EPS 是單季的，不是累計；季增、年增是 EPS
+        的變化，前後有一季虧損時寫成轉盈、轉虧或續虧。長條用漲、跌的顏色標出那一季年增的正負，轉盈、轉虧也算，續虧不上色。來自
         Yahoo 股市。
       </p>
     </template>

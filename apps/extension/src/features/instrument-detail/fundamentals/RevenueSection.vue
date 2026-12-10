@@ -9,7 +9,14 @@ import { useMonthlyRevenue } from '@/queries/company-history'
 import ChipsState from '../chips/ChipsState.vue'
 import { CHIPS_GRID as grid, CHIPS_MORE } from '../chips/grid'
 import PostCloseHeading from '../chips/PostCloseHeading.vue'
-import { formatGrowth, monthLabel, moneyUnit, nextRevenue } from './fundamentals-format'
+import {
+  formatGrowth,
+  growthTrend,
+  monthLabel,
+  moneyUnit,
+  nextRevenue,
+  trendText,
+} from './fundamentals-format'
 import HistoryBars from './HistoryBars.vue'
 
 /**
@@ -60,6 +67,8 @@ const rows = computed(() => (expanded.value ? months.value : months.value.slice(
 const money = computed(() => moneyUnit(months.value.map((m) => m.revenue)))
 const yearOf = (month: string) => month.slice(0, 4)
 const financial = computed(() => props.sector?.includes('金融') ?? false)
+/** Growth takes the up/down colours (owner 2026-12-10); 0.0% and — stay neutral. */
+const tone = (ratio: number | null | undefined) => trendText(growthTrend(ratio))
 
 const summary = computed(() => {
   const first = recent.value[0]
@@ -85,13 +94,15 @@ const summary = computed(() => {
         <template v-if="shown">
           <span class="text-foreground">{{ money.format(shown.revenue) }} {{ money.unit }}</span>
           <span class="truncate text-muted-foreground"
-            >月增 {{ formatGrowth(shown.mom) }} · 年增 {{ formatGrowth(shown.yoy) }}</span
+            >月增 <span :class="tone(shown.mom)">{{ formatGrowth(shown.mom) }}</span> · 年增
+            <span :class="tone(shown.yoy)">{{ formatGrowth(shown.yoy) }}</span></span
           >
         </template>
       </div>
       <div class="h-12 px-3" role="img" :aria-label="summary">
         <HistoryBars
           :values="recent.map((m) => m.revenue)"
+          :trends="recent.map((m) => growthTrend(m.yoy))"
           :active="active"
           @hover="hovered = $event"
         />
@@ -114,9 +125,9 @@ const summary = computed(() => {
         <div :class="grid" class="h-6 text-xs">
           <span class="text-muted-foreground">{{ Number(row.month.slice(5, 7)) }}月</span>
           <span class="text-right">{{ money.format(row.revenue) }}</span>
-          <span class="text-right">{{ formatGrowth(row.mom) }}</span>
-          <span class="text-right">{{ formatGrowth(row.yoy) }}</span>
-          <span class="text-right">{{ formatGrowth(row.ytdYoy) }}</span>
+          <span class="text-right" :class="tone(row.mom)">{{ formatGrowth(row.mom) }}</span>
+          <span class="text-right" :class="tone(row.yoy)">{{ formatGrowth(row.yoy) }}</span>
+          <span class="text-right" :class="tone(row.ytdYoy)">{{ formatGrowth(row.ytdYoy) }}</span>
         </div>
       </template>
       <button
@@ -130,8 +141,8 @@ const summary = computed(() => {
       <p class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
         <template v-if="financial"
           >金融業的營收是淨收益，隨投資損益大起大落，月增、年增可能是好幾倍。</template
-        >公司每月 10 日前公布上個月的營收（有子公司的是合併營收），所以各檔的最新月份不同。來自
-        Yahoo 股市。
+        >長條用漲、跌的顏色標出那個月年增的正負。公司每月 10
+        日前公布上個月的營收（有子公司的是合併營收），所以各檔的最新月份不同。來自 Yahoo 股市。
       </p>
     </template>
     <ChipsState

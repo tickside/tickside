@@ -15,6 +15,26 @@ import type {
 const signOf = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '')
 
 /**
+ * Which way a company figure moved, for the up/down colours (owner 2026-12-10: revenue and EPS
+ * growth and the fill take them, like a price); `null` reads neutral (zero, unknown, 續虧).
+ */
+export type Trend = 'up' | 'down' | null
+
+/** Text colour of a trend: neutral is `flat`, as `trendClass` gives a zero or missing move. */
+export const trendText = (trend: Trend) =>
+  trend === 'up' ? 'text-up' : trend === 'down' ? 'text-down' : 'text-flat'
+
+/**
+ * The trend of a growth rate as `formatGrowth` shows it: a figure that rounds to 0.0% has no
+ * sign there, so it has no colour either.
+ */
+export function growthTrend(ratio: number | null | undefined): Trend {
+  if (ratio == null || !Number.isFinite(ratio)) return null
+  const shown = Number((ratio * 100).toFixed(1))
+  return shown > 0 ? 'up' : shown < 0 ? 'down' : null
+}
+
+/**
  * A growth rate as a signed percentage: one decimal below ±100 %, whole percents from there
  * (+59.7%, −0.6%, +2700%). A financial company's net revenue can swing by thousands of percent
  * (2881: +3185% QoQ, data-sources §13); two decimals there would not fit a 320 px column.
@@ -87,33 +107,43 @@ export function quarterBefore(quarter: string, back = 1): string {
 /** `2026-Q3` → `2026 Q3`. */
 export const quarterLabel = (quarter: string) => quarter.replace('-', ' ')
 
+/** A change as written in a cell, with the way it went. */
+export interface Change {
+  text: string
+  trend: Trend
+}
+
+const NONE: Change = { text: '—', trend: null }
+const growth = (ratio: number): Change => ({ text: formatGrowth(ratio), trend: growthTrend(ratio) })
+
 /**
  * How a quarter's EPS moved against an earlier one. A percentage only reads right when both are
- * profits; across a loss it says what happened instead (轉盈, 轉虧, 續虧). `ratio` is Yahoo's
- * own figure, used when both are positive; `base` is `undefined` when the earlier quarter is not
- * in the list, and then only Yahoo's ratio of a profit is shown.
+ * profits; across a loss it says what happened instead: 轉盈 (up), 轉虧 (down), 續虧 (neutral: a
+ * narrower loss is still a loss). `ratio` is Yahoo's own figure, used when both are positive;
+ * `base` is `undefined` when the earlier quarter is not in the list, and then only Yahoo's ratio
+ * of a profit is shown.
  */
 export function epsChange(
   current: number | null,
   base: number | null | undefined,
   ratio: number | null,
-): string {
-  if (current === null) return '—'
+): Change {
+  if (current === null) return NONE
   // Without the earlier quarter, Yahoo's (now − then) / |then| is only readable up to +100 %:
   // past that the earlier quarter may have been a loss (2409: 0.21 after −0.12 is +275%).
   if (base === undefined || base === null) {
-    return current > 0 && ratio !== null && ratio <= 1 ? formatGrowth(ratio) : '—'
+    return current > 0 && ratio !== null && ratio <= 1 ? growth(ratio) : NONE
   }
-  if (base > 0 && current >= 0) return formatGrowth(ratio ?? (current - base) / base)
-  if (base < 0 && current > 0) return '轉盈'
-  if (base > 0 && current < 0) return '轉虧'
-  if (base < 0 && current < 0) return '續虧'
-  return '—' // a quarter at exactly zero against a loss, or a zero base: no percentage reads right
+  if (base > 0 && current >= 0) return growth(ratio ?? (current - base) / base)
+  if (base < 0 && current > 0) return { text: '轉盈', trend: 'up' }
+  if (base > 0 && current < 0) return { text: '轉虧', trend: 'down' }
+  if (base < 0 && current < 0) return { text: '續虧', trend: null }
+  return NONE // a quarter at exactly zero against a loss, or a zero base: no percentage reads right
 }
 
 export interface QuarterRow extends QuarterlyResult {
-  qoq: string
-  yoy: string
+  qoq: Change
+  yoy: Change
   /** The four quarters ending here, or `null` without all four. */
   trailing: number | null
 }
@@ -229,6 +259,15 @@ export function fillInProgress(
 }
 
 /**
+ * The fill shown as a whole percent, capped at 100 (a price past the close before has filled),
+ * with its trend: above 0 % up, at 0 % neutral (core floors the progress at zero).
+ */
+export function fillPercent(progress: number): { percent: number; trend: Trend } {
+  const percent = Math.floor(Math.min(progress, 1) * 100)
+  return { percent, trend: percent > 0 ? 'up' : percent < 0 ? 'down' : null }
+}
+
+/**
  * The 填息 column of a payout: trading days it took, 「已公告」 before its ex date, the live
  * progress for the one `fillInProgress` found, else 「未填息」. Stock-only payouts have no fill.
  */
@@ -239,7 +278,7 @@ export function fillLabel(
   if (payout.upcoming) return '已公告'
   if (!payout.cash) return '—'
   if (payout.cash.recoveryDays != null) return `${payout.cash.recoveryDays} 天`
-  if (inProgress?.payout === payout) return `${Math.floor(Math.min(inProgress.progress, 1) * 100)}%`
+  if (inProgress?.payout === payout) return `${fillPercent(inProgress.progress).percent}%`
   return '未填息'
 }
 

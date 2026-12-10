@@ -26,7 +26,6 @@
 
 - **core＋MCP 完成（2026-12-10）**：`data/sources/yahoo/fundamentals.ts`、`domain/fundamentals.ts` 的型別、`compute/dividends.ts` 的填息進度、`services/fundamentals.ts`、MCP 的 `get_fundamentals`。端點的事實（8 檔各類型的實測）見 data-sources §13。
 - **介面完成（2026-12-10）**：個股〔評價〕（加本益比河流）〔營收〕〔獲利〕〔股利〕〔公司〕、ETF〔配息〕的歷史；規則在 DESIGN.md「基本分頁」，寫法在 frontend.md「基本分頁」。
-- **待使用者確認的設計規則**（designer 提出，agent 轉告，可推翻）：公司數字（營收、EPS、成長率、填息進度）不上紅綠；成長率一位小數、100% 以上取整數；金額單位依整張表在億元與萬元間切換；半年期標成 H1／H2；股利表用完整除息日、不插年份列。
 - **還沒做**：
   - ETF〔概況〕的資料卡與〔成分〕（`etfInfo`，frontier §2.4）。
   - 0050〔概況〕的「評價」顯示「沒有評價資料」：[推論] 證交所的本益比表不含 ETF，和這次改動前相同。
@@ -81,5 +80,7 @@
 - K 線畫線（core-surfaces.md 優化第 5 項）。
 
 ## 開放問題
+
+- 要不要顯示貼息：core `fillProgress` 的下限是 0，現價低於除息參考價時填息只寫 0%，畫面已能用跌色顯示負值。要的話讓 core 回傳負值（或另給貼息幅度）。
 
 - 個股的〔公司〕在只有行事曆時，內容可能太少；公司資料、主要業務來自 `t187ap03_L` 與 profile HTML，要不要一起做，看 designer 的版面再決定。

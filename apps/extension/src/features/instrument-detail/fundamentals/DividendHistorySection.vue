@@ -14,11 +14,13 @@ import PostCloseHeading from '../chips/PostCloseHeading.vue'
 import {
   exDateOf,
   fillInProgress,
+  fillPercent,
   type Trade,
   fillLabel,
   formatDollarSum,
   formatDollars,
   payoutLabel,
+  trendText,
 } from './fundamentals-format'
 
 /**
@@ -42,6 +44,8 @@ const years = computed(() => query.data.value?.years ?? [])
 
 const word = computed(() => (props.etf ? '配息' : '股利'))
 const filling = computed(() => fillInProgress(payouts.value, props.trade))
+/** The fill in progress as a percent; it takes the up colour once above 0 (owner 2026-12-10). */
+const fillShown = computed(() => (filling.value ? fillPercent(filling.value.progress) : null))
 const price = (value: number | null) => formatPriceOf(props.instrumentId, value)
 const md = (iso: string | null | undefined) =>
   iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '—'
@@ -66,7 +70,11 @@ const payoutRows = computed(() =>
 const slashDate = (iso: string | null) =>
   iso ? `${iso.slice(0, 4)}/${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '—'
 const fill = (payout: DividendPayout) => fillLabel(payout, filling.value)
-const quiet = (payout: DividendPayout) => payout.upcoming || !/\d/.test(fill(payout))
+/** The fill column: the payout filling takes its trend; words are quieter than figures. */
+const fillTone = (payout: DividendPayout) => {
+  if (filling.value?.payout === payout) return trendText(fillShown.value?.trend ?? null)
+  return payout.upcoming || !/\d/.test(fill(payout)) ? 'text-muted-foreground' : ''
+}
 /** 「配股 0.25 元（每千股 25 股）· 9/25 除權」 under a payout that has a stock dividend. */
 const stockLine = (payout: DividendPayout) => {
   const stock = payout.stock
@@ -100,7 +108,7 @@ const announcedYears = computed(
   <section aria-labelledby="fund-dividends">
     <PostCloseHeading id="fund-dividends" :title="`${word}歷史`" />
     <template v-if="payouts.length > 0">
-      <div v-if="filling" class="px-3 pb-3 text-xs">
+      <div v-if="filling && fillShown" class="px-3 pb-3 text-xs">
         <div class="flex items-baseline justify-between gap-2">
           <span
             >{{ slashDate(filling.payout.cash!.exDate) }} 除息
@@ -109,20 +117,21 @@ const announcedYears = computed(
             ></span
           >
           <span class="font-medium"
-            >填息 {{ Math.floor(Math.min(filling.progress, 1) * 100) }}%</span
+            >填息 <span :class="trendText(fillShown.trend)">{{ fillShown.percent }}%</span></span
           >
         </div>
         <div
           class="mt-1 h-1 overflow-hidden rounded-sm bg-border"
           role="progressbar"
           aria-label="填息進度"
-          :aria-valuenow="Math.floor(Math.min(filling.progress, 1) * 100)"
+          :aria-valuenow="fillShown.percent"
           aria-valuemin="0"
           aria-valuemax="100"
         >
           <div
-            class="h-full bg-foreground/60"
-            :style="{ width: `${Math.min(filling.progress, 1) * 100}%` }"
+            class="h-full"
+            :class="fillShown.trend === 'down' ? 'bg-down' : 'bg-up'"
+            :style="{ width: `${Math.max(fillShown.percent, 0)}%` }"
           />
         </div>
         <p class="mt-1 text-2xs text-subtle-foreground">
@@ -154,12 +163,9 @@ const announcedYears = computed(
           </span>
           <span class="text-right">{{ formatDollars(payout.cash?.amount ?? null) }}</span>
           <span class="text-right">{{ percent(payout.cashYield) }}</span>
-          <span
-            class="text-right"
-            :class="quiet(payout) && 'text-muted-foreground'"
-            :title="fillTitle(payout)"
-            >{{ fill(payout) }}</span
-          >
+          <span class="text-right" :class="fillTone(payout)" :title="fillTitle(payout)">{{
+            fill(payout)
+          }}</span>
         </div>
         <p v-if="payout.stock" class="-mt-1 h-5 px-3 text-2xs text-subtle-foreground">
           {{ stockLine(payout) }}
