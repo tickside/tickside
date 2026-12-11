@@ -70,6 +70,6 @@ const breadth = computed(() =>
       :detail="describeFailure(constituents.error.value, constituents.dataUpdatedAt.value)"
       @retry="constituents.refetch()"
     />
-    <RowsSkeleton v-else />
+    <RowsSkeleton v-else extra-label="成交張" />
   </article>
 </template>

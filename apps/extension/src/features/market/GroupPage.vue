@@ -71,6 +71,6 @@ const label = computed(() => STOCK_GROUP_LABELS[props.group.kind])
     >
       Yahoo 股市沒有列出這個{{ label }}的成分股
     </p>
-    <RowsSkeleton v-else />
+    <RowsSkeleton v-else extra-label="成交張" />
   </article>
 </template>

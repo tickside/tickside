@@ -218,6 +218,6 @@ const tab = (active: boolean) =>
       :detail="describeFailure(ranking.error.value, ranking.dataUpdatedAt.value)"
       @retry="ranking.refetch()"
     />
-    <RowsSkeleton v-else />
+    <RowsSkeleton v-else numbered :extra-label="kind.extra" />
   </section>
 </template>

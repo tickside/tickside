@@ -6,7 +6,7 @@ import { sharesOfTotal } from '@tickside/core/compute/quote-metrics'
 import { sectorsOf, type Sector } from '@tickside/core/domain/sectors'
 import { useSectorQuotes } from '@/queries/sectors'
 import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
-import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
+import Skeleton from '@/ui/loading/Skeleton.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 
@@ -98,6 +98,21 @@ const sharePercent = (share: number | null) => {
       :detail="describeFailure(quotes.error.value, quotes.dataUpdatedAt.value)"
       @retry="quotes.refetch()"
     />
-    <RowsSkeleton v-else :rows="10" />
+    <!-- The rows' own shape (40 px, name over index, bar, change, share): not a quote list. -->
+    <ul v-else class="divide-y" aria-label="載入中" role="status">
+      <li v-for="n in 10" :key="n" class="flex h-10 items-center gap-2 px-3" aria-hidden="true">
+        <span class="w-20 shrink-0 space-y-1.5">
+          <Skeleton class="h-3.5 w-14" />
+          <Skeleton class="h-2.5 w-12" />
+        </span>
+        <span class="flex min-w-0 flex-1 justify-center"><span class="h-5 w-px bg-border" /></span>
+        <span class="flex w-12 shrink-0 justify-end"><Skeleton class="h-3 w-10" /></span>
+        <span class="w-14 shrink-0 space-y-1.5">
+          <Skeleton class="ml-auto h-3 w-9" />
+          <Skeleton class="ml-auto h-2.5 w-7" />
+        </span>
+        <span class="size-3.5 shrink-0" />
+      </li>
+    </ul>
   </div>
 </template>
