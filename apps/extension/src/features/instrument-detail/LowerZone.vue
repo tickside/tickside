@@ -29,6 +29,12 @@ const IntradayPanel = defineAsyncComponent({
   delay: 0,
 })
 
+const VolumeProfileSection = defineAsyncComponent({
+  loader: () => import('./VolumeProfileSection.vue'),
+  loadingComponent: () => h(Spinner, { class: 'h-24' }),
+  delay: 0,
+})
+
 /**
  * The lower zone's content for its selected tab (ids from `layout.ts`, ADR 0017): the order book,
  * live figures and the user's own things. Each block mounts only while its tab is shown. Expanded,
@@ -115,6 +121,13 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
         />
       </div>
     </section>
+
+    <VolumeProfileSection
+      v-else-if="tab === 'volumeProfile'"
+      :instrument-id="instrumentId"
+      :quote="quote"
+      :expanded="expanded"
+    />
 
     <template v-else-if="tab === 'breadth'">
       <BreadthSection v-if="extras?.breadth" :breadth="extras.breadth" />

@@ -47,7 +47,14 @@
 - 下排新分頁「分價」：`priceByVolumes` 當日每個成交過的價位（一個請求），可切換近一季的價格區間。
 - 上排新分頁「明細」：`priceByTimes` 第一頁，最新 30 筆 5 秒快照（不是逐筆，frontier §4），往回翻按需載入。
 - 兩者只在分頁開著、而且在交易時段才輪詢。
-- **core＋MCP 完成（2026-12-11）**：`data/sources/yahoo/trade-detail.ts`、`domain/trade-detail.ts`、`compute/trade-detail.ts`（翻頁去重、最大量價位、現價上下的量）、`services/trade-detail.ts`；MCP `get_volume_profile`、`get_time_and_sales`。端點的事實（盤中實測）見 data-sources §15。介面由 designer 進行中。
+- **core＋MCP 完成（2026-12-11）**：`data/sources/yahoo/trade-detail.ts`、`domain/trade-detail.ts`、`compute/trade-detail.ts`（翻頁去重、最大量價位、現價上下的量）、`services/trade-detail.ts`；MCP `get_volume_profile`、`get_time_and_sales`。端點的事實（盤中實測）見 data-sources §15。
+- **介面完成（2026-12-11）**：上排「明細」（第一頁每 5 秒輪詢，往回按需載入，翻頁不快取）、下排「分價」（當日／近一季切換，現價列標底色）；規則在 DESIGN.md「明細」「分價」，寫法在 frontend.md。
+- **還沒做**：
+  - 收盤後與開盤前（08:30–09:00）的實際畫面沒看過，端點回哪一天也還沒驗證（data-sources §15）；「不是今天」只用假時鐘驗證過。
+  - 權證也有這兩個分頁，Yahoo 對權證的回應沒在介面上試過（端點本身有資料，030001）。
+  - 候選（finish review 提出、判定不急）：當日價位梯在參考價畫髮絲線；近一季在支撐、壓力畫髮絲線。
+  - 分價的期間要不要跨頁面記住，等使用者用過再說。
+  - 明細往回載入到全天（約 3,000 列）時沒有虛擬化（performance.md 已記）。
 - 不在範圍：五檔放大版的盤口視覺化（feature-gaps B24，使用者 2026-12-08：這次不做）；全天明細的累積（§5.3 的大項）。
 
 ## 批次 D：概念股與集團股

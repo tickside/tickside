@@ -67,7 +67,7 @@ export interface TabDef {
 const TW_SECURITIES = ['stock', 'etf'] as const
 const MARKET_CHIPS = ['taiex', 'txNear'] as const
 
-/** In display order. Tabs listed in ADR 0017 but without a block yet (明細, 分價) are not here. */
+/** In display order. */
 export const TABS: readonly TabDef[] = [
   {
     id: 'intraday',
@@ -75,6 +75,8 @@ export const TABS: readonly TabDef[] = [
     zone: 'upper',
     kinds: ['stock', 'etf', 'taiex', 'tpex', 'txNear', 'future', 'us', 'usIndex'],
   },
+  // Yahoo's time and sales and volume at price cover Taiwan securities only (an index answers 400).
+  { id: 'trades', label: '明細', zone: 'upper', kinds: TW_SECURITIES },
   {
     id: 'technical',
     label: '技術',
@@ -119,6 +121,7 @@ export const TABS: readonly TabDef[] = [
     kinds: ['stock', 'etf', 'taiex', 'tpex', 'txNear', 'future', 'us', 'usIndex'],
   },
   { id: 'book', label: '五檔', zone: 'lower', kinds: [...TW_SECURITIES, 'txNear', 'future'] },
+  { id: 'volumeProfile', label: '分價', zone: 'lower', kinds: TW_SECURITIES },
   { id: 'breadth', label: '漲跌家數', zone: 'lower', kinds: ['taiex', 'tpex'] },
   { id: 'spread', label: '價差', zone: 'lower', kinds: ['txNear', 'future'] },
   {

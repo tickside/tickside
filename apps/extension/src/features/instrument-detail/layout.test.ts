@@ -47,13 +47,13 @@ describe('resolveLayout: the tabs of each kind (ADR 0017)', () => {
   it.each([
     [
       'stock',
-      ['intraday', 'technical', 'fundamentals', 'chips'],
-      ['quote', 'book', 'oddLot', 'news', 'alerts'],
+      ['intraday', 'trades', 'technical', 'fundamentals', 'chips'],
+      ['quote', 'book', 'volumeProfile', 'oddLot', 'news', 'alerts'],
     ],
     [
       'etf',
-      ['intraday', 'technical', 'fundamentals', 'chips'],
-      ['quote', 'book', 'oddLot', 'news', 'alerts'],
+      ['intraday', 'trades', 'technical', 'fundamentals', 'chips'],
+      ['quote', 'book', 'volumeProfile', 'oddLot', 'news', 'alerts'],
     ],
     ['taiex', ['intraday', 'technical', 'chips'], ['quote', 'breadth', 'orderFlow', 'alerts']],
     ['tpex', ['intraday', 'technical', 'chips'], ['quote', 'breadth', 'orderFlow', 'alerts']],

@@ -31,6 +31,11 @@ const ChipsZone = defineAsyncComponent({
   loadingComponent: loading,
   delay: 0,
 })
+const TradeSnapshotsPanel = defineAsyncComponent({
+  loader: () => import('./TradeSnapshotsPanel.vue'),
+  loadingComponent: loading,
+  delay: 0,
+})
 const FundamentalsZone = defineAsyncComponent({
   loader: () => import('./FundamentalsZone.vue'),
   loadingComponent: loading,
@@ -92,6 +97,10 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
         legend-at="overlay"
       />
     </template>
+
+    <div v-else-if="tab === 'trades'" :class="scroll()">
+      <TradeSnapshotsPanel :instrument-id="instrumentId" :quote="quote" :expanded="expanded" />
+    </div>
 
     <TechnicalPanel
       v-else-if="tab === 'technical'"

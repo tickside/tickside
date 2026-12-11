@@ -12,6 +12,7 @@ export const ZONE_COMPACT = '[&_h2]:h-7'
 export const PRICE_TABS: ReadonlySet<string> = new Set([
   'quote',
   'book',
+  'volumeProfile',
   'breadth',
   'spread',
   'orderFlow',

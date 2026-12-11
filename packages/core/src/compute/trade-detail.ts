@@ -3,6 +3,8 @@ import type { TradeSnapshot, VolumeBin, VolumeProfile } from '../domain/trade-de
 /**
  * Pages of snapshots as one list, newest first, each row once. Pages fetched at different times
  * overlap (offsets shift as rows are added) but never leave a gap, so a row is known by its time.
+ * A row repeated keeps the later page's version: pass pages oldest-fetched first, since Yahoo
+ * shows the newest row before its 5 seconds end and rewrites it afterwards (data-sources §15).
  */
 export function mergeSnapshots(...pages: readonly (readonly TradeSnapshot[])[]): TradeSnapshot[] {
   const byTime = new Map<number, TradeSnapshot>()
