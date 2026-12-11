@@ -108,7 +108,7 @@ describe('resolveLayout: the tabs of each kind (ADR 0017)', () => {
     expect(ids(resolveLayout('otc:o00').subsOf('chips'))).toEqual(['spot'])
   })
 
-  it('gives a stock’s 基本 five sub-tabs, an ETF’s two and a US stock’s one (no sub-tab row)', () => {
+  it('gives a stock’s 基本 five sub-tabs, an ETF’s three and a US stock’s one (no sub-tab row)', () => {
     expect(labels('tse:2330')).toEqual([
       'valuation:評價',
       'revenue:營收',
@@ -116,7 +116,7 @@ describe('resolveLayout: the tabs of each kind (ADR 0017)', () => {
       'dividends:股利',
       'company:公司',
     ])
-    expect(labels('tse:0050')).toEqual(['overview:概況', 'dividends:配息'])
+    expect(labels('tse:0050')).toEqual(['overview:概況', 'holdings:成分', 'dividends:配息'])
     expect(labels('us:AAPL')).toEqual(['valuation:評價'])
   })
 

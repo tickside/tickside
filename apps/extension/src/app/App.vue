@@ -186,6 +186,7 @@ const statusText = computed(() => {
           @edit-alert="editAlert($event, $event ? undefined : top.id)"
           @all-alerts="openAlerts"
           @open-group="openGroup"
+          @open-instrument="openInstrument"
         />
         <SectorPage
           v-else-if="top?.kind === 'sector'"

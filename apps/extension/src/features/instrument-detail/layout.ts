@@ -92,6 +92,7 @@ export const TABS: readonly TabDef[] = [
     subs: [
       { id: 'valuation', label: '評價', kinds: ['stock', 'us'] },
       { id: 'overview', label: '概況', kinds: ['etf'] },
+      { id: 'holdings', label: '成分', kinds: ['etf'] },
       { id: 'revenue', label: '營收', kinds: ['stock'] },
       { id: 'earnings', label: '獲利', kinds: ['stock'] },
       { id: 'dividends', label: '股利', kinds: ['stock'] },

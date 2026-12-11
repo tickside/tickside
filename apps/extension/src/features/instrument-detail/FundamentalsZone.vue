@@ -10,9 +10,13 @@ import { useExRights, useValuation } from '@/queries/fundamentals'
 
 import EtfNavSection from './EtfNavSection.vue'
 import CompanyCalendarSection from './fundamentals/CompanyCalendarSection.vue'
+import CompanyProfileSection from './fundamentals/CompanyProfileSection.vue'
 import ConceptsSection from './fundamentals/ConceptsSection.vue'
 import DividendHistorySection from './fundamentals/DividendHistorySection.vue'
 import EarningsSection from './fundamentals/EarningsSection.vue'
+import EtfHoldersSection from './fundamentals/EtfHoldersSection.vue'
+import EtfHoldingsSection from './fundamentals/EtfHoldingsSection.vue'
+import EtfProfileSection from './fundamentals/EtfProfileSection.vue'
 import PeRiverSection from './fundamentals/PeRiverSection.vue'
 import RevenueSection from './fundamentals/RevenueSection.vue'
 import type { DetailKind } from './layout'
@@ -20,11 +24,12 @@ import ValuationSection from './ValuationSection.vue'
 
 /**
  * One sub-tab of 基本 (ids from `layout.ts`). Mounted only while it is shown, so each source is
- * fetched only when someone looks at it: the exchange's P/E table (110–150 KB) for 評價 and 概況,
- * its ex-rights table for 股利 / 配息, and one Yahoo request per company-history section.
+ * fetched only when someone looks at it: the exchange's P/E table (110–150 KB) for 評價, its
+ * ex-rights table for 股利 / 配息, and one Yahoo request per company-history section.
  * A Taiwan stock has 評價 (with the P/E river), 營收, 獲利, 股利 and 公司 (its concepts, which open
- * their constituents, and the calendar); an ETF 概況 (淨值 and
- * 評價) and 配息; a US stock only 評價. The same content in a half zone and expanded: the zone
+ * their constituents, its basic facts, the ETFs holding it and the calendar); an ETF 概況 (淨值 and
+ * the fund's card), 成分 and 配息 (the exchanges' P/E tables list no ETF, verified 2026-12-11, so an
+ * ETF has no 評價); a US stock only 評價. The same content in a half zone and expanded: the zone
  * scrolls (owner's ruling 2026-12-09); expanded, the river is taller.
  */
 const props = defineProps<{
@@ -36,11 +41,13 @@ const props = defineProps<{
   extras?: QuoteExtras | null
   extrasLoading: boolean
 }>()
-const emit = defineEmits<{ openGroup: [group: StockGroup] }>()
+const emit = defineEmits<{ openGroup: [group: StockGroup]; openInstrument: [id: InstrumentId] }>()
 
 const taiwan = props.kind !== 'us'
-const showsValuation = computed(() => props.sub === 'valuation' || props.sub === 'overview')
-const valuation = useValuation(() => props.instrumentId, showsValuation)
+const valuation = useValuation(
+  () => props.instrumentId,
+  () => props.sub === 'valuation',
+)
 const exRights = useExRights(
   () => props.instrumentId,
   () => props.sub === 'dividends',
@@ -58,24 +65,25 @@ const trade = computed(() => {
 
 <template>
   <div class="@container">
-    <template v-if="showsValuation">
-      <EtfNavSection
-        v-if="sub === 'overview'"
-        class="border-t-0!"
+    <template v-if="sub === 'overview'">
+      <EtfNavSection class="border-t-0!" :instrument-id="instrumentId" :quote="quote" />
+      <EtfProfileSection class="mt-3 border-t" :instrument-id="instrumentId" />
+    </template>
+    <EtfHoldingsSection
+      v-else-if="sub === 'holdings'"
+      :instrument-id="instrumentId"
+      @open="emit('openInstrument', $event)"
+    />
+    <template v-else-if="sub === 'valuation'">
+      <ValuationSection
         :instrument-id="instrumentId"
-        :quote="quote"
+        :valuation="valuation.data.value"
+        :ex-rights="[]"
+        :extras="extras"
+        :taiwan="taiwan"
+        part="valuation"
+        :loading="taiwan ? valuation.isLoading.value : extrasLoading"
       />
-      <div :class="sub === 'overview' && 'mt-3 border-t'">
-        <ValuationSection
-          :instrument-id="instrumentId"
-          :valuation="valuation.data.value"
-          :ex-rights="[]"
-          :extras="extras"
-          :taiwan="taiwan"
-          part="valuation"
-          :loading="taiwan ? valuation.isLoading.value : extrasLoading"
-        />
-      </div>
       <PeRiverSection
         v-if="kind === 'stock'"
         class="border-t"
@@ -107,6 +115,12 @@ const trade = computed(() => {
     </template>
     <template v-else-if="sub === 'company'">
       <ConceptsSection :instrument-id="instrumentId" @select="emit('openGroup', $event)" />
+      <CompanyProfileSection class="mt-3 border-t" :instrument-id="instrumentId" />
+      <EtfHoldersSection
+        class="mt-3 border-t"
+        :instrument-id="instrumentId"
+        @open="emit('openInstrument', $event)"
+      />
       <CompanyCalendarSection class="mt-3 border-t" :instrument-id="instrumentId" />
     </template>
   </div>

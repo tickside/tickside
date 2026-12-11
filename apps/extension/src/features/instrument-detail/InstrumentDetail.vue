@@ -60,6 +60,7 @@ const emit = defineEmits<{
   editAlert: [alertId?: string]
   allAlerts: []
   openGroup: [group: StockGroup]
+  openInstrument: [id: InstrumentId]
 }>()
 
 const ui = useUi()
@@ -381,6 +382,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           :summary="summary"
           @update:sub="upperSub = $event"
           @open-group="emit('openGroup', $event)"
+          @open-instrument="emit('openInstrument', $event)"
         />
       </TabsContent>
     </TabsRoot>

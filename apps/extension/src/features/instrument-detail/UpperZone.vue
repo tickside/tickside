@@ -62,7 +62,11 @@ const props = defineProps<{
   figures?: IntradayFigures | null
   summary?: { name: string; price: string; change: string; tone: string }
 }>()
-const emit = defineEmits<{ 'update:sub': [sub: string]; openGroup: [group: StockGroup] }>()
+const emit = defineEmits<{
+  'update:sub': [sub: string]
+  openGroup: [group: StockGroup]
+  openInstrument: [id: InstrumentId]
+}>()
 const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 
 const subLabel = (tab: string) => (tab === 'chips' ? '籌碼分類' : '基本分類')
@@ -143,6 +147,7 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
           :extras="extras"
           :extras-loading="extrasLoading"
           @open-group="emit('openGroup', $event)"
+          @open-instrument="emit('openInstrument', $event)"
         />
       </component>
     </TabsRoot>

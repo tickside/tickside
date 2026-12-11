@@ -189,6 +189,34 @@ export function profileRows(
   })
 }
 
+/** Where a price falls on the ladder (highest first): on a row, or at the edge between two. */
+export interface LadderLine {
+  row: number
+  at: 'top' | 'middle' | 'bottom'
+  /** Beyond every row: the view draws it on its own row past that edge, with its name. */
+  beyond?: 'above' | 'below'
+}
+
+/**
+ * The position of a reference line (參考價, Yahoo's 支撐 and 壓力) on a ladder whose rows run from
+ * the highest price down. The rows are not a linear price axis, so the line goes through the row
+ * whose range holds the price, else on the edge between the rows around it. A price beyond every
+ * row is marked `beyond`: drawn on the edge alone it would read as just past the end row (2,110
+ * over a ladder ending at 2,035), so the view gives it a row of its own. `null` without rows or a
+ * price.
+ */
+export function ladderLine(
+  bins: readonly { from: number; to: number }[],
+  price: number | null | undefined,
+): LadderLine | null {
+  if (price == null || bins.length === 0) return null
+  const within = bins.findIndex((bin) => bin.from <= price && price <= bin.to)
+  if (within >= 0) return { row: within, at: 'middle' }
+  const below = bins.findIndex((bin) => bin.to < price)
+  if (below < 0) return { row: bins.length - 1, at: 'bottom', beyond: 'below' }
+  return below === 0 ? { row: 0, at: 'top', beyond: 'above' } : { row: below, at: 'top' }
+}
+
 /**
  * Where the volume sits against the last trade: 「高於現價 13,278 張（81%）· 低於 1,093 張（7%）」.
  * Above is resistance from holders who bought higher; below is where buyers stepped in.

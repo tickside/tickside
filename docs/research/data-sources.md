@@ -325,7 +325,7 @@ GET https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=20260101
 | 路徑 | 內容 | 誰在用 | 驗證 |
 |---|---|---|---|
 | `tpex_mainboard_quotes` | 上櫃個股行情（盯盤拿來當股票清單） | D | 未驗證 |
-| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | D | [已驗證 2026-12-04] 約 897 列、150 KB；無值為 `N/A`；欄位 `PriceEarningRatio`、`YieldRatio`（%）、`PriceBookRatio`、`DividendPerShare` |
+| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | D | [已驗證 2026-12-04] 約 897 列、150 KB；無值為 `N/A`；欄位 `PriceEarningRatio`、`YieldRatio`（%）、`PriceBookRatio`、`DividendPerShare`；[已驗證 2026-12-11] 不含 ETF（沒有 `00` 開頭的代號），同證交所 `BWIBBU_ALL` |
 | `mopsfin_t187ap03_O` | 上櫃公司基本資料 | D | 未驗證 |
 | `tpex_exright_prepost` | 除權除息 | D | [已驗證 2026-12-04] 約 67 列；`ExRrightsExDividend` 為 除息／除權；沒有的數值填 `0.00000000`；「除權」也包含現金增資（`SubscriptionRatioToNewSharesIssued`，認購價可能是「註4」這類文字）|
 | `tpex_3insti_daily_trading` | 三大法人 | — | [已驗證 2026-12-03] 200，約 830 KB |
@@ -757,11 +757,11 @@ GET …/StockServices.relatedETFs;symbol=2330.TW
 
 - **誰在用**：tickside（core `data/sources/yahoo/etf.ts`，`services/fundamentals.ts` 的 `etf`、`etfHolders` 部分；MCP `get_fundamentals`）。非官方端點。
 - **`etfInfo`** [已驗證 2026-12-11 12:30 盤中，0050、00878、00679B（上櫃債券）、00631L（槓桿）、00919、00400A（主動）；錄製 `etf-info-0050.json`、`-00679B`、`-00400A`]：
-  - `basicInfo`：基金全名（`fundDisplayName.local`）、投信（`providerCompanyName.local`）、標的指數（`primaryProspectusBenchmark`，主動型是空字串）、`category`（指數型、主動型、一般型股票）、`inceptionDate`（`2003/06/25`）、`totalAssets`（元，字串）與 `totalAssetsDate`（當天）、`managementfee`（`0.3200%`）、`divCashFreq`（`Monthly`、`Quarterly`、`Semi-Annual`；00631L 是 null）、經理人、保管費文字。
+  - `basicInfo`：基金全名（`fundDisplayName.local`）、投信（`providerCompanyName.local`）、標的指數（`primaryProspectusBenchmark`；主動型可能是空字串（00400A），也可能寫績效比較指標（00981A「發行量加權股價指數」，不是追蹤對象；tickside-reviewer 2026-12-11 驗證））、`category`（指數型、主動型、一般型股票）、`inceptionDate`（`2003/06/25`）、`totalAssets`（元，字串）與 `totalAssetsDate`（當天）、`managementfee`（`0.3200%`）、`divCashFreq`（`Monthly`、`Quarterly`、`Semi-Annual`；00631L 是 null）、經理人、保管費文字。
   - `performance`：`totalReturn`（`price_1w`…`price_1y`、`priceYtd`、`price_2yl`…`price_10yl`）、`navReturn`（`nav_…`）、`priceReturn`，`returnDate` 是前一個交易日；`premiumDiscount`（前一日折溢價 %）。
     - **`priceReturn` 不處理分割**：0050 2025 年 1 拆 4，`priceReturn.price_2yl` 是 −31.47，換算成兩年累計約 −53%，正好是拆分造成的；tickside 用 `totalReturn`（含息、已調整）。
     - **2 年以上（`_2yl`）是年化** [推論，依數字反推]：0050 `totalReturn.price_2yl` 39.67，累計解讀要 +39.67%，但兩年前約 49.25（拆分後）到 12/10 約 92 是 +87%，年化約 37%，含息後接近 39.67。`changeData` 的數字前後矛盾（`price: 0.47`、`percent: -0.52`），不用。
-  - `portfolio`：`assetAllocation`（股、債、現金、其他 %，週資料 12/05）、`investIndustryWeights.detail`（產業權重，12/05）、`top10Holdings.holdingDetail`（前十大，**10/01**，約一季揭露一次；`ticker` 是 `2330.TW`，海外持股是 ISIN 例如 `US912810UK24`）。各自帶日期。00631L 的前十大只有 1 筆、產業 2 筆。
+  - `portfolio`：`assetAllocation`（股、債、現金、其他 %，週資料 12/05）、`investIndustryWeights.detail`（產業權重，12/05）、`top10Holdings.holdingDetail`（前十大，**10/01**，約一季揭露一次；`ticker` 是 `2330.TW`，海外持股是 ISIN 例如 `US912810UK24`）。各自帶日期。00631L 的前十大只有 1 筆、產業 2 筆。沒有的清單是 **null**，不是空陣列：00635U（黃金期貨）的 `assetAllocation` 與兩個清單都是 null，00632R 的 `top10Holdings.holdingDetail` 是 null（2026-12-11 15:40 驗證，錄製 `etf-info-00635U.json`、`-00632R.json`）。
   - `dividend.historical`：配息歷史（tickside 的〔配息〕已用 `dividendsByYear`，不讀這裡）。
   - 個股（2330）與不存在的代號都回 **HTTP 500** `{"message":"request failed"}`；core 只對 ETF 呼叫。
 - **`relatedETFs`** [已驗證 2026-12-11 12:35；錄製 `related-etfs-2330.json`]：陣列，每列 `symbol`、`name`、`investRate`（這檔股票在該 ETF 的比重 %）、`totalAssetsM`（ETF 規模，百萬元）、`updatedTs`（`2026-11-30T15:00:59Z`，台北 11/30 23:00，約月底的資料）。2330 有 70 檔（0052 64.85%、0050 57.57%…）、6488 4 檔、1101 與 0050 是空陣列。`symbols=` 或 `ApacFinanceServices` 前綴回 400。

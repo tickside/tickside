@@ -6,6 +6,7 @@ import type { VolumeProfile } from '@tickside/core/domain/trade-detail'
 import {
   aroundNote,
   formatShare,
+  ladderLine,
   limitOf,
   otherDay,
   profileRows,
@@ -228,5 +229,38 @@ describe("another day's rows against today's quote", () => {
       today,
     )
     expect(row).toMatchObject({ priceTone: 'text-down', limit: null })
+  })
+})
+
+describe('ladderLine', () => {
+  const day = [2030, 2020, 2015, 2005].map((price) => ({ from: price, to: price }))
+  const quarter = [
+    { from: 2100, to: 2150 },
+    { from: 2000, to: 2095 },
+    // A gap: nothing traded between 1,960 and 1,995.
+    { from: 1900, to: 1955 },
+  ]
+
+  it('goes through the row that holds the price', () => {
+    expect(ladderLine(day, 2015)).toEqual({ row: 2, at: 'middle' })
+    expect(ladderLine(quarter, 2150)).toEqual({ row: 0, at: 'middle' })
+    expect(ladderLine(quarter, 2000)).toEqual({ row: 1, at: 'middle' })
+  })
+
+  it('sits on the edge between the rows around a price no row holds', () => {
+    // 2,010 is under 2,015 and over 2,005: the top edge of the 2,005 row.
+    expect(ladderLine(day, 2010)).toEqual({ row: 3, at: 'top' })
+    expect(ladderLine(quarter, 1990)).toEqual({ row: 2, at: 'top' })
+  })
+
+  it('marks a price beyond every row, so it is not read as just past the end row', () => {
+    expect(ladderLine(day, 2100)).toEqual({ row: 0, at: 'top', beyond: 'above' })
+    expect(ladderLine(day, 1990)).toEqual({ row: 3, at: 'bottom', beyond: 'below' })
+    expect(ladderLine(quarter, 2160)).toEqual({ row: 0, at: 'top', beyond: 'above' })
+  })
+
+  it('has no line without rows or a price', () => {
+    expect(ladderLine([], 2010)).toBeNull()
+    expect(ladderLine(day, null)).toBeNull()
   })
 })

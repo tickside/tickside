@@ -29,6 +29,13 @@ const IntradayPanel = defineAsyncComponent({
   delay: 0,
 })
 
+// The screener's counts (core services/market-overview) load with 漲跌家數, not with the page.
+const HighLowSection = defineAsyncComponent({
+  loader: () => import('./HighLowSection.vue'),
+  loadingComponent: () => h(Spinner, { class: 'h-24' }),
+  delay: 0,
+})
+
 const VolumeProfileSection = defineAsyncComponent({
   loader: () => import('./VolumeProfileSection.vue'),
   loadingComponent: () => h(Spinner, { class: 'h-24' }),
@@ -135,6 +142,7 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
         沒有漲跌家數資料
       </p>
       <Spinner v-else class="h-24" />
+      <HighLowSection />
     </template>
 
     <SpreadSection

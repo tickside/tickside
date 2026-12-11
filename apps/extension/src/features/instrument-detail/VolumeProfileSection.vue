@@ -13,7 +13,15 @@ import { formatPriceOf } from '@/ui/format'
 import ChipsState from './chips/ChipsState.vue'
 import { formatCount } from './chips/chips-format'
 import { CHIPS_SEGMENT } from './chips/grid'
-import { aroundNote, isoDay, profileRows, type PriceContext } from './trade-detail-format'
+import {
+  aroundNote,
+  isoDay,
+  ladderLine,
+  profileRows,
+  quoteOfDay,
+  type LadderLine,
+  type PriceContext,
+} from './trade-detail-format'
 
 /**
  * 分價 (lower zone): lots traded at each price today, or over ten price ranges in the last quarter
@@ -69,6 +77,58 @@ const levels = computed(() => {
 })
 
 const around = computed(() => (summary.value ? aroundNote(summary.value) : null))
+
+/**
+ * Dashed hairlines across the bars: the day's reference price (the line between up and down), or
+ * Yahoo's support and resistance over the quarter. Through the row that holds the price, else on
+ * the edge between the rows around it; a price beyond every row gets a row of its own past that
+ * end, with its price and name (on a down day the reference is above every trade).
+ */
+const lines = computed(() => {
+  const p = profile.value
+  if (!p) return []
+  const price = (value: number) => formatPriceOf(props.instrumentId, value)
+  const reference = p.period === 'day' ? quoteOfDay(p.date, props.quote)?.prevClose : null
+  const marks =
+    p.period === 'day'
+      ? reference == null
+        ? []
+        : [{ price: reference, name: '參考價', label: `參考價 ${price(reference)}` }]
+      : [
+          ...(p.resistance === null
+            ? []
+            : [
+                {
+                  price: p.resistance,
+                  name: '壓力',
+                  label: `Yahoo 估的壓力 ${price(p.resistance)}`,
+                },
+              ]),
+          ...(p.support === null
+            ? []
+            : [{ price: p.support, name: '支撐', label: `Yahoo 估的支撐 ${price(p.support)}` }]),
+        ]
+  const span = p.period === 'day' ? '今天所有成交價' : '近一季所有區間'
+  return marks.flatMap(
+    (mark): (LadderLine & { name: string; label: string; text: string; hint: string })[] => {
+      const at = ladderLine(p.bins, mark.price)
+      if (!at) return []
+      const side = at.beyond === 'above' ? '高於' : '低於'
+      return [
+        {
+          ...at,
+          name: mark.name,
+          label: mark.label,
+          text: price(mark.price),
+          hint: at.beyond ? `虛線：${mark.label}，${side}${span}` : `虛線：${mark.label}`,
+        },
+      ]
+    },
+  )
+})
+const linesAt = (row: number) => lines.value.filter((line) => !line.beyond && line.row === row)
+const beyond = (side: 'above' | 'below') => lines.value.filter((line) => line.beyond === side)
+const LINE_AT = { top: 'top-0', middle: 'top-1/2', bottom: 'bottom-0' } as const
 
 // Opens on the last trade's bin: with 38 prices (0050) it can sit below a half zone's fold. Once per
 // instrument and period, so the 10-second refresh never moves the list under the reader.
@@ -148,11 +208,26 @@ const grid = computed(() =>
     <template v-if="profile && rows.length > 0">
       <ul ref="list" class="text-xs" :aria-label="note?.hint">
         <li
-          v-for="row in rows"
+          v-for="line in beyond('above')"
+          :key="`beyond-${line.name}`"
+          :class="cn(grid, 'h-5')"
+          :title="line.hint"
+        >
+          <span class="text-right text-muted-foreground">{{ line.text }}</span>
+          <span class="relative self-stretch" aria-hidden="true">
+            <span
+              class="absolute inset-x-0 top-1/2 border-t border-dashed border-muted-foreground"
+            />
+          </span>
+          <span />
+          <span class="text-right text-2xs text-subtle-foreground">{{ line.name }}</span>
+        </li>
+        <li
+          v-for="(row, index) in rows"
           :key="row.key"
           :class="cn(grid, 'h-5', row.current && 'bg-accent')"
           :data-current="row.current || undefined"
-          :title="row.hint"
+          :title="[row.hint, ...linesAt(index).map((line) => line.hint)].join('\n')"
         >
           <span class="text-right" :class="row.current && 'font-medium'">
             <span
@@ -169,20 +244,43 @@ const grid = computed(() =>
             >
             <span v-if="row.current" class="sr-only">（現價）</span>
           </span>
-          <span class="flex h-3 items-center">
-            <span class="h-full rounded-xs" :class="row.bar" :style="{ width: row.width }" />
+          <span class="relative flex items-center self-stretch">
+            <span class="h-3 rounded-xs" :class="row.bar" :style="{ width: row.width }" />
+            <!-- Over the bar: the quarter's bars are border-strong, and the heaviest fills the row. -->
+            <span
+              v-for="line in linesAt(index)"
+              :key="line.label"
+              class="absolute inset-x-0 border-t border-dashed border-muted-foreground"
+              :class="LINE_AT[line.at]"
+              aria-hidden="true"
+            />
           </span>
           <span class="text-right">{{ row.volume }}</span>
           <span class="text-right text-2xs text-subtle-foreground">{{ row.share }}</span>
         </li>
+        <li
+          v-for="line in beyond('below')"
+          :key="`beyond-${line.name}`"
+          :class="cn(grid, 'h-5')"
+          :title="line.hint"
+        >
+          <span class="text-right text-muted-foreground">{{ line.text }}</span>
+          <span class="relative self-stretch" aria-hidden="true">
+            <span
+              class="absolute inset-x-0 top-1/2 border-t border-dashed border-muted-foreground"
+            />
+          </span>
+          <span />
+          <span class="text-right text-2xs text-subtle-foreground">{{ line.name }}</span>
+        </li>
       </ul>
       <div class="space-y-1 px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
         <p v-if="around">{{ around }}</p>
-        <p v-if="levels">{{ levels }}</p>
+        <p v-if="levels">{{ levels }}{{ lines.length > 0 ? '（虛線）' : '' }}</p>
         <p>
           {{
             profile.period === 'day'
-              ? '每個成交價今天累計的量；底色那一列是現價。沒有內外盤的拆分。'
+              ? `每個成交價今天累計的量；底色那一列是現價${lines.length > 0 ? `，虛線是${lines[0]!.label}` : ''}。沒有內外盤的拆分。`
               : '近一季的量分在 10 個價格區間；底色那一列含現價。'
           }}
         </p>

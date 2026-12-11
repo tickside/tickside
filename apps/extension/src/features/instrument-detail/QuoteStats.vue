@@ -20,6 +20,8 @@ const props = defineProps<{
   week52?: { high: number; low: number } | null
   /** An ETF's premium over its estimated NAV (core `navPremium`), kept from the 淨值 block. */
   premium?: { value: number | null; live: boolean } | null
+  /** A stock's issued shares, for 市值 and 週轉率. */
+  shares?: { count: number; updated: number | null } | null
 }>()
 
 const unit = computed(() => marketOf(props.instrumentId).volumeUnit)
