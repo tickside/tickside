@@ -105,6 +105,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       date: '2026-12-07',
       attention: [],
       dispositions: [],
+      warnings: [],
       failed: [],
     }),
     ...overrides,
@@ -223,12 +224,19 @@ describe('get_quotes', () => {
               matchEveryMinutes: 2,
             },
           ],
+          // Friday's list still counts on Monday.
+          warnings: [{ id: 'tse:3051', listed: '2026-12-04', situation: '連續二次' }],
           failed: [],
         }
       },
     })
     const result = (await call(data, 'get_quotes', { ids: ['tse:3051', 'tse:2330'] })).json()
     expect(result.quotes[0].flags).toEqual({
+      attentionWarning: {
+        listed: '2026-12-04',
+        situation: '連續二次',
+        meaning: expect.stringContaining('下一個交易日若再被公布注意，就會被處置'),
+      },
       attention: [{ announced: '2026-12-04', reason: '六日漲幅達 33%' }],
       disposition: {
         status: '已公告、尚未開始',
@@ -253,6 +261,7 @@ describe('get_quotes', () => {
         date: '2026-12-07',
         attention: [],
         dispositions: [],
+        warnings: [],
         failed: [{ market: 'otc', reason: '[tpex] http: 503' }],
       }),
     })

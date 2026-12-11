@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import type { InstrumentId } from '../domain/instrument'
 import type { AttentionNotice, Disposition } from '../domain/trading-notices'
 import { tradingFlagsOn } from './trading-flags'
 
@@ -105,5 +106,31 @@ describe('tradingFlagsOn: disposition', () => {
     const flags = tradingFlagsOn(list, '2026-12-10').get('tse:6272')!
     expect(flags.attention).toHaveLength(1)
     expect(flags.disposition?.state).toBe('active')
+  })
+})
+
+describe('tradingFlagsOn: 注意累計', () => {
+  const warning = (id: InstrumentId, listed: string) => ({ id, listed, situation: '連續二次' })
+
+  it('shows on the listed day and the next trading day only', () => {
+    // Listed Friday 12/11: shown through Monday 12/14, gone Tuesday.
+    const list = { attention: [], dispositions: [], warnings: [warning('tse:3051', '2026-12-11')] }
+    expect(tradingFlagsOn(list, '2026-12-10').has('tse:3051')).toBe(false)
+    expect(tradingFlagsOn(list, '2026-12-11').get('tse:3051')?.warning?.listed).toBe('2026-12-11')
+    expect(tradingFlagsOn(list, '2026-12-14').get('tse:3051')?.warning).not.toBeNull()
+    expect(tradingFlagsOn(list, '2026-12-15').has('tse:3051')).toBe(false)
+  })
+
+  it('sits beside a disposition and attention, and is null when not listed', () => {
+    const list = {
+      attention: [],
+      dispositions: [disposition('tse:3051', '2026-12-11', '2026-12-14', '2026-12-25')],
+      warnings: [warning('tse:3051', '2026-12-10')],
+    }
+    const flags = tradingFlagsOn(list, '2026-12-11').get('tse:3051')!
+    expect(flags.warning?.listed).toBe('2026-12-10')
+    expect(flags.disposition?.state).toBe('upcoming')
+    const without = tradingFlagsOn({ ...list, warnings: [] }, '2026-12-11').get('tse:3051')!
+    expect(without.warning).toBeNull()
   })
 })

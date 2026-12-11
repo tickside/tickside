@@ -25,11 +25,11 @@ const attention = (announced: string, reason: string) => ({
 describe('flagsView', () => {
   it('has nothing to show for a security with neither flag', () => {
     expect(flagsView(undefined)).toBeNull()
-    expect(flagsView({ attention: [], disposition: null })).toBeNull()
+    expect(flagsView({ attention: [], disposition: null, warning: null })).toBeNull()
   })
 
   it('states a disposition by its measure, period and matching interval', () => {
-    const view = flagsView({ attention: [], disposition: disposition() })!
+    const view = flagsView({ attention: [], disposition: disposition(), warning: null })!
     expect(view.primary).toEqual({ kind: 'disposition', text: '處置' })
     expect(view.lines).toEqual([
       {
@@ -44,6 +44,7 @@ describe('flagsView', () => {
     const view = flagsView({
       attention: [],
       disposition: disposition({ matchEveryMinutes: null }),
+      warning: null,
     })!
     expect(view.lines[0]!.summary).toBe('第一次處置，12/4–12/10')
   })
@@ -52,6 +53,7 @@ describe('flagsView', () => {
     const view = flagsView({
       attention: [],
       disposition: disposition({ from: '2026-12-11', to: '2026-12-17', state: 'upcoming' }),
+      warning: null,
     })!
     expect(view.primary).toEqual({ kind: 'upcoming', text: '將處置' })
     expect(view.lines[0]!.summary).toBe('第一次處置，12/11 起至 12/17，約每 2 分鐘撮合一次')
@@ -59,10 +61,14 @@ describe('flagsView', () => {
 
   it('ends an attention period on the next trading day, past weekends and holidays', () => {
     // 2026-12-11 is a Friday: the period runs over the weekend to Monday.
-    const friday = flagsView({ attention: [attention('2026-12-11', '漲幅')], disposition: null })!
+    const friday = flagsView({
+      attention: [attention('2026-12-11', '漲幅')],
+      disposition: null,
+      warning: null,
+    })!
     expect(friday.lines[0]!.summary).toBe('12/11 公告，注意到 12/14')
     const beforeHoliday = flagsView(
-      { attention: [attention('2026-12-09', '漲幅')], disposition: null },
+      { attention: [attention('2026-12-09', '漲幅')], disposition: null, warning: null },
       new Set(['2026-12-10']),
     )!
     expect(beforeHoliday.lines[0]!.summary).toBe('12/9 公告，注意到 12/11')
@@ -75,6 +81,7 @@ describe('flagsView', () => {
         attention('2026-12-09', '當日沖銷(第十三款)'),
       ],
       disposition: disposition({ id: 'otc:5490' }),
+      warning: null,
     })!
     // The row has room for one tag: the disposition; the header shows each kind once.
     expect(view.primary.kind).toBe('disposition')

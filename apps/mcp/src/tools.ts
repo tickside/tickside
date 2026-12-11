@@ -185,7 +185,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_quotes',
     {
       title: '即時報價',
-      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股、期貨與美股都來自 Yahoo（台股盤中近即時，Yahoo 失敗時改用證交所 MIS；美股延遲約 15 分鐘）。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。台股被證交所或櫃買列為注意股、處置股時附 flags：attention 是注意公告（tickside 在公告日與下一個交易日都列出，這是本工具的慣例，交易所沒有規定注意期間；公告在收盤後傍晚才公布），disposition 是處置期間、措施與撮合間隔（分鐘），尚未開始的處置也會列出。${ID_HELP}`,
+      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股、期貨與美股都來自 Yahoo（台股盤中近即時，Yahoo 失敗時改用證交所 MIS；美股延遲約 15 分鐘）。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。台股被證交所或櫃買列為注意股、處置股時附 flags：attention 是注意公告（tickside 在公告日與下一個交易日都列出，這是本工具的慣例，交易所沒有規定注意期間；公告在收盤後傍晚才公布），disposition 是處置期間、措施與撮合間隔（分鐘），尚未開始的處置也會列出。attentionWarning 是交易所的「注意累計次數可能達處置標準」預告：下一個交易日再被注意就會處置（同樣在名單日與下一個交易日列出）。${ID_HELP}`,
       inputSchema: {
         ids: z.array(z.string()).min(1).max(50).describe('商品 id 或台股代號'),
       },

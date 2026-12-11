@@ -2,17 +2,21 @@ import { describe, expect, it } from 'vitest'
 
 import tpexAttention from '../../../tests/fixtures/tpex/attention-20261208-09.json'
 import tpexDisposal from '../../../tests/fixtures/tpex/disposal-20261210.json'
+import tpexWarningNote from '../../../tests/fixtures/tpex/warning-note-20261210.json'
 import twseNotice from '../../../tests/fixtures/twse/notice-20261208-09.json'
 import twseUnpublished from '../../../tests/fixtures/twse/notice-unpublished.json'
+import twseNotetrans from '../../../tests/fixtures/twse/notetrans-20261210.json'
 import twsePunish from '../../../tests/fixtures/twse/punish-20261210.json'
 import { matchEveryMinutes, rocPeriod, smallNumber } from './announcement-table'
 import {
   normalizeTpexAttention,
+  normalizeTpexAttentionWarnings,
   normalizeTpexDispositions,
   tpexBulletinSchema,
 } from './tpex/announcements'
 import {
   normalizeTwseAttention,
+  normalizeTwseAttentionWarnings,
   normalizeTwseDispositions,
   twseAnnouncementSchema,
 } from './twse/announcements'
@@ -122,6 +126,39 @@ describe('TPEx bulletin pages (recorded 2026-12-10 16:56, after the close)', () 
     ]
     const padded = { ...response, tables: [{ ...table, data: [...table.data, placeholder] }] }
     expect(normalizeTpexDispositions(padded)).toHaveLength(table.data.length)
+  })
+})
+
+// Recorded 2026-12-11 ~12:40: the lists published after the 12/10 close.
+describe('注意累計 lists', () => {
+  it('reads TWSE notetrans, dated by its title', () => {
+    const warnings = normalizeTwseAttentionWarnings(twseAnnouncementSchema.parse(twseNotetrans))
+    expect(warnings).toEqual([
+      { id: 'tse:3051', listed: '2026-12-10', situation: '115年12月9日至115年12月10日連續二次' },
+      {
+        id: 'tse:911868',
+        listed: '2026-12-10',
+        situation: '115年11月30日至115年12月10日等九個營業日已有五次',
+      },
+    ])
+  })
+
+  it('fails loudly on a TWSE list whose title carries no date', () => {
+    const untitled = { ...twseNotetrans, title: '公布注意累計次數' }
+    expect(() => normalizeTwseAttentionWarnings(twseAnnouncementSchema.parse(untitled))).toThrow(
+      /title/,
+    )
+  })
+
+  it('reads the TPEx warning note, warrants included, dated per row', () => {
+    const warnings = normalizeTpexAttentionWarnings(tpexWarningNote)
+    expect(warnings).toHaveLength(7)
+    expect(warnings[0]).toEqual({
+      id: 'otc:3491',
+      listed: '2026-12-10',
+      situation: '115年11月30日至115年12月10日等九個營業日已有五次',
+    })
+    expect(warnings.map((w) => w.id)).toContain('otc:710204')
   })
 })
 

@@ -63,8 +63,16 @@ import {
   fetchTpexInstitutionalTotals,
 } from './tpex/institutional-totals'
 import { fetchYahooBrokerTrades } from './yahoo/broker-trades'
-import { fetchTpexAttention, fetchTpexDispositions } from './tpex/announcements'
-import { fetchTwseAttention, fetchTwseDispositions } from './twse/announcements'
+import {
+  fetchTpexAttention,
+  fetchTpexAttentionWarnings,
+  fetchTpexDispositions,
+} from './tpex/announcements'
+import {
+  fetchTwseAttention,
+  fetchTwseAttentionWarnings,
+  fetchTwseDispositions,
+} from './twse/announcements'
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -227,6 +235,19 @@ describe('attention and disposition announcements (TWSE, TPEx)', () => {
       expect(dispositions.every((d) => d.to >= from && d.from <= to && d.from <= d.to)).toBe(true)
       expect(dispositions.some((d) => d.matchEveryMinutes !== null)).toBe(true)
     }
+  })
+
+  it('reads the latest 注意累計 lists, dated within the last two weeks', async () => {
+    // Either list can be empty on a quiet day; when not, every row carries a recent date.
+    const [twse, tpex] = await Promise.all([
+      fetchTwseAttentionWarnings(),
+      fetchTpexAttentionWarnings(),
+    ])
+    const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
+    for (const warnings of [twse, tpex]) {
+      expect(warnings.every((w) => w.listed >= since && w.situation !== '')).toBe(true)
+    }
+    expect(twse.length + tpex.length).toBeGreaterThan(0)
   })
 })
 

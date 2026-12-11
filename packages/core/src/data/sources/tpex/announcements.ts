@@ -1,6 +1,10 @@
 import { z } from 'zod/mini'
 
-import type { AttentionNotice, Disposition } from '../../../domain/trading-notices'
+import type {
+  AttentionNotice,
+  AttentionWarning,
+  Disposition,
+} from '../../../domain/trading-notices'
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
 import {
@@ -11,7 +15,7 @@ import {
   rocDate,
   rocPeriod,
 } from '../announcement-table'
-import { TPEX_SOURCE, tpexLimiter } from './client'
+import { TPEX_OPENAPI, TPEX_SOURCE, tpexLimiter } from './client'
 
 // docs/research/data-sources.md §14: TPEx's bulletin pages, filtered by a date range.
 const bulletinSchema = z.object({
@@ -71,6 +75,42 @@ export function normalizeTpexDispositions(response: TpexBulletinResponse): Dispo
     reason: plainText(cell('reason')),
     matchEveryMinutes: matchEveryMinutes(cell('detail')),
   }))
+}
+
+// The 注意累計 list has no bulletin page; the OpenAPI serves the latest one, dated per row.
+const warningNoteSchema = z.array(
+  z.object({
+    Date: z.string(),
+    SecuritiesCompanyCode: z.string(),
+    AccumulationSituation: z.string(),
+  }),
+)
+
+export function normalizeTpexAttentionWarnings(
+  rows: z.infer<typeof warningNoteSchema>,
+): AttentionWarning[] {
+  const fail = failer('warning-note')
+  return rows
+    .filter((row) => row.SecuritiesCompanyCode.trim() !== '')
+    .map((row) => ({
+      id: idFor('otc', row.SecuritiesCompanyCode.trim(), fail),
+      listed: /^\d{8}$/.test(row.Date)
+        ? `${row.Date.slice(0, 4)}-${row.Date.slice(4, 6)}-${row.Date.slice(6)}`
+        : fail(`date ${row.Date}`),
+      situation: plainText(row.AccumulationSituation),
+    }))
+}
+
+/** The latest 注意累計 list (data-sources §14). */
+export async function fetchTpexAttentionWarnings(
+  signal?: AbortSignal,
+): Promise<AttentionWarning[]> {
+  const rows = await requestJson(`${TPEX_OPENAPI}/tpex_trading_warning_note`, warningNoteSchema, {
+    source: TPEX_SOURCE,
+    signal,
+    limiter: tpexLimiter,
+  })
+  return normalizeTpexAttentionWarnings(rows)
 }
 
 const slashed = (date: string) => date.replaceAll('-', '/')

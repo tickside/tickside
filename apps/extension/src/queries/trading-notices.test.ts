@@ -26,6 +26,7 @@ const notices = (over: Partial<TradingNotices>): TradingNotices => ({
   date: '2026-12-10',
   attention: [],
   dispositions: [],
+  warnings: [],
   failed: [],
   ...over,
 })

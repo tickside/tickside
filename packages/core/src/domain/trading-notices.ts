@@ -14,6 +14,20 @@ export interface AttentionNotice {
 }
 
 /**
+ * One security on the 注意累計 list (公布注意累計次數可能達處置標準, TWSE `notetrans`, TPEx
+ * warning note): as of the trading day `listed` it has met the attention criteria often enough
+ * that one more attention announcement on the next trading day brings a disposition. The lists
+ * are published with the day's attention announcements (data-sources §14).
+ */
+export interface AttentionWarning {
+  id: InstrumentId
+  /** `YYYY-MM-DD`, the trading day the count runs to. */
+  listed: string
+  /** 「115年12月9日至115年12月10日連續二次」, as the exchange words it. */
+  situation: string
+}
+
+/**
  * One 處置 (disposition): from `from` to `to` (trading days, inclusive) the security trades by
  * periodic call auction and buyers must prepay.
  */

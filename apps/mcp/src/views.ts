@@ -102,9 +102,18 @@ function levelView(level: PriceLevel) {
 /** 注意、處置 as the tool shows them; `{}` when the security has neither. */
 export function flagsView(flags: TradingFlags | undefined) {
   if (!flags) return {}
-  const { attention, disposition } = flags
+  const { attention, disposition, warning } = flags
   return {
     flags: {
+      ...(warning
+        ? {
+            attentionWarning: {
+              listed: warning.listed,
+              situation: warning.situation,
+              meaning: `截至 ${warning.listed} 的注意次數已接近處置標準：下一個交易日若再被公布注意，就會被處置（交易所的預告，實際以公告為準）。`,
+            },
+          }
+        : {}),
       ...(attention.length > 0
         ? { attention: attention.map(({ announced, reason }) => ({ announced, reason })) }
         : {}),

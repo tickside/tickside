@@ -1,7 +1,7 @@
 import type { InstrumentId } from '../domain/instrument'
 import type { HolidayCalendar } from '../domain/market'
 import { nextTaiwanTradingDate } from '../domain/publication'
-import type { AttentionNotice, Disposition } from '../domain/trading-notices'
+import type { AttentionNotice, AttentionWarning, Disposition } from '../domain/trading-notices'
 
 export interface DispositionFlag extends Disposition {
   /** `active`: `date` is within the period; `upcoming`: announced, starting on `from`. */
@@ -17,6 +17,11 @@ export interface TradingFlags {
   attention: AttentionNotice[]
   /** The disposition in force, else the next one announced; `null` when neither. */
   disposition: DispositionFlag | null
+  /**
+   * On the 注意累計 list: one more attention announcement brings a disposition. Shown, like an
+   * attention announcement, on the listed day and the trading day after; `null` otherwise.
+   */
+  warning: AttentionWarning | null
 }
 
 /**
@@ -25,14 +30,18 @@ export interface TradingFlags {
  * a wider fetch is harmless.
  */
 export function tradingFlagsOn(
-  notices: { attention: readonly AttentionNotice[]; dispositions: readonly Disposition[] },
+  notices: {
+    attention: readonly AttentionNotice[]
+    dispositions: readonly Disposition[]
+    warnings?: readonly AttentionWarning[]
+  },
   date: string,
   holidays?: HolidayCalendar,
 ): Map<InstrumentId, TradingFlags> {
   const flags = new Map<InstrumentId, TradingFlags>()
   const entry = (id: InstrumentId) => {
     let flag = flags.get(id)
-    if (!flag) flags.set(id, (flag = { attention: [], disposition: null }))
+    if (!flag) flags.set(id, (flag = { attention: [], disposition: null, warning: null }))
     return flag
   }
 
@@ -42,6 +51,14 @@ export function tradingFlagsOn(
   }
   for (const flag of flags.values()) {
     flag.attention.sort((a, b) => b.announced.localeCompare(a.announced))
+  }
+
+  for (const warning of notices.warnings ?? []) {
+    const until = nextTaiwanTradingDate(warning.listed, holidays)
+    if (warning.listed <= date && date <= until) {
+      const flag = entry(warning.id)
+      if (!flag.warning || warning.listed > flag.warning.listed) flag.warning = warning
+    }
   }
 
   for (const disposition of notices.dispositions) {

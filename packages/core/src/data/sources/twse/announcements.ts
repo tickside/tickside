@@ -1,6 +1,10 @@
 import { z } from 'zod/mini'
 
-import type { AttentionNotice, Disposition } from '../../../domain/trading-notices'
+import type {
+  AttentionNotice,
+  AttentionWarning,
+  Disposition,
+} from '../../../domain/trading-notices'
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
 import {
@@ -16,6 +20,7 @@ import { TWSE_SOURCE, twseLimiter } from './client'
 // docs/research/data-sources.md §14: TWSE's RWD announcement pages, filtered by a date range.
 const tableSchema = z.object({
   stat: z.string(),
+  title: z.optional(z.nullable(z.string())),
   fields: z.optional(z.array(z.string())),
   data: z.optional(z.array(z.array(z.union([z.string(), z.number()])))),
 })
@@ -74,6 +79,41 @@ export function normalizeTwseDispositions(response: TwseAnnouncementResponse): D
     reason: plainText(cell('reason')),
     matchEveryMinutes: matchEveryMinutes(cell('detail')),
   }))
+}
+
+/** `115年12月10日` → `2026-12-10`; `null` if the text has no such date. */
+function rocTitleDate(text: string): string | null {
+  const match = /(\d{2,3})年(\d{1,2})月(\d{1,2})日/.exec(text)
+  return match ? rocDate(`${match[1]}/${match[2]}/${match[3]}`) : null
+}
+
+/**
+ * The 注意累計 list. Only the latest list is served (a `date` is ignored); its trading day is
+ * in the title (「115年12月10日 公布注意累計次數…」), not in the rows.
+ */
+export function normalizeTwseAttentionWarnings(
+  response: TwseAnnouncementResponse,
+): AttentionWarning[] {
+  const table = rowsOf(response, 'notetrans')
+  if (!table) return []
+  const fail = failer('notetrans')
+  const listed = rocTitleDate(response.title ?? '') ?? fail(`title ${response.title}`)
+  const columns = { code: '證券代號', situation: '近期達本公司「公布注意交易資訊」標準之情形' }
+  return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
+    id: idFor('tse', cell('code'), fail),
+    listed,
+    situation: plainText(cell('situation')),
+  }))
+}
+
+/** The latest 注意累計 list (data-sources §14). */
+export async function fetchTwseAttentionWarnings(
+  signal?: AbortSignal,
+): Promise<AttentionWarning[]> {
+  const url = 'https://www.twse.com.tw/rwd/zh/announcement/notetrans?response=json'
+  return normalizeTwseAttentionWarnings(
+    await requestJson(url, tableSchema, { source: TWSE_SOURCE, signal, limiter: twseLimiter }),
+  )
 }
 
 const compact = (date: string) => date.replaceAll('-', '')

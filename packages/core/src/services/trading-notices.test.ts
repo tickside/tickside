@@ -6,7 +6,9 @@ import type * as TwseClient from '../data/sources/twse/client'
 
 import tpexAttention from '../../tests/fixtures/tpex/attention-20261208-09.json'
 import tpexDisposal from '../../tests/fixtures/tpex/disposal-20261210.json'
+import tpexWarningNote from '../../tests/fixtures/tpex/warning-note-20261210.json'
 import twseNotice from '../../tests/fixtures/twse/notice-20261208-09.json'
+import twseNotetrans from '../../tests/fixtures/twse/notetrans-20261210.json'
 import twsePunish from '../../tests/fixtures/twse/punish-20261210.json'
 import { fetchTradingNotices } from './trading-notices'
 
@@ -26,6 +28,8 @@ const answers: [string, unknown][] = [
   ['announcement/punish', twsePunish],
   ['bulletin/attention', tpexAttention],
   ['bulletin/disposal', tpexDisposal],
+  ['announcement/notetrans', twseNotetrans],
+  ['tpex_trading_warning_note', tpexWarningNote],
 ]
 
 function stub(fail?: string) {
@@ -48,7 +52,7 @@ describe('fetchTradingNotices', () => {
     // Monday 12/07: attention since Friday 12/04, dispositions 12/07 to 12/21.
     const notices = await fetchTradingNotices(new Date('2026-12-07T18:00:00+08:00'))
     expect(notices.date).toBe('2026-12-07')
-    expect(urls).toHaveLength(4)
+    expect(urls).toHaveLength(6)
     expect(urls).toContainEqual(
       expect.stringContaining('notice?startDate=20261204&endDate=20261207'),
     )
@@ -63,6 +67,9 @@ describe('fetchTradingNotices', () => {
     )
     expect(notices.attention.some((n) => n.id.startsWith('tse:'))).toBe(true)
     expect(notices.dispositions.some((n) => n.id.startsWith('otc:'))).toBe(true)
+    expect(notices.warnings.map((w) => w.id)).toEqual(
+      expect.arrayContaining(['tse:3051', 'otc:3491']),
+    )
     expect(notices.failed).toEqual([])
   })
 
