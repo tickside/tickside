@@ -8,6 +8,7 @@ import {
   fillInProgress,
   fillLabel,
   fillPercent,
+  fillPercentText,
   foldCalendar,
   formatDollarSum,
   formatDollars,
@@ -207,8 +208,17 @@ describe('nextRevenue', () => {
   })
 
   it('crosses the year', () => {
-    expect(nextRevenue('2026-11', '2026-12-20')).toEqual({ month: 12, due: '1/10', late: false })
+    // 2027-01-10 is a Sunday.
+    expect(nextRevenue('2026-11', '2026-12-20')).toEqual({ month: 12, due: '1/11', late: false })
     expect(nextRevenue('2026-12', '2027-02-11')).toEqual({ month: 1, due: '2/10', late: true })
+  })
+
+  it('moves a 10th that is not a business day to the next one', () => {
+    // 2027-01-10 is a Sunday: December's revenue is due Monday 1/11, so 1/11 is not late yet.
+    expect(nextRevenue('2026-11', '2027-01-11')).toEqual({ month: 12, due: '1/11', late: false })
+    expect(nextRevenue('2026-11', '2027-01-12').late).toBe(true)
+    // A holiday on Monday the 11th as well pushes it to the 12th.
+    expect(nextRevenue('2026-11', '2027-01-12', new Set(['2027-01-11'])).due).toBe('1/12')
   })
 })
 
@@ -281,6 +291,11 @@ describe('dividends', () => {
   it('colours the fill by its whole percent: up once above 0 %, neutral at 0 %, capped at 100', () => {
     expect(fillPercent(3 / 7)).toEqual({ percent: 42, trend: 'up' })
     expect(fillPercent(0.004)).toEqual({ percent: 0, trend: null })
+    // 貼息: under the reference, shown toward zero with a true minus.
+    expect(fillPercent(-0.356)).toEqual({ percent: -35, trend: 'down' })
+    expect(fillPercent(-0.004)).toEqual({ percent: 0, trend: null })
+    expect(fillPercentText(-35)).toBe('−35%')
+    expect(fillPercentText(42)).toBe('42%')
     expect(fillPercent(0)).toEqual({ percent: 0, trend: null })
     expect(fillPercent(1.6)).toEqual({ percent: 100, trend: 'up' })
   })

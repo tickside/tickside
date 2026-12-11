@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
+import { useMarketCalendars } from '@/queries/calendars'
 import { useMonthlyRevenue } from '@/queries/company-history'
 
 import ChipsState from '../chips/ChipsState.vue'
@@ -35,11 +36,12 @@ const months = computed(() => query.data.value ?? [])
 
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
 const today = computed(() => taipeiDate(now.value))
+const calendars = useMarketCalendars()
 
 const note = computed(() => {
   const latest = months.value[0]
   if (!latest) return null
-  const next = nextRevenue(latest.month, today.value)
+  const next = nextRevenue(latest.month, today.value, calendars.value.tse)
   return {
     date: monthLabel(latest.month),
     note: next.late ? `${next.month}月營收尚未公布` : `${next.month}月營收 ${next.due} 前公布`,

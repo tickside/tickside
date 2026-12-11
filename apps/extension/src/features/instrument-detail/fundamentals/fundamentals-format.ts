@@ -1,4 +1,6 @@
 import { fillProgress } from '@tickside/core/compute/dividends'
+import type { HolidayCalendar } from '@tickside/core/domain/market'
+import { isTaiwanTradingDate, nextTaiwanTradingDate } from '@tickside/core/domain/publication'
 import type {
   CompanyEvent,
   DividendPayout,
@@ -203,18 +205,21 @@ export const monthLabel = (month: string) => `${month.slice(0, 4)}/${Number(mont
 /**
  * When the month after the latest one is due: companies publish a month's revenue by the 10th of
  * the next (data-sources §13), so on 12/10 a company with October still has until today for
- * November; from 12/11 it is late. `today` is `YYYY-MM-DD` (Taipei).
+ * November; from 12/11 it is late. A 10th that is not a business day moves to the next one
+ * (a deadline's last day off work counts the day after; trading days stand in for business
+ * days). `today` is `YYYY-MM-DD` (Taipei).
  */
 export function nextRevenue(
   latest: string,
   today: string,
+  holidays?: HolidayCalendar,
 ): { month: number; due: string; late: boolean } {
   const next = monthAfter(latest)
-  const dueMonth = monthAfter(next)
-  const due = `${dueMonth}-10`
+  const tenth = `${monthAfter(next)}-10`
+  const due = isTaiwanTradingDate(tenth, holidays) ? tenth : nextTaiwanTradingDate(tenth, holidays)
   return {
     month: Number(next.slice(5, 7)),
-    due: `${Number(dueMonth.slice(5, 7))}/10`,
+    due: `${Number(due.slice(5, 7))}/${Number(due.slice(8, 10))}`,
     late: today > due,
   }
 }
@@ -259,13 +264,17 @@ export function fillInProgress(
 }
 
 /**
- * The fill shown as a whole percent, capped at 100 (a price past the close before has filled),
- * with its trend: above 0 % up, at 0 % neutral (core floors the progress at zero).
+ * The fill shown as a whole percent toward zero, capped at 100 (a price past the close before has
+ * filled), with its trend: above 0 % up, below down (貼息: under the ex-dividend reference), at
+ * 0 % neutral.
  */
 export function fillPercent(progress: number): { percent: number; trend: Trend } {
-  const percent = Math.floor(Math.min(progress, 1) * 100)
+  const percent = Math.trunc(Math.min(progress, 1) * 100) || 0
   return { percent, trend: percent > 0 ? 'up' : percent < 0 ? 'down' : null }
 }
+
+/** `42%`, or `−35%` under the reference, with a true minus as the other figures use. */
+export const fillPercentText = (percent: number) => (percent < 0 ? `−${-percent}%` : `${percent}%`)
 
 /**
  * The 填息 column of a payout: trading days it took, 「已公告」 before its ex date, the live
@@ -278,7 +287,9 @@ export function fillLabel(
   if (payout.upcoming) return '已公告'
   if (!payout.cash) return '—'
   if (payout.cash.recoveryDays != null) return `${payout.cash.recoveryDays} 天`
-  if (inProgress?.payout === payout) return `${fillPercent(inProgress.progress).percent}%`
+  if (inProgress?.payout === payout) {
+    return fillPercentText(fillPercent(inProgress.progress).percent)
+  }
   return '未填息'
 }
 

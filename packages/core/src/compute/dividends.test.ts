@@ -36,8 +36,9 @@ describe('fillProgress', () => {
     expect(fillProgress(payout(7, 2120), 2127)).toBe(2)
   })
 
-  it('does not go below zero when the price falls further', () => {
-    expect(fillProgress(payout(7, 2120), 2100)).toBe(0)
+  it('goes below zero when the price falls under the reference (貼息)', () => {
+    // 13 under the 2,113 reference is 13/7 of the dividend.
+    expect(fillProgress(payout(7, 2120), 2100)).toBeCloseTo(-13 / 7)
   })
 
   it('is unknown before the ex date, and with a stock dividend (another reference price)', () => {

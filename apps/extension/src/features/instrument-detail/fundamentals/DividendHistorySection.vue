@@ -15,6 +15,7 @@ import {
   exDateOf,
   fillInProgress,
   fillPercent,
+  fillPercentText,
   type Trade,
   fillLabel,
   formatDollarSum,
@@ -87,7 +88,11 @@ const fillTitle = (payout: DividendPayout) => {
   if (!payout.cash) return '只配股，沒有填息'
   if (payout.cash.recoveryDays != null)
     return `除息後 ${payout.cash.recoveryDays} 個交易日回到除息前收盤`
-  if (filling.value?.payout === payout) return '以現價計算的填息進度'
+  if (filling.value?.payout === payout) {
+    return (fillShown.value?.percent ?? 0) < 0
+      ? '現價低於除息參考價（除息前收盤減股利）：貼息'
+      : '以現價計算的填息進度'
+  }
   return payout.stock ? '配股的參考價還要除以新股數，這裡不計算進度' : '還沒回到除息前收盤'
 }
 
@@ -117,7 +122,10 @@ const announcedYears = computed(
             ></span
           >
           <span class="font-medium"
-            >填息 <span :class="trendText(fillShown.trend)">{{ fillShown.percent }}%</span></span
+            >{{ fillShown.percent < 0 ? '貼息' : '填息' }}
+            <span :class="trendText(fillShown.trend)">{{
+              fillPercentText(fillShown.percent)
+            }}</span></span
           >
         </div>
         <div
@@ -136,7 +144,9 @@ const announcedYears = computed(
         </div>
         <p class="mt-1 text-2xs text-subtle-foreground">
           除息前收盤 {{ price(filling.payout.previousClose) }}，現價
-          {{ price(props.trade?.price ?? null) }}；回到除息前收盤算填息。
+          {{ price(props.trade?.price ?? null) }}；回到除息前收盤算填息{{
+            fillShown.percent < 0 ? '，低於除息參考價是貼息' : ''
+          }}。
         </p>
       </div>
 
