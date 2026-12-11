@@ -17,7 +17,7 @@ import { SettingsPage } from '@/features/settings'
 import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
-import { RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
+import { GroupPage, RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
 import { GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
@@ -186,6 +186,13 @@ const statusText = computed(() => {
           @back="nav.back()"
           @open="openInstrument"
         />
+        <GroupPage
+          v-else-if="top?.kind === 'group'"
+          :key="`${top.group.kind}:${top.group.name}`"
+          :group="top.group"
+          @back="nav.back()"
+          @open="openInstrument"
+        />
         <GroupsPage
           v-else-if="top?.kind === 'groups'"
           @back="nav.back()"
@@ -221,6 +228,7 @@ const statusText = computed(() => {
           <SectorsPanel
             v-else-if="section === 'sectors'"
             @select="nav.push({ kind: 'sector', sector: $event })"
+            @select-group="nav.push({ kind: 'group', group: $event })"
           />
           <RankingsPanel v-else @open="openInstrument" />
         </template>

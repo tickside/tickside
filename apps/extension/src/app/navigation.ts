@@ -2,11 +2,14 @@ import { computed, shallowRef } from 'vue'
 
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import { SECTORS, type Sector } from '@tickside/core/domain/sectors'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 
 /** Pages stacked over the current section (ADR 0008). */
 export type Page =
   | { kind: 'instrument'; id: InstrumentId }
   | { kind: 'sector'; sector: Sector }
+  /** A concept, business group or electronics industry (Yahoo's groups, no index). */
+  | { kind: 'group'; group: StockGroup }
   | { kind: 'groups' }
   | { kind: 'about' }
   | { kind: 'settings' }
@@ -16,7 +19,9 @@ export type Page =
 
 /**
  * Pages read back from storage (a popup ⇄ side panel handoff). Anything unrecognised is dropped;
- * sectors are looked up again by id rather than trusted as stored.
+ * sectors are looked up again by id rather than trusted as stored. A group keeps its stored name
+ * when its kind is known: checking the name against the lists would pull every group name into
+ * the first load, and a name Yahoo no longer has only opens an empty page that says so.
  */
 export function parsePages(value: unknown): Page[] {
   if (!Array.isArray(value)) return []
@@ -46,6 +51,15 @@ export function parsePages(value: unknown): Page[] {
       const id = typeof stored === 'object' && stored !== null && 'id' in stored ? stored.id : null
       const sector = SECTORS.find((s) => s.id === id)
       return sector ? [{ kind: 'sector', sector }] : []
+    }
+    if (item.kind === 'group' && 'group' in item) {
+      const stored = item.group
+      if (typeof stored !== 'object' || stored === null) return []
+      const kind = 'kind' in stored ? stored.kind : null
+      const name = 'name' in stored ? stored.name : null
+      if (kind !== 'concept' && kind !== 'conglomerate' && kind !== 'electronics') return []
+      if (typeof name !== 'string' || name === '' || name.length > 40) return []
+      return [{ kind: 'group', group: { kind, name } }]
     }
     return []
   })

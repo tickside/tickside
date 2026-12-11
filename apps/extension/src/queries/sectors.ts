@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import {
+  fetchYahooGroupConstituents,
   fetchYahooSectorConstituents,
   fetchYahooSectorQuotes,
+  fetchYahooTopConcepts,
 } from '@tickside/core/data/sources/yahoo/sectors'
 import { sectorsOf, type Sector } from '@tickside/core/domain/sectors'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 
 import { usePollWhileOpen } from './poll'
 
@@ -29,6 +32,34 @@ export function useSectorConstituents(sector: MaybeRefOrGetter<Sector>) {
   return useQuery({
     queryKey: computed(() => ['sector-constituents', toValue(sector).id] as const),
     queryFn: ({ signal }) => fetchYahooSectorConstituents(toValue(sector), signal),
+    staleTime: CONSTITUENT_POLL_MS,
+    refetchInterval,
+  })
+}
+
+/**
+ * A concept's, business group's or electronics industry's constituents, listed and OTC together
+ * (one request per 30 stocks), every 30 s during the session. Only the open group is fetched.
+ */
+export function useGroupConstituents(group: MaybeRefOrGetter<StockGroup>) {
+  const refetchInterval = usePollWhileOpen(CONSTITUENT_POLL_MS, ['tse', 'otc'])
+  return useQuery({
+    queryKey: computed(() => {
+      const { kind, name } = toValue(group)
+      return ['group-constituents', kind, name] as const
+    }),
+    queryFn: ({ signal }) => fetchYahooGroupConstituents(toValue(group), signal),
+    staleTime: CONSTITUENT_POLL_MS,
+    refetchInterval,
+  })
+}
+
+/** Yahoo's five concepts with today's best change (one small request), every 30 s in session. */
+export function useTopConcepts() {
+  const refetchInterval = usePollWhileOpen(CONSTITUENT_POLL_MS, ['tse', 'otc'])
+  return useQuery({
+    queryKey: ['top-concepts'] as const,
+    queryFn: ({ signal }) => fetchYahooTopConcepts(signal),
     staleTime: CONSTITUENT_POLL_MS,
     refetchInterval,
   })

@@ -1,61 +1,42 @@
 <script setup lang="ts">
-import { ChevronRight } from '@lucide/vue'
 import { computed } from 'vue'
 
-import { sharesOfTotal } from '@tickside/core/compute/quote-metrics'
-import { sectorsOf, type Sector } from '@tickside/core/domain/sectors'
-import { useSectorQuotes } from '@/queries/sectors'
+import type { Sector } from '@tickside/core/domain/sectors'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
-import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
-import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
-import { describeFailure } from '@/queries/errors'
-import ErrorState from '@/ui/loading/ErrorState.vue'
 
-const emit = defineEmits<{ select: [sector: Sector] }>()
+import { rememberGroup, SECTOR_VIEWS, sectorViewOf, type SectorView } from './group-view'
+import SectorIndexList from './SectorIndexList.vue'
+import StockGroupList from './StockGroupList.vue'
 
-const MARKETS = [
-  { id: 'tse', label: '上市' },
-  { id: 'otc', label: '上櫃' },
-] as const
+/**
+ * 類股: the sector indices of 上市 or 上櫃, or one of Yahoo's group lists (概念、集團、電子產業),
+ * the same choices as Yahoo's own sector page. Only the list in view fetches anything.
+ */
+const emit = defineEmits<{ select: [sector: Sector]; selectGroup: [group: StockGroup] }>()
 
 const ui = useUi()
-const market = computed(() => (ui.state.value.twMarket === 'otc' ? 'otc' : 'tse'))
-const quotes = useSectorQuotes(market)
+const view = computed(() => sectorViewOf(ui.state.value.sectorKind, ui.state.value.twMarket))
 
-/** Sorted by today's move, best first; each row's bar is scaled to the largest move. */
-const rows = computed(() => {
-  const data = quotes.data.value ?? {}
-  const list = sectorsOf(market.value).flatMap((sector) => {
-    const quote = data[sector.symbol]
-    if (!quote) return []
-    const ratio = quote.prevClose ? quote.price / quote.prevClose - 1 : 0
-    return [{ sector, quote, ratio }]
-  })
-  const scale = Math.max(0.005, ...list.map((row) => Math.abs(row.ratio)))
-  // Out of the listed sectors' own total, so the column adds up to 100% without another request.
-  const shares = sharesOfTotal(list.map((row) => row.quote.turnover))
-  return list
-    .map((row, index) => ({ ...row, share: shares[index] ?? null }))
-    .toSorted((a, b) => b.ratio - a.ratio)
-    .map((row) => ({ ...row, bar: `${(Math.abs(row.ratio) / scale) * 50}%` }))
-})
+function choose(id: SectorView) {
+  if (id === 'tse' || id === 'otc') {
+    ui.set('sectorKind', null)
+    ui.set('twMarket', id)
+  } else {
+    ui.set('sectorKind', id)
+  }
+}
 
-const marketLabel = computed(() => (market.value === 'otc' ? '上櫃' : '上市'))
-const shareHint = computed(
-  () =>
-    `成交比重：類股成交值占這裡列出的${marketLabel.value}類股合計的比例，不是占整個市場${market.value === 'otc' ? '（有些上櫃類股沒有指數，不在清單裡，所以各類比重會偏高）' : '（不含 ETF、權證等沒有類股指數的商品）'}；下方是成交值`,
-)
-/** Whole percent from 10%, one decimal below; a sliver under 0.1% does not read as 0. */
-const sharePercent = (share: number | null) => {
-  if (share === null) return '—'
-  if (share > 0 && share < 0.001) return '<0.1%'
-  return `${(share * 100).toFixed(share >= 0.1 ? 0 : 1)}%`
+function openGroup(group: StockGroup) {
+  ui.set('recentGroups', rememberGroup(ui.state.value.recentGroups ?? null, group))
+  emit('selectGroup', group)
 }
 
 const tab = (active: boolean) =>
   cn(
-    'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',
+    // Five choices and a divider: at 320 px they tighten a little (as in 排行).
+    'h-6 shrink-0 rounded-md px-1.5 text-xs transition-colors @[21rem]:px-2',
     active
       ? 'bg-accent font-medium text-foreground'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -63,68 +44,31 @@ const tab = (active: boolean) =>
 </script>
 
 <template>
-  <section aria-label="類股">
-    <div class="flex h-10 items-center gap-1 px-3">
-      <button
-        v-for="m in MARKETS"
-        :key="m.id"
-        type="button"
-        :aria-pressed="m.id === market"
-        :class="tab(m.id === market)"
-        @click="ui.set('twMarket', m.id)"
-      >
-        {{ m.label }}
-      </button>
-    </div>
-    <div
-      class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
-    >
-      <span class="w-20 shrink-0">類股</span>
-      <span class="flex-1 text-center">漲跌幅</span>
-      <span class="w-14 shrink-0 text-right" :title="shareHint">成交比重</span>
-      <span class="w-3.5 shrink-0" />
-    </div>
-    <ul v-if="rows.length > 0" class="divide-y">
-      <li v-for="row in rows" :key="row.sector.id">
+  <section aria-label="類股" class="@container">
+    <nav class="flex h-10 items-center gap-1 px-3" aria-label="類股的分類">
+      <template v-for="v in SECTOR_VIEWS" :key="v.id">
+        <!-- Indices of one market on the left; Yahoo's groups, listed and OTC together, after. -->
+        <span
+          v-if="v.id === 'concept'"
+          class="mx-1 h-4 w-px shrink-0 bg-border"
+          aria-hidden="true"
+        />
         <button
           type="button"
-          class="flex h-10 w-full items-center gap-2 px-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
-          @click="emit('select', row.sector)"
+          :aria-pressed="v.id === view"
+          :class="tab(v.id === view)"
+          :title="v.hint"
+          @click="choose(v.id)"
         >
-          <span class="w-20 shrink-0">
-            <span class="block truncate text-sm font-medium">{{ row.sector.name }}</span>
-            <span class="block text-2xs text-subtle-foreground">{{
-              formatPrice(row.quote.price)
-            }}</span>
-          </span>
-          <!-- Diverging bar around the zero line: gains grow right, losses grow left. -->
-          <span class="relative flex h-5 min-w-0 flex-1 items-center" aria-hidden="true">
-            <span class="absolute inset-y-0 left-1/2 w-px bg-border" />
-            <span
-              class="absolute h-2.5 rounded-xs"
-              :class="row.ratio >= 0 ? 'left-1/2 bg-up' : 'right-1/2 bg-down'"
-              :style="{ width: row.bar }"
-            />
-          </span>
-          <span class="w-12 shrink-0 text-right text-xs font-medium" :class="trendClass(row.ratio)">
-            {{ formatPercent(row.ratio) }}
-          </span>
-          <span class="w-14 shrink-0 text-right" :title="shareHint">
-            <span class="block text-xs">{{ sharePercent(row.share) }}</span>
-            <span class="block text-2xs text-muted-foreground">{{
-              formatCompact(row.quote.turnover)
-            }}</span>
-          </span>
-          <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" />
+          {{ v.label }}
         </button>
-      </li>
-    </ul>
-    <ErrorState
-      v-else-if="quotes.isError.value"
-      title="無法取得類股"
-      :detail="describeFailure(quotes.error.value, quotes.dataUpdatedAt.value)"
-      @retry="quotes.refetch()"
+      </template>
+    </nav>
+    <SectorIndexList
+      v-if="view === 'tse' || view === 'otc'"
+      :market="view"
+      @select="emit('select', $event)"
     />
-    <RowsSkeleton v-else :rows="10" />
+    <StockGroupList v-else :key="view" :kind="view" @select="openGroup" />
   </section>
 </template>

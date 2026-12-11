@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { groupBreadth } from '@tickside/core/compute/group-breadth'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import { change, changeRatio } from '@tickside/core/domain/quote'
 import type { Sector } from '@tickside/core/domain/sectors'
 import { useSectorConstituents, useSectorQuotes } from '@/queries/sectors'
-import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/format'
+import { formatPercent, formatPrice, trendClass } from '@/ui/format'
 
 import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
 
@@ -14,7 +14,9 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 
-import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
+import GroupBreadthStrip from './GroupBreadthStrip.vue'
+import { constituentRows } from './group-view'
+import QuoteRows from './QuoteRows.vue'
 
 /** A sector's index and its constituents, best performers first. */
 const props = defineProps<{ sector: Sector }>()
@@ -27,19 +29,9 @@ const indexRatio = computed(() =>
 )
 
 const constituents = useSectorConstituents(() => props.sector)
-const rows = computed<QuoteRow[]>(() =>
-  (constituents.data.value ?? [])
-    .map((q) => ({
-      id: q.id,
-      name: q.name,
-      price: q.price,
-      change: change(q),
-      changeRatio: changeRatio(q),
-      limitUp: q.price !== null && q.price === q.limitUp,
-      limitDown: q.price !== null && q.price === q.limitDown,
-      extra: formatCompact(q.volume),
-    }))
-    .toSorted((a, b) => (b.changeRatio ?? -Infinity) - (a.changeRatio ?? -Infinity)),
+const rows = computed(() => constituentRows(constituents.data.value ?? [], false))
+const breadth = computed(() =>
+  constituents.data.value?.length ? groupBreadth(constituents.data.value) : null,
 )
 </script>
 
@@ -49,11 +41,18 @@ const rows = computed<QuoteRow[]>(() =>
       <template #subtitle>
         {{ sector.market === 'tse' ? '上市' : '上櫃' }}類股 · {{ rows.length }} 檔
       </template>
-      <div v-if="quote" class="shrink-0 text-right" :class="trendClass(indexRatio)">
+      <div
+        v-if="quote"
+        class="shrink-0 text-right"
+        :class="trendClass(indexRatio)"
+        title="類股指數（發行量加權，大型股的份量重）"
+      >
         <div class="text-xl font-semibold">{{ formatPrice(quote.price) }}</div>
         <div class="text-xs font-medium">{{ formatPercent(indexRatio) }}</div>
       </div>
     </PageHeader>
+    <!-- The index weighs by market value; the equal-weighted figures show how wide the move is. -->
+    <GroupBreadthStrip v-if="breadth" :breadth="breadth" :total="rows.length" show-mean />
     <div class="flex h-9 items-center px-3">
       <span class="text-2xs font-medium text-muted-foreground">成分股</span>
       <span class="flex-1" />
@@ -62,7 +61,7 @@ const rows = computed<QuoteRow[]>(() =>
     <QuoteRows
       v-if="rows.length > 0"
       :rows="rows"
-      extra-label="成交量"
+      extra-label="成交張"
       @open="emit('open', $event)"
     />
     <ErrorState

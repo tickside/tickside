@@ -22,3 +22,9 @@ export const SectorPage = defineAsyncComponent({
   loadingComponent: loading,
   delay: 100,
 })
+
+export const GroupPage = defineAsyncComponent({
+  loader: () => import('./GroupPage.vue'),
+  loadingComponent: loading,
+  delay: 100,
+})

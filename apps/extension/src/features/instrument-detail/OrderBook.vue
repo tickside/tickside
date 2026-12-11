@@ -3,9 +3,11 @@ import { computed } from 'vue'
 
 import type { PriceLevel, Quote } from '@tickside/core/domain/quote'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { cn } from '@/ui/cn'
 import { formatCompact, formatPriceOf, trendClass } from '@/ui/format'
 
 import { formatCount, inWan } from './chips/chips-format'
+import { levelLimit } from './order-book'
 
 /**
  * Five-level depth; bars are scaled to the largest size on either side. Takes a board-lot quote
@@ -14,7 +16,8 @@ import { formatCount, inWan } from './chips/chips-format'
  */
 const props = defineProps<{
   instrumentId: InstrumentId
-  quote: Pick<Quote, 'bids' | 'asks' | 'prevClose'>
+  /** The odd-lot book's limits are the board lot's (`domain/odd-lot.ts`). */
+  quote: Pick<Quote, 'bids' | 'asks' | 'prevClose' | 'limitUp' | 'limitDown'>
   /** The sizes' unit, written on the totals: 張, 口, or 股 for odd lots beside the board lots. */
   unit: string
 }>()
@@ -22,12 +25,23 @@ const props = defineProps<{
 /** Market orders (市價) carry no price of their own, so they get a label and no trend colour. */
 const priceText = (level: PriceLevel) =>
   level.price === 'market' ? '市價' : formatPriceOf(props.instrumentId, level.price)
-const tone = (level: PriceLevel | undefined) =>
-  !level
-    ? ''
-    : level.price === 'market'
-      ? 'text-muted-foreground'
-      : trendClass(level.price - props.quote.prevClose)
+/**
+ * A level at the limit price is inverted like 明細 and 分價 (DESIGN.md「最佳五檔」); `side` is where
+ * the price sits in its half, so the inverted box reaches into the padding there, not the bar.
+ */
+function tone(level: PriceLevel | undefined, side: 'left' | 'right') {
+  if (!level) return ''
+  if (level.price === 'market') return 'text-muted-foreground'
+  const limit = levelLimit(level, props.quote)
+  const edge = side === 'right' ? '-mr-1' : '-ml-1'
+  if (limit === 'up') return cn(edge, 'rounded-sm bg-limit-up px-1 text-limit-up-foreground')
+  if (limit === 'down') return cn(edge, 'rounded-sm bg-limit-down px-1 text-limit-down-foreground')
+  return trendClass(level.price - props.quote.prevClose)
+}
+const limitHint = (level: PriceLevel | undefined) => {
+  const limit = levelLimit(level, props.quote)
+  return limit === 'up' ? '漲停價' : limit === 'down' ? '跌停價' : undefined
+}
 
 const rows = computed(() => {
   const { bids, asks } = props.quote
@@ -41,8 +55,10 @@ const rows = computed(() => {
     askSize: asks[i] ? formatCount(asks[i].size, askWan) : '',
     bidWidth: `${((bids[i]?.size ?? 0) / max) * 100}%`,
     askWidth: `${((asks[i]?.size ?? 0) / max) * 100}%`,
-    bidTone: tone(bids[i]),
-    askTone: tone(asks[i]),
+    bidTone: tone(bids[i], 'right'),
+    askTone: tone(asks[i], 'left'),
+    bidHint: limitHint(bids[i]),
+    askHint: limitHint(asks[i]),
   }))
 })
 
@@ -62,11 +78,15 @@ const totals = computed(() => ({
       <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 right-0 bg-up-soft" :style="{ width: row.bidWidth }" />
         <span class="relative text-muted-foreground">{{ row.bidSize }}</span>
-        <span class="relative" :class="row.bidTone">{{ row.bid ? priceText(row.bid) : '' }}</span>
+        <span class="relative" :class="row.bidTone" :title="row.bidHint">{{
+          row.bid ? priceText(row.bid) : ''
+        }}</span>
       </div>
       <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 left-0 bg-down-soft" :style="{ width: row.askWidth }" />
-        <span class="relative" :class="row.askTone">{{ row.ask ? priceText(row.ask) : '' }}</span>
+        <span class="relative" :class="row.askTone" :title="row.askHint">{{
+          row.ask ? priceText(row.ask) : ''
+        }}</span>
         <span class="relative text-muted-foreground">{{ row.askSize }}</span>
       </div>
     </div>

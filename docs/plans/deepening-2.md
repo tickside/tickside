@@ -1,6 +1,6 @@
 # 深化第二期：基本面、注意處置、分價與明細、概念股
 
-- **狀態**：批次 A、B 完成（2026-12-10），批次 C 完成（2026-12-11），下一步是批次 D。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
+- **狀態**：批次 A、B 完成（2026-12-10），批次 C、D 完成（2026-12-11）；剩下各批的「還沒做」與「插在批次之間的小項」。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
 - 能力與端點的事實見 [research/core-surfaces-frontier.md](../research/core-surfaces-frontier.md) §2.2、§2.3、§2.5、§5.2（排序 11、12、14、15、16，都是 `[已驗證 2026-12-08]`，以 2330 實測）。
 - 進度以 [roadmap.md](../roadmap.md) 為準。本檔只放還沒做的部分；做完併入架構文件、DESIGN.md、mcp.md 與 ADR，然後刪除。
 
@@ -60,7 +60,16 @@
 ## 批次 D：概念股與集團股
 
 - 類股頁加「概念」「集團」：清單 101 組與 65 組，來自 `tw.stock.yahoo.com/class` HTML 裡的 `StockClassesStore`；成分用 `getClassQuotes` 帶 `categoryLabel` 與 `categoryName`，按需抓、每頁 30 檔附報價。
-- **core＋MCP 完成（2026-12-11）**：`domain/stock-groups.ts`（概念、集團，另加電子產業細分 35 組，同一個機制，agent 的決定）、`data/sources/yahoo/sectors.ts` 的 `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（Yahoo 今天最強的 5 個概念）、`compute/group-breadth.ts`（漲跌家數、平均與中位數）；MCP `get_sector_constituents`。端點的事實見 data-sources §8.2.2。分組的成分略過興櫃股（Yahoo 混在裡面、代號也是 `.TWO`，會被當成上櫃；agent 的決定，要納入得先讓代號區分興櫃）。介面由 designer 進行中。
+- **core＋MCP 完成（2026-12-11）**：`domain/stock-groups.ts`（概念、集團，另加電子產業細分 35 組，同一個機制，agent 的決定）、`data/sources/yahoo/sectors.ts` 的 `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（Yahoo 今天最強的 5 個概念）、`compute/group-breadth.ts`（漲跌家數、平均與中位數）；MCP `get_sector_constituents`。端點的事實見 data-sources §8.2.2。分組的成分略過興櫃股（Yahoo 混在裡面、代號也是 `.TWO`，會被當成上櫃；agent 的決定，要納入得先讓代號區分興櫃）。
+- **介面完成（2026-12-11）**：類股區的分類列加「概念」「集團」「電子產業」（名稱清單、篩選、Yahoo 當天最強 5 個概念、最近看過；列名稱不發請求），分組成分股頁（簡單平均、漲跌家數、中位數），類股頁也加整組漲跌；成分列補上漲停打開／跌停打開。規則在 DESIGN.md「類股」。
+- 同一批另做（使用者 2026-12-11）：五檔的漲停價、跌停價反白（含零股的五檔），市價那一檔不標；core 修正鎖跌停時 Yahoo 的市價委賣（data-sources §1.3）。
+- **還沒做**：
+  - 101 組的強弱排行（族群輪動，frontier §5.3）。
+  - 詳情頁顯示「所屬概念」（要反查，或查 Yahoo 個股頁有沒有）。
+  - 頂部搜尋找得到概念名稱。
+  - 興櫃股：要納入分組得先讓代號區分興櫃。
+  - 五檔漲停那一側、半區與盤中零股五檔的標記，還沒在實際畫面看過（12/11 沒有鎖漲停的股票）。
+  - 使用者想要更細的族群（例如 ABF 載板，Yahoo 沒有）：可找更細分類的免費來源，或讓自選群組套用同樣的強弱計算；尚未決定。
 - 清單是解析 HTML，比 JSON 端點脆弱：清單寫成 core 的常數，`test:live` 和線上比對差異，差異出現時再更新；不在執行時抓 HTML。
 - 只做「打開一組看成分」；101 組全部算強弱排行是 §5.3 的族群輪動，另估成本。
 - MCP：`get_sector_constituents`（類股、概念、集團共用）。

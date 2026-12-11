@@ -126,6 +126,23 @@ describe('parsePages', () => {
     expect(pages[0]).toMatchObject({ sector: { id: '40', name: '半導體' } })
   })
 
+  it('keeps a group of a known kind with a name, and only its kind and name', () => {
+    const pages = parsePages([
+      { kind: 'group', group: { kind: 'concept', name: 'AI人工智慧', extra: 1 } },
+      { kind: 'group', group: { kind: 'conglomerate', name: '遠東/亞東' } },
+      { kind: 'group', group: { kind: 'concept', name: '' } },
+      { kind: 'group', group: { kind: 'concept', name: 42 } },
+      { kind: 'group', group: { kind: 'sector', name: '半導體' } },
+      { kind: 'group', group: { kind: 'concept' } },
+      { kind: 'group', group: 'AI人工智慧' },
+      { kind: 'group' },
+    ])
+    expect(pages).toEqual([
+      { kind: 'group', group: { kind: 'concept', name: 'AI人工智慧' } },
+      { kind: 'group', group: { kind: 'conglomerate', name: '遠東/亞東' } },
+    ])
+  })
+
   it('accepts only an array', () => {
     expect(parsePages({ kind: 'about' })).toEqual([])
     expect(parsePages(null)).toEqual([])

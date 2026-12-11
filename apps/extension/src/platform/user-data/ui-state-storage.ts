@@ -32,6 +32,10 @@ export interface UiState {
   rankingKind: string | null
   /** `tse` or `otc`, shared by rankings and sectors. */
   twMarket: string | null
+  /** 類股's group list (`concept`, `conglomerate`, `electronics`); `null` lists the indices. */
+  sectorKind: string | null
+  /** Groups opened from 類股, newest first; validated by the feature against the known names. */
+  recentGroups: readonly { kind: string; name: string }[] | null
   /**
    * Last tabs of the detail page, per kind of instrument (stock, ETF, index, future…). Saved as
    * one field: if two open pages each change a different kind, the later save wins for both.
@@ -56,6 +60,8 @@ export const DEFAULT_UI_STATE: UiState = {
   section: null,
   rankingKind: null,
   twMarket: null,
+  sectorKind: null,
+  recentGroups: null,
   detailLayout: null,
   chartPeriod: null,
   institutionalPeriod: null,
@@ -80,6 +86,8 @@ const uiSchema = z.object({
   section: text,
   rankingKind: text,
   twMarket: text,
+  sectorKind: text,
+  recentGroups: z.optional(z.nullable(z.array(z.object({ kind: z.string(), name: z.string() })))),
   detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
   institutionalPeriod: text,
@@ -97,6 +105,8 @@ export async function loadUiState(): Promise<UiState> {
     section: stored.section ?? null,
     rankingKind: stored.rankingKind ?? null,
     twMarket: stored.twMarket ?? null,
+    sectorKind: stored.sectorKind ?? null,
+    recentGroups: stored.recentGroups ?? null,
     detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,
