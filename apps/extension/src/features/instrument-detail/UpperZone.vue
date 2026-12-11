@@ -6,6 +6,7 @@ import type { IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import type { QuoteExtras } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { cn } from '@/ui/cn'
 import Spinner from '@/ui/loading/Spinner.vue'
 
@@ -61,7 +62,7 @@ const props = defineProps<{
   figures?: IntradayFigures | null
   summary?: { name: string; price: string; change: string; tone: string }
 }>()
-const emit = defineEmits<{ 'update:sub': [sub: string] }>()
+const emit = defineEmits<{ 'update:sub': [sub: string]; openGroup: [group: StockGroup] }>()
 const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 
 const subLabel = (tab: string) => (tab === 'chips' ? '籌碼分類' : '基本分類')
@@ -141,6 +142,7 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
           :quote="quote"
           :extras="extras"
           :extras-loading="extrasLoading"
+          @open-group="emit('openGroup', $event)"
         />
       </component>
     </TabsRoot>

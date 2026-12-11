@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TriangleAlert } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 
 import { intradayFigures, type IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import { technicalSnapshot, type TechnicalSnapshot } from '@tickside/core/compute/technical'
@@ -26,6 +26,9 @@ import GroupTabs from './GroupTabs.vue'
 import { sortItems } from './sort'
 import { flagsView, unknownMarkets, unknownNote, type FlagsView } from './trading-flags'
 import WatchlistTable from './WatchlistTable.vue'
+
+// The group's breadth under the rows (Taiwan securities only), out of the first load.
+const WatchlistBreadth = defineAsyncComponent(() => import('./WatchlistBreadth.vue'))
 
 const emit = defineEmits<{ open: [id: InstrumentId]; manage: [] }>()
 
@@ -102,7 +105,10 @@ const flags = computed(() => {
 })
 // A missing tag must not read as a clean bill when the lists did not arrive.
 const flagsUnknown = computed(() =>
-  unknownNote(unknownMarkets(items.value, trading.unavailable.value, trading.isError.value)),
+  unknownNote(
+    unknownMarkets(items.value, trading.unavailable.value, trading.isError.value),
+    unknownMarkets(items.value, trading.warningsUnavailable.value, false),
+  ),
 )
 
 function rowOf(id: InstrumentId): RowData | undefined {
@@ -169,6 +175,9 @@ function onEmptyDrop() {
       :flags="flags"
       @open="emit('open', $event)"
     />
+    <!-- Under the rows: a short custom group (ABF 載板) shows it at once, a long one does not
+         give up a row at the top for it. Loaded after the first paint. -->
+    <WatchlistBreadth v-if="items.length > 0" :items="items" :quotes="quotes.data.value" />
     <!-- Under the rows and quiet: a note, not a prompt; nothing to do but know. -->
     <p
       v-if="items.length > 0 && flagsUnknown"

@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import type { TradingFlags } from '@tickside/core/compute/trading-flags'
 
-import { flagsView, unknownMarkets, unknownNote } from './trading-flags'
+import {
+  flagsView,
+  leadAndTagWidth,
+  tagRoomFor,
+  unknownMarkets,
+  unknownNote,
+} from './trading-flags'
 
 const disposition = (over: Partial<NonNullable<TradingFlags['disposition']>> = {}) => ({
   id: 'tse:2313' as const,
@@ -105,6 +111,45 @@ describe('flagsView', () => {
   })
 })
 
+const warning = (listed: string) => ({
+  id: 'otc:5490' as const,
+  listed,
+  situation: '115年12月9日至115年12月10日連續二次',
+})
+
+describe('flagsView with a 注意累計 warning', () => {
+  it('says which trading day decides, past a weekend, in the exchange count and a caveat', () => {
+    // 2026-12-11 is a Friday: one more attention on Monday brings the disposition.
+    const view = flagsView({ attention: [], disposition: null, warning: warning('2026-12-11') })!
+    expect(view.primary).toEqual({ kind: 'warning', text: '注意累計' })
+    expect(view.lines).toEqual([
+      {
+        tag: view.primary,
+        summary: '12/11 公告，12/14 再被公布注意就會處置',
+        reasons: ['累計：115年12月9日至115年12月10日連續二次', '實際是否處置，以交易所的公告為準'],
+      },
+    ])
+  })
+
+  it('outranks attention, and gives way to a disposition', () => {
+    const noticed = flagsView({
+      attention: [attention('2026-12-10', '漲幅')],
+      disposition: null,
+      warning: warning('2026-12-10'),
+    })!
+    expect(noticed.primary.kind).toBe('warning')
+    expect(noticed.tags.map((tag) => tag.text)).toEqual(['注意累計', '注意'])
+
+    const disposed = flagsView({
+      attention: [attention('2026-12-10', '漲幅')],
+      disposition: disposition({ id: 'otc:5490', state: 'upcoming' }),
+      warning: warning('2026-12-10'),
+    })!
+    expect(disposed.tags.map((tag) => tag.text)).toEqual(['將處置', '注意累計', '注意'])
+    expect(disposed.hint.split('\n')[2]).toBe('注意累計：12/10 公告，12/11 再被公布注意就會處置')
+  })
+})
+
 describe('unknownMarkets', () => {
   const ids = ['tse:2330', 'otc:5490', 'us:AAPL'] as const
 
@@ -131,5 +176,36 @@ describe('unknownNote', () => {
     )
     expect(unknownNote(['tse', 'otc'])).toContain('證交所與櫃買中心')
     expect(unknownNote(['tse', 'otc'])).toContain('上市櫃股票')
+  })
+
+  it('says a 注意累計 list alone is missing, once per market', () => {
+    expect(unknownNote([], ['otc'])).toBe(
+      '沒有取得櫃買中心的注意累計名單：上櫃股票沒有標示注意累計，不代表不在名單上',
+    )
+    // A market missing as a whole already says it all.
+    expect(unknownNote(['otc'], ['otc'])).toBe(unknownNote(['otc']))
+    expect(unknownNote(['otc'], ['tse', 'otc'])).toBe(
+      `${unknownNote(['otc'])}。沒有取得證交所的注意累計名單：上市股票沒有標示注意累計，不代表不在名單上`,
+    )
+  })
+})
+
+describe('leadAndTagWidth and tagRoomFor', () => {
+  it('needs more room for a longer code or tag, and counts Chinese wider than digits', () => {
+    expect(leadAndTagWidth('2330', '注意')).toBe(28 + 4 + 22 + 10)
+    expect(leadAndTagWidth('00632R', '注意累計')).toBeGreaterThan(
+      leadAndTagWidth('2330', '注意累計'),
+    )
+    expect(leadAndTagWidth('力特', '注意累計')).toBe(22 + 4 + 44 + 10)
+  })
+
+  it('picks the narrowest room that fits, in half rems', () => {
+    expect(tagRoomFor(64)).toBe(64)
+    expect(tagRoomFor(65)).toBe(72)
+    // A tile in four columns of the popup is about 79 px: 力特 and 注意累計 (80) do not fit.
+    expect(tagRoomFor(leadAndTagWidth('力特', '注意累計'))).toBe(80)
+    // A six-character code beside 注意累計 in a 320 px watchlist row (gap 6).
+    expect(tagRoomFor(leadAndTagWidth('00632R', '注意累計', 6))).toBe(104)
+    expect(tagRoomFor(500)).toBe(144)
   })
 })

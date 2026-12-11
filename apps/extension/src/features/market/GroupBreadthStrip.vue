@@ -4,21 +4,31 @@ import { computed } from 'vue'
 import type { GroupBreadth } from '@tickside/core/compute/group-breadth'
 import { formatPercent, trendClass } from '@/ui/format'
 
-import { breadthParts, MEAN_HINT, MEDIAN_HINT } from './group-view'
+import { breadthParts, MEAN_HINT, MEDIAN_HINT } from './group-summary'
 
 /**
  * How a sector's or group's constituents move today: 漲跌家數 with 漲跌停, one up / flat / down bar,
  * and the equal-weighted mean and median (same anatomy as the detail page's 漲跌家數). The mean is
  * left out where the page's header already carries it (a group has no index).
  */
-const props = defineProps<{ breadth: GroupBreadth; total: number; showMean?: boolean }>()
+const props = defineProps<{
+  breadth: GroupBreadth
+  total: number
+  showMean?: boolean
+  /** Inside a section that already names it (the watchlist's 整組漲跌): no second landmark. */
+  inSection?: boolean
+}>()
 
 const parts = computed(() => breadthParts(props.breadth))
 const untraded = computed(() => Math.max(0, props.total - props.breadth.traded))
 </script>
 
 <template>
-  <section aria-label="整組漲跌" class="px-3 pt-1 pb-2.5 text-xs">
+  <component
+    :is="inSection ? 'div' : 'section'"
+    :aria-label="inSection ? undefined : '整組漲跌'"
+    class="px-3 pt-1 pb-2.5 text-xs"
+  >
     <div class="flex items-baseline justify-between gap-2">
       <span class="text-up">
         上漲 <span class="font-semibold">{{ breadth.up }}</span>
@@ -57,5 +67,5 @@ const untraded = computed(() => Math.max(0, props.total - props.breadth.traded))
         >未成交 {{ untraded }} 檔</span
       >
     </div>
-  </section>
+  </component>
 </template>

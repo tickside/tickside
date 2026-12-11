@@ -4,7 +4,8 @@ import type { FlagTag } from './types'
 /**
  * 注意、處置 as a neutral tag (ADR 0017): 11 px foreground text in a 1 px `border-strong` frame,
  * 4 px corners. A disposition announced but not yet in force has a dashed frame (its text says
- * 將處置 as well). Never a trend colour: these are not price moves.
+ * 將處置 as well); 注意累計 is told apart by its words alone. Never a trend colour: these are not
+ * price moves.
  */
 defineProps<{ tag: FlagTag }>()
 </script>

@@ -5,7 +5,8 @@ import { computed, ref } from 'vue'
 import type { StockGroup, StockGroupKind } from '@tickside/core/domain/stock-groups'
 import { useUi } from '@/stores/ui'
 
-import { gridFillers, GROUP_NOUN, groupList, recentOf } from './group-view'
+import { GROUP_NOUN } from './group-summary'
+import { gridFillers, groupList, recentOf } from './group-view'
 import TopConcepts from './TopConcepts.vue'
 
 /**

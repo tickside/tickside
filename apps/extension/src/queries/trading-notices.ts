@@ -22,7 +22,7 @@ export const noticeKeys = {
    * `phase` splits the day at the publication time, so the lists are fetched once before it and
    * once after, whatever stays open across it.
    */
-  day: (date: string, phase: NoticePhase) => ['notices', 1, date, phase] as const,
+  day: (date: string, phase: NoticePhase) => ['notices', 3, date, phase] as const,
 }
 
 export type NoticePhase = 'before' | 'after'
@@ -40,20 +40,42 @@ export function noticePhase(
   return { date, trading, phase: trading && minutes < PUBLISHED_BY.notices ? 'before' : 'after' }
 }
 
+/** Whether a market's lists, or a 注意累計 list on its own, failed: those are asked again soon. */
+export const anyListFailed = (notices: TradingNotices) =>
+  notices.failed.length > 0 || notices.warningLists.some((list) => list.failed !== undefined)
+
 /**
- * How soon to ask again: soon while a market's list failed; every half hour on a trading
- * evening until both lists show today's announcements; otherwise not until the key changes.
+ * How soon to ask again: soon while a list failed; every half hour on a trading evening until
+ * both markets show today's announcements and both 注意累計 lists count to today; otherwise not
+ * until the key changes.
  */
 export function noticeRefetchMs(
   notices: TradingNotices | undefined,
   when: { trading: boolean; phase: NoticePhase },
 ): number | false {
   if (!notices) return false
-  if (notices.failed.length > 0) return RETRY_FAILED_MS
-  if (when.trading && when.phase === 'after' && !hasTodaysNotices(notices)) {
+  if (anyListFailed(notices)) return RETRY_FAILED_MS
+  if (
+    when.trading &&
+    when.phase === 'after' &&
+    !(hasTodaysNotices(notices) && hasTodaysWarningLists(notices))
+  ) {
     return AWAIT_PUBLICATION_MS
   }
   return false
+}
+
+/**
+ * Whether both exchanges' 注意累計 lists count to `notices.date`. Neither list takes a date, so
+ * until then the one fetched is yesterday's. TPEx's empty list carries no date (`null`): like a
+ * day with no announcements, that means asking every half hour until midnight.
+ */
+export function hasTodaysWarningLists(notices: TradingNotices): boolean {
+  return (['tse', 'otc'] as const).every((market) =>
+    notices.warningLists.some(
+      (list) => list.market === market && list.failed === undefined && list.date === notices.date,
+    ),
+  )
 }
 
 /**
@@ -74,10 +96,12 @@ const isTaiwanSecurity = (id: InstrumentId) =>
   (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
 /**
- * 注意、處置 flags for the securities on screen: both exchanges' lists (four small requests),
+ * 注意、處置 flags for the securities on screen: both exchanges' attention, disposition and
+ * 注意累計 lists (six small requests),
  * fetched only while `ids` holds a Taiwan security, once per day before the publication time and
  * again after it. `flagsOf(id)` is `undefined` for a security with neither flag;
- * `unavailable` names the markets whose lists failed, whose securities then show nothing.
+ * `unavailable` names the markets whose lists failed, whose securities then show nothing;
+ * `warningsUnavailable` those whose 注意累計 list alone failed.
  */
 export function useTradingFlags(ids: MaybeRefOrGetter<readonly InstrumentId[]>) {
   const calendars = useMarketCalendars()
@@ -98,7 +122,7 @@ export function useTradingFlags(ids: MaybeRefOrGetter<readonly InstrumentId[]>) 
       return fetchTradingNotices(new Date(), calendars.value.tse, signal)
     },
     enabled,
-    staleTime: (q) => (q.state.data?.failed.length ? RETRY_FAILED_MS : DAY_MS),
+    staleTime: (q) => (q.state.data && anyListFailed(q.state.data) ? RETRY_FAILED_MS : DAY_MS),
     // A function, re-evaluated after every fetch; the clock's part (the phase) is in the key.
     refetchInterval: (q) => noticeRefetchMs(q.state.data, when.value),
   })
@@ -115,6 +139,13 @@ export function useTradingFlags(ids: MaybeRefOrGetter<readonly InstrumentId[]>) 
           flags.value?.get(id),
     ),
     unavailable: computed(() => query.data.value?.failed.map((f) => f.market) ?? []),
+    /** Markets whose 注意累計 list alone failed: their attention and dispositions still show. */
+    warningsUnavailable: computed(
+      () =>
+        query.data.value?.warningLists.flatMap((list) =>
+          list.failed === undefined ? [] : [list.market],
+        ) ?? [],
+    ),
     /** The lists could not be fetched and no earlier copy is shown (a failed refetch keeps it). */
     isError: computed(() => query.isError.value && query.data.value === undefined),
   }

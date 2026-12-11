@@ -10,8 +10,17 @@ import { spotIndexOf } from '@tickside/core/domain/futures'
 import { basisLabel } from '@/queries/futures-basis'
 import { useMarketPhases } from '@/queries/market-phase'
 import { quoteGroupOf, useQuotes } from '@/queries/quotes'
+import { useMarketCalendars } from '@/queries/calendars'
+import { useTradingFlags } from '@/queries/trading-notices'
+import {
+  flagsView,
+  leadAndTagWidth,
+  tagRoomFor,
+  type TagRoom,
+} from '@/features/watchlist/trading-flags'
 import { usePinned } from '@/stores/pinned'
 import { extendedView } from '@/ui/extended-hours'
+import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, formatSigned, trendClass } from '@/ui/format'
 import {
   endInstrumentDrag,
@@ -37,6 +46,64 @@ const pinned = usePinned()
 // US extended hours (ADR 0016) as a fourth line, as in the watchlist.
 const { data, errors } = useQuotes(pinned.list, { extended: true })
 const phaseOf = useMarketPhases()
+// 注意、處置: fetched only while a Taiwan security is pinned (the defaults are indices and futures).
+const trading = useTradingFlags(pinned.list)
+const calendars = useMarketCalendars()
+
+// A tile's tag by the room its short name leaves (see `leadAndTagWidth`); the status shows
+// wherever the tag does not. Static strings so Tailwind generates them; not-sr-only resets
+// padding, so it goes on a wrapper, never on the tag.
+const TAG_ROOM: Record<TagRoom, { tag: string; phase: string }> = {
+  64: {
+    tag: 'sr-only @[4rem]/tile:not-sr-only @[4rem]/tile:flex',
+    phase: '@[4rem]/tile:hidden',
+  },
+  72: {
+    tag: 'sr-only @[4.5rem]/tile:not-sr-only @[4.5rem]/tile:flex',
+    phase: '@[4.5rem]/tile:hidden',
+  },
+  80: {
+    tag: 'sr-only @[5rem]/tile:not-sr-only @[5rem]/tile:flex',
+    phase: '@[5rem]/tile:hidden',
+  },
+  88: {
+    tag: 'sr-only @[5.5rem]/tile:not-sr-only @[5.5rem]/tile:flex',
+    phase: '@[5.5rem]/tile:hidden',
+  },
+  96: {
+    tag: 'sr-only @[6rem]/tile:not-sr-only @[6rem]/tile:flex',
+    phase: '@[6rem]/tile:hidden',
+  },
+  104: {
+    tag: 'sr-only @[6.5rem]/tile:not-sr-only @[6.5rem]/tile:flex',
+    phase: '@[6.5rem]/tile:hidden',
+  },
+  112: {
+    tag: 'sr-only @[7rem]/tile:not-sr-only @[7rem]/tile:flex',
+    phase: '@[7rem]/tile:hidden',
+  },
+  120: {
+    tag: 'sr-only @[7.5rem]/tile:not-sr-only @[7.5rem]/tile:flex',
+    phase: '@[7.5rem]/tile:hidden',
+  },
+  128: {
+    tag: 'sr-only @[8rem]/tile:not-sr-only @[8rem]/tile:flex',
+    phase: '@[8rem]/tile:hidden',
+  },
+  136: {
+    tag: 'sr-only @[8.5rem]/tile:not-sr-only @[8.5rem]/tile:flex',
+    phase: '@[8.5rem]/tile:hidden',
+  },
+  144: {
+    tag: 'sr-only @[9rem]/tile:not-sr-only @[9rem]/tile:flex',
+    phase: '@[9rem]/tile:hidden',
+  },
+}
+
+function tileFlags(id: InstrumentId, label: string) {
+  const view = flagsView(trading.flagsOf.value(id), calendars.value.tse)
+  return view && { ...view, room: tagRoomFor(leadAndTagWidth(label, view.primary.text)) }
+}
 
 const tiles = computed(() =>
   pinned.list.value.map((id) => {
@@ -47,6 +114,7 @@ const tiles = computed(() =>
       quote,
       extended: quote ? extendedView(id, quote, new Date()) : null,
       phase: phaseOf.value(id),
+      flags: tileFlags(id, tileLabel(id, quote?.name)),
       failed: !quote && errors.value[quoteGroupOf(id)] != null,
     }
   }),
@@ -156,13 +224,15 @@ function tileTitle(tile: {
   quote?: Quote
   extended: { hint: string } | null
   phase: { label: string }
+  flags: { hint: string } | null
 }) {
   const { id, quote } = tile
   const figures = quote
     ? ` ${formatPriceOf(id, quote.price)} ${formatChangeOf(id, change(quote), quote.prevClose)}（${formatPercent(changeRatio(quote))}）`
     : ''
   const extended = tile.extended ? `\n${tile.extended.hint}` : ''
-  return `${tile.label}${figures} · ${tile.phase.label}${basisLine(id, quote)}${extended}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
+  const flags = tile.flags ? `\n${tile.flags.hint}` : ''
+  return `${tile.label}${figures} · ${tile.phase.label}${basisLine(id, quote)}${extended}${flags}\n點一下開啟 · 拖曳調整順序 · 右鍵更多選項`
 }
 
 /**
@@ -192,7 +262,7 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
 
 <template>
   <!-- Hairlines between tiles come from the 1px grid gap. -->
-  <section v-if="tiles.length > 0" class="@container border-b" aria-label="置頂">
+  <section v-if="tiles.length > 0" class="@container/strip border-b" aria-label="置頂">
     <div
       class="grid gap-px bg-border"
       :class="COLUMNS[tiles.length]"
@@ -205,7 +275,7 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
         draggable="true"
         :class="[
           // Left 12 px keeps the text on the app's left edge; right 8 px leaves the price room.
-          'relative min-w-0 bg-background py-2 pr-2 pl-3 text-left transition-colors hover:bg-accent',
+          '@container/tile relative min-w-0 bg-background py-2 pr-2 pl-3 text-left transition-colors hover:bg-accent',
           dragFrom === index && 'opacity-50',
         ]"
         :title="tileTitle(tile)"
@@ -224,9 +294,19 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
         />
         <div class="flex items-baseline justify-between gap-1 text-2xs">
           <span class="truncate font-medium text-muted-foreground">{{ tile.label }}</span>
+          <!-- 注意、處置 takes the market status's place: a narrow tile has room for the name and
+               one of them, and the status is the same as the index tiles' (the hover has it).
+               Where the name and the tag do not fit (注意累計 in four columns of a popup), the
+               status comes back and the tag is left to the hover and screen readers. -->
+          <span v-if="tile.flags" :class="['shrink-0 self-center', TAG_ROOM[tile.flags.room].tag]">
+            <FlagTag :tag="tile.flags.primary" />
+          </span>
           <span
             class="shrink-0"
-            :class="tile.phase.trading ? 'text-muted-foreground' : 'text-subtle-foreground'"
+            :class="[
+              tile.phase.trading ? 'text-muted-foreground' : 'text-subtle-foreground',
+              tile.flags && TAG_ROOM[tile.flags.room].phase,
+            ]"
           >
             {{ tile.phase.label }}
           </span>
@@ -237,7 +317,7 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
           </div>
           <div class="truncate text-xs" :class="trendClass(change(tile.quote))">
             {{ formatPercent(changeRatio(tile.quote)) }}
-            <span class="hidden @[36rem]:inline">
+            <span class="hidden @[36rem]/strip:inline">
               {{ formatChangeOf(tile.id, change(tile.quote), tile.quote.prevClose) }}
             </span>
           </div>

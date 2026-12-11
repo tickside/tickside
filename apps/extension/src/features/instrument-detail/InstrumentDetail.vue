@@ -10,6 +10,7 @@ import { spreadPeersOf } from '@tickside/core/domain/futures'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import { change, changeRatio } from '@tickside/core/domain/quote'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { useMarketCalendars } from '@/queries/calendars'
 import { describeFailure } from '@/queries/errors'
 import { useQuoteExtras } from '@/queries/fundamentals'
@@ -54,7 +55,12 @@ import ZoneTabRow from './ZoneTabRow.vue'
  * screen (header and tab rows folded away). The tabs are remembered per kind, per device.
  */
 const props = defineProps<{ instrumentId: InstrumentId }>()
-const emit = defineEmits<{ back: []; editAlert: [alertId?: string]; allAlerts: [] }>()
+const emit = defineEmits<{
+  back: []
+  editAlert: [alertId?: string]
+  allAlerts: []
+  openGroup: [group: StockGroup]
+}>()
 
 const ui = useUi()
 const kind = computed(() => detailKindOf(props.instrumentId))
@@ -163,6 +169,7 @@ const flags = computed(() =>
 const flagsUnknown = computed(() =>
   unknownNote(
     unknownMarkets([props.instrumentId], trading.unavailable.value, trading.isError.value),
+    unknownMarkets([props.instrumentId], trading.warningsUnavailable.value, false),
   ),
 )
 const flagsOpen = ref(false)
@@ -253,8 +260,10 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
               >+{{ flags.tags.length - 1 }}</span
             >
           </button>
+          <!-- Beside the tags too: a 注意累計 list can fail while the market's other lists
+               arrived. -->
           <span
-            v-else-if="flagsUnknown"
+            v-if="flagsUnknown"
             class="flex shrink-0 items-center"
             role="img"
             :aria-label="flagsUnknown"
@@ -371,6 +380,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           :figures="figures"
           :summary="summary"
           @update:sub="upperSub = $event"
+          @open-group="emit('openGroup', $event)"
         />
       </TabsContent>
     </TabsRoot>

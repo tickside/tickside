@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import {
+  fetchYahooConceptsOf,
   fetchYahooGroupConstituents,
   fetchYahooSectorConstituents,
   fetchYahooSectorQuotes,
   fetchYahooTopConcepts,
 } from '@tickside/core/data/sources/yahoo/sectors'
+import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { sectorsOf, type Sector } from '@tickside/core/domain/sectors'
 import type { StockGroup } from '@tickside/core/domain/stock-groups'
 
@@ -14,6 +16,7 @@ import { usePollWhileOpen } from './poll'
 
 const SECTOR_POLL_MS = 15_000
 const CONSTITUENT_POLL_MS = 30_000
+const CONCEPTS_POLL_MS = 60_000
 
 /** All sector indices of one market in a single request, every 15 s during the session. */
 export function useSectorQuotes(market: MaybeRefOrGetter<'tse' | 'otc'>) {
@@ -50,6 +53,22 @@ export function useGroupConstituents(group: MaybeRefOrGetter<StockGroup>) {
     }),
     queryFn: ({ signal }) => fetchYahooGroupConstituents(toValue(group), signal),
     staleTime: CONSTITUENT_POLL_MS,
+    refetchInterval,
+  })
+}
+
+/**
+ * The concepts a listed or OTC stock is in: Yahoo's five with today's best change, so possibly
+ * not all of them (`complete`). One small request while 基本〔公司〕 is shown; the changes and
+ * which five move during the session, so every 60 s then. Not persisted: a stale ranking would
+ * read as today's.
+ */
+export function useConceptsOf(id: MaybeRefOrGetter<InstrumentId>) {
+  const refetchInterval = usePollWhileOpen(CONCEPTS_POLL_MS, ['tse', 'otc'])
+  return useQuery({
+    queryKey: computed(() => ['concepts-of', toValue(id)] as const),
+    queryFn: ({ signal }) => fetchYahooConceptsOf(toValue(id), signal),
+    staleTime: CONCEPTS_POLL_MS,
     refetchInterval,
   })
 }

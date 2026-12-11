@@ -27,7 +27,13 @@ import {
 import type { ColumnDef } from './columns'
 import { dropIntoGroup } from './actions'
 import { nextSort } from './sort'
-import type { FlagsView } from './trading-flags'
+import {
+  glyphWidth,
+  leadAndTagWidth,
+  tagRoomFor,
+  type FlagsView,
+  type TagRoom,
+} from './trading-flags'
 import WatchlistCell from './WatchlistCell.vue'
 
 // Loaded on the first right-click or ⋯ (reka's menu is already in a shared lazy chunk).
@@ -75,6 +81,31 @@ const rows = computed(() =>
     }
   }),
 )
+
+/** A row's notices for its hover, ending with the status a narrow cell hides beside the tag. */
+function flagHint(row: { id: InstrumentId; status: string | null }): string | undefined {
+  const hint = props.flags?.[row.id]?.hint
+  return hint && row.status ? `${hint}\n${row.status}` : hint
+}
+
+// The tag's wrapper by the width it needs (see `leadAndTagWidth`); static strings for Tailwind.
+// not-sr-only resets padding, so it goes on the wrapper, never on the tag.
+const TAG_ROOM: Record<TagRoom, string> = {
+  64: 'sr-only @[4rem]/name:not-sr-only @[4rem]/name:flex',
+  72: 'sr-only @[4.5rem]/name:not-sr-only @[4.5rem]/name:flex',
+  80: 'sr-only @[5rem]/name:not-sr-only @[5rem]/name:flex',
+  88: 'sr-only @[5.5rem]/name:not-sr-only @[5.5rem]/name:flex',
+  96: 'sr-only @[6rem]/name:not-sr-only @[6rem]/name:flex',
+  104: 'sr-only @[6.5rem]/name:not-sr-only @[6.5rem]/name:flex',
+  112: 'sr-only @[7rem]/name:not-sr-only @[7rem]/name:flex',
+  120: 'sr-only @[7.5rem]/name:not-sr-only @[7.5rem]/name:flex',
+  128: 'sr-only @[8rem]/name:not-sr-only @[8rem]/name:flex',
+  136: 'sr-only @[8.5rem]/name:not-sr-only @[8.5rem]/name:flex',
+  144: 'sr-only @[9rem]/name:not-sr-only @[9rem]/name:flex',
+}
+
+const statusRoom = (code: string, tag: string, status: string) =>
+  TAG_ROOM[tagRoomFor(leadAndTagWidth(code, tag, 6) + 6 + glyphWidth(status))]
 
 const menu = shallowRef<{
   id: InstrumentId
@@ -269,7 +300,7 @@ const indicator = computed(() => {
             <div class="truncate text-sm font-medium">{{ row.name }}</div>
             <div
               class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
-              :title="row.extended?.hint"
+              :title="row.extended?.hint ?? flagHint(row)"
             >
               <!-- Beside an extended trade the code gives way first in a narrow name cell: the
                    name above still says which stock it is. -->
@@ -279,17 +310,27 @@ const indicator = computed(() => {
               <!-- 注意、處置 right after the code, ahead of the status. One tag fits: a
                    disposition outranks attention; the hover and the detail page's header
                    have every notice. -->
-              <FlagTag
+              <!-- Where the code and the tag do not both fit (a six-character code beside
+                   注意累計 in a 320 px panel), the tag gives way, never the code; the line's
+                   hover keeps it. -->
+              <span
                 v-if="flags?.[row.id]"
-                :tag="flags[row.id]!.primary"
-                :title="row.status ? `${flags[row.id]!.hint}\n${row.status}` : flags[row.id]!.hint"
-              />
-              <!-- Beside a tag in a narrow name cell (a 320 px panel) the status gives way
-                   rather than be cut mid-word; the tag's hover ends with it. -->
+                class="shrink-0"
+                :class="
+                  TAG_ROOM[tagRoomFor(leadAndTagWidth(row.code, flags[row.id]!.primary.text, 6))]
+                "
+              >
+                <FlagTag :tag="flags[row.id]!.primary" :title="flagHint(row)" />
+              </span>
+              <!-- Beside a tag, the status shows only where the code, the tag and the status all
+                   fit (a 320 px panel has room for the first two); the tag's hover ends with it.
+                   The inner span keeps it on one line: not-sr-only resets white-space. -->
               <span
                 v-if="row.status && !row.extended"
-                :class="flags?.[row.id] && 'sr-only @[6rem]/name:not-sr-only'"
-                >{{ row.status }}</span
+                :class="
+                  flags?.[row.id] && statusRoom(row.code, flags[row.id]!.primary.text, row.status)
+                "
+                ><span class="whitespace-nowrap">{{ row.status }}</span></span
               >
               <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
                    move is what the line is for. -->

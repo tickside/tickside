@@ -4,8 +4,18 @@ import { computed, defineAsyncComponent, shallowRef } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { addToGroup, removeFromGroup } from '@/features/watchlist/actions'
+import {
+  flagsView,
+  leadAndTagWidth,
+  tagRoomFor,
+  type FlagsView,
+  type TagRoom,
+} from '@/features/watchlist/trading-flags'
+import { useMarketCalendars } from '@/queries/calendars'
+import { useTradingFlags } from '@/queries/trading-notices'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 
 export interface QuoteRow {
@@ -29,7 +39,8 @@ export interface QuoteRow {
  * Market lists (rankings, sector constituents) in the watchlist's row anatomy: name and code,
  * price, change, one optional extra column. Hover or focus shows ＋, which adds the stock to (or
  * removes it from) the current group; a right-click on the row opens the membership menu to
- * pick another group, which then becomes the current one.
+ * pick another group, which then becomes the current one. 注意、處置 tags follow the code, as in
+ * the watchlist (one list a day, shared with every other screen).
  */
 const props = defineProps<{
   rows: readonly QuoteRow[]
@@ -37,6 +48,17 @@ const props = defineProps<{
   numbered?: boolean
 }>()
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
+
+const trading = useTradingFlags(() => props.rows.map((row) => row.id))
+const calendars = useMarketCalendars()
+const flags = computed(() => {
+  const result = new Map<InstrumentId, FlagsView>()
+  for (const row of props.rows) {
+    const view = flagsView(trading.flagsOf.value(row.id), calendars.value.tse)
+    if (view) result.set(row.id, view)
+  }
+  return result
+})
 
 const watchlist = useWatchlist()
 const inGroup = computed(() => new Set(watchlist.activeGroup.value?.items ?? []))
@@ -101,19 +123,38 @@ function opened(row: QuoteRow) {
 }
 
 const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
+
+// Where the code and a tag do not both fit in the name cell, the tag gives way (screen readers and
+// the code line's hover keep it). On a wrapper: not-sr-only resets padding, which would squeeze
+// the tag itself. Static strings, so Tailwind generates them.
+const TAG_ROOM: Record<TagRoom, string> = {
+  64: 'sr-only @[4rem]/name:not-sr-only @[4rem]/name:flex',
+  72: 'sr-only @[4.5rem]/name:not-sr-only @[4.5rem]/name:flex',
+  80: 'sr-only @[5rem]/name:not-sr-only @[5rem]/name:flex',
+  88: 'sr-only @[5.5rem]/name:not-sr-only @[5.5rem]/name:flex',
+  96: 'sr-only @[6rem]/name:not-sr-only @[6rem]/name:flex',
+  104: 'sr-only @[6.5rem]/name:not-sr-only @[6.5rem]/name:flex',
+  112: 'sr-only @[7rem]/name:not-sr-only @[7rem]/name:flex',
+  120: 'sr-only @[7.5rem]/name:not-sr-only @[7.5rem]/name:flex',
+  128: 'sr-only @[8rem]/name:not-sr-only @[8rem]/name:flex',
+  136: 'sr-only @[8.5rem]/name:not-sr-only @[8.5rem]/name:flex',
+  144: 'sr-only @[9rem]/name:not-sr-only @[9rem]/name:flex',
+}
+const tagRoom = (id: InstrumentId, text: string) =>
+  TAG_ROOM[tagRoomFor(leadAndTagWidth(code(id), text))]
 const previousClose = (row: QuoteRow) =>
   row.price !== null && row.change !== null ? row.price - row.change : (row.price ?? 0)
 </script>
 
 <template>
-  <div role="table" class="@container">
+  <div role="table" class="@container/list">
     <div
       role="row"
       class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
     >
       <div v-if="numbered" class="w-5 shrink-0" />
       <div role="columnheader" class="min-w-0 flex-1">名稱</div>
-      <div role="columnheader" class="w-16 shrink-0 text-right @[22rem]:w-20">成交</div>
+      <div role="columnheader" class="w-16 shrink-0 text-right @[22rem]/list:w-20">成交</div>
       <div role="columnheader" class="w-16 shrink-0 text-right">漲跌</div>
       <div v-if="extraLabel" role="columnheader" class="w-16 shrink-0 text-right">
         {{ extraLabel }}
@@ -139,21 +180,43 @@ const previousClose = (row: QuoteRow) =>
         >
           {{ index + 1 }}
         </div>
-        <div role="cell" class="relative min-w-0 flex-1">
+        <div role="cell" class="@container/name relative min-w-0 flex-1">
           <div class="truncate text-sm font-medium">{{ row.name }}</div>
           <div
             class="flex items-center gap-1 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+            :title="flags.get(row.id)?.hint"
           >
             {{ code(row.id) }}
-            <!-- Words need room; below 22rem the price's outline (and its title) carries it. -->
-            <span v-if="opened(row)" class="hidden @[22rem]:inline" :class="opened(row)!.tone">{{
-              opened(row)!.label
-            }}</span>
-            <!-- The market note is the first to go: beside an opened limit it needs a wide panel. -->
+            <!-- 注意、處置 right after the code, as in the watchlist: one tag, the hover has all.
+                 Where the code and the tag do not both fit (a 320 px ranking), the tag gives way
+                 and the code stays: a truncated name (元大…) needs it. -->
+            <span
+              v-if="flags.get(row.id)"
+              class="shrink-0"
+              :class="tagRoom(row.id, flags.get(row.id)!.primary.text)"
+            >
+              <FlagTag :tag="flags.get(row.id)!.primary" :title="flags.get(row.id)!.hint" />
+            </span>
+            <!-- Words need room; below 22rem (32rem beside a tag) the price's outline and its
+                 title carry it. -->
+            <span
+              v-if="opened(row)"
+              :class="[
+                'hidden',
+                flags.has(row.id) ? '@[32rem]/list:inline' : '@[22rem]/list:inline',
+                opened(row)!.tone,
+              ]"
+              >{{ opened(row)!.label }}</span
+            >
+            <!-- The market note is the first to go: beside a tag or an opened limit it needs a
+                 wide panel. -->
             <span
               v-if="row.note"
               :class="
-                cn('hidden min-w-0 truncate', opened(row) ? '@[32rem]:block' : '@[22rem]:block')
+                cn(
+                  'hidden min-w-0 truncate',
+                  opened(row) || flags.has(row.id) ? '@[32rem]/list:block' : '@[22rem]/list:block',
+                )
               "
               >{{ row.note }}</span
             >
@@ -184,7 +247,7 @@ const previousClose = (row: QuoteRow) =>
             <Plus v-else class="size-3.5" />
           </button>
         </div>
-        <div role="cell" class="w-16 shrink-0 text-right @[22rem]:w-20">
+        <div role="cell" class="w-16 shrink-0 text-right @[22rem]/list:w-20">
           <span
             :class="
               cn(

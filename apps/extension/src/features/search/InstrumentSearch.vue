@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Plus, Search, X } from '@lucide/vue'
+import { Check, ChevronRight, Plus, Search, X } from '@lucide/vue'
 import { refDebounced } from '@vueuse/core'
 import {
   ComboboxAnchor,
@@ -10,7 +10,7 @@ import {
   ComboboxRoot,
   ComboboxViewport,
 } from 'reka-ui'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 
 import {
   mergeSearchResults,
@@ -19,11 +19,19 @@ import {
 } from '@tickside/core/domain/directory'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
+import type { StockGroup, StockGroupKind } from '@tickside/core/domain/stock-groups'
+import { GROUP_NOUN } from '@/features/market/group-summary'
 import { addToGroup, removeFromGroup } from '@/features/watchlist/actions'
+import { flagsView } from '@/features/watchlist/trading-flags'
+import { useMarketCalendars } from '@/queries/calendars'
 import { useLocalDirectory, useUsSearch } from '@/queries/directory'
+import { useTradingFlags } from '@/queries/trading-notices'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import { FlagTag } from '@/ui/flag-tag'
 import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
+
+import { groupOfValue, groupValue, matchGroups, searchRows } from './search-rows'
 
 /**
  * Global search, the same on every page:
@@ -32,9 +40,11 @@ import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
  *   Shift+Enter does the same for the highlighted row.
  * - The footer switches the current group: the same one the watchlist shows and every quick ＋
  *   in the app adds to (one "current group" everywhere).
+ * - Concept, business-group and electronics-industry names are found too; choosing one opens its
+ *   constituents (the names load when the box is first focused, not with it).
  * - The list closes on Esc, on a click outside, and when the box is emptied.
  */
-const emit = defineEmits<{ open: [id: InstrumentId]; blur: [] }>()
+const emit = defineEmits<{ open: [id: InstrumentId]; openGroup: [group: StockGroup]; blur: [] }>()
 
 const term = ref('')
 const debounced = refDebounced(term, 250)
@@ -50,13 +60,59 @@ const results = computed(() =>
     ? mergeSearchResults(directory.data.value ?? [], us.data.value ?? [], term.value)
     : [],
 )
-const loading = computed(() => directory.isFetching.value || us.isFetching.value)
 
 const isOpen = ref(false)
 const open = computed({
   get: () => isOpen.value && active.value,
   set: (value: boolean) => (isOpen.value = value),
 })
+
+// The 201 group names (~1.9 KB gzip) load when the box is focused, so the first load never has
+// them. Not on the first keystroke: groups arriving after the list would slide in above the
+// highlighted row, and Enter would open something other than the first row.
+const groupNames = shallowRef<Readonly<Record<StockGroupKind, readonly string[]>> | null>(null)
+watch(
+  () => isOpen.value || active.value,
+  (on) => {
+    if (on && !groupNames.value)
+      void import('@tickside/core/domain/stock-groups').then(
+        (module) => (groupNames.value = module.STOCK_GROUP_NAMES),
+      )
+  },
+  { immediate: true },
+)
+
+// 注意、處置 on the results (the day's lists are shared with every other screen).
+const trading = useTradingFlags(() => results.value.map((entry) => entry.id))
+const calendars = useMarketCalendars()
+
+const view = computed(() =>
+  searchRows(
+    results.value,
+    active.value && groupNames.value ? matchGroups(groupNames.value, term.value) : [],
+    term.value,
+  ).map((row) =>
+    row.type === 'group'
+      ? { key: groupValue(row.group), group: row.group }
+      : {
+          key: row.entry.id,
+          entry: row.entry,
+          flags: flagsView(trading.flagsOf.value(row.entry.id), calendars.value.tse),
+        },
+  ),
+)
+const loading = computed(() => directory.isFetching.value || us.isFetching.value)
+
+// reka highlights the first row only when the list goes from empty to filled. Rows arriving above
+// the highlighted one (the directory after the group names, a US ticker after the debounce) would
+// leave Enter on a row that is no longer first: 台積電 would open the concept, not the stock.
+const root = ref<{ highlightFirstItem?: () => void }>()
+watch(
+  () => view.value[0]?.key,
+  (first) => {
+    if (first) void nextTick(() => root.value?.highlightFirstItem?.())
+  },
+)
 
 const groups = computed(() => watchlist.groups.value ?? [])
 const target = computed(() => watchlist.activeGroup.value)
@@ -76,10 +132,12 @@ function close() {
   ;(input.value?.$el as HTMLInputElement | undefined)?.blur()
 }
 
-function openResult(id: InstrumentId | undefined) {
-  if (!id) return
+function openResult(value: string | undefined) {
+  if (!value) return
+  const group = groupOfValue(value)
   close()
-  emit('open', id)
+  if (group) emit('openGroup', group)
+  else emit('open', value as InstrumentId)
 }
 
 defineExpose({
@@ -125,6 +183,7 @@ function onEscape(event: KeyboardEvent) {
 
 <template>
   <ComboboxRoot
+    ref="root"
     v-model:open="open"
     :model-value="undefined"
     :ignore-filter="true"
@@ -132,7 +191,7 @@ function onEscape(event: KeyboardEvent) {
     :reset-search-term-on-select="false"
     :open-on-focus="true"
     class="relative"
-    @update:model-value="openResult($event as InstrumentId | undefined)"
+    @update:model-value="openResult($event as string | undefined)"
     @highlight="onHighlight"
   >
     <!-- Capture phase: reka's Enter handler is on the input itself, so only stopping the event
@@ -173,43 +232,63 @@ function onEscape(event: KeyboardEvent) {
         <ComboboxEmpty class="px-2 py-3 text-center text-xs text-muted-foreground">
           {{ loading ? '搜尋中…' : '找不到符合的商品' }}
         </ComboboxEmpty>
-        <ComboboxItem
-          v-for="entry in results"
-          :key="entry.id"
-          :value="entry.id"
-          class="group flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent-raised"
-        >
-          <span class="w-16 shrink-0 font-medium">{{ entry.code }}</span>
-          <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-          <span class="shrink-0 text-2xs text-subtle-foreground">
-            {{ MARKETS[venueOf(entry.id)].label }}
-          </span>
-          <button
-            type="button"
-            tabindex="-1"
-            :aria-label="
-              inTarget.has(entry.id)
-                ? `把 ${entry.name} 移出「${target?.name}」`
-                : `把 ${entry.name} 加入「${target?.name}」`
-            "
-            :title="
-              inTarget.has(entry.id)
-                ? `移出「${target?.name}」`
-                : `加入「${target?.name}」（Shift+Enter）`
-            "
-            :class="
-              cn(
-                'grid size-7 shrink-0 place-items-center rounded-md hover:bg-background hover:text-foreground',
-                inTarget.has(entry.id) ? 'text-primary' : 'text-muted-foreground',
-              )
-            "
-            @mousedown.prevent
-            @click.stop="toggle(entry)"
+        <template v-for="row in view" :key="row.key">
+          <!-- A group: its kind where a code goes, › where ＋ goes (it opens; nothing to add). -->
+          <ComboboxItem
+            v-if="row.group"
+            :value="row.key"
+            class="flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent-raised"
+            :title="`打開${GROUP_NOUN[row.group.kind]}「${row.group.name}」的成分股`"
           >
-            <Check v-if="inTarget.has(entry.id)" class="size-3.5" />
-            <Plus v-else class="size-3.5" />
-          </button>
-        </ComboboxItem>
+            <span class="w-16 shrink-0 text-muted-foreground">{{
+              GROUP_NOUN[row.group.kind]
+            }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ row.group.name }}</span>
+            <span class="grid size-7 shrink-0 place-items-center text-subtle-foreground">
+              <ChevronRight class="size-3.5" aria-hidden="true" />
+            </span>
+          </ComboboxItem>
+          <ComboboxItem
+            v-else-if="row.entry"
+            :value="row.entry.id"
+            class="group flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent-raised"
+          >
+            <span class="w-16 shrink-0 font-medium">{{ row.entry.code }}</span>
+            <!-- 注意、處置 after the name, which truncates first. -->
+            <span class="flex min-w-0 flex-1 items-center gap-1.5">
+              <span class="truncate">{{ row.entry.name }}</span>
+              <FlagTag v-if="row.flags" :tag="row.flags.primary" :title="row.flags.hint" />
+            </span>
+            <span class="shrink-0 text-2xs text-subtle-foreground">
+              {{ MARKETS[venueOf(row.entry.id)].label }}
+            </span>
+            <button
+              type="button"
+              tabindex="-1"
+              :aria-label="
+                inTarget.has(row.entry.id)
+                  ? `把 ${row.entry.name} 移出「${target?.name}」`
+                  : `把 ${row.entry.name} 加入「${target?.name}」`
+              "
+              :title="
+                inTarget.has(row.entry.id)
+                  ? `移出「${target?.name}」`
+                  : `加入「${target?.name}」（Shift+Enter）`
+              "
+              :class="
+                cn(
+                  'grid size-7 shrink-0 place-items-center rounded-md hover:bg-background hover:text-foreground',
+                  inTarget.has(row.entry.id) ? 'text-primary' : 'text-muted-foreground',
+                )
+              "
+              @mousedown.prevent
+              @click.stop="toggle(row.entry)"
+            >
+              <Check v-if="inTarget.has(row.entry.id)" class="size-3.5" />
+              <Plus v-else class="size-3.5" />
+            </button>
+          </ComboboxItem>
+        </template>
       </ComboboxViewport>
       <!-- Current group. mousedown is prevented so the input keeps focus and the list stays open. -->
       <div

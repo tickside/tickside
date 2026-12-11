@@ -1,5 +1,4 @@
 import { limitState } from '@tickside/core/compute/quote-metrics'
-import type { GroupBreadth } from '@tickside/core/compute/group-breadth'
 import { venueOf } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
 import { change, changeRatio, type Quote } from '@tickside/core/domain/quote'
@@ -32,13 +31,6 @@ export const SECTOR_VIEWS: readonly { id: SectorView; label: string; hint: strin
     hint: '電子產業細分（Yahoo 股市的分類，上市櫃合併），比電子類股指數分得細',
   },
 ]
-
-/** The group kinds' nouns, as the page writes them (「篩選 101 個概念」「概念股 · 32 檔」). */
-export const GROUP_NOUN: Record<StockGroupKind, string> = {
-  concept: '概念',
-  conglomerate: '集團',
-  electronics: '電子產業',
-}
 
 /** The stored view: a group kind, else the shared market choice (排行's 全部 shows 上市). */
 export function sectorViewOf(kind: string | null, twMarket: string | null): SectorView {
@@ -131,15 +123,3 @@ export function constituentRows(quotes: readonly Quote[], withMarket: boolean): 
     })
     .toSorted((a, b) => (b.changeRatio ?? -Infinity) - (a.changeRatio ?? -Infinity))
 }
-
-/** Widths of the up / flat / down bar; all zero when nothing traded. */
-export function breadthParts(breadth: GroupBreadth): { up: string; flat: string; down: string } {
-  const total = breadth.up + breadth.flat + breadth.down
-  const share = (n: number) => `${total === 0 ? 0 : (n / total) * 100}%`
-  return { up: share(breadth.up), flat: share(breadth.flat), down: share(breadth.down) }
-}
-
-export const MEAN_HINT =
-  '成分股漲跌幅的簡單平均：每檔權重相同，不是指數，大型股和小型股一樣重。還沒有成交的不算'
-export const MEDIAN_HINT =
-  '成分股漲跌幅排在中間的那一檔（偶數檔時取中間兩檔的平均），不受少數大漲大跌的股票影響。還沒有成交的不算'

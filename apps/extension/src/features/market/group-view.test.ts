@@ -6,7 +6,6 @@ import type { Quote } from '@tickside/core/domain/quote'
 import { STOCK_GROUP_NAMES } from '@tickside/core/domain/stock-groups'
 
 import {
-  breadthParts,
   gridFillers,
   constituentRows,
   groupList,
@@ -141,26 +140,6 @@ describe('constituentRows', () => {
     expect(rows.filter((r) => r.limitDown)).toHaveLength(breadth.limitDown)
     expect(rows.filter((r) => r.limitUp)).toHaveLength(breadth.limitUp)
     expect(rows.every((r) => r.note === undefined)).toBe(true)
-  })
-})
-
-describe('breadthParts', () => {
-  it('splits the bar by the traded counts', () => {
-    const breadth = groupBreadth([
-      quote('tse:1101', 101),
-      quote('tse:1102', 100),
-      quote('tse:1103', 99),
-      quote('tse:1104', 98),
-    ])
-    expect(breadthParts(breadth)).toEqual({ up: '25%', flat: '25%', down: '50%' })
-  })
-
-  it('draws nothing when nothing traded', () => {
-    expect(breadthParts(groupBreadth([quote('tse:1101', null)]))).toEqual({
-      up: '0%',
-      flat: '0%',
-      down: '0%',
-    })
   })
 })
 

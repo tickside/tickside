@@ -22,6 +22,7 @@ import { InstrumentSearch } from '@/features/search'
 import { GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import {
   watchHandoff,
@@ -66,6 +67,7 @@ const nav = createNavigation()
 const top = nav.top
 
 const openInstrument = (id: InstrumentId) => nav.push({ kind: 'instrument', id })
+const openGroup = (group: StockGroup) => nav.push({ kind: 'group', group })
 function selectSection(id: SectionId) {
   nav.reset()
   ui.set('section', id)
@@ -167,7 +169,12 @@ const statusText = computed(() => {
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
     <header v-if="showSearch" class="shrink-0 px-3 pt-3 pb-2">
-      <InstrumentSearch ref="search" @open="openInstrument" @blur="searchOpen = false" />
+      <InstrumentSearch
+        ref="search"
+        @open="openInstrument"
+        @open-group="openGroup"
+        @blur="searchOpen = false"
+      />
     </header>
     <div class="relative min-h-0 flex-1">
       <main ref="main" class="h-full overflow-y-auto">
@@ -178,6 +185,7 @@ const statusText = computed(() => {
           @back="nav.back()"
           @edit-alert="editAlert($event, $event ? undefined : top.id)"
           @all-alerts="openAlerts"
+          @open-group="openGroup"
         />
         <SectorPage
           v-else-if="top?.kind === 'sector'"
@@ -228,7 +236,7 @@ const statusText = computed(() => {
           <SectorsPanel
             v-else-if="section === 'sectors'"
             @select="nav.push({ kind: 'sector', sector: $event })"
-            @select-group="nav.push({ kind: 'group', group: $event })"
+            @select-group="openGroup"
           />
           <RankingsPanel v-else @open="openInstrument" />
         </template>

@@ -14,7 +14,8 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 
 import GroupBreadthStrip from './GroupBreadthStrip.vue'
-import { constituentRows, MEAN_HINT } from './group-view'
+import { constituentRows } from './group-view'
+import { MEAN_HINT } from './group-summary'
 import QuoteRows from './QuoteRows.vue'
 
 /**
