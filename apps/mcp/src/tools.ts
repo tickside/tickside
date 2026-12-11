@@ -319,7 +319,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_sector_constituents',
     {
       title: '類股、概念股、集團股成分',
-      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃（market 只用於類股）。`,
+      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。`,
       inputSchema: {
         kind: z
           .enum(['sector', 'concept', 'conglomerate', 'electronics'])

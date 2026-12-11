@@ -8,6 +8,7 @@ import { STOCK_GROUP_NAMES } from '../../../domain/stock-groups'
 
 import ranks from '../../../../tests/fixtures/yahoo/category-ranks-concept.json'
 import cement from '../../../../tests/fixtures/yahoo/class-quotes-cement.json'
+import newListings from '../../../../tests/fixtures/yahoo/class-quotes-concept-new-listings.json'
 import tsmcGroup from '../../../../tests/fixtures/yahoo/class-quotes-group-tsmc.json'
 import sectorQuotes from '../../../../tests/fixtures/yahoo/stock-list-sectors.json'
 import {
@@ -75,6 +76,15 @@ describe('group constituents (getClassQuotes by label and name)', () => {
       'tse:6789',
     ])
     expect(quotes[0]).toMatchObject({ name: '台積電', prevClose: expect.any(Number) })
+  })
+
+  it('leaves out emerging-market (興櫃) members, whose .TWO symbols would read as OTC', () => {
+    // 新掛牌 at 11:58: 16 members, 5 of them on Yahoo's OES exchange.
+    const quotes = normalizeClassQuotes(classQuotesSchema.parse(newListings).list)
+    expect(quotes).toHaveLength(11)
+    expect(quotes.map((q) => q.id)).not.toContain('otc:5235')
+    expect(quotes.map((q) => q.id)).toContain('otc:2249')
+    expect(quotes.map((q) => q.id)).toContain('tse:6467')
   })
 
   it('asks with the label, the name encoded, and pages until nextOffset is null', async () => {

@@ -23,7 +23,7 @@ const orderLevelSchema = z.object({
   askVol: z.optional(z.nullable(z.number())),
 })
 
-const stockSchema = z.object({
+export const stockListRowSchema = z.object({
   symbol: z.string(),
   symbolName: z.optional(z.nullable(z.string())),
   price: yahooNumber,
@@ -38,7 +38,7 @@ const stockSchema = z.object({
   orderbook: z.optional(z.nullable(z.array(orderLevelSchema))),
 })
 
-export const stockListResponseSchema = z.array(stockSchema)
+export const stockListResponseSchema = z.array(stockListRowSchema)
 
 export type StockListResponse = z.infer<typeof stockListResponseSchema>
 

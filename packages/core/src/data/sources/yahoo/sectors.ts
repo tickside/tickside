@@ -12,7 +12,7 @@ import {
 import { SourceError } from '../../http/errors'
 import { parseJson, requestJson, requestText } from '../../http/request'
 import { rawNumber, YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter, yahooNumber } from './client'
-import { normalizeStockList, stockListResponseSchema } from './stock-list'
+import { normalizeStockList, stockListRowSchema } from './stock-list'
 
 export interface SectorQuote {
   symbol: string
@@ -74,8 +74,11 @@ export async function fetchYahooSectorQuotes(
 
 // getClassQuotes: constituents of a sector as stockList rows, 30 per page (verified 2026-12-04;
 // a larger `limit` is ignored). Not referenced by Yahoo's own page script; found by naming.
+const classRowSchema = z.extend(stockListRowSchema, {
+  exchange: z.optional(z.nullable(z.string())),
+})
 const classQuotesSchema = z.object({
-  list: stockListResponseSchema,
+  list: z.array(classRowSchema),
   pagination: z.optional(
     z.nullable(z.object({ nextOffset: z.optional(z.nullable(z.union([z.string(), z.number()]))) })),
   ),
@@ -84,18 +87,27 @@ export { classQuotesSchema }
 
 const MAX_PAGES = 10
 
-export function normalizeClassQuotes(rows: z.infer<typeof stockListResponseSchema>): Quote[] {
+/** Yahoo's exchange for the emerging stock market (興櫃); its symbols end in `.TWO` too. */
+const EMERGING = 'OES'
+
+/**
+ * Listed and OTC members as quotes. Emerging-market (興櫃) members are dropped: their `.TWO`
+ * symbols would read as OTC ids, and they have no price limits and trade in odd share counts
+ * (data-sources §8.2.2). Groups have a few (AI人工智慧 5 of 62); sectors none.
+ */
+export function normalizeClassQuotes(rows: z.infer<typeof classQuotesSchema>['list']): Quote[] {
+  const listed = rows.filter((row) => row.exchange !== EMERGING)
   const lookup = new Map<string, InstrumentId>()
-  for (const row of rows) {
+  for (const row of listed) {
     const id = fromYahooTwSymbol(row.symbol)
     if (id) lookup.set(row.symbol, id)
   }
-  return Object.values(normalizeStockList(rows, lookup))
+  return Object.values(normalizeStockList(listed, lookup))
 }
 
 /** Every page of a `getClassQuotes` query (up to 300 securities), with full quotes. */
 async function fetchClassQuotes(query: string, signal?: AbortSignal): Promise<Quote[]> {
-  const rows: z.infer<typeof stockListResponseSchema> = []
+  const rows: z.infer<typeof classQuotesSchema>['list'] = []
   let offset: number | null = 0
   for (let page = 0; page < MAX_PAGES && offset !== null; page++) {
     const response: z.infer<typeof classQuotesSchema> = await requestJson(
@@ -120,8 +132,8 @@ export async function fetchYahooSectorConstituents(
 }
 
 /**
- * All constituents of a concept, business group or electronics industry (data-sources §8.2.2),
- * listed and OTC together, with full quotes. The label is required: a name alone answers the
+ * All listed and OTC constituents of a concept, business group or electronics industry
+ * (data-sources §8.2.2), with full quotes; emerging-market (興櫃) members are left out. The label is required: a name alone answers the
  * union of every kind with that name (台積電: 65 concept and 5 group stocks). An unknown name
  * answers nothing.
  */

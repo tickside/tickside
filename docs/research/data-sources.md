@@ -518,6 +518,7 @@ GET …/StockServices.categoryRanks;label=概念股
 - **成分**：[已驗證 2026-12-11 盤中] 回應和 §8.2.1 相同（`list` 是 `stockList` 的列，每頁 30 筆，`nextOffset` 翻頁），上市與上櫃混在一起（台積電集團：2330.TW、3374.TWO…）。
   - **要帶 `categoryLabel`**：只帶 `categoryName=台積電` 回 70 筆，是概念股（65）與集團股（5）的聯集。名稱裡的 `/`（`遠東/亞東`）編碼成 `%2F` 可以用。不存在的名稱回 `list: []`、`resultsTotal: 0`。
   - frontier §2.5 寫的 `category=…` 參數不需要。
+  - **含興櫃股**：[已驗證 2026-12-11 11:58] 每列有 `exchange`：`TAI` 上市、`TWO` 上櫃、`OES` 興櫃，興櫃的代號也是 `.TWO`（凱鈿 `7737.TWO`）。AI人工智慧 62 檔裡 5 檔興櫃、低軌衛星 50 檔裡 3 檔、PCB 58 檔裡 4 檔、新掛牌 16 檔裡 5 檔；類股（`sectorId`）沒有。興櫃沒有漲跌停價（`limitUpPrice` 是 `-`），量以股計、常不滿一張（凱鈿 `volume` 100）。tickside 的代號只有上市、上櫃，興櫃會被當成上櫃，所以 core 的 `normalizeClassQuotes` 略過 `OES` 的列（agent 的決定，2026-12-11）。
 - **`categoryRanks`**：只有概念股有（集團股、電子產業回 400），只回 5 筆 `{categoryName, categoryRankDay: "-1.06%", categoryRankMonth: null}`，是今天漲跌幅最好的 5 個概念。[已驗證 2026-12-11 11:40，tickside-reviewer 同時抓排行與 5 組成分] `categoryRankDay` 是**有成交成分**漲跌幅的簡單平均：五組自算都相符（雙十一 −0.86／−0.86、新掛牌 −1.11／−1.11、夏日飲料 −1.39／−1.40…）；米其林摘星有 1 檔未成交，算成 0% 會是 −1.38，剔除後才是 Yahoo 的 −1.57。不是市值加權、也不是中位數。另抽 12 組概念都沒有比第 5 名好。
 - tickside 用法：core `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（`data/sources/yahoo/sectors.ts`），整組的強弱用 `compute/group-breadth.ts`；MCP `get_sector_constituents`。
 

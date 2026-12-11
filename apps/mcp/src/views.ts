@@ -1194,7 +1194,7 @@ export function groupMembersView(
       'quotesAt 是成分中最新一筆報價的時間：漲跌是那個交易日的（盤中就是今天；收盤後、休市日是最近一個交易日的）。members 依漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
       target.kind === 'sector'
         ? ''
-        : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，沒有指數。',
+        : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，不含興櫃股，沒有指數。',
       extraNote ?? '',
     ]
       .filter(Boolean)
