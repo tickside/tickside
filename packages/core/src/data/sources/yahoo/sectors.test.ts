@@ -6,6 +6,7 @@ import type * as RateLimiter from '../../http/rate-limiter'
 import { SECTORS } from '../../../domain/sectors'
 import { STOCK_GROUP_NAMES } from '../../../domain/stock-groups'
 
+import conceptsOf2330 from '../../../../tests/fixtures/yahoo/category-ranks-2330.json'
 import ranks from '../../../../tests/fixtures/yahoo/category-ranks-concept.json'
 import cement from '../../../../tests/fixtures/yahoo/class-quotes-cement.json'
 import newListings from '../../../../tests/fixtures/yahoo/class-quotes-concept-new-listings.json'
@@ -14,6 +15,7 @@ import sectorQuotes from '../../../../tests/fixtures/yahoo/stock-list-sectors.js
 import {
   classQuotesSchema,
   conceptRanksSchema,
+  fetchYahooConceptsOf,
   fetchYahooGroupConstituents,
   normalizeClassQuotes,
   normalizeConceptRanks,
@@ -123,14 +125,56 @@ describe('normalizeConceptRanks', () => {
   it("turns Yahoo's five best concepts into ratios", () => {
     const top = normalizeConceptRanks(conceptRanksSchema.parse(ranks))
     expect(top).toHaveLength(5)
-    expect(top[0]).toEqual({ group: { kind: 'concept', name: '雙十一' }, changeRatio: -0.0106 })
+    expect(top[0]).toMatchObject({
+      group: { kind: 'concept', name: '雙十一' },
+      changeRatio: -0.0106,
+    })
     expect(top.map((g) => g.changeRatio)).toEqual([-0.0106, -0.0129, -0.0133, -0.014, -0.0158])
   })
 
   it('leaves a missing change as null', () => {
     expect(
       normalizeConceptRanks({ stockList: [{ categoryName: 'X', categoryRankDay: null }] }),
-    ).toEqual([{ group: { kind: 'concept', name: 'X' }, changeRatio: null }])
+    ).toEqual([
+      { group: { kind: 'concept', name: 'X' }, changeRatio: null, monthChangeRatio: null },
+    ])
+  })
+})
+
+// Recorded 2026-12-11 12:2x Taipei: 2330 is in more than five concepts (AI人工智慧, 5G not here).
+describe('fetchYahooConceptsOf', () => {
+  it("asks for the stock's concepts and marks five as possibly incomplete", async () => {
+    let raw = ''
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        raw = url
+        return new Response(JSON.stringify(conceptsOf2330))
+      }),
+    )
+    const result = await fetchYahooConceptsOf('tse:2330')
+    expect(raw).toMatch(/categoryRanks;label=%E6%A6%82%E5%BF%B5%E8%82%A1;symbol=2330\.TW$/)
+    expect(result.complete).toBe(false)
+    expect(result.concepts[0]).toEqual({
+      group: { kind: 'concept', name: '海外掛牌' },
+      changeRatio: -0.029,
+      monthChangeRatio: -0.0611,
+    })
+  })
+
+  it('is complete under five, and an OTC stock asks with .TWO', async () => {
+    let raw = ''
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        raw = url
+        return new Response(JSON.stringify({ stockList: conceptsOf2330.stockList.slice(0, 2) }))
+      }),
+    )
+    const result = await fetchYahooConceptsOf('otc:6488')
+    expect(raw).toContain('symbol=6488.TWO')
+    expect(result).toMatchObject({ complete: true })
+    expect(result.concepts).toHaveLength(2)
   })
 })
 

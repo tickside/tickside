@@ -520,6 +520,11 @@ GET …/StockServices.categoryRanks;label=概念股
   - frontier §2.5 寫的 `category=…` 參數不需要。
   - **含興櫃股**：[已驗證 2026-12-11 11:58] 每列有 `exchange`：`TAI` 上市、`TWO` 上櫃、`OES` 興櫃，興櫃的代號也是 `.TWO`（凱鈿 `7737.TWO`）。AI人工智慧 62 檔裡 5 檔興櫃、低軌衛星 50 檔裡 3 檔、PCB 58 檔裡 4 檔、新掛牌 16 檔裡 5 檔；類股（`sectorId`）沒有。興櫃沒有漲跌停價（`limitUpPrice` 是 `-`），量以股計、常不滿一張（凱鈿 `volume` 100）。tickside 的代號只有上市、上櫃，興櫃會被當成上櫃，所以 core 的 `normalizeClassQuotes` 略過 `OES` 的列（agent 的決定，2026-12-11）。
 - **`categoryRanks`**：只有概念股有（集團股、電子產業回 400），只回 5 筆 `{categoryName, categoryRankDay: "-1.06%", categoryRankMonth: null}`，是今天漲跌幅最好的 5 個概念。[已驗證 2026-12-11 11:40，tickside-reviewer 同時抓排行與 5 組成分] `categoryRankDay` 是**有成交成分**漲跌幅的簡單平均：五組自算都相符（雙十一 −0.86／−0.86、新掛牌 −1.11／−1.11、夏日飲料 −1.39／−1.40…）；米其林摘星有 1 檔未成交，算成 0% 會是 −1.38，剔除後才是 Yahoo 的 −1.57。不是市值加權、也不是中位數。另抽 12 組概念都沒有比第 5 名好。這個平均**含興櫃股**（驗證時尚未略過興櫃）；tickside 略過興櫃後自算的平均會不同（米其林摘星 Yahoo −1.66%，只算上市櫃 −1.92%，tickside-reviewer 12:0x 驗證）。
+- **`categoryRanks` 帶 `symbol`**（反查所屬概念）：`…/StockServices.categoryRanks;label=概念股;symbol=2330.TW`（`sortBy=-changePercent` 可省；Yahoo 個股頁「相關概念股」用的就是它）。[已驗證 2026-12-11 12:2x]
+  - 回這檔股票**所屬概念中當天最強的最多 5 個**，形狀同上，`categoryRankMonth` 有值（例如 `-6.11%`，同一概念對不同股票的值相同，所以是整組的數字；[推論] 近一個月的漲跌幅，未證實）。
+  - 不是完整清單：2330 也在 AI人工智慧、5G（`getClassQuotes` 成分裡有它），但沒出現在回應中。回不到 5 個時應是全部（1101 回 2 個：海外掛牌、一帶一路；2881 回 1 個）［推論，依「上限 5 個」］。
+  - ETF（0050）回 `{"stockList":[]}`；不存在的代號（9999.TW）回 404。升冪（`sortBy=changePercent`）回 400。集團股、電子產業帶 `symbol` 也是 400，沒有反查。
+  - core：`fetchYahooConceptsOf`（`complete` = 不到 5 個）。
 - tickside 用法：core `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（`data/sources/yahoo/sectors.ts`），整組的強弱用 `compute/group-breadth.ts`；MCP `get_sector_constituents`。
 
 ### 8.3 委託與成交統計：MIS `getStatis.jsp`

@@ -4,7 +4,9 @@ import { fetchYahooRanking } from '@tickside/core/data/sources/yahoo/rank'
 import {
   fetchYahooGroupConstituents,
   fetchYahooSectorConstituents,
+  fetchYahooConceptsOf,
   fetchYahooTopConcepts,
+  type ConceptsOf,
   type GroupChange,
 } from '@tickside/core/data/sources/yahoo/sectors'
 import type { Quote } from '@tickside/core/domain/quote'
@@ -101,6 +103,7 @@ export interface MarketData {
   groupConstituents(group: StockGroup): Promise<Quote[]>
   /** Yahoo's five concepts with the best change today. */
   topConcepts(): Promise<GroupChange[]>
+  conceptsOf(id: InstrumentId): Promise<ConceptsOf>
   /** Both exchanges' attention and disposition lists for today (Taipei). */
   tradingNotices(): Promise<TradingNotices>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
@@ -110,7 +113,14 @@ export interface MarketData {
   holidays(venue: Venue, year: number): Promise<HolidayCalendar>
 }
 
-export type { GroupChange, QuoteBatch, TradeSnapshotRun, TradingNotices, VolumeProfiles }
+export type {
+  ConceptsOf,
+  GroupChange,
+  QuoteBatch,
+  TradeSnapshotRun,
+  TradingNotices,
+  VolumeProfiles,
+}
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -303,6 +313,7 @@ export function liveMarketData(): MarketData {
     sectorConstituents: (sector) => fetchYahooSectorConstituents(sector),
     groupConstituents: (group) => fetchYahooGroupConstituents(group),
     topConcepts: () => fetchYahooTopConcepts(),
+    conceptsOf: (id) => fetchYahooConceptsOf(id),
     directory: async () => (await directory()).entries,
     searchUs: (query) => searchYahooUs(query),
     holidays,

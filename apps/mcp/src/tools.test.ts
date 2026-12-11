@@ -80,6 +80,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     sectorConstituents: async () => [],
     groupConstituents: async () => [],
     topConcepts: async () => [],
+    conceptsOf: async () => ({ concepts: [], complete: true }),
     institutionalHistory: async () => ({ reports: [], next: null }),
     putCallHistory: async () => ({ days: [], next: null }),
     majorHolders: async () => ({ weeks: [], next: null }),
@@ -1295,7 +1296,11 @@ describe('get_sector_constituents', () => {
       await call(
         fakeData({
           topConcepts: async () => [
-            { group: { kind: 'concept', name: '雙十一' }, changeRatio: -0.0106 },
+            {
+              group: { kind: 'concept', name: '雙十一' },
+              changeRatio: -0.0106,
+              monthChangeRatio: null,
+            },
           ],
         }),
         'get_sector_constituents',
@@ -1344,6 +1349,36 @@ describe('get_sector_constituents', () => {
       )
     ).json()
     expect(result).toMatchObject({ quotesAt: '2026-12-04T13:30:00+08:00', trading: false })
+  })
+
+  it("looks up a stock's concepts by id and says when the list may be cut", async () => {
+    const conceptsOf = vi.fn<MarketData['conceptsOf']>(async () => ({
+      concepts: [1, 2, 3, 4, 5].map((n) => ({
+        group: { kind: 'concept' as const, name: `C${n}` },
+        changeRatio: -0.01 * n,
+        monthChangeRatio: null,
+      })),
+      complete: false,
+    }))
+    const result = (
+      await call(fakeData({ conceptsOf }), 'get_sector_constituents', { id: 'tse:2330' })
+    ).json()
+    expect(conceptsOf).toHaveBeenCalledWith('tse:2330')
+    expect(result).toMatchObject({ id: 'tse:2330', complete: false })
+    expect(result.concepts[0]).toEqual({ name: 'C1', changePercent: -1, monthChangePercent: null })
+    expect(result.note).toContain('最多回 5 個')
+  })
+
+  it('refuses a reverse lookup with a name or for groups Yahoo cannot reverse', async () => {
+    const both = await call(fakeData(), 'get_sector_constituents', { id: '2330', name: '5G' })
+    expect(both.isError).toBe(true)
+    const group = await call(fakeData(), 'get_sector_constituents', {
+      id: '2330',
+      kind: 'conglomerate',
+    })
+    expect(group.text).toContain('只支援概念股')
+    const index = await call(fakeData(), 'get_sector_constituents', { id: 'tse:t00' })
+    expect(index.isError).toBe(true)
   })
 
   it('suggests near names for an unknown one', async () => {

@@ -59,7 +59,7 @@ import { summarizeVolumeProfile } from '@tickside/core/compute/trade-detail'
 import type { VolumeBin, VolumeProfile } from '@tickside/core/domain/trade-detail'
 import type { TradeSnapshotRun, VolumeProfiles } from '@tickside/core/services/trade-detail'
 import { groupBreadth } from '@tickside/core/compute/group-breadth'
-import type { GroupChange } from '@tickside/core/data/sources/yahoo/sectors'
+import type { ConceptsOf, GroupChange } from '@tickside/core/data/sources/yahoo/sectors'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -1138,7 +1138,7 @@ export type GroupTarget =
   | { kind: 'sector'; name: string; market: 'tse' | 'otc' }
   | { kind: 'concept' | 'conglomerate' | 'electronics'; name: string }
 
-const GROUP_KIND_NAMES = {
+export const GROUP_KIND_NAMES = {
   sector: '類股',
   concept: '概念股',
   conglomerate: '集團股',
@@ -1196,6 +1196,30 @@ export function groupMembersView(
         ? ''
         : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，不含興櫃股，沒有指數。',
       extraNote ?? '',
+    ]
+      .filter(Boolean)
+      .join(''),
+  }
+}
+
+/** `get_sector_constituents` with an id: the concepts a stock is in, as far as Yahoo says. */
+export function conceptsOfView(id: InstrumentId, result: ConceptsOf, now: Date) {
+  return {
+    id,
+    asOf: isoInZone(now.getTime(), TAIPEI),
+    source: 'Yahoo 股市',
+    complete: result.complete,
+    concepts: result.concepts.map((g) => ({
+      name: g.group.name,
+      changePercent: percent(g.changeRatio),
+      monthChangePercent: percent(g.monthChangeRatio),
+    })),
+    note: [
+      result.complete
+        ? '不到 Yahoo 的上限 5 個，應是這檔股票所屬的全部概念股。'
+        : `Yahoo 最多回 5 個：這檔所屬概念中最近一個交易日（盤中就是今天）漲跌幅最好的 5 個，可能還屬於其他概念；要確認某個概念有沒有它，帶 name 查那一組的成分。`,
+      'changePercent 是 Yahoo 算的有成交成分漲跌幅的簡單平均（含興櫃股）；monthChangePercent 是 Yahoo 的 categoryRankMonth，推測是近一個月的漲跌幅，未證實。',
+      result.concepts.length === 0 ? 'ETF 與沒有被 Yahoo 歸入任何概念的股票會是空的。' : '',
     ]
       .filter(Boolean)
       .join(''),

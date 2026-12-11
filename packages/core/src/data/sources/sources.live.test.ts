@@ -46,6 +46,7 @@ import {
   fetchYahooGroupConstituents,
   fetchYahooSectorConstituents,
   fetchYahooSectorQuotes,
+  fetchYahooConceptsOf,
   fetchYahooTopConcepts,
 } from './yahoo/sectors'
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
@@ -493,5 +494,16 @@ describe('concept and business groups (Yahoo class page, getClassQuotes, categor
     expect(group.map((q) => q.id)).toContain('tse:2330')
     expect(group.length).toBeLessThan(15)
     expect(top).toHaveLength(5)
+  }, 30_000)
+
+  it("ranks a stock's own concepts, five at most", async () => {
+    const [tsmc, etf] = await Promise.all([
+      fetchYahooConceptsOf('tse:2330'),
+      fetchYahooConceptsOf('tse:0050'),
+    ])
+    expect(tsmc.concepts.length).toBeGreaterThan(0)
+    expect(tsmc.concepts.length).toBeLessThanOrEqual(5)
+    expect(tsmc.concepts.every((c) => STOCK_GROUP_NAMES.concept.includes(c.group.name))).toBe(true)
+    expect(etf).toEqual({ concepts: [], complete: true })
   }, 30_000)
 })

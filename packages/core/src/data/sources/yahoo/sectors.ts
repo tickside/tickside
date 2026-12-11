@@ -1,6 +1,6 @@
 import { z } from 'zod/mini'
 
-import { fromYahooTwSymbol, type InstrumentId } from '../../../domain/instrument'
+import { fromYahooTwSymbol, toYahooSymbol, type InstrumentId } from '../../../domain/instrument'
 import type { Quote } from '../../../domain/quote'
 import type { Sector } from '../../../domain/sectors'
 import {
@@ -148,10 +148,15 @@ export async function fetchYahooGroupConstituents(
 
 // categoryRanks: Yahoo's five concepts with today's best change. Only concepts answer (the other
 // labels 400) and only five (a `limit` 400s too). The change is the equal-weighted mean of the
-// members that traded (verified 2026-12-11 against all five, data-sources §8.2.2).
+// members that traded (verified 2026-12-11 against all five, data-sources §8.2.2). With a
+// `symbol` it ranks only the concepts that stock is in, still five at most.
 export const conceptRanksSchema = z.object({
   stockList: z.array(
-    z.object({ categoryName: z.string(), categoryRankDay: z.optional(z.nullable(z.string())) }),
+    z.object({
+      categoryName: z.string(),
+      categoryRankDay: z.optional(z.nullable(z.string())),
+      categoryRankMonth: z.optional(z.nullable(z.string())),
+    }),
   ),
 })
 
@@ -159,17 +164,25 @@ export interface GroupChange {
   group: StockGroup
   /** Ratio (`-0.0106` for -1.06%). */
   changeRatio: number | null
+  /** Yahoo's `categoryRankMonth` as a ratio. [Inferred] the change over about a month. */
+  monthChangeRatio: number | null
+}
+
+const percentRatio = (text: string | null | undefined): number | null => {
+  const value = Number.parseFloat(text ?? '')
+  return Number.isFinite(value) ? Number((value / 100).toFixed(6)) : null
 }
 
 export function normalizeConceptRanks(response: z.infer<typeof conceptRanksSchema>): GroupChange[] {
-  return response.stockList.map((row) => {
-    const value = Number.parseFloat(row.categoryRankDay ?? '')
-    return {
-      group: { kind: 'concept', name: row.categoryName },
-      changeRatio: Number.isFinite(value) ? Number((value / 100).toFixed(6)) : null,
-    }
-  })
+  return response.stockList.map((row) => ({
+    group: { kind: 'concept', name: row.categoryName },
+    changeRatio: percentRatio(row.categoryRankDay),
+    monthChangeRatio: percentRatio(row.categoryRankMonth),
+  }))
 }
+
+/** The most `categoryRanks` returns: a stock in more concepts gets its five best today. */
+export const CONCEPT_RANKS_LIMIT = 5
 
 /** Yahoo's five concepts with the best change today, best first. */
 export async function fetchYahooTopConcepts(signal?: AbortSignal): Promise<GroupChange[]> {
@@ -180,6 +193,33 @@ export async function fetchYahooTopConcepts(signal?: AbortSignal): Promise<Group
     { source: YAHOO_SOURCE, signal, limiter: yahooLimiter },
   )
   return normalizeConceptRanks(response)
+}
+
+export interface ConceptsOf {
+  /** Best change today first. */
+  concepts: GroupChange[]
+  /** False when Yahoo returned its limit: the stock may be in more concepts than these. */
+  complete: boolean
+}
+
+/**
+ * The concepts a listed or OTC stock is in (data-sources §8.2.2): one request, but at most the
+ * five with the best change today, so a stock in more (2330 is in AI人工智慧 and 5G too) is
+ * marked incomplete. ETFs and stocks in no concept get none.
+ */
+export async function fetchYahooConceptsOf(
+  id: InstrumentId,
+  signal?: AbortSignal,
+): Promise<ConceptsOf> {
+  const label = encodeURIComponent(STOCK_GROUP_LABELS.concept)
+  const symbol = encodeURIComponent(toYahooSymbol(id))
+  const response = await requestJson(
+    `${YAHOO_RESOURCE}/StockServices.categoryRanks;label=${label};symbol=${symbol}`,
+    conceptRanksSchema,
+    { source: YAHOO_SOURCE, signal, limiter: yahooLimiter },
+  )
+  const concepts = normalizeConceptRanks(response)
+  return { concepts, complete: concepts.length < CONCEPT_RANKS_LIMIT }
 }
 
 // The sector page's StockClassesStore, read only by the contract test to compare with the

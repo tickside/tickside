@@ -29,6 +29,8 @@ import {
   fallbackView,
   flagsView,
   fundamentalsView,
+  conceptsOfView,
+  GROUP_KIND_NAMES,
   groupListView,
   groupMembersView,
   INDICATORS,
@@ -319,7 +321,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_sector_constituents',
     {
       title: '類股、概念股、集團股成分',
-      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。`,
+      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。帶 id 改為反查一檔股票所屬的概念股（最多 5 個）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。`,
       inputSchema: {
         kind: z
           .enum(['sector', 'concept', 'conglomerate', 'electronics'])
@@ -336,11 +338,29 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           .optional()
           .describe('只用於 sector：tse 上市、otc 上櫃；同名類股兩個市場都有時預設上市'),
         limit: z.number().int().min(1).max(300).default(50).describe('最多列出幾檔成分'),
+        id: z
+          .string()
+          .optional()
+          .describe(
+            '反查：一檔上市、上櫃股票所屬的概念股（Yahoo 只回這檔所屬概念中當天最強的最多 5 個）；帶 id 時不能帶 name，kind 只能是 concept 或省略',
+          ),
       },
       annotations: READ_ONLY,
     },
-    ({ kind, name, market, limit }) =>
+    ({ kind, name, market, limit, id: input }) =>
       run(async () => {
+        if (input !== undefined) {
+          if (name !== undefined)
+            return fail('id 與 name 只能帶一個：id 反查所屬概念，name 列一組的成分。')
+          if (kind !== 'sector' && kind !== 'concept') {
+            return fail(
+              `反查只支援概念股（kind: concept）；Yahoo 沒有提供${GROUP_KIND_NAMES[kind]}的反查。`,
+            )
+          }
+          const id = await listedSecurity(input, data, '所屬概念')
+          if (typeof id !== 'string') return id
+          return ok(conceptsOfView(id, await data.conceptsOf(id), now()))
+        }
         // Whitespace only is no name: it would "contain" every name.
         if (!name || normalizeQuery(name) === '') {
           if (kind === 'sector') {
