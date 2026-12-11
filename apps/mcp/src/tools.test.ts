@@ -9,6 +9,12 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 
 import type { MarketData } from './market-data'
+import {
+  etfInfoSchema,
+  normalizeEtfInfo,
+  normalizeRelatedEtfs,
+  relatedEtfsSchema,
+} from '@tickside/core/data/sources/yahoo/etf'
 import { isoInZone } from './time'
 import { registerTools } from './tools'
 import {
@@ -26,7 +32,9 @@ import {
   tradeSnapshotsSchema,
   volumeProfileSchema,
 } from '@tickside/core/data/sources/yahoo/trade-detail'
+import etf0050 from '../../../packages/core/tests/fixtures/yahoo/etf-info-0050.json'
 import times2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-times-2330.json'
+import heldBy2330 from '../../../packages/core/tests/fixtures/yahoo/related-etfs-2330.json'
 import volumes2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-volumes-2330.json'
 import volumesQuarter2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-volumes-quarter-2330.json'
 import dividends2330 from '../../../packages/core/tests/fixtures/yahoo/dividends-2330.json'
@@ -1111,6 +1119,55 @@ describe('get_fundamentals', () => {
     expect(result.peRiver.months).toHaveLength(12)
     expect(result.peRiver.months.at(-1).bands).toHaveLength(6)
     expect(result.unavailable).toEqual([{ part: 'calendar', reason: '[yahoo] http: HTTP 503' }])
+  })
+
+  it("gives an ETF's card with dated holdings, and a stock's holders within the limit", async () => {
+    const card = (
+      await call(
+        fakeData({
+          fundamentals: async () => ({
+            etf: { ok: true, value: normalizeEtfInfo(etfInfoSchema.parse(etf0050)) },
+          }),
+        }),
+        'get_fundamentals',
+        { id: 'tse:0050', parts: ['etf'] },
+      )
+    ).json()
+    expect(card.etf).toMatchObject({
+      benchmark: '臺灣50指數',
+      managementFeePercent: 0.32,
+      totalAssets億元: 24245.7,
+      topHoldings: { date: '2026-10-01' },
+    })
+    expect(card.etf.topHoldings.items[0]).toEqual({
+      id: 'tse:2330',
+      name: '台積電',
+      weightPercent: 57.57,
+    })
+    expect(card.etf.returns.periods.find((p: { period: string }) => p.period === '5y')).toEqual({
+      period: '5y',
+      annualized: true,
+      pricePercent: 24.26,
+      navPercent: 22.04,
+    })
+
+    const holders = (
+      await call(
+        fakeData({
+          fundamentals: async () => ({
+            etfHolders: {
+              ok: true,
+              value: normalizeRelatedEtfs(relatedEtfsSchema.parse(heldBy2330)),
+            },
+          }),
+        }),
+        'get_fundamentals',
+        { id: '2330', parts: ['etfHolders'], payouts: 3 },
+      )
+    ).json()
+    expect(holders.etfHolders.count).toBe(70)
+    expect(holders.etfHolders.top).toHaveLength(3)
+    expect(holders.etfHolders.top[0]).toMatchObject({ etf: 'tse:0052', weightPercent: 64.85 })
   })
 
   it('refuses an index, which has no company history', async () => {

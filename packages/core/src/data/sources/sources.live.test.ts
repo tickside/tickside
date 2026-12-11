@@ -63,6 +63,7 @@ import {
   fetchTpexInstitutionalTotals,
 } from './tpex/institutional-totals'
 import { fetchYahooBrokerTrades } from './yahoo/broker-trades'
+import { fetchYahooEtfProfile, fetchYahooEtfsHolding } from './yahoo/etf'
 import {
   fetchTpexAttention,
   fetchTpexAttentionWarnings,
@@ -526,5 +527,23 @@ describe('concept and business groups (Yahoo class page, getClassQuotes, categor
     expect(tsmc.concepts.length).toBeLessThanOrEqual(5)
     expect(tsmc.concepts.every((c) => STOCK_GROUP_NAMES.concept.includes(c.group.name))).toBe(true)
     expect(etf).toEqual({ concepts: [], complete: true })
+  }, 30_000)
+})
+
+describe('Yahoo ETF card and holders', () => {
+  it('reads an ETF card with dated holdings, and the ETFs holding a stock', async () => {
+    const [card, holders, none] = await Promise.all([
+      fetchYahooEtfProfile('tse:0050'),
+      fetchYahooEtfsHolding('tse:2330'),
+      fetchYahooEtfsHolding('tse:0050'),
+    ])
+    expect(card.benchmark).toBeTruthy()
+    expect(card.totalAssets).toBeGreaterThan(1e11)
+    expect(card.topHoldings.items.map((h) => h.id)).toContain('tse:2330')
+    expect(card.topHoldings.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(card.returns.periods.find((p) => p.period === '1y')?.price).not.toBeNull()
+    expect(holders.length).toBeGreaterThan(20)
+    expect(holders[0]!.weight).toBeGreaterThan(0.3)
+    expect(none).toEqual([])
   }, 30_000)
 })

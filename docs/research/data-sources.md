@@ -734,6 +734,25 @@ GET …/StockServices.priceByTimes;symbol=2330.TW;offset=30
 - [未驗證] 開盤前（08:30–09:00）、收盤後到隔天開盤前回的是哪一天的資料；`priceByVolumes` 的 `date` 與列的時間可以判斷。
 - 資料量：當日分價 0.6–3 KB、近一季 0.8 KB、明細每頁約 3.4 KB。
 
+## 16. ETF 資料卡與持有個股的 ETF：Yahoo `etfInfo`、`relatedETFs`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/ApacFinanceServices.etfInfo;etfRegion=tw;etfSymbol=0050.TW
+GET …/StockServices.relatedETFs;symbol=2330.TW
+```
+
+- **誰在用**：tickside（core `data/sources/yahoo/etf.ts`，`services/fundamentals.ts` 的 `etf`、`etfHolders` 部分；MCP `get_fundamentals`）。非官方端點。
+- **`etfInfo`** [已驗證 2026-12-11 12:30 盤中，0050、00878、00679B（上櫃債券）、00631L（槓桿）、00919、00400A（主動）；錄製 `etf-info-0050.json`、`-00679B`、`-00400A`]：
+  - `basicInfo`：基金全名（`fundDisplayName.local`）、投信（`providerCompanyName.local`）、標的指數（`primaryProspectusBenchmark`，主動型是空字串）、`category`（指數型、主動型、一般型股票）、`inceptionDate`（`2003/06/25`）、`totalAssets`（元，字串）與 `totalAssetsDate`（當天）、`managementfee`（`0.3200%`）、`divCashFreq`（`Monthly`、`Quarterly`、`Semi-Annual`；00631L 是 null）、經理人、保管費文字。
+  - `performance`：`totalReturn`（`price_1w`…`price_1y`、`priceYtd`、`price_2yl`…`price_10yl`）、`navReturn`（`nav_…`）、`priceReturn`，`returnDate` 是前一個交易日；`premiumDiscount`（前一日折溢價 %）。
+    - **`priceReturn` 不處理分割**：0050 2025 年 1 拆 4，`priceReturn.price_2yl` 是 −31.47，換算成兩年累計約 −53%，正好是拆分造成的；tickside 用 `totalReturn`（含息、已調整）。
+    - **2 年以上（`_2yl`）是年化** [推論，依數字反推]：0050 `totalReturn.price_2yl` 39.67，累計解讀要 +39.67%，但兩年前約 49.25（拆分後）到 12/10 約 92 是 +87%，年化約 37%，含息後接近 39.67。`changeData` 的數字前後矛盾（`price: 0.47`、`percent: -0.52`），不用。
+  - `portfolio`：`assetAllocation`（股、債、現金、其他 %，週資料 12/05）、`investIndustryWeights.detail`（產業權重，12/05）、`top10Holdings.holdingDetail`（前十大，**10/01**，約一季揭露一次；`ticker` 是 `2330.TW`，海外持股是 ISIN 例如 `US912810UK24`）。各自帶日期。00631L 的前十大只有 1 筆、產業 2 筆。
+  - `dividend.historical`：配息歷史（tickside 的〔配息〕已用 `dividendsByYear`，不讀這裡）。
+  - 個股（2330）與不存在的代號都回 **HTTP 500** `{"message":"request failed"}`；core 只對 ETF 呼叫。
+- **`relatedETFs`** [已驗證 2026-12-11 12:35；錄製 `related-etfs-2330.json`]：陣列，每列 `symbol`、`name`、`investRate`（這檔股票在該 ETF 的比重 %）、`totalAssetsM`（ETF 規模，百萬元）、`updatedTs`（`2026-11-30T15:00:59Z`，台北 11/30 23:00，約月底的資料）。2330 有 70 檔（0052 64.85%、0050 57.57%…）、6488 4 檔、1101 與 0050 是空陣列。`symbols=` 或 `ApacFinanceServices` 前綴回 400。
+- 資料量：`etfInfo` 約 5 KB，`relatedETFs` 2330 約 9 KB。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |
@@ -748,7 +767,7 @@ GET …/StockServices.priceByTimes;symbol=2330.TW;offset=30
 
 ### 來源的使用政策
 
-- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15）全部在 `/_td-stock` 底下。
+- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15、§16）全部在 `/_td-stock` 底下。
 - [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
 - [已驗證 2026-12-08] `api.nasdaq.com/robots.txt` 是 `Disallow: /`；網站使用條款未讀到（frontier §2.5）。使用者同意加入（2026-12-08，ADR 0016）。
 - [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：

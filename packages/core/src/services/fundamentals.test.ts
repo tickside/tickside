@@ -36,4 +36,23 @@ describe('fetchFundamentals', () => {
     expect(result).not.toHaveProperty('peRiver')
     expect(result).not.toHaveProperty('earnings')
   })
+
+  it('asks for the ETF card only for an ETF, and its holders only for a stock', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url)
+        return new Response('[]')
+      }),
+    )
+    const stock = await fetchFundamentals('tse:2330', ['etf', 'etfHolders'])
+    expect(urls).toEqual([expect.stringContaining('relatedETFs;symbol=2330.TW')])
+    expect(stock).not.toHaveProperty('etf')
+    expect(stock.etfHolders).toEqual({ ok: true, value: [] })
+    urls.length = 0
+    const etf = await fetchFundamentals('tse:0050', ['etf', 'etfHolders'])
+    expect(urls).toEqual([expect.stringContaining('etfInfo;etfRegion=tw;etfSymbol=0050.TW')])
+    expect(etf).not.toHaveProperty('etfHolders')
+  })
 })
