@@ -224,6 +224,12 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
             : (notices?.failed ?? [])
                 .filter((f) => flagged.some((id) => venueOf(id) === f.market))
                 .map((f) => ({ markets: [f.market], reason: f.reason }))
+        const warningFailures =
+          notices && typeof notices !== 'string'
+            ? notices.warningLists.filter(
+                (l) => l.failed && flagged.some((id) => venueOf(id) === l.market),
+              )
+            : []
         const failedIds = new Set(batch.failed.flatMap((f) => f.ids))
         const quotes = ids.flatMap((id) => {
           const quote = batch.quotes[id]
@@ -258,6 +264,16 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
                 flagsUnavailable: flagFailures,
                 flagsUnavailableNote:
                   '這些市場的注意、處置名單沒有取得：沒有 flags 不代表沒有被注意或處置。',
+              }
+            : {}),
+          ...(warningFailures.length > 0
+            ? {
+                attentionWarningUnavailable: warningFailures.map((l) => ({
+                  market: l.market,
+                  reason: l.failed,
+                })),
+                attentionWarningUnavailableNote:
+                  '這些市場的注意累計名單沒有取得：沒有 attentionWarning 不代表不在名單上；注意、處置不受影響。',
               }
             : {}),
           ...(batch.fallbacks.length > 0

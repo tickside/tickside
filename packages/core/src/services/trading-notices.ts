@@ -24,11 +24,18 @@ export interface TradingNotices {
   /** The latest 注意累計 lists (one more attention brings a disposition), whatever their day. */
   warnings: AttentionWarning[]
   /**
+   * Each exchange's 注意累計 list: the day it counts to (`null` when it does not say, as TPEx's
+   * empty list) or why it failed. The lists take no date, so this tells today's from yesterday's.
+   */
+  warningLists: { market: NoticeMarket; date: string | null; failed?: string }[]
+  /**
    * Markets whose lists failed. Their securities carry no flag, which does not mean they have
    * none: say so rather than show them as clean.
    */
   failed: { market: NoticeMarket; reason: string }[]
 }
+
+const reasonOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
 
 /** How far ahead dispositions are asked for: one announced today starts the next trading day. */
 const AHEAD_DAYS = 14
@@ -52,18 +59,18 @@ export async function fetchTradingNotices(
   const market = async (
     loadAttention: typeof fetchTwseAttention,
     loadDispositions: typeof fetchTwseDispositions,
-    loadWarnings: typeof fetchTwseAttentionWarnings,
   ) => {
-    const [attention, dispositions, warnings] = await Promise.all([
+    const [attention, dispositions] = await Promise.all([
       loadAttention(since, date, signal),
       loadDispositions(date, until, signal),
-      loadWarnings(signal),
     ])
-    return { attention, dispositions, warnings }
+    return { attention, dispositions }
   }
-  const results = await Promise.allSettled([
-    market(fetchTwseAttention, fetchTwseDispositions, fetchTwseAttentionWarnings),
-    market(fetchTpexAttention, fetchTpexDispositions, fetchTpexAttentionWarnings),
+  const [twse, tpex, twseWarnings, tpexWarnings] = await Promise.allSettled([
+    market(fetchTwseAttention, fetchTwseDispositions),
+    market(fetchTpexAttention, fetchTpexDispositions),
+    fetchTwseAttentionWarnings(signal),
+    fetchTpexAttentionWarnings(signal),
   ])
   // A cancelled fetch is not a market failing.
   signal?.throwIfAborted()
@@ -72,18 +79,31 @@ export async function fetchTradingNotices(
     attention: [],
     dispositions: [],
     warnings: [],
+    warningLists: [],
     failed: [],
   }
-  results.forEach((result, index) => {
-    const name: NoticeMarket = index === 0 ? 'tse' : 'otc'
+  for (const [name, result] of [
+    ['tse', twse],
+    ['otc', tpex],
+  ] as const) {
     if (result.status === 'fulfilled') {
       notices.attention.push(...result.value.attention)
       notices.dispositions.push(...result.value.dispositions)
-      notices.warnings.push(...result.value.warnings)
     } else {
-      const reason = result.reason instanceof Error ? result.reason.message : String(result.reason)
-      notices.failed.push({ market: name, reason })
+      notices.failed.push({ market: name, reason: reasonOf(result.reason) })
     }
-  })
+  }
+  // The warning lists stand apart: one failing hides only its own flags, not the market's.
+  for (const [name, result] of [
+    ['tse', twseWarnings],
+    ['otc', tpexWarnings],
+  ] as const) {
+    if (result.status === 'fulfilled') {
+      notices.warnings.push(...result.value.warnings)
+      notices.warningLists.push({ market: name, date: result.value.date })
+    } else {
+      notices.warningLists.push({ market: name, date: null, failed: reasonOf(result.reason) })
+    }
+  }
   return notices
 }

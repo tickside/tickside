@@ -27,6 +27,7 @@ const notices = (over: Partial<TradingNotices>): TradingNotices => ({
   attention: [],
   dispositions: [],
   warnings: [],
+  warningLists: [],
   failed: [],
   ...over,
 })

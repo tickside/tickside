@@ -247,10 +247,11 @@ describe('attention and disposition announcements (TWSE, TPEx)', () => {
       fetchTpexAttentionWarnings(),
     ])
     const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
-    for (const warnings of [twse, tpex]) {
-      expect(warnings.every((w) => w.listed >= since && w.situation !== '')).toBe(true)
+    for (const list of [twse, tpex]) {
+      expect(list.warnings.every((w) => w.listed >= since && w.situation !== '')).toBe(true)
     }
-    expect(twse.length + tpex.length).toBeGreaterThan(0)
+    expect(twse.date! >= since).toBe(true)
+    expect(twse.warnings.length + tpex.warnings.length).toBeGreaterThan(0)
   })
 })
 

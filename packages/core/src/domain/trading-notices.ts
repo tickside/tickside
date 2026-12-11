@@ -28,6 +28,16 @@ export interface AttentionWarning {
 }
 
 /**
+ * One exchange's latest 注意累計 list. `date` is the trading day it counts to, `null` when the
+ * exchange does not say (TPEx dates only its rows, so an empty list has none): neither exchange
+ * takes a date, so this is how a caller tells a new list from yesterday's.
+ */
+export interface AttentionWarningList {
+  date: string | null
+  warnings: AttentionWarning[]
+}
+
+/**
  * One 處置 (disposition): from `from` to `to` (trading days, inclusive) the security trades by
  * periodic call auction and buyers must prepay.
  */

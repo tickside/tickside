@@ -3,6 +3,7 @@ import { z } from 'zod/mini'
 import type {
   AttentionNotice,
   AttentionWarning,
+  AttentionWarningList,
   Disposition,
 } from '../../../domain/trading-notices'
 import { SourceError } from '../../http/errors'
@@ -88,9 +89,9 @@ const warningNoteSchema = z.array(
 
 export function normalizeTpexAttentionWarnings(
   rows: z.infer<typeof warningNoteSchema>,
-): AttentionWarning[] {
+): AttentionWarningList {
   const fail = failer('warning-note')
-  return rows
+  const warnings: AttentionWarning[] = rows
     .filter((row) => row.SecuritiesCompanyCode.trim() !== '')
     .map((row) => ({
       id: idFor('otc', row.SecuritiesCompanyCode.trim(), fail),
@@ -99,12 +100,19 @@ export function normalizeTpexAttentionWarnings(
         : fail(`date ${row.Date}`),
       situation: plainText(row.AccumulationSituation),
     }))
+  // Rows are dated one by one; an empty list says nothing about its day.
+  const date =
+    warnings
+      .map((w) => w.listed)
+      .toSorted()
+      .at(-1) ?? null
+  return { date, warnings }
 }
 
 /** The latest 注意累計 list (data-sources §14). */
 export async function fetchTpexAttentionWarnings(
   signal?: AbortSignal,
-): Promise<AttentionWarning[]> {
+): Promise<AttentionWarningList> {
   const rows = await requestJson(`${TPEX_OPENAPI}/tpex_trading_warning_note`, warningNoteSchema, {
     source: TPEX_SOURCE,
     signal,

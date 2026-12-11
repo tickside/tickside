@@ -2,7 +2,7 @@ import { z } from 'zod/mini'
 
 import type {
   AttentionNotice,
-  AttentionWarning,
+  AttentionWarningList,
   Disposition,
 } from '../../../domain/trading-notices'
 import { SourceError } from '../../http/errors'
@@ -89,27 +89,30 @@ function rocTitleDate(text: string): string | null {
 
 /**
  * The 注意累計 list. Only the latest list is served (a `date` is ignored); its trading day is
- * in the title (「115年12月10日 公布注意累計次數…」), not in the rows.
+ * in the title (「115年12月10日 公布注意累計次數…」), not in the rows, so an empty list is
+ * dated too when the title is there.
  */
 export function normalizeTwseAttentionWarnings(
   response: TwseAnnouncementResponse,
-): AttentionWarning[] {
-  const table = rowsOf(response, 'notetrans')
-  if (!table) return []
+): AttentionWarningList {
   const fail = failer('notetrans')
-  const listed = rocTitleDate(response.title ?? '') ?? fail(`title ${response.title}`)
+  const date = rocTitleDate(response.title ?? '')
+  const table = rowsOf(response, 'notetrans')
+  if (!table) return { date, warnings: [] }
+  const listed = date ?? fail(`title ${response.title}`)
   const columns = { code: '證券代號', situation: '近期達本公司「公布注意交易資訊」標準之情形' }
-  return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
+  const warnings = readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
     id: idFor('tse', cell('code'), fail),
     listed,
     situation: plainText(cell('situation')),
   }))
+  return { date, warnings }
 }
 
 /** The latest 注意累計 list (data-sources §14). */
 export async function fetchTwseAttentionWarnings(
   signal?: AbortSignal,
-): Promise<AttentionWarning[]> {
+): Promise<AttentionWarningList> {
   const url = 'https://www.twse.com.tw/rwd/zh/announcement/notetrans?response=json'
   return normalizeTwseAttentionWarnings(
     await requestJson(url, tableSchema, { source: TWSE_SOURCE, signal, limiter: twseLimiter }),

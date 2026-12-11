@@ -70,7 +70,23 @@ describe('fetchTradingNotices', () => {
     expect(notices.warnings.map((w) => w.id)).toEqual(
       expect.arrayContaining(['tse:3051', 'otc:3491']),
     )
+    expect(notices.warningLists).toEqual([
+      { market: 'tse', date: '2026-12-10' },
+      { market: 'otc', date: '2026-12-10' },
+    ])
     expect(notices.failed).toEqual([])
+  })
+
+  it("keeps a market's attention and dispositions when only its warning list fails", async () => {
+    stub('tpex_trading_warning_note')
+    const notices = await fetchTradingNotices(new Date('2026-12-10T18:00:00+08:00'))
+    expect(notices.failed).toEqual([])
+    expect(notices.attention.some((n) => n.id.startsWith('otc:'))).toBe(true)
+    expect(notices.warnings.every((w) => w.id.startsWith('tse:'))).toBe(true)
+    expect(notices.warningLists.find((l) => l.market === 'otc')).toMatchObject({
+      date: null,
+      failed: expect.stringContaining('503'),
+    })
   })
 
   it('keeps one market when the other fails, and names the failed one', async () => {

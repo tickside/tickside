@@ -720,7 +720,8 @@ GET https://www.tpex.org.tw/www/zh-tw/bulletin/disposal?startDate=2026/12/10&end
 - **注意累計（處置預告）**：「公布注意累計次數可能達處置標準之有價證券」，交易所的說明是：名單上的證券**下一個交易日再被公布注意，就會公告處置**（實際以次一營業日公告為準）。[已驗證 2026-12-11 12:40，錄製 `twse/notetrans-20261210.json`、`tpex/warning-note-20261210.json`]
   - 證交所：`GET https://www.twse.com.tw/rwd/zh/announcement/notetrans?response=json`。**只有最新一份**，`date` 參數被忽略；日期只在 `title`（「115年12月10日 公布注意累計次數…」），列是 `[編號, 證券代號, 證券名稱, 近期達本公司「公布注意交易資訊」標準之情形]`（「115年12月9日至115年12月10日連續二次」）。12/10 的名單 2 檔（含 TDR 911868）。OpenAPI `announcement/notetrans` 內容相同但沒有日期。
   - 櫃買：沒有找到 bulletin 頁（猜的幾個路徑都 302），用 OpenAPI `GET https://www.tpex.org.tw/openapi/v1/tpex_trading_warning_note`：陣列，每列 `Date`（`20261210`）、`SecuritiesCompanyCode`、`CompanyName`、`AccumulationSituation`；含權證。12/10 的名單 7 檔，`Last-Modified` 是 12/10 23:30（台北），[未驗證] 實際的更新時刻。
-  - 大小各約 1 KB。tickside 用 `services/trading-notices.ts` 和注意、處置一起抓（共 6 個請求），名單日與下一個交易日顯示（同注意的慣例）。
+  - 大小各約 1 KB。tickside 用 `services/trading-notices.ts` 和注意、處置一起抓（共 6 個請求），名單日與下一個交易日顯示（同注意的慣例）。名單失敗只影響注意累計，不影響該市場的注意、處置；每份名單的日期另外回傳（`warningLists`），證交所空名單也有標題日期，櫃買空名單沒有日期。
+  - [已驗證 2026-12-11 14:02，tickside-reviewer] 櫃買 OpenAPI 的 `Last-Modified` 已是 14:00，內容仍是 12/10：`Last-Modified` 不代表名單更新。兩所新名單的實際公布時刻未量。
 
 ## 15. 分價與成交明細：Yahoo `priceByVolumes`、`priceByTimes`
 

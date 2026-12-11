@@ -132,8 +132,9 @@ describe('TPEx bulletin pages (recorded 2026-12-10 16:56, after the close)', () 
 // Recorded 2026-12-11 ~12:40: the lists published after the 12/10 close.
 describe('注意累計 lists', () => {
   it('reads TWSE notetrans, dated by its title', () => {
-    const warnings = normalizeTwseAttentionWarnings(twseAnnouncementSchema.parse(twseNotetrans))
-    expect(warnings).toEqual([
+    const list = normalizeTwseAttentionWarnings(twseAnnouncementSchema.parse(twseNotetrans))
+    expect(list.date).toBe('2026-12-10')
+    expect(list.warnings).toEqual([
       { id: 'tse:3051', listed: '2026-12-10', situation: '115年12月9日至115年12月10日連續二次' },
       {
         id: 'tse:911868',
@@ -141,6 +142,14 @@ describe('注意累計 lists', () => {
         situation: '115年11月30日至115年12月10日等九個營業日已有五次',
       },
     ])
+  })
+
+  it('dates an empty TWSE list by its title too', () => {
+    const empty = { ...twseNotetrans, data: [] }
+    expect(normalizeTwseAttentionWarnings(twseAnnouncementSchema.parse(empty))).toEqual({
+      date: '2026-12-10',
+      warnings: [],
+    })
   })
 
   it('fails loudly on a TWSE list whose title carries no date', () => {
@@ -151,7 +160,8 @@ describe('注意累計 lists', () => {
   })
 
   it('reads the TPEx warning note, warrants included, dated per row', () => {
-    const warnings = normalizeTpexAttentionWarnings(tpexWarningNote)
+    const { date, warnings } = normalizeTpexAttentionWarnings(tpexWarningNote)
+    expect(date).toBe('2026-12-10')
     expect(warnings).toHaveLength(7)
     expect(warnings[0]).toEqual({
       id: 'otc:3491',
@@ -159,6 +169,8 @@ describe('注意累計 lists', () => {
       situation: '115年11月30日至115年12月10日等九個營業日已有五次',
     })
     expect(warnings.map((w) => w.id)).toContain('otc:710204')
+    // Rows carry the date: an empty list has none.
+    expect(normalizeTpexAttentionWarnings([])).toEqual({ date: null, warnings: [] })
   })
 })
 

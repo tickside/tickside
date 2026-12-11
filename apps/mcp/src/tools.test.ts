@@ -118,6 +118,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       attention: [],
       dispositions: [],
       warnings: [],
+      warningLists: [],
       failed: [],
     }),
     ...overrides,
@@ -238,6 +239,10 @@ describe('get_quotes', () => {
           ],
           // Friday's list still counts on Monday.
           warnings: [{ id: 'tse:3051', listed: '2026-12-04', situation: '連續二次' }],
+          warningLists: [
+            { market: 'tse', date: '2026-12-04' },
+            { market: 'otc', date: null, failed: '[tpex] http: 503' },
+          ],
           failed: [],
         }
       },
@@ -260,11 +265,31 @@ describe('get_quotes', () => {
       },
     })
     expect(result.quotes[1].flags).toBeUndefined()
+    // Only the TPEx warning list failed, and only TSE ids were asked for.
+    expect(result.attentionWarningUnavailable).toBeUndefined()
     // 11:00 on a trading day: today's announcements are still to come.
     expect(result.flagsNote).toContain('2026-12-07')
 
     await call(data, 'get_quotes', { ids: ['us:NVDA', 'tse:t00'] })
     expect(asked).toHaveLength(1)
+  })
+
+  it('says the warning list is missing apart from the attention and disposition flags', async () => {
+    const data = fakeData({
+      tradingNotices: async () => ({
+        date: '2026-12-07',
+        attention: [],
+        dispositions: [],
+        warnings: [],
+        warningLists: [{ market: 'tse', date: null, failed: '[twse] http: 503' }],
+        failed: [],
+      }),
+    })
+    const result = (await call(data, 'get_quotes', { ids: ['tse:3051'] })).json()
+    expect(result.attentionWarningUnavailable).toEqual([
+      { market: 'tse', reason: '[twse] http: 503' },
+    ])
+    expect(result.flagsUnavailable).toBeUndefined()
   })
 
   it('keeps the quotes and says the flags are missing when the lists fail', async () => {
@@ -274,6 +299,7 @@ describe('get_quotes', () => {
         attention: [],
         dispositions: [],
         warnings: [],
+        warningLists: [],
         failed: [{ market: 'otc', reason: '[tpex] http: 503' }],
       }),
     })
