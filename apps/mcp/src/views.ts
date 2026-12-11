@@ -58,6 +58,8 @@ import type { TradingFlags } from '@tickside/core/compute/trading-flags'
 import { summarizeVolumeProfile } from '@tickside/core/compute/trade-detail'
 import type { VolumeBin, VolumeProfile } from '@tickside/core/domain/trade-detail'
 import type { TradeSnapshotRun, VolumeProfiles } from '@tickside/core/services/trade-detail'
+import { groupBreadth } from '@tickside/core/compute/group-breadth'
+import type { GroupChange } from '@tickside/core/data/sources/yahoo/sectors'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -1128,5 +1130,99 @@ export function tradeSnapshotsView(
     })),
     next: run.next,
     note: '每一列是 5 秒內成交的彙總，不是逐筆成交：volume 是那 5 秒的總量，price 是那 5 秒的一個代表價（推測是最後成交價，未證實）：同一個 5 秒裡的其他成交價不會出現，所以要看各價位的量請用 get_volume_profile。沒有成交的 5 秒不列出。由新到舊。推測 09:00:05 那一列含開盤集合競價、13:30:00 那一列是收盤集合競價。來源沒有買賣方向（不知道是外盤還是內盤成交）。change 是對當天參考價的漲跌（平常是昨收，除權息日是除權息參考價）。window 是這次回傳的列的彙總：volume 是總量；rowPriceHigh、rowPriceLow 只是各列代表價的最高、最低，實際成交的高低可能更極端。rowsInDay 是這個交易日到目前的列數。要更早的列，把 next 當 offset 再查一次；盤中翻頁時新的成交會讓下一頁和這一頁重疊幾列（time 相同就是同一列），不會漏列。',
+  }
+}
+
+/** What `get_sector_constituents` looked up: a sector (with its market) or a group. */
+export type GroupTarget =
+  | { kind: 'sector'; name: string; market: 'tse' | 'otc' }
+  | { kind: 'concept' | 'conglomerate' | 'electronics'; name: string }
+
+const GROUP_KIND_NAMES = {
+  sector: '類股',
+  concept: '概念股',
+  conglomerate: '集團股',
+  electronics: '電子產業細分',
+} as const
+
+export function groupMembersView(
+  target: GroupTarget,
+  quotes: readonly Quote[],
+  limit: number,
+  now: Date,
+  holidays: HolidayCalendar | undefined,
+  extraNote?: string,
+) {
+  const breadth = groupBreadth(quotes)
+  const phase = marketPhase(MARKETS.tse, now, holidays)
+  const members = quotes
+    .map((quote) => ({ quote, ratio: changeRatio(quote) }))
+    .toSorted((a, b) => (b.ratio ?? -Infinity) - (a.ratio ?? -Infinity))
+  return {
+    kind: target.kind,
+    kindName: GROUP_KIND_NAMES[target.kind],
+    name: target.name,
+    ...(target.kind === 'sector' ? { market: MARKETS[target.market].label } : {}),
+    asOf: isoInZone(now.getTime(), TAIPEI),
+    marketStatus: phase.label,
+    trading: phase.trading,
+    source: 'Yahoo 股市',
+    count: quotes.length,
+    breadth: {
+      traded: breadth.traded,
+      up: breadth.up,
+      down: breadth.down,
+      flat: breadth.flat,
+      limitUp: breadth.limitUp,
+      limitDown: breadth.limitDown,
+      meanChangePercent: percent(breadth.meanChange),
+      medianChangePercent: percent(breadth.medianChange),
+    },
+    volumeUnit: '張',
+    members: members.slice(0, limit).map(({ quote, ratio }) => ({
+      id: quote.id,
+      name: quote.name,
+      price: quote.price,
+      changePercent: percent(ratio),
+      volume: quote.volume,
+      limitState: limitState(quote),
+    })),
+    ...(members.length > limit ? { omitted: members.length - limit } : {}),
+    note: [
+      'members 依今天漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
+      target.kind === 'sector'
+        ? ''
+        : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，沒有指數。',
+      extraNote ?? '',
+    ]
+      .filter(Boolean)
+      .join(''),
+  }
+}
+
+export function groupListView(
+  kind: GroupTarget['kind'],
+  names: readonly { name: string; market?: 'tse' | 'otc' }[],
+  top: GroupChange[] | string | null,
+) {
+  return {
+    kind,
+    kindName: GROUP_KIND_NAMES[kind],
+    count: names.length,
+    groups: names.map((g) => (g.market ? { name: g.name, market: g.market } : g.name)),
+    ...(Array.isArray(top)
+      ? {
+          topConceptsToday: top.map((g) => ({
+            name: g.group.name,
+            changePercent: percent(g.changeRatio),
+          })),
+        }
+      : typeof top === 'string'
+        ? { topConceptsUnavailable: top }
+        : {}),
+    note:
+      kind === 'concept'
+        ? '帶 name 再查一次可取得成分與今天的強弱。topConceptsToday 是 Yahoo 列出今天漲跌幅最好的 5 個概念（推測是成分的簡單平均，未證實）；其他概念要逐一查。'
+        : '帶 name 再查一次可取得成分與今天的強弱。',
   }
 }

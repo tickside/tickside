@@ -1,12 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type * as RateLimiter from '../../http/rate-limiter'
 import { SECTORS } from '../../../domain/sectors'
+import { STOCK_GROUP_NAMES } from '../../../domain/stock-groups'
 
+import ranks from '../../../../tests/fixtures/yahoo/category-ranks-concept.json'
 import cement from '../../../../tests/fixtures/yahoo/class-quotes-cement.json'
+import tsmcGroup from '../../../../tests/fixtures/yahoo/class-quotes-group-tsmc.json'
 import sectorQuotes from '../../../../tests/fixtures/yahoo/stock-list-sectors.json'
 import {
   classQuotesSchema,
+  conceptRanksSchema,
+  fetchYahooGroupConstituents,
   normalizeClassQuotes,
+  normalizeConceptRanks,
+  parseStockClassesStore,
   normalizeSectorQuotes,
   sectorQuoteSchema,
 } from './sectors'
@@ -35,5 +45,102 @@ describe('normalizeClassQuotes (cement constituents, recorded 2026-12-04)', () =
     expect(quotes).toHaveLength(8)
     expect(quotes.every((q) => q.id.startsWith('tse:'))).toBe(true)
     expect(quotes.find((q) => q.id === 'tse:1101')).toMatchObject({ name: '台泥' })
+  })
+})
+
+vi.mock('../../http/rate-limiter', async (importOriginal) => {
+  const original = await importOriginal<typeof RateLimiter>()
+  return {
+    ...original,
+    createRateLimiter: () => original.createRateLimiter({ limit: 1000, windowMs: 1000 }),
+  }
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
+const groupPage = (next: string | null) => ({
+  list: tsmcGroup.list,
+  pagination: { resultsTotal: 10, nextOffset: next },
+})
+
+// Recorded 2026-12-11 ~11:31 Taipei, during the session.
+describe('group constituents (getClassQuotes by label and name)', () => {
+  it('reads a business group across both markets', () => {
+    const quotes = normalizeClassQuotes(classQuotesSchema.parse(tsmcGroup).list)
+    expect(quotes.map((q) => q.id)).toEqual([
+      'tse:2330',
+      'otc:3374',
+      'tse:3443',
+      'otc:5347',
+      'tse:6789',
+    ])
+    expect(quotes[0]).toMatchObject({ name: '台積電', prevClose: expect.any(Number) })
+  })
+
+  it('asks with the label, the name encoded, and pages until nextOffset is null', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(decodeURIComponent(url.slice(url.indexOf('getClassQuotes'))))
+        return new Response(JSON.stringify(groupPage(urls.length === 1 ? '30' : null)))
+      }),
+    )
+    await fetchYahooGroupConstituents({ kind: 'conglomerate', name: '遠東/亞東' })
+    expect(urls).toEqual([
+      'getClassQuotes;categoryLabel=集團股;categoryName=遠東/亞東;offset=0',
+      'getClassQuotes;categoryLabel=集團股;categoryName=遠東/亞東;offset=30',
+    ])
+  })
+
+  it('keeps a slash in the name inside one matrix parameter', async () => {
+    let raw = ''
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        raw = url
+        return new Response(JSON.stringify({ list: [], pagination: { nextOffset: null } }))
+      }),
+    )
+    expect(await fetchYahooGroupConstituents({ kind: 'concept', name: '補教/民辦教育' })).toEqual(
+      [],
+    )
+    expect(raw).toContain('categoryName=%E8%A3%9C%E6%95%99%2F')
+  })
+})
+
+describe('normalizeConceptRanks', () => {
+  it("turns Yahoo's five best concepts into ratios", () => {
+    const top = normalizeConceptRanks(conceptRanksSchema.parse(ranks))
+    expect(top).toHaveLength(5)
+    expect(top[0]).toEqual({ group: { kind: 'concept', name: '雙十一' }, changeRatio: -0.0106 })
+    expect(top.map((g) => g.changeRatio)).toEqual([-0.0106, -0.0129, -0.0133, -0.014, -0.0158])
+  })
+
+  it('leaves a missing change as null', () => {
+    expect(
+      normalizeConceptRanks({ stockList: [{ categoryName: 'X', categoryRankDay: null }] }),
+    ).toEqual([{ group: { kind: 'concept', name: 'X' }, changeRatio: null }])
+  })
+})
+
+describe('parseStockClassesStore (an excerpt of the class page, 2026-12-11)', () => {
+  const html = readFileSync(
+    new URL('../../../../tests/fixtures/yahoo/class-page-store.html', import.meta.url),
+    'utf8',
+  )
+
+  it('reads the group names, which the constant lists match', () => {
+    expect(parseStockClassesStore(html)).toEqual({
+      concept: [...STOCK_GROUP_NAMES.concept],
+      conglomerate: [...STOCK_GROUP_NAMES.conglomerate],
+      electronics: [...STOCK_GROUP_NAMES.electronics],
+    })
+    expect(STOCK_GROUP_NAMES.concept).toHaveLength(101)
+    expect(STOCK_GROUP_NAMES.conglomerate).toHaveLength(65)
+  })
+
+  it('fails as a SourceError when the store is gone', () => {
+    expect(() => parseStockClassesStore('<html></html>')).toThrow(/parse: class page/)
   })
 })

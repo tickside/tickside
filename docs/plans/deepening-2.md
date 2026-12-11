@@ -59,7 +59,8 @@
 
 ## 批次 D：概念股與集團股
 
-- 類股頁加「概念」「集團」：清單 101 組與 65 組，來自 `tw.stock.yahoo.com/class` HTML 裡的 `StockClassesStore`；成分用 `getClassQuotes` 帶 `categoryName`，按需抓、每頁 30 檔附報價。
+- 類股頁加「概念」「集團」：清單 101 組與 65 組，來自 `tw.stock.yahoo.com/class` HTML 裡的 `StockClassesStore`；成分用 `getClassQuotes` 帶 `categoryLabel` 與 `categoryName`，按需抓、每頁 30 檔附報價。
+- **core＋MCP 完成（2026-12-11）**：`domain/stock-groups.ts`（概念、集團，另加電子產業細分 35 組，同一個機制，agent 的決定）、`data/sources/yahoo/sectors.ts` 的 `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（Yahoo 今天最強的 5 個概念）、`compute/group-breadth.ts`（漲跌家數、平均與中位數）；MCP `get_sector_constituents`。端點的事實見 data-sources §8.2.2。介面由 designer 進行中。
 - 清單是解析 HTML，比 JSON 端點脆弱：清單寫成 core 的常數，`test:live` 和線上比對差異，差異出現時再更新；不在執行時抓 HTML。
 - 只做「打開一組看成分」；101 組全部算強弱排行是 §5.3 的族群輪動，另估成本。
 - MCP：`get_sector_constituents`（類股、概念、集團共用）。

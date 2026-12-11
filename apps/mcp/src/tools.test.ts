@@ -77,6 +77,9 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       quarter: { ok: false, reason: 'none' },
     }),
     tradeSnapshots: async () => ({ snapshots: [], total: 0, next: null }),
+    sectorConstituents: async () => [],
+    groupConstituents: async () => [],
+    topConcepts: async () => [],
     institutionalHistory: async () => ({ reports: [], next: null }),
     putCallHistory: async () => ({ days: [], next: null }),
     majorHolders: async () => ({ weeks: [], next: null }),
@@ -1232,5 +1235,84 @@ describe('get_time_and_sales', () => {
     expect(tradeSnapshots).toHaveBeenLastCalledWith('tse:2330', 60, 60)
     const index = await call(fakeData({ tradeSnapshots }), 'get_time_and_sales', { id: 'tse:t00' })
     expect(index.isError).toBe(true)
+  })
+})
+
+describe('get_sector_constituents', () => {
+  const members = [
+    quote('tse:2330', 95.5, { prevClose: 100 }),
+    quote('otc:3374', 90, { prevClose: 100, limitDown: 90 }),
+    quote('tse:3443', 101, { prevClose: 100 }),
+    quote('tse:6789', 100, { prevClose: 100 }),
+  ]
+
+  it('looks a group up by label and name, sorts members by change and sums the breadth', async () => {
+    const groupConstituents = vi.fn<MarketData['groupConstituents']>(async () => members)
+    const result = (
+      await call(fakeData({ groupConstituents }), 'get_sector_constituents', {
+        kind: 'conglomerate',
+        name: '台積電',
+        limit: 3,
+      })
+    ).json()
+    expect(groupConstituents).toHaveBeenCalledWith({ kind: 'conglomerate', name: '台積電' })
+    expect(result.members.map((m: { id: string }) => m.id)).toEqual([
+      'tse:3443',
+      'tse:6789',
+      'tse:2330',
+    ])
+    expect(result.members[0]).toMatchObject({ changePercent: 1, volume: 1234 })
+    expect(result.omitted).toBe(1)
+    // Breadth covers all four, not only the three listed.
+    expect(result.breadth).toEqual({
+      traded: 4,
+      up: 1,
+      down: 2,
+      flat: 1,
+      limitUp: 0,
+      limitDown: 1,
+      meanChangePercent: -3.38,
+      medianChangePercent: -2.25,
+    })
+  })
+
+  it('prefers the listed sector of a shared name and says the OTC one exists', async () => {
+    const sectorConstituents = vi.fn<MarketData['sectorConstituents']>(async () => members)
+    const tse = (
+      await call(fakeData({ sectorConstituents }), 'get_sector_constituents', { name: '半導體' })
+    ).json()
+    expect(sectorConstituents).toHaveBeenLastCalledWith(expect.objectContaining({ id: '40' }))
+    expect(tse.note).toContain('market: otc')
+    await call(fakeData({ sectorConstituents }), 'get_sector_constituents', {
+      name: '半導體',
+      market: 'otc',
+    })
+    expect(sectorConstituents).toHaveBeenLastCalledWith(expect.objectContaining({ id: '153' }))
+  })
+
+  it('lists the names without a name, with the top concepts', async () => {
+    const result = (
+      await call(
+        fakeData({
+          topConcepts: async () => [
+            { group: { kind: 'concept', name: '雙十一' }, changeRatio: -0.0106 },
+          ],
+        }),
+        'get_sector_constituents',
+        { kind: 'concept' },
+      )
+    ).json()
+    expect(result.count).toBe(101)
+    expect(result.groups).toContain('AI人工智慧')
+    expect(result.topConceptsToday).toEqual([{ name: '雙十一', changePercent: -1.06 }])
+  })
+
+  it('suggests near names for an unknown one', async () => {
+    const result = await call(fakeData(), 'get_sector_constituents', {
+      kind: 'concept',
+      name: 'AI',
+    })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('AI人工智慧')
   })
 })

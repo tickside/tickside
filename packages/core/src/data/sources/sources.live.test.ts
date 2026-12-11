@@ -27,6 +27,7 @@ import {
   fetchYahooQuarterlyResults,
 } from './yahoo/fundamentals'
 import { fetchYahooTradeSnapshots, fetchYahooVolumeProfile } from './yahoo/trade-detail'
+import { STOCK_GROUP_NAMES } from '../../domain/stock-groups'
 import {
   fetchTwseInstitutionalSpan,
   fetchTwseInstitutionalTotals,
@@ -40,7 +41,13 @@ import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
 import { fetchYahooNews } from './yahoo/news'
 import { fetchYahooRanking } from './yahoo/rank'
-import { fetchYahooSectorConstituents, fetchYahooSectorQuotes } from './yahoo/sectors'
+import {
+  fetchYahooClassPageGroups,
+  fetchYahooGroupConstituents,
+  fetchYahooSectorConstituents,
+  fetchYahooSectorQuotes,
+  fetchYahooTopConcepts,
+} from './yahoo/sectors'
 import { fetchYahooQuoteExtras, fetchYahooQuotes } from './yahoo/stock-list'
 import { fetchYahooInstitutionalHistory, fetchYahooMarginHistory } from './yahoo/chips'
 import { fetchTdccDistribution } from './tdcc/distribution'
@@ -465,4 +472,26 @@ describe('trade detail (Yahoo priceByVolumes, priceByTimes)', () => {
   it('refuses an index', async () => {
     await expect(fetchYahooTradeSnapshots('tse:t00')).rejects.toMatchObject({ kind: 'http' })
   })
+})
+
+describe('concept and business groups (Yahoo class page, getClassQuotes, categoryRanks)', () => {
+  it('lists the same groups as the constants (update domain/stock-groups.ts when not)', async () => {
+    const page = await fetchYahooClassPageGroups()
+    expect(page.concept).toEqual([...STOCK_GROUP_NAMES.concept])
+    expect(page.conglomerate).toEqual([...STOCK_GROUP_NAMES.conglomerate])
+    expect(page.electronics).toEqual([...STOCK_GROUP_NAMES.electronics])
+  }, 30_000)
+
+  it('lists members by label and name, and ranks five concepts', async () => {
+    const [concept, group, top] = await Promise.all([
+      fetchYahooGroupConstituents({ kind: 'concept', name: 'AI人工智慧' }),
+      fetchYahooGroupConstituents({ kind: 'conglomerate', name: '台積電' }),
+      fetchYahooTopConcepts(),
+    ])
+    expect(concept.length).toBeGreaterThan(30)
+    // The label keeps the 65 台積電 concept stocks out of the group.
+    expect(group.map((q) => q.id)).toContain('tse:2330')
+    expect(group.length).toBeLessThan(15)
+    expect(top).toHaveLength(5)
+  }, 30_000)
 })

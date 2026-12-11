@@ -1,6 +1,15 @@
 import { fetchTdccDistribution } from '@tickside/core/data/sources/tdcc/distribution'
 import { searchYahooUs } from '@tickside/core/data/sources/yahoo/autocomplete'
 import { fetchYahooRanking } from '@tickside/core/data/sources/yahoo/rank'
+import {
+  fetchYahooGroupConstituents,
+  fetchYahooSectorConstituents,
+  fetchYahooTopConcepts,
+  type GroupChange,
+} from '@tickside/core/data/sources/yahoo/sectors'
+import type { Quote } from '@tickside/core/domain/quote'
+import type { Sector } from '@tickside/core/domain/sectors'
+import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import { STATIC_ENTRIES, type DirectoryEntry } from '@tickside/core/domain/directory'
 import { venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
@@ -86,6 +95,12 @@ export interface MarketData {
   ): Promise<DistributionHistoryPage>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
   ranking(kind: RankingKind, market: RankingMarket): Promise<Ranking>
+  /** Live quotes of a sector's members (one request per 30); not cached. */
+  sectorConstituents(sector: Sector): Promise<Quote[]>
+  /** Live quotes of a concept's, business group's or electronics industry's members; not cached. */
+  groupConstituents(group: StockGroup): Promise<Quote[]>
+  /** Yahoo's five concepts with the best change today. */
+  topConcepts(): Promise<GroupChange[]>
   /** Both exchanges' attention and disposition lists for today (Taipei). */
   tradingNotices(): Promise<TradingNotices>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
@@ -95,7 +110,7 @@ export interface MarketData {
   holidays(venue: Venue, year: number): Promise<HolidayCalendar>
 }
 
-export type { QuoteBatch, TradeSnapshotRun, TradingNotices, VolumeProfiles }
+export type { GroupChange, QuoteBatch, TradeSnapshotRun, TradingNotices, VolumeProfiles }
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -285,6 +300,9 @@ export function liveMarketData(): MarketData {
       )()
     },
     ranking: (kind, market) => fetchYahooRanking(kind, market),
+    sectorConstituents: (sector) => fetchYahooSectorConstituents(sector),
+    groupConstituents: (group) => fetchYahooGroupConstituents(group),
+    topConcepts: () => fetchYahooTopConcepts(),
     directory: async () => (await directory()).entries,
     searchUs: (query) => searchYahooUs(query),
     holidays,

@@ -16,7 +16,7 @@ packages/core/src/data/
                      stock-list.ts（台股、期貨、美股報價）、chart.ts（各市場 K 線）、
                      autocomplete.ts（美股搜尋）、fundamentals.ts（月營收、單季 EPS、股利、
                      公司行事曆、本益比河流，ADR 0019）、trade-detail.ts（分價量表、
-                     5 秒成交明細）
+                     5 秒成交明細）、sectors.ts（類股指數與成分、概念股與集團股的成分）
     twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）；RWD：announcements.ts（注意、處置）
     tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）；網站 JSON：announcements.ts（注意、處置）
     announcement-table.ts  兩所公告表共用的讀法：依欄名取欄、民國日期與期間、撮合間隔的國字數字

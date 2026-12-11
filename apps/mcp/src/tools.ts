@@ -19,6 +19,8 @@ import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
 import { FUNDAMENTAL_PARTS } from '@tickside/core/services/fundamentals'
 import { tradingFlagsOn } from '@tickside/core/compute/trading-flags'
 import { isTaiwanTradingDate, PUBLISHED_BY } from '@tickside/core/domain/publication'
+import { SECTORS } from '@tickside/core/domain/sectors'
+import { STOCK_GROUP_NAMES, type StockGroupKind } from '@tickside/core/domain/stock-groups'
 
 import { describeError, type MarketData, type QuoteBatch } from './market-data'
 import { dateInZone, isoInZone } from './time'
@@ -27,6 +29,8 @@ import {
   fallbackView,
   flagsView,
   fundamentalsView,
+  groupListView,
+  groupMembersView,
   INDICATORS,
   instrumentView,
   marketStatusView,
@@ -118,6 +122,22 @@ async function listedSecurity(
     return fail(`${id} 沒有${what}：只有上市、上櫃的個股與 ETF 有。`)
   }
   return id
+}
+
+/** The tool error for a name not in the list, with the names that contain it or it contains. */
+function unknownGroup(
+  kind: 'sector' | StockGroupKind,
+  name: string,
+  names: readonly string[],
+): string {
+  const q = normalizeQuery(name)
+  const near = [...new Set(names)].filter((n) => {
+    const m = normalizeQuery(n)
+    return m.includes(q) || q.includes(m)
+  })
+  return `找不到「${name}」（kind: ${kind}）。${
+    near.length > 0 ? `相近的名稱：${near.slice(0, 10).join('、')}。` : ''
+  }不帶 name 可以列出所有名稱。`
 }
 
 const EMPTY_BATCH: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
@@ -286,6 +306,84 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ kind, market }) =>
       run(async () => ok(rankingView(kind, market, await data.ranking(kind, market)))),
+  )
+
+  server.registerTool(
+    'get_sector_constituents',
+    {
+      title: '類股、概念股、集團股成分',
+      description:
+        '一個類股（上市或上櫃的產業類股）、概念股（如 AI人工智慧、低軌衛星，101 組）、集團股（如 台積電、鴻海，65 組）或電子產業細分（如 PCB、被動元件，35 組）的成分股即時報價，依今天漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 今天最強的 5 個概念）。資料來自 Yahoo 股市；概念股與集團股是 Yahoo 的分類，含上市與上櫃。',
+      inputSchema: {
+        kind: z
+          .enum(['sector', 'concept', 'conglomerate', 'electronics'])
+          .default('sector')
+          .describe('sector 類股、concept 概念股、conglomerate 集團股、electronics 電子產業細分'),
+        name: z
+          .string()
+          .min(1)
+          .max(40)
+          .optional()
+          .describe('名稱，例如 半導體、AI人工智慧、台積電、PCB；省略時列出所有名稱'),
+        market: z
+          .enum(['tse', 'otc'])
+          .optional()
+          .describe('只用於 sector：tse 上市、otc 上櫃；同名類股兩個市場都有時預設上市'),
+        limit: z.number().int().min(1).max(300).default(50).describe('最多列出幾檔成分'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ kind, name, market, limit }) =>
+      run(async () => {
+        if (!name) {
+          if (kind === 'sector') {
+            const sectors = SECTORS.filter((s) => !market || s.market === market)
+            return ok(groupListView(kind, sectors, null))
+          }
+          const top =
+            kind === 'concept'
+              ? await data.topConcepts().catch((error: unknown) => describeError(error))
+              : null
+          return ok(
+            groupListView(
+              kind,
+              STOCK_GROUP_NAMES[kind].map((n) => ({ name: n })),
+              top,
+            ),
+          )
+        }
+        const wanted = normalizeQuery(name)
+        const at = now()
+        const holidays = await holidaysFor(data, 'tse', at)
+        if (kind === 'sector') {
+          const matches = SECTORS.filter((s) => normalizeQuery(s.name) === wanted)
+          const sector = matches.find((s) => !market || s.market === market)
+          if (!sector)
+            return fail(
+              unknownGroup(
+                kind,
+                name,
+                SECTORS.map((s) => s.name),
+              ),
+            )
+          const other = !market && matches.some((s) => s.market !== sector.market)
+          const quotes = await data.sectorConstituents(sector)
+          return ok(
+            groupMembersView(
+              { kind, name: sector.name, market: sector.market },
+              quotes,
+              limit,
+              at,
+              holidays,
+              other ? '上櫃也有同名類股，要看上櫃的請帶 market: otc。' : undefined,
+            ),
+          )
+        }
+        const groupName = STOCK_GROUP_NAMES[kind].find((n) => normalizeQuery(n) === wanted)
+        if (!groupName) return fail(unknownGroup(kind, name, STOCK_GROUP_NAMES[kind]))
+        const quotes = await data.groupConstituents({ kind, name: groupName })
+        return ok(groupMembersView({ kind, name: groupName }, quotes, limit, at, holidays))
+      }),
   )
 
   server.registerTool(

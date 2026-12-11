@@ -507,6 +507,20 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.getClassQuot
   - 這個資源名稱沒有出現在 Yahoo 的前端程式碼中，是依命名規則猜測後實測確認的，可能隨時失效；契約測試會偵測。
 - tickside 用法：`fetchYahooSectorConstituents`，類股成分股頁每 30 秒（盤中）。
 
+### 8.2.2 概念股、集團股、電子產業細分：`getClassQuotes` 帶 `categoryLabel`、`categoryName`
+
+```
+GET …/StockServices.getClassQuotes;categoryLabel=概念股;categoryName=AI人工智慧;offset=0   （中文要編碼）
+GET …/StockServices.categoryRanks;label=概念股
+```
+
+- **清單**：[已驗證 2026-12-11] 類股頁 `StockClassesStore` 的 `CONCEPT_STOCK`（101 組）、`CONSORTIUM_STOCK`（65 組）、`ELECTRONICS_INDUSTRY`（35 組），每組只有 `{label, name}`，沒有 id、沒有指數。tickside 寫死在 `packages/core/src/domain/stock-groups.ts`，`pnpm test:live` 抓頁面比對（`parseStockClassesStore`，頁面約 270 KB，執行時不抓）。
+- **成分**：[已驗證 2026-12-11 盤中] 回應和 §8.2.1 相同（`list` 是 `stockList` 的列，每頁 30 筆，`nextOffset` 翻頁），上市與上櫃混在一起（台積電集團：2330.TW、3374.TWO…）。
+  - **要帶 `categoryLabel`**：只帶 `categoryName=台積電` 回 70 筆，是概念股（65）與集團股（5）的聯集。名稱裡的 `/`（`遠東/亞東`）編碼成 `%2F` 可以用。不存在的名稱回 `list: []`、`resultsTotal: 0`。
+  - frontier §2.5 寫的 `category=…` 參數不需要。
+- **`categoryRanks`**：只有概念股有（集團股、電子產業回 400），只回 5 筆 `{categoryName, categoryRankDay: "-1.06%", categoryRankMonth: null}`，是今天漲跌幅最好的 5 個概念。[推論] `categoryRankDay` 是成分漲跌幅的簡單平均：雙十一 -1.06%，一分鐘內自算 10 檔的平均是 -1.05%；Nike -1.58% 對自算 -1.64%（時間差），未證實。
+- tickside 用法：core `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（`data/sources/yahoo/sectors.ts`），整組的強弱用 `compute/group-breadth.ts`；MCP `get_sector_constituents`。
+
 ### 8.3 委託與成交統計：MIS `getStatis.jsp`
 
 ```

@@ -3,8 +3,14 @@ import { z } from 'zod/mini'
 import { fromYahooTwSymbol, type InstrumentId } from '../../../domain/instrument'
 import type { Quote } from '../../../domain/quote'
 import type { Sector } from '../../../domain/sectors'
+import {
+  STOCK_GROUP_LABELS,
+  type StockGroup,
+  type StockGroupKind,
+} from '../../../domain/stock-groups'
 
-import { requestJson } from '../../http/request'
+import { SourceError } from '../../http/errors'
+import { parseJson, requestJson, requestText } from '../../http/request'
 import { rawNumber, YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter, yahooNumber } from './client'
 import { normalizeStockList, stockListResponseSchema } from './stock-list'
 
@@ -87,17 +93,13 @@ export function normalizeClassQuotes(rows: z.infer<typeof stockListResponseSchem
   return Object.values(normalizeStockList(rows, lookup))
 }
 
-/** All constituents of a sector (up to 300), with full quotes. */
-export async function fetchYahooSectorConstituents(
-  sector: Sector,
-  signal?: AbortSignal,
-): Promise<Quote[]> {
-  const exchange = sector.market === 'tse' ? 'TAI' : 'TWO'
+/** Every page of a `getClassQuotes` query (up to 300 securities), with full quotes. */
+async function fetchClassQuotes(query: string, signal?: AbortSignal): Promise<Quote[]> {
   const rows: z.infer<typeof stockListResponseSchema> = []
   let offset: number | null = 0
   for (let page = 0; page < MAX_PAGES && offset !== null; page++) {
     const response: z.infer<typeof classQuotesSchema> = await requestJson(
-      `${YAHOO_RESOURCE}/StockServices.getClassQuotes;sectorId=${sector.id};exchange=${exchange};offset=${offset}`,
+      `${YAHOO_RESOURCE}/StockServices.getClassQuotes;${query};offset=${offset}`,
       classQuotesSchema,
       { source: YAHOO_SOURCE, signal, limiter: yahooLimiter },
     )
@@ -106,4 +108,118 @@ export async function fetchYahooSectorConstituents(
     offset = Number.isFinite(next) && next > offset ? next : null
   }
   return normalizeClassQuotes(rows)
+}
+
+/** All constituents of a sector (up to 300), with full quotes. */
+export async function fetchYahooSectorConstituents(
+  sector: Sector,
+  signal?: AbortSignal,
+): Promise<Quote[]> {
+  const exchange = sector.market === 'tse' ? 'TAI' : 'TWO'
+  return fetchClassQuotes(`sectorId=${sector.id};exchange=${exchange}`, signal)
+}
+
+/**
+ * All constituents of a concept, business group or electronics industry (data-sources §8.2.2),
+ * listed and OTC together, with full quotes. The label is required: a name alone answers the
+ * union of every kind with that name (台積電: 65 concept and 5 group stocks). An unknown name
+ * answers nothing.
+ */
+export async function fetchYahooGroupConstituents(
+  group: StockGroup,
+  signal?: AbortSignal,
+): Promise<Quote[]> {
+  const label = encodeURIComponent(STOCK_GROUP_LABELS[group.kind])
+  const name = encodeURIComponent(group.name)
+  return fetchClassQuotes(`categoryLabel=${label};categoryName=${name}`, signal)
+}
+
+// categoryRanks: Yahoo's five concepts with today's best change. Only concepts answer (the other
+// labels 400) and only five (a `limit` 400s too). [Inferred] the change is the constituents'
+// equal-weighted mean: 雙十一 -1.06% against -1.05% averaged a minute apart (2026-12-11).
+export const conceptRanksSchema = z.object({
+  stockList: z.array(
+    z.object({ categoryName: z.string(), categoryRankDay: z.optional(z.nullable(z.string())) }),
+  ),
+})
+
+export interface GroupChange {
+  group: StockGroup
+  /** Ratio (`-0.0106` for -1.06%). */
+  changeRatio: number | null
+}
+
+export function normalizeConceptRanks(response: z.infer<typeof conceptRanksSchema>): GroupChange[] {
+  return response.stockList.map((row) => {
+    const value = Number.parseFloat(row.categoryRankDay ?? '')
+    return {
+      group: { kind: 'concept', name: row.categoryName },
+      changeRatio: Number.isFinite(value) ? Number((value / 100).toFixed(6)) : null,
+    }
+  })
+}
+
+/** Yahoo's five concepts with the best change today, best first. */
+export async function fetchYahooTopConcepts(signal?: AbortSignal): Promise<GroupChange[]> {
+  const label = encodeURIComponent(STOCK_GROUP_LABELS.concept)
+  const response = await requestJson(
+    `${YAHOO_RESOURCE}/StockServices.categoryRanks;label=${label}`,
+    conceptRanksSchema,
+    { source: YAHOO_SOURCE, signal, limiter: yahooLimiter },
+  )
+  return normalizeConceptRanks(response)
+}
+
+// The sector page's StockClassesStore, read only by the contract test to compare with the
+// constant lists (SECTORS, STOCK_GROUP_NAMES); the extension and the MCP never fetch it.
+const STORE_KEYS: Record<StockGroupKind, string> = {
+  concept: 'CONCEPT_STOCK',
+  conglomerate: 'CONSORTIUM_STOCK',
+  electronics: 'ELECTRONICS_INDUSTRY',
+}
+const classStoreSchema = z.object(
+  Object.fromEntries(
+    Object.values(STORE_KEYS).map((key) => [
+      key,
+      z.object({ list: z.array(z.object({ name: z.string() })) }),
+    ]),
+  ),
+)
+
+/** The group names of each kind on the page, in its order. */
+export function parseStockClassesStore(html: string): Record<StockGroupKind, string[]> {
+  const at = html.indexOf('"StockClassesStore"')
+  const start = at < 0 ? -1 : html.indexOf('{', at)
+  if (start < 0) throw new SourceError('parse', YAHOO_SOURCE, 'class page: no StockClassesStore')
+  let depth = 0
+  let inString = false
+  let end = -1
+  for (let i = start; i < html.length && end < 0; i++) {
+    const c = html[i]
+    if (inString) {
+      if (c === '\\') i++
+      else if (c === '"') inString = false
+    } else if (c === '"') inString = true
+    else if (c === '{') depth++
+    else if (c === '}' && --depth === 0) end = i
+  }
+  if (end < 0) throw new SourceError('parse', YAHOO_SOURCE, 'class page: unterminated store')
+  const store = parseJson(html.slice(start, end + 1), classStoreSchema, { source: YAHOO_SOURCE })
+  const names = (kind: StockGroupKind) => store[STORE_KEYS[kind]]!.list.map((g) => g.name)
+  return {
+    concept: names('concept'),
+    conglomerate: names('conglomerate'),
+    electronics: names('electronics'),
+  }
+}
+
+export async function fetchYahooClassPageGroups(
+  signal?: AbortSignal,
+): Promise<Record<StockGroupKind, string[]>> {
+  const html = await requestText('https://tw.stock.yahoo.com/class', {
+    source: YAHOO_SOURCE,
+    signal,
+    limiter: yahooLimiter,
+  })
+  return parseStockClassesStore(html)
 }
