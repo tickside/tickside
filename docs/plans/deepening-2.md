@@ -1,6 +1,6 @@
 # 深化第二期：基本面、注意處置、分價與明細、概念股
 
-- **狀態**：批次 A、B 完成（2026-12-10），下一步是批次 C。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
+- **狀態**：批次 A、B 完成（2026-12-10），批次 C 完成（2026-12-11），下一步是批次 D。使用者 2026-12-10：「開始吧」。這是 [core-surfaces.md](core-surfaces.md)「順序」的第 5 步；詳情頁的資訊架構已定（使用者 2026-12-09：「詳情頁先這樣」），新區塊依 [ADR 0017](../decisions/0017-detail-dual-zone-registry.md) 的表登記進 `layout.ts`。
 - 能力與端點的事實見 [research/core-surfaces-frontier.md](../research/core-surfaces-frontier.md) §2.2、§2.3、§2.5、§5.2（排序 11、12、14、15、16，都是 `[已驗證 2026-12-08]`，以 2330 實測）。
 - 進度以 [roadmap.md](../roadmap.md) 為準。本檔只放還沒做的部分；做完併入架構文件、DESIGN.md、mcp.md 與 ADR，然後刪除。
 
