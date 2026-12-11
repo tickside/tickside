@@ -52,7 +52,11 @@ export interface EtfProfile {
   /** The fund's legal name (元大台灣卓越50證券投資信託基金). */
   fundName: string | null
   issuer: string | null
-  /** The index it tracks; `null` for an active ETF. */
+  /**
+   * The prospectus benchmark: the index an index ETF tracks. An active ETF (`category` 主動型)
+   * may name one too, as a yardstick it does not track (00981A: 發行量加權股價指數), or none
+   * (00400A); `null` when blank.
+   */
   benchmark: string | null
   /** 指數型、主動型、一般型股票…, as Yahoo words it. */
   category: string | null
