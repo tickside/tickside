@@ -8,7 +8,7 @@ import {
   fillInProgress,
   fillLabel,
   fillPercent,
-  fillPercentText,
+  belowReference,
   foldCalendar,
   formatDollarSum,
   formatDollars,
@@ -291,11 +291,20 @@ describe('dividends', () => {
   it('colours the fill by its whole percent: up once above 0 %, neutral at 0 %, capped at 100', () => {
     expect(fillPercent(3 / 7)).toEqual({ percent: 42, trend: 'up' })
     expect(fillPercent(0.004)).toEqual({ percent: 0, trend: null })
-    // 貼息: under the reference, shown toward zero with a true minus.
-    expect(fillPercent(-0.356)).toEqual({ percent: -35, trend: 'down' })
-    expect(fillPercent(-0.004)).toEqual({ percent: 0, trend: null })
-    expect(fillPercentText(-35)).toBe('−35%')
-    expect(fillPercentText(42)).toBe('42%')
+    // 貼息 is not a fill percent: the bar stays at zero.
+    expect(fillPercent(-14.71)).toEqual({ percent: 0, trend: null })
+  })
+
+  it('states 貼息 as the gap under the reference, not a multiple of the dividend', () => {
+    // 2330 on 12/11: closed 2,120 before a 7-dollar dividend, reference 2,113, now 2,010.
+    const paid = payout({ exDate: '2026-12-10' })
+    const gap = belowReference(paid, 2010)!
+    expect(gap.reference).toBe(2113)
+    expect(gap.gap).toBe(-103)
+    expect(gap.ratio).toBeCloseTo(-0.04875, 5)
+    expect(belowReference(paid, 2113)).toBeNull()
+    expect(belowReference(paid, 2115)).toBeNull()
+    expect(fillLabel(paid, { payout: paid, progress: -14.71 })).toBe('貼息')
     expect(fillPercent(0)).toEqual({ percent: 0, trend: null })
     expect(fillPercent(1.6)).toEqual({ percent: 100, trend: 'up' })
   })

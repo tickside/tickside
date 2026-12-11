@@ -264,17 +264,30 @@ export function fillInProgress(
 }
 
 /**
- * The fill shown as a whole percent toward zero, capped at 100 (a price past the close before has
- * filled), with its trend: above 0 % up, below down (貼息: under the ex-dividend reference), at
- * 0 % neutral.
+ * The fill shown as a whole percent from 0 to 100 (a price past the close before has filled), with
+ * its trend: above 0 % up, at 0 % neutral. Below the reference is 貼息, shown by `belowReference`
+ * instead: as a share of the dividend it explodes (2330 at 2,010 against 2,113 is −1471 % of a
+ * 7-dollar dividend).
  */
 export function fillPercent(progress: number): { percent: number; trend: Trend } {
-  const percent = Math.trunc(Math.min(progress, 1) * 100) || 0
-  return { percent, trend: percent > 0 ? 'up' : percent < 0 ? 'down' : null }
+  const percent = Math.floor(Math.min(Math.max(progress, 0), 1) * 100)
+  return { percent, trend: percent > 0 ? 'up' : null }
 }
 
-/** `42%`, or `−35%` under the reference, with a true minus as the other figures use. */
-export const fillPercentText = (percent: number) => (percent < 0 ? `−${-percent}%` : `${percent}%`)
+/**
+ * How far the price is under the ex-dividend reference (the close before minus the cash): the
+ * gap in dollars and as a ratio of the reference, the way a price change reads. `null` at or above
+ * it, or without the close before.
+ */
+export function belowReference(
+  payout: DividendPayout,
+  price: number,
+): { reference: number; gap: number; ratio: number } | null {
+  if (!payout.cash || payout.previousClose === null) return null
+  const reference = payout.previousClose - payout.cash.amount
+  if (!(price < reference) || reference <= 0) return null
+  return { reference, gap: price - reference, ratio: price / reference - 1 }
+}
 
 /**
  * The 填息 column of a payout: trading days it took, 「已公告」 before its ex date, the live
@@ -288,7 +301,7 @@ export function fillLabel(
   if (!payout.cash) return '—'
   if (payout.cash.recoveryDays != null) return `${payout.cash.recoveryDays} 天`
   if (inProgress?.payout === payout) {
-    return fillPercentText(fillPercent(inProgress.progress).percent)
+    return inProgress.progress < 0 ? '貼息' : `${fillPercent(inProgress.progress).percent}%`
   }
   return '未填息'
 }

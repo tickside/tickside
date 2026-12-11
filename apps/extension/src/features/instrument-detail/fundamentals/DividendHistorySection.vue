@@ -6,7 +6,7 @@ import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
 import { useDividendHistory } from '@/queries/company-history'
-import { formatPriceOf } from '@/ui/format'
+import { formatPercent, formatPriceOf } from '@/ui/format'
 
 import ChipsState from '../chips/ChipsState.vue'
 import { CHIPS_GRID as grid, CHIPS_MORE, CHIPS_SUBHEADING } from '../chips/grid'
@@ -15,7 +15,7 @@ import {
   exDateOf,
   fillInProgress,
   fillPercent,
-  fillPercentText,
+  belowReference,
   type Trade,
   fillLabel,
   formatDollarSum,
@@ -47,6 +47,13 @@ const word = computed(() => (props.etf ? '配息' : '股利'))
 const filling = computed(() => fillInProgress(payouts.value, props.trade))
 /** The fill in progress as a percent; it takes the up colour once above 0 (owner 2026-12-10). */
 const fillShown = computed(() => (filling.value ? fillPercent(filling.value.progress) : null))
+/** A dollar gap without the tick's trailing zero (103, 0.35), unlike a price (103.0). */
+const gapFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
+const gapText = (gap: number) => gapFormat.format(Math.abs(gap))
+/** 貼息: the live price under the ex-dividend reference. */
+const below = computed(() =>
+  filling.value && props.trade ? belowReference(filling.value.payout, props.trade.price) : null,
+)
 const price = (value: number | null) => formatPriceOf(props.instrumentId, value)
 const md = (iso: string | null | undefined) =>
   iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '—'
@@ -73,7 +80,9 @@ const slashDate = (iso: string | null) =>
 const fill = (payout: DividendPayout) => fillLabel(payout, filling.value)
 /** The fill column: the payout filling takes its trend; words are quieter than figures. */
 const fillTone = (payout: DividendPayout) => {
-  if (filling.value?.payout === payout) return trendText(fillShown.value?.trend ?? null)
+  if (filling.value?.payout === payout) {
+    return below.value ? trendText('down') : trendText(fillShown.value?.trend ?? null)
+  }
   return payout.upcoming || !/\d/.test(fill(payout)) ? 'text-muted-foreground' : ''
 }
 /** 「配股 0.25 元（每千股 25 股）· 9/25 除權」 under a payout that has a stock dividend. */
@@ -89,9 +98,7 @@ const fillTitle = (payout: DividendPayout) => {
   if (payout.cash.recoveryDays != null)
     return `除息後 ${payout.cash.recoveryDays} 個交易日回到除息前收盤`
   if (filling.value?.payout === payout) {
-    return (fillShown.value?.percent ?? 0) < 0
-      ? '現價低於除息參考價（除息前收盤減股利）：貼息'
-      : '以現價計算的填息進度'
+    return below.value ? '現價低於除息參考價（除息前收盤減股利）：貼息' : '以現價計算的填息進度'
   }
   return payout.stock ? '配股的參考價還要除以新股數，這裡不計算進度' : '還沒回到除息前收盤'
 }
@@ -121,11 +128,11 @@ const announcedYears = computed(
               >{{ formatDollars(filling.payout.cash!.amount) }} 元</span
             ></span
           >
-          <span class="font-medium"
-            >{{ fillShown.percent < 0 ? '貼息' : '填息' }}
-            <span :class="trendText(fillShown.trend)">{{
-              fillPercentText(fillShown.percent)
-            }}</span></span
+          <span v-if="below" class="font-medium"
+            >貼息 <span :class="trendText('down')">{{ formatPercent(below.ratio) }}</span></span
+          >
+          <span v-else class="font-medium"
+            >填息 <span :class="trendText(fillShown.trend)">{{ fillShown.percent }}%</span></span
           >
         </div>
         <div
@@ -142,11 +149,15 @@ const announcedYears = computed(
             :style="{ width: `${Math.max(fillShown.percent, 0)}%` }"
           />
         </div>
-        <p class="mt-1 text-2xs text-subtle-foreground">
+        <p v-if="below" class="mt-1 text-2xs text-subtle-foreground">
+          除息參考價 {{ price(below.reference) }}（除息前收盤
+          {{ price(filling.payout.previousClose) }} 減股利），現價
+          {{ price(props.trade?.price ?? null) }}，低於參考價
+          {{ gapText(below.gap) }} 元：貼息。回到除息前收盤算填息。
+        </p>
+        <p v-else class="mt-1 text-2xs text-subtle-foreground">
           除息前收盤 {{ price(filling.payout.previousClose) }}，現價
-          {{ price(props.trade?.price ?? null) }}；回到除息前收盤算填息{{
-            fillShown.percent < 0 ? '，低於除息參考價是貼息' : ''
-          }}。
+          {{ price(props.trade?.price ?? null) }}；回到除息前收盤算填息。
         </p>
       </div>
 
