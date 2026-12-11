@@ -15,7 +15,8 @@ packages/core/src/data/
     yahoo/           Yahoo 股市：client.ts（yahooLimiter、{raw} 數字解析）、
                      stock-list.ts（台股、期貨、美股報價）、chart.ts（各市場 K 線）、
                      autocomplete.ts（美股搜尋）、fundamentals.ts（月營收、單季 EPS、股利、
-                     公司行事曆、本益比河流，ADR 0019）
+                     公司行事曆、本益比河流，ADR 0019）、trade-detail.ts（分價量表、
+                     5 秒成交明細）
     twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）；RWD：announcements.ts（注意、處置）
     tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）；網站 JSON：announcements.ts（注意、處置）
     announcement-table.ts  兩所公告表共用的讀法：依欄名取欄、民國日期與期間、撮合間隔的國字數字
@@ -61,6 +62,7 @@ packages/core/src/data/
   - `directory.ts`：證券清單（固定項目、證交所、櫃買）。
   - `calendars.ts`：休市日（今年加明年；美股在本機計算）。
   - `trading-notices.ts`：證交所與櫃買的注意、處置名單（4 個請求，兩個市場各自成敗，失敗的市場列在 `failed`）；某一天的標示由 `compute/trading-flags.ts` 計算。
+  - `trade-detail.ts`：一檔台股的分價量表（當日與近一季兩個請求，各自成敗），以及往回連續翻頁的成交明細（每 30 列一個請求，依序抓、以時間去重，盤中翻頁時的重疊見 data-sources §15）。
   - `market-overview.ts`：大盤快照。由五個部分組成，各自成功或失敗，用 `Part<T>` 表示。
 - services 不快取、不輪詢、不保存狀態。快取由使用端決定：擴充功能用 TanStack Query，MCP 用程序內快取。
 - 盤後資料用「沒有資料」表示當天還沒發布或休市，例如 `fetchTwseInstitutionalTotals` 回傳 `null`；這和來源錯誤（拋出 `SourceError`）分開處理。

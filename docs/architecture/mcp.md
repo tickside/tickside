@@ -22,6 +22,8 @@
 | `get_major_holder_history` | `id`、`to` | core 的 `services/shareholders.ts`：Yahoo 千張大戶、外資與董監持股比例，每次兩年，附 `next`；快取 12 小時 |
 | `get_shareholder_distribution_history` | `id`、`count`（≤ 13）、`latest` | 同上：集保查詢頁的完整 15 級，每週一個請求、約 3 秒，每頁最多 15 個請求（約 45 秒，用完提早回傳 `next`）；程序內共用一個集保 session（10 分鐘重開）；附 `missingWeeks` 與 `next`；快取 12 小時 |
 | `get_fundamentals` | `id`（台股個股、ETF）、`parts`、`months`（≤ 60）、`quarters`（≤ 20）、`payouts`（≤ 80） | core 的 `services/fundamentals.ts`：Yahoo 的月營收、單季 EPS、股利（每次發放與依發放年度彙總）、公司行事曆、本益比河流（近 12 個月）；金額億元、變化百分比；失敗的部分列在 `unavailable`；程序內快取 6 小時（有失敗的部分時縮短）（[ADR 0019](../decisions/0019-company-history-from-yahoo.md)） |
+| `get_volume_profile` | `id`（台股個股、ETF） | core 的 `services/trade-detail.ts`：Yahoo 當日每個價位的量（盤中即時）與近一季 10 個價格區間、支撐壓力；另查一次報價，用 `compute/trade-detail.ts` 算最大量價位與現價之上、之下的量；報價失敗時只少這一段；兩部分都失敗才是錯誤；不快取 |
+| `get_time_and_sales` | `id`（台股個股、ETF）、`count`（≤ 300）、`offset` | 同上：Yahoo 5 秒彙總的成交明細（不是逐筆，沒有買賣方向），每 30 列一個請求，附這次範圍的量、各列價格的高低（每列只有一個代表價，不是實際高低）、最大量的一列與 `next`；不快取 |
 | `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc、all 上市櫃合併） | Yahoo 排行，前 30 名；`limitState` 含漲停、跌停與「打開」 |
 | `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數（含鎖漲停、鎖跌停）、成交值、委買委賣筆數與量、台指期與基差及其委託統計、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比 |

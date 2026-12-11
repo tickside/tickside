@@ -26,6 +26,7 @@ import {
   fetchYahooPeRiver,
   fetchYahooQuarterlyResults,
 } from './yahoo/fundamentals'
+import { fetchYahooTradeSnapshots, fetchYahooVolumeProfile } from './yahoo/trade-detail'
 import {
   fetchTwseInstitutionalSpan,
   fetchTwseInstitutionalTotals,
@@ -441,4 +442,27 @@ describe('company history (Yahoo revenues, dividendsByYear, symbolCalendars, per
     expect(etfDividends.payouts.length).toBeGreaterThan(10)
     expect(otcRevenue.length).toBeGreaterThanOrEqual(59)
   }, 30_000)
+})
+
+describe('trade detail (Yahoo priceByVolumes, priceByTimes)', () => {
+  it('gives the volume at price for today and the quarter, and 30 snapshots a page', async () => {
+    const [day, quarter, otc, page] = await Promise.all([
+      fetchYahooVolumeProfile('tse:2330', 'day'),
+      fetchYahooVolumeProfile('tse:2330', 'quarter'),
+      fetchYahooVolumeProfile('otc:6488', 'day'),
+      fetchYahooTradeSnapshots('tse:2330'),
+    ])
+    // Which day answers before the open is unverified (data-sources §15): assert shapes only.
+    expect(day.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(otc.period).toBe('day')
+    expect(quarter.bins).toHaveLength(10)
+    expect(quarter.bins[0]!.from).toBeLessThan(quarter.bins[0]!.to)
+    expect(quarter.support).not.toBeNull()
+    expect(page.snapshots.length).toBeLessThanOrEqual(30)
+    expect(page.total).toBeGreaterThanOrEqual(page.snapshots.length)
+  }, 30_000)
+
+  it('refuses an index', async () => {
+    await expect(fetchYahooTradeSnapshots('tse:t00')).rejects.toMatchObject({ kind: 'http' })
+  })
 })

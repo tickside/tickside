@@ -40,6 +40,8 @@ import {
   stockChipsView,
   quoteView,
   rankingView,
+  tradeSnapshotsView,
+  volumeProfileView,
 } from './views'
 
 const PERIODS = ['1m', '5m', '15m', '30m', '60m', 'd', 'w', 'm'] as const
@@ -380,6 +382,62 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         const result = await data.fundamentals(id, wanted)
         const asOf = dateInZone(now().getTime(), MARKETS.tse.timeZone)
         return ok(fundamentalsView(id, result, { months, quarters, payouts }, asOf))
+      }),
+  )
+
+  server.registerTool(
+    'get_volume_profile',
+    {
+      title: '分價量表',
+      description: `一檔台股（上市、上櫃個股與 ETF）在各價位的成交量（張）：今天每個成交過的價位（盤中即時），以及近一季分成 10 個價格區間的量與 Yahoo 算的支撐、壓力價。附最大量的價位，以及量在目前成交價之上、之下各佔多少。來源沒有內外盤拆分。資料來自 Yahoo 股市，指數、期貨與美股沒有。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('台股 id 或代號'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input }) =>
+      run(async () => {
+        const id = await listedSecurity(input, data, '分價資料')
+        if (typeof id !== 'string') return id
+        const at = now()
+        const [profiles, batch, holidays] = await Promise.all([
+          data.volumeProfiles(id),
+          // The price only places the volume around it; the profile stands without it.
+          data.quotes([id]).catch(() => EMPTY_BATCH),
+          holidaysFor(data, venueOf(id), at),
+        ])
+        if (!profiles.day.ok && !profiles.quarter.ok) {
+          return fail(
+            `資料來源失敗：當日 ${profiles.day.reason}；近一季 ${profiles.quarter.reason}`,
+          )
+        }
+        return ok(volumeProfileView(id, profiles, batch.quotes[id], at, holidays))
+      }),
+  )
+
+  server.registerTool(
+    'get_time_and_sales',
+    {
+      title: '成交明細',
+      description: `一檔台股（上市、上櫃個股與 ETF）今天的成交明細，由新到舊。每一列是 5 秒內成交的彙總（一個代表價與總量），不是逐筆，也沒有買賣方向；大型股一天約 3,000 列。附這次回傳範圍的總量、各列價格的高低與最大量的一列。每 30 列一個請求。資料來自 Yahoo 股市。${ID_HELP}`,
+      inputSchema: {
+        id: z.string().describe('台股 id 或代號'),
+        count: z.number().int().min(1).max(300).default(60).describe('回傳幾列'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .default(0)
+          .describe('從最新往回跳過幾列；0 是最新。翻頁時傳上次的 next'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ id: input, count, offset }) =>
+      run(async () => {
+        const id = await listedSecurity(input, data, '成交明細')
+        if (typeof id !== 'string') return id
+        const result = await data.tradeSnapshots(id, count, offset)
+        return ok(tradeSnapshotsView(id, result, offset, now()))
       }),
   )
 

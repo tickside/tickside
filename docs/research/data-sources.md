@@ -684,6 +684,30 @@ GET https://www.tpex.org.tw/www/zh-tw/bulletin/disposal?startDate=2026/12/10&end
   - 大小：證交所注意兩天約 2–7 KB、處置約 12 KB；櫃買注意兩天約 12 KB、處置約 24 KB（處置全文佔大部分）。一個月的證交所注意約 500 列。
   - 公布時刻：2026-12-10 16:54–17:01 兩所的當天注意與當天公告的處置都還沒出現（frontier 的 14:53 也是空的）。[未驗證] 實際時刻，量測中；`PUBLISHED_BY.notices` 暫定 18:30。
 
+## 15. 分價與成交明細：Yahoo `priceByVolumes`、`priceByTimes`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.priceByVolumes;symbol=2330.TW
+GET …/StockServices.priceByVolumes;period=quarter;symbol=2330.TW
+GET …/StockServices.priceByTimes;symbol=2330.TW
+GET …/StockServices.priceByTimes;symbol=2330.TW;offset=30
+```
+
+- **誰在用**：tickside（core `data/sources/yahoo/trade-detail.ts`、`services/trade-detail.ts`；MCP `get_volume_profile`、`get_time_and_sales`；詳情頁的「分價」「明細」）。非官方端點，從 Yahoo 前端程式找到。
+- **涵蓋** [已驗證 2026-12-11 10:31–10:38 盤中]：上市（2330）、上櫃（6488）、ETF（0050）、權證（030001）都有。指數（`^TWII`）回 HTTP 400、美股與不存在的代號回 404，錯誤本文都是 `{"message":"request failed"}`。期貨（`WTX&`）兩個都有資料（量的單位是千口，`"0.010"` = 10 口），但分價出現了 39,433 這種遠離當天日盤價位（約 36,600）的價格，[推論] 含前一晚的夜盤，未查證；tickside 不用在期貨。
+- **`priceByVolumes`**：`date`（交易日，`2026-12-11T00:00:00+08:00`）、`support`、`resistance`、`priceByVolumes[]`（`price`、`priceFrom`、`priceTo`、`volumeK` 張，都是字串）、`pagination`。
+  - 當日：**每個成交過的價位各一列**，高價在前，不是固定 10 個（2330 當時 7 個、6488 28 個、0050 38 個；frontier §2.5 的「10 個價位」是 12/08 那天剛好成交了 10 個價位）。`priceFrom`、`priceTo`、`support`、`resistance` 都是 null。**盤中即時**：2330 加總 16,331 張，同一時間報價的成交量 16,334 張。沒有內外盤的拆分。
+  - 近一季（`period=quarter`）：10 個價格區間（`priceFrom`–`priceTo`，`price` 是 null），區間之間有缺口（2530–2590、2485–2525）；`support` 1990、`resistance` 2150。**含當天的成交**：最低的區間在 1 分多鐘內從 155,842 增加到 155,934 張，同期間 2330 在 2,000–2,005 成交。
+- **`priceByTimes`**：`priceByTimes[]`（`time` UTC ISO、`price`、`change` 對昨收、`volumeK` 張、`limitUp`、`limitDown`）、`pagination`（`resultsTotal`、`nextOffset`）。
+  - **5 秒彙總的快照，不是逐筆**：時間都對齊 5 秒，沒有成交的 5 秒不列出（8478 漲停時幾分鐘一列）。新到舊，每頁固定 30 列；`limit`、`time` 參數都被忽略（`time=` 帶今天或前一天都回最新一頁）。
+  - **每列只有一個價格，同一個 5 秒裡的其他成交價看不到** [已驗證 2026-12-11 約 10:45，tickside-reviewer 抓整天比對]：總量和當日分價一致（2905 都是 413 張、1234 都是 69 張），但各價位的量對不上（2905 的 12.80：分價 93 張、明細 45 張），1234 在分價有 30.80（5 張），明細沒有任何一列是 30.80。所以各列價格的最高最低不一定是實際的高低。[推論] 列的價格是那 5 秒的最後成交價，未驗證。
+  - `change` 對當天的參考價；[推論] 除權息日是除權息參考價而不是昨收，未在除權息日核對。
+  - 2330 在 10:32 有 1,014 列；最早一列是 09:00:05，量 4,258 張，[推論] 是開盤集合競價。frontier §2.5（12/08 盤後）的最後一列是 13:30:00、6,626 張，等於收盤集合競價。
+  - **翻頁用 `offset`，從最新一列往回算**：盤中有新列時，同一個 offset 指向的列會往後移，所以接著翻的頁會和前一頁重疊幾列（10:31 的第一頁結束在 02:28:30Z，隨後 `offset=30` 的第一列是 02:28:35Z），不會漏列。core 以 `time` 去重（`compute/trade-detail.ts` 的 `mergeSnapshots`）。超過最後一頁時回空陣列。
+  - **`limitUp`、`limitDown` 不可信**：8478 在漲停價 112 成交的列都是 false（當時 `rank` 的 `limitUp` 是 true）。core 不讀這兩個欄位。
+- [未驗證] 開盤前（08:30–09:00）、收盤後到隔天開盤前回的是哪一天的資料；`priceByVolumes` 的 `date` 與列的時間可以判斷。
+- 資料量：當日分價 0.6–3 KB、近一季 0.8 KB、明細每頁約 3.4 KB。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |
@@ -698,7 +722,7 @@ GET https://www.tpex.org.tw/www/zh-tw/bulletin/disposal?startDate=2026/12/10&end
 
 ### 來源的使用政策
 
-- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12）全部在 `/_td-stock` 底下。
+- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15）全部在 `/_td-stock` 底下。
 - [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
 - [已驗證 2026-12-08] `api.nasdaq.com/robots.txt` 是 `Disallow: /`；網站使用條款未讀到（frontier §2.5）。使用者同意加入（2026-12-08，ADR 0016）。
 - [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：

@@ -81,8 +81,8 @@
 
 | 能力 | 端點 | 驗證與事實 | 畫面／頻率 | 類別 |
 |---|---|---|---|---|
-| **成交明細（5 秒快照）** | Yahoo `StockServices.priceByTimes;symbol=2330.TW;time=<ISO>`，`offset` 翻頁 | `[已驗證 2026-12-08]` 每列 `time`、`price`、`change`、`volumeK`（張）、`limitUp/Down`。每 5 秒一列、只列有成交的區間：12/08 的 2330 共 3,030 列，第一列 09:00:05，最後一列 13:30:00（6,626 張，等於收盤集合競價）。每頁固定 30 列（`limit=500` 被忽略），最新的在前，`pagination.nextOffset` 翻頁。期貨回空陣列，美股 404 | 詳情／每天 | 新端點 |
-| **分價量表** | Yahoo `StockServices.priceByVolumes;symbol=2330.TW`（當日）、`;period=quarter`（近一季） | `[已驗證 2026-12-08]` 當日：10 個價位的 `volumeK`，加總 36,557 張，等於當日成交量。近一季：10 個價格區間（`priceFrom`–`priceTo`），另有 `support` 2020、`resistance` 2280。期貨回空。[推論] 當日分價盤中也會更新 | 詳情／每天 | 新端點 |
+| **成交明細（5 秒快照）** | Yahoo `StockServices.priceByTimes;symbol=2330.TW;time=<ISO>`，`offset` 翻頁 | `[已驗證 2026-12-08]` 每列 `time`、`price`、`change`、`volumeK`（張）、`limitUp/Down`。每 5 秒一列、只列有成交的區間：12/08 的 2330 共 3,030 列，第一列 09:00:05，最後一列 13:30:00（6,626 張，等於收盤集合競價）。每頁固定 30 列（`limit=500` 被忽略），最新的在前，`pagination.nextOffset` 翻頁。美股 404。期貨 12/08 14:5x 回空陣列，12/11 盤中有資料（data-sources §15） | 詳情／每天 | 新端點 |
+| **分價量表** | Yahoo `StockServices.priceByVolumes;symbol=2330.TW`（當日）、`;period=quarter`（近一季） | `[已驗證 2026-12-08]` 當日：每個成交過的價位各一列（12/08 是 10 個，不是固定 10 個，data-sources §15），`volumeK` 加總 36,557 張，等於當日成交量。近一季：10 個價格區間（`priceFrom`–`priceTo`），另有 `support` 2020、`resistance` 2280。期貨 12/08 回空。盤中會更新（`[已驗證 2026-12-11]`，data-sources §15） | 詳情／每天 | 新端點 |
 | 盤後零股、盤後定價 | MIS `getStockInfo` 的 `oz/ov`（14:30 後）；證交所 `TWT53U`、`BFT41U` | `[已驗證]` 見 2.1。盤後定價的價格固定是收盤價（`BFT41U` 12/07：2330 91 張 @ 2,140，12/07 收盤 2,140），所以只有量有資訊 | 詳情／每天 | 有資料缺 UI（零股）、新端點（定價） |
 | 試撮 | MIS `pz/ps`；期貨 `virtualBid1`；期交所 `CTestPrice` | MIS 與 Yahoo `[推論]`；期交所 `[已驗證 2026-12-08 14:51]` 夜盤開盤前 `CTestPrice` 38,999、`CTestTime` 145100 | 詳情、期貨／每天 | 有資料缺 UI |
 | 內外盤比、均價、昨量、量比 | 已打的 `stockList` 或 K 線的 `quote` | `[已驗證]` 見 2.1。量比 = 今日累積量 ÷ 過去 N 日同一時刻的累積量（5 分 K 每天 54 根，data-sources §2.1） | 自選、詳情／每天 | 有資料缺 UI |

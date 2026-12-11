@@ -44,9 +44,10 @@
 
 ## 批次 C：分價與成交明細
 
-- 下排新分頁「分價」：`priceByVolumes` 當日 10 個價位（一個請求），可切換近一季的價格區間。
+- 下排新分頁「分價」：`priceByVolumes` 當日每個成交過的價位（一個請求），可切換近一季的價格區間。
 - 上排新分頁「明細」：`priceByTimes` 第一頁，最新 30 筆 5 秒快照（不是逐筆，frontier §4），往回翻按需載入。
 - 兩者只在分頁開著、而且在交易時段才輪詢。
+- **core＋MCP 完成（2026-12-11）**：`data/sources/yahoo/trade-detail.ts`、`domain/trade-detail.ts`、`compute/trade-detail.ts`（翻頁去重、最大量價位、現價上下的量）、`services/trade-detail.ts`；MCP `get_volume_profile`、`get_time_and_sales`。端點的事實（盤中實測）見 data-sources §15。介面由 designer 進行中。
 - 不在範圍：五檔放大版的盤口視覺化（feature-gaps B24，使用者 2026-12-08：這次不做）；全天明細的累積（§5.3 的大項）。
 
 ## 批次 D：概念股與集團股

@@ -42,6 +42,12 @@ import {
 } from '@tickside/core/services/shareholders'
 import { createTdccQuerySession } from '@tickside/core/data/sources/tdcc/query'
 import { fetchTradingNotices, type TradingNotices } from '@tickside/core/services/trading-notices'
+import {
+  fetchTradeSnapshots,
+  fetchVolumeProfiles,
+  type TradeSnapshotRun,
+  type VolumeProfiles,
+} from '@tickside/core/services/trade-detail'
 
 /**
  * What the tools need from `@tickside/core`, behind one interface so tests can substitute data.
@@ -54,6 +60,10 @@ export interface MarketData {
   stockChips(id: InstrumentId, days: number): Promise<StockChips>
   /** Yahoo's company history: revenue, EPS, dividends, events, P/E river. */
   fundamentals(id: InstrumentId, parts: readonly FundamentalPart[]): Promise<Fundamentals>
+  /** Yahoo's volume at price: today's (live) and the last quarter's; not cached. */
+  volumeProfiles(id: InstrumentId): Promise<VolumeProfiles>
+  /** Yahoo's 5-second snapshots, `count` from `offset` rows back (0: the latest); not cached. */
+  tradeSnapshots(id: InstrumentId, count: number, offset: number): Promise<TradeSnapshotRun>
   derivatives(commodity: FuturesCommodity, days: number): Promise<DerivativesPositioning>
   /** TXO structure for `date`, or the latest day TAIFEX has; about 600 KB per day fetched. */
   optionsStructure(date?: string): Promise<OptionsStructure | null>
@@ -85,7 +95,7 @@ export interface MarketData {
   holidays(venue: Venue, year: number): Promise<HolidayCalendar>
 }
 
-export type { QuoteBatch, TradingNotices }
+export type { QuoteBatch, TradeSnapshotRun, TradingNotices, VolumeProfiles }
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -188,6 +198,9 @@ export function liveMarketData(): MarketData {
           () => fetchFundamentals(id, parts),
         ),
       )(),
+    // Both move with every trade during the session, like quotes.
+    volumeProfiles: (id) => fetchVolumeProfiles(id),
+    tradeSnapshots: (id, count, offset) => fetchTradeSnapshots(id, { count, offset }),
     derivatives: (commodity, days) =>
       memo(derivatives, `${commodity}:${days}`, () =>
         cached(10 * MINUTE, () => fetchDerivativesPositioning({ commodity, days })),

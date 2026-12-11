@@ -55,6 +55,9 @@ import type { Fundamentals } from '@tickside/core/services/fundamentals'
 import type { CompanyEvent } from '@tickside/core/domain/fundamentals'
 import type { FuturesGroupSummary, OptionsGroupBias } from '@tickside/core/compute/derivatives'
 import type { TradingFlags } from '@tickside/core/compute/trading-flags'
+import { summarizeVolumeProfile } from '@tickside/core/compute/trade-detail'
+import type { VolumeBin, VolumeProfile } from '@tickside/core/domain/trade-detail'
+import type { TradeSnapshotRun, VolumeProfiles } from '@tickside/core/services/trade-detail'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -1016,5 +1019,114 @@ export function fundamentalsView(
       : {}),
     ...(unavailable.length > 0 ? { unavailable } : {}),
     note: '各清單由新到舊（peRiver 由舊到新，最近 12 個月；最後一個月還沒過完，avgPrice 是月初到今天的均價）。月營收在次月 10 日前公布，所以最新一個月可能還是上上個月。空陣列表示沒有這種資料（ETF 沒有營收與 EPS；新上市或沒配過股利的公司沒有股利），不是錯誤；失敗的部分列在 unavailable。upcoming 為 true 的股利已公告、除權息日在 asOf 之後：previousClose、cashYieldPercent、recoveryDays 都還沒有。股利依現金發放年度彙總（byPayYear），去年度第四季的股利會算在今年；發放年度在 asOf 之後或還沒過完的彙總可能不完整，也可能含還沒除息的金額。previousClose 是除息日前一個交易日的收盤；配股與配息不同天時，來源只給除權日前的收盤，這裡就是 null。recoveryDays 是除息後幾個交易日回到除息前收盤（填息），null 表示還沒填息或來源沒有。peRiver 的 bands 對應 multiples（本益比倍數）× 近四季 EPS；近四季 EPS 不是正數時沒有 bands。金融股的「營收」是淨收益，季增年增可能很大。',
+  }
+}
+
+const TAIPEI = MARKETS.tse.timeZone
+const YAHOO_UNOFFICIAL = 'Yahoo 股市（非官方端點）'
+const taipeiTime = (ms: number) => isoInZone(ms, TAIPEI)
+
+function profileView(profile: VolumeProfile, price: number | null) {
+  const summary = summarizeVolumeProfile(profile, price)
+  const share = (volume: number) =>
+    summary.total > 0 ? round((volume / summary.total) * 100, 2) : null
+  const bin = (b: VolumeBin) => ({
+    ...(profile.period === 'day' ? { price: b.from } : { priceFrom: b.from, priceTo: b.to }),
+    volume: b.volume,
+    sharePercent: share(b.volume),
+  })
+  const { around } = summary
+  return {
+    date: profile.date,
+    totalVolume: summary.total,
+    peak: summary.peak ? bin(summary.peak) : null,
+    ...(around && price !== null
+      ? {
+          relativeToPrice: {
+            price,
+            aboveVolume: around.above,
+            abovePercent: share(around.above),
+            atVolume: around.at,
+            atPercent: share(around.at),
+            belowVolume: around.below,
+            belowPercent: share(around.below),
+          },
+        }
+      : {}),
+    ...(profile.period === 'quarter'
+      ? { support: profile.support, resistance: profile.resistance }
+      : {}),
+    bins: profile.bins.map(bin),
+  }
+}
+
+export function volumeProfileView(
+  id: InstrumentId,
+  profiles: VolumeProfiles,
+  quote: Quote | undefined,
+  now: Date,
+  holidays: HolidayCalendar | undefined,
+) {
+  const price = quote?.price ?? null
+  const phase = marketPhase(marketOf(id), now, holidays)
+  const unavailable = Object.entries(profiles).flatMap(([part, result]) =>
+    result.ok ? [] : [{ part, reason: result.reason }],
+  )
+  return {
+    id,
+    asOf: isoInZone(now.getTime(), TAIPEI),
+    source: YAHOO_UNOFFICIAL,
+    marketStatus: phase.label,
+    trading: phase.trading,
+    price,
+    volumeUnit: '張',
+    ...(profiles.day.ok ? { day: profileView(profiles.day.value, price) } : {}),
+    ...(profiles.quarter.ok ? { quarter: profileView(profiles.quarter.value, price) } : {}),
+    ...(unavailable.length > 0 ? { unavailable } : {}),
+    note: 'day 是 date 這個交易日每個成交過的價位與累計量（盤中即時，只比報價落後幾秒）；quarter 是近一季（約三個月，含 date 當天的成交）分成 10 個價格區間，support、resistance 是 Yahoo 算的支撐、壓力價。bins 由高價到低價。來源沒有內外盤（買賣方向）的拆分。relativeToPrice 把量分成在 price（目前成交價）之上、剛好在 price（區間包含 price 也算）與之下。sharePercent 是佔該期間總量的百分比。資料屬於哪一天以 date 為準。',
+  }
+}
+
+export function tradeSnapshotsView(
+  id: InstrumentId,
+  run: TradeSnapshotRun,
+  offset: number,
+  now: Date,
+) {
+  const rows = run.snapshots
+  const time = taipeiTime
+  const newest = rows[0]
+  const oldest = rows.at(-1)
+  const largest = rows.reduce<(typeof rows)[number] | undefined>(
+    (best, row) => (!best || row.volume > best.volume ? row : best),
+    undefined,
+  )
+  return {
+    id,
+    asOf: time(now.getTime()),
+    source: YAHOO_UNOFFICIAL,
+    volumeUnit: '張',
+    rowsInDay: run.total,
+    offset,
+    ...(newest && oldest && largest
+      ? {
+          window: {
+            from: time(oldest.time),
+            to: time(newest.time),
+            volume: rows.reduce((sum, row) => sum + row.volume, 0),
+            rowPriceHigh: Math.max(...rows.map((row) => row.price)),
+            rowPriceLow: Math.min(...rows.map((row) => row.price)),
+            largest: { time: time(largest.time), price: largest.price, volume: largest.volume },
+          },
+        }
+      : {}),
+    snapshots: rows.map((row) => ({
+      time: time(row.time),
+      price: row.price,
+      change: round(row.change),
+      volume: row.volume,
+    })),
+    next: run.next,
+    note: '每一列是 5 秒內成交的彙總，不是逐筆成交：volume 是那 5 秒的總量，price 是那 5 秒的一個代表價（推測是最後成交價，未證實）：同一個 5 秒裡的其他成交價不會出現，所以要看各價位的量請用 get_volume_profile。沒有成交的 5 秒不列出。由新到舊。推測 09:00:05 那一列含開盤集合競價、13:30:00 那一列是收盤集合競價。來源沒有買賣方向（不知道是外盤還是內盤成交）。change 是對當天參考價的漲跌（平常是昨收，除權息日是除權息參考價）。window 是這次回傳的列的彙總：volume 是總量；rowPriceHigh、rowPriceLow 只是各列代表價的最高、最低，實際成交的高低可能更極端。rowsInDay 是這個交易日到目前的列數。要更早的列，把 next 當 offset 再查一次；盤中翻頁時新的成交會讓下一頁和這一頁重疊幾列（time 相同就是同一列），不會漏列。',
   }
 }

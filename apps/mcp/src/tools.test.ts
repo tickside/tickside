@@ -20,6 +20,15 @@ import {
   peRiverSchema,
   revenuesSchema,
 } from '@tickside/core/data/sources/yahoo/fundamentals'
+import {
+  normalizeTradeSnapshots,
+  normalizeVolumeProfile,
+  tradeSnapshotsSchema,
+  volumeProfileSchema,
+} from '@tickside/core/data/sources/yahoo/trade-detail'
+import times2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-times-2330.json'
+import volumes2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-volumes-2330.json'
+import volumesQuarter2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-volumes-quarter-2330.json'
 import dividends2330 from '../../../packages/core/tests/fixtures/yahoo/dividends-2330.json'
 import river2330 from '../../../packages/core/tests/fixtures/yahoo/per-river-2330.json'
 import month2330 from '../../../packages/core/tests/fixtures/yahoo/revenues-month-2330.json'
@@ -63,6 +72,11 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     }),
     optionsStructure: async () => null,
     fundamentals: async () => ({}),
+    volumeProfiles: async () => ({
+      day: { ok: false, reason: 'none' },
+      quarter: { ok: false, reason: 'none' },
+    }),
+    tradeSnapshots: async () => ({ snapshots: [], total: 0, next: null }),
     institutionalHistory: async () => ({ reports: [], next: null }),
     putCallHistory: async () => ({ days: [], next: null }),
     majorHolders: async () => ({ weeks: [], next: null }),
@@ -1090,5 +1104,133 @@ describe('get_fundamentals', () => {
     const result = await call(fakeData({ fundamentals }), 'get_fundamentals', { id: 'tse:t00' })
     expect(result.isError).toBe(true)
     expect(result.text).toContain('基本面資料')
+  })
+})
+
+const quotes2330: MarketData['quotes'] = async () => ({
+  quotes: { 'tse:2330': quote('tse:2330', 2005, { prevClose: 2110 }) },
+  failed: [],
+  fallbacks: [],
+})
+
+describe('get_volume_profile', () => {
+  const FRIDAY_1032 = new Date('2026-12-11T10:32:50+08:00')
+  const volumeProfiles = vi.fn<MarketData['volumeProfiles']>(async () => ({
+    day: { ok: true, value: normalizeVolumeProfile(volumeProfileSchema.parse(volumes2330), 'day') },
+    quarter: {
+      ok: true,
+      value: normalizeVolumeProfile(volumeProfileSchema.parse(volumesQuarter2330), 'quarter'),
+    },
+  }))
+  it('places today and the quarter around the price, in lots and percent', async () => {
+    const result = (
+      await call(
+        fakeData({ volumeProfiles, quotes: quotes2330 }),
+        'get_volume_profile',
+        { id: '2330' },
+        FRIDAY_1032,
+      )
+    ).json()
+    expect(volumeProfiles).toHaveBeenCalledWith('tse:2330')
+    expect(result).toMatchObject({ price: 2005, volumeUnit: '張', trading: true })
+    expect(result.day.date).toBe('2026-12-11')
+    expect(result.day.totalVolume).toBe(16_371)
+    expect(result.day.peak).toEqual({ price: 2010, volume: 5975, sharePercent: 36.5 })
+    // 141 + 1,848 + 2,293 + 2,068 + 5,975 above 2,005; 2,953 at it; 1,093 below.
+    expect(result.day.relativeToPrice).toMatchObject({
+      aboveVolume: 12_325,
+      atVolume: 2953,
+      belowVolume: 1093,
+    })
+    expect(result.day.bins[0]).toEqual({ price: 2030, volume: 141, sharePercent: 0.86 })
+    expect(result.day).not.toHaveProperty('support')
+    expect(result.quarter).toMatchObject({ support: 1990, resistance: 2150 })
+    expect(result.quarter.bins[0]).toMatchObject({ priceFrom: 2530, priceTo: 2590 })
+    expect(result.quarter.relativeToPrice.atVolume).toBe(155_934)
+  })
+
+  it('keeps the profile when the quote fails, and reports a failed part', async () => {
+    const result = (
+      await call(
+        fakeData({
+          volumeProfiles: async () => ({
+            ...(await volumeProfiles('tse:2330')),
+            quarter: { ok: false, reason: '[yahoo] http: HTTP 503' },
+          }),
+          quotes: async () => {
+            throw new SourceError('network', 'yahoo', 'down')
+          },
+        }),
+        'get_volume_profile',
+        { id: '2330' },
+        FRIDAY_1032,
+      )
+    ).json()
+    expect(result.price).toBeNull()
+    expect(result.day.bins).toHaveLength(7)
+    expect(result.day).not.toHaveProperty('relativeToPrice')
+    expect(result).not.toHaveProperty('quarter')
+    expect(result.unavailable).toEqual([{ part: 'quarter', reason: '[yahoo] http: HTTP 503' }])
+  })
+
+  it('is an error when both parts fail, and refuses futures', async () => {
+    const both = await call(
+      fakeData({
+        volumeProfiles: async () => ({
+          day: { ok: false, reason: 'day down' },
+          quarter: { ok: false, reason: 'quarter down' },
+        }),
+      }),
+      'get_volume_profile',
+      { id: '2330' },
+    )
+    expect(both.isError).toBe(true)
+    expect(both.text).toContain('day down')
+    expect(both.text).toContain('quarter down')
+    const futures = await call(fakeData({ volumeProfiles }), 'get_volume_profile', {
+      id: 'fut:WTX&',
+    })
+    expect(futures.isError).toBe(true)
+    expect(futures.text).toContain('分價資料')
+  })
+})
+
+describe('get_time_and_sales', () => {
+  const page = normalizeTradeSnapshots(tradeSnapshotsSchema.parse(times2330))
+  const tradeSnapshots = vi.fn<MarketData['tradeSnapshots']>(async (_id, count) => ({
+    snapshots: page.snapshots.slice(0, count),
+    total: page.total,
+    next: 30,
+  }))
+
+  it('lists 5-second rows in Taipei time with a summary of the window', async () => {
+    const result = (
+      await call(fakeData({ tradeSnapshots }), 'get_time_and_sales', { id: '2330', count: 30 })
+    ).json()
+    expect(tradeSnapshots).toHaveBeenCalledWith('tse:2330', 30, 0)
+    expect(result.snapshots).toHaveLength(30)
+    expect(result.snapshots[0]).toEqual({
+      time: '2026-12-11T10:32:45+08:00',
+      price: 2000,
+      change: -110,
+      volume: 1,
+    })
+    expect(result.window).toEqual({
+      from: '2026-12-11T10:30:10+08:00',
+      to: '2026-12-11T10:32:45+08:00',
+      volume: 116,
+      rowPriceHigh: 2005,
+      rowPriceLow: 2000,
+      largest: { time: '2026-12-11T10:31:00+08:00', price: 2005, volume: 11 },
+    })
+    expect(result).toMatchObject({ volumeUnit: '張', next: 30, offset: 0 })
+    expect(result.note).toContain('不是逐筆')
+  })
+
+  it('passes the offset through and refuses an index', async () => {
+    await call(fakeData({ tradeSnapshots }), 'get_time_and_sales', { id: '2330', offset: 60 })
+    expect(tradeSnapshots).toHaveBeenLastCalledWith('tse:2330', 60, 60)
+    const index = await call(fakeData({ tradeSnapshots }), 'get_time_and_sales', { id: 'tse:t00' })
+    expect(index.isError).toBe(true)
   })
 })
