@@ -683,6 +683,19 @@ GET …/StockServices.perRiver;symbol=2330.TW
 - **`perRiver`**：`date`（`2022/01`…`2026/12`，舊到新，60 個月）、`avgPrice`（月均價）、`epsAcc4Q`（近四季 EPS）、`pers`（6 個倍數，例如 12.5 … 34.9）、`"0"`…`"5"`（各倍數的價格，等於倍數 × 近四季 EPS：12.5 × 23.01 ≈ 287.63）。都是字串。近四季 EPS 不是正數或資料不夠時，`pers` 是 null，也沒有 `"0"`…`"5"`。
 - 資料量：月營收約 29 KB、季 9 KB、股利 7–31 KB、行事曆 12 KB、河流 5 KB。
 
+### 13.1 公司基本資料：`StockServices.fundamental`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.fundamental;symbol=2330.TW
+```
+
+- Yahoo 個股「基本資料」頁的 `QuoteFundamental` 就是它（頁面 HTML 裡內嵌同一份）。core：`fetchYahooCompany`（`services/fundamentals.ts` 的 `company` 部分）。[已驗證 2026-12-11 12:50：2330、6488、2881、0050；錄製 `fundamental-2330.json`、`-0050.json`]
+- `data.result`：`nameUs`、`sectorName`、`foundedDate`／`listingDate`（`19870221`）、`director`（董事長）、`president`、`spokesperson`、`business`（主要業務，內含 `\r\n`）、`url`、`address`、`phone`、`cpa`（簽證會計師事務所）、`serveAgent`（股務代理）、`capital`（實收資本額，元）、`capitalShares`（已發行股數）、`marketValue`、`dirSupSHRt`（董監持股 %）、`updatedTs`（每天 08:02 左右），另有本益比、近年殖利率、股東會、除權息、`trendPrice`、`trendTrade`（法人連買連賣）、`ma5Trend` 等。
+  - **`marketValue` 是百萬元、以前一日收盤計**：2330 的 54,717,288.04 = 25,932,364,970 股 × 12/10 收盤 2,110（差 2 百萬是四捨五入）。tickside 用 `capitalShares` 乘現價自算（`compute/quote-metrics.ts` 的 `marketValue`、`turnoverRate`）。
+  - 2330 的 `capitalShares` = `capital` ÷ 面額 10。[未驗證] 面額不是 10 元的公司（部分 KY 股）是否仍是實際股數。
+  - ETF（0050）回投信的人名與地址，`capitalShares`、`marketValue`、`business` 都是 null。
+- 約 3.6 KB。所以市值、週轉率不需要證交所 `t187ap03_L`（1.3 MB）。
+
 ## 14. 注意股、處置股：證交所 RWD `announcement/notice`、`punish`，櫃買 `bulletin/attention`、`disposal`
 
 ```

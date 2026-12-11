@@ -52,7 +52,7 @@ import {
 import type { ReportPeriod } from '@tickside/core/domain/report-periods'
 import type { BrokerChips, StockChips } from '@tickside/core/services/stock-chips'
 import type { Fundamentals } from '@tickside/core/services/fundamentals'
-import type { CompanyEvent } from '@tickside/core/domain/fundamentals'
+import type { CompanyEvent, CompanyProfile } from '@tickside/core/domain/fundamentals'
 import type { EtfProfile } from '@tickside/core/domain/etf'
 import type { FuturesGroupSummary, OptionsGroupBias } from '@tickside/core/compute/derivatives'
 import type { TradingFlags } from '@tickside/core/compute/trading-flags'
@@ -1043,6 +1043,7 @@ export function fundamentalsView(
           },
         }
       : {}),
+    ...(f.company?.ok ? { company: companyView(f.company.value) } : {}),
     ...(f.etf?.ok ? { etf: etfView(f.etf.value) } : {}),
     ...(f.etfHolders?.ok
       ? {
@@ -1059,7 +1060,17 @@ export function fundamentalsView(
         }
       : {}),
     ...(unavailable.length > 0 ? { unavailable } : {}),
-    note: '各清單由新到舊（peRiver 由舊到新，最近 12 個月；最後一個月還沒過完，avgPrice 是月初到今天的均價）。月營收在次月 10 日前公布，所以最新一個月可能還是上上個月。空陣列表示沒有這種資料（ETF 沒有營收與 EPS；新上市或沒配過股利的公司沒有股利），不是錯誤；失敗的部分列在 unavailable。upcoming 為 true 的股利已公告、除權息日在 asOf 之後：previousClose、cashYieldPercent、recoveryDays 都還沒有。股利依現金發放年度彙總（byPayYear），去年度第四季的股利會算在今年；發放年度在 asOf 之後或還沒過完的彙總可能不完整，也可能含還沒除息的金額。previousClose 是除息日前一個交易日的收盤；配股與配息不同天時，來源只給除權日前的收盤，這裡就是 null。recoveryDays 是除息後幾個交易日回到除息前收盤（填息），null 表示還沒填息或來源沒有。peRiver 的 bands 對應 multiples（本益比倍數）× 近四季 EPS；近四季 EPS 不是正數時沒有 bands。金融股的「營收」是淨收益，季增年增可能很大。etf（只有 ETF 有）是資料卡：returns 的 pricePercent 是含息的市價報酬、navPercent 是淨值報酬，2 年以上（annualized: true）是年化報酬［推論］；前十大持股約一季揭露一次、產業權重約每週，各自附日期，不是今天的持股。etfHolders（只有個股有）是持有這檔股票的 ETF，依比重由高到低，最多列 payouts 筆，日期是 Yahoo 的資料日（約月底）。',
+    note: '各清單由新到舊（peRiver 由舊到新，最近 12 個月；最後一個月還沒過完，avgPrice 是月初到今天的均價）。月營收在次月 10 日前公布，所以最新一個月可能還是上上個月。空陣列表示沒有這種資料（ETF 沒有營收與 EPS；新上市或沒配過股利的公司沒有股利），不是錯誤；失敗的部分列在 unavailable。upcoming 為 true 的股利已公告、除權息日在 asOf 之後：previousClose、cashYieldPercent、recoveryDays 都還沒有。股利依現金發放年度彙總（byPayYear），去年度第四季的股利會算在今年；發放年度在 asOf 之後或還沒過完的彙總可能不完整，也可能含還沒除息的金額。previousClose 是除息日前一個交易日的收盤；配股與配息不同天時，來源只給除權日前的收盤，這裡就是 null。recoveryDays 是除息後幾個交易日回到除息前收盤（填息），null 表示還沒填息或來源沒有。peRiver 的 bands 對應 multiples（本益比倍數）× 近四季 EPS；近四季 EPS 不是正數時沒有 bands。金融股的「營收」是淨收益，季增年增可能很大。company 是公司基本資料：shares 是已發行普通股數（市值 = shares × 股價，週轉率 = 成交股數 ÷ shares；台股成交量的單位是張，一張 1,000 股），ETF 沒有 shares 與 business。etf（只有 ETF 有）是資料卡：returns 的 pricePercent 是含息的市價報酬、navPercent 是淨值報酬，2 年以上（annualized: true）是年化報酬［推論］；前十大持股約一季揭露一次、產業權重約每週，各自附日期，不是今天的持股。etfHolders（只有個股有）是持有這檔股票的 ETF，依比重由高到低，最多列 payouts 筆，日期是 Yahoo 的資料日（約月底）。',
+  }
+}
+
+function companyView(c: CompanyProfile) {
+  const { capital, directorsHolding, updated, ...rest } = c
+  return {
+    ...rest,
+    capital億元: 億(capital),
+    directorsHoldingPercent: percent(directorsHolding),
+    updated: updated === null ? null : isoInZone(updated, 'Asia/Taipei'),
   }
 }
 

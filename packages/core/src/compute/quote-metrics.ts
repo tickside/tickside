@@ -136,3 +136,19 @@ export function intradayFigures(
     futuresNight,
   }
 }
+
+/**
+ * Market value (市值, TWD) at `price` with `shares` issued; `null` without either. Yahoo's own
+ * figure uses the previous close (data-sources §13.1), this one the price given.
+ */
+export function marketValue(shares: number | null, price: number | null): number | null {
+  return shares === null || price === null || shares <= 0 ? null : shares * price
+}
+
+/**
+ * Turnover (週轉率): the share of the issued shares traded, as a ratio. `volumeLots` is in 張
+ * (1,000 shares), the Taiwan quote's unit.
+ */
+export function turnoverRate(volumeLots: number | null, shares: number | null): number | null {
+  return volumeLots === null || shares === null || shares <= 0 ? null : (volumeLots * 1000) / shares
+}

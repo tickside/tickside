@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import calendar2330 from '../../../../tests/fixtures/yahoo/calendar-2330.json'
 import dividends2330 from '../../../../tests/fixtures/yahoo/dividends-2330.json'
+import company0050 from '../../../../tests/fixtures/yahoo/fundamental-0050.json'
+import company2330 from '../../../../tests/fixtures/yahoo/fundamental-2330.json'
 import dividends2881 from '../../../../tests/fixtures/yahoo/dividends-2881.json'
 import river2330 from '../../../../tests/fixtures/yahoo/per-river-2330.json'
 import river6550 from '../../../../tests/fixtures/yahoo/per-river-6550.json'
@@ -10,8 +12,10 @@ import month2330 from '../../../../tests/fixtures/yahoo/revenues-month-2330.json
 import quarter2330 from '../../../../tests/fixtures/yahoo/revenues-quarter-2330.json'
 import {
   calendarSchema,
+  companySchema,
   dividendsSchema,
   normalizeCalendar,
+  normalizeCompany,
   normalizeDividends,
   normalizeMonthlyRevenue,
   normalizePeRiver,
@@ -149,5 +153,34 @@ describe('normalizePeRiver', () => {
     expect(river.bands).toEqual([])
     expect(river.eps4q[0]).toBe(-0.81)
     expect(river.avgPrice[0]).toBeNull()
+  })
+})
+
+// Recorded 2026-12-11 ~12:50 Taipei.
+describe('normalizeCompany', () => {
+  it("reads a company's people, business and share count", () => {
+    const company = normalizeCompany(companySchema.parse(company2330))
+    expect(company).toMatchObject({
+      nameEn: 'TSMC',
+      sector: '半導體',
+      founded: '1987-02-21',
+      listed: '1994-09-05',
+      chairman: '魏哲家',
+      president: '魏哲家',
+      website: 'https://www.tsmc.com',
+      auditor: '勤業眾信聯合會計師事務所',
+      capital: 259_323_649_700,
+      shares: 25_932_364_970,
+      directorsHolding: 0.065,
+      updated: Date.parse('2026-12-11T00:02:38Z'),
+    })
+    // Yahoo's line breaks are CRLF inside the text: kept as plain newlines.
+    expect(company.business).toContain('積體電路\n以及')
+    expect(company.business).not.toContain('\r')
+  })
+
+  it('reads an ETF with its issuer and no shares or business', () => {
+    const etf = normalizeCompany(companySchema.parse(company0050))
+    expect(etf).toMatchObject({ sector: 'ETF', listed: '2003-06-30', shares: null, business: null })
   })
 })

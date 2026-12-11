@@ -9,6 +9,8 @@ import {
   limitState,
   premiumToNav,
   volumeVsPrevious,
+  marketValue,
+  turnoverRate,
 } from './quote-metrics'
 
 const quote = (overrides: Partial<Quote>): Quote => ({
@@ -96,5 +98,22 @@ describe('premiumToNav', () => {
   })
   it('has no value without a price', () => {
     expect(premiumToNav(null, 10)).toBeNull()
+  })
+})
+
+describe('marketValue and turnoverRate', () => {
+  it("matches Yahoo's market value at the previous close, and turns 張 into a share of the issue", () => {
+    // 2330: 25,932,364,970 shares at the 12/10 close 2,110 is Yahoo's 54,717,288.04 百萬元.
+    expect(marketValue(25_932_364_970, 2110)! / 1e6).toBeCloseTo(54_717_290, -1)
+    // 23,117 張 of 25.9 billion shares is 0.089 %.
+    expect(turnoverRate(23_117, 25_932_364_970)).toBeCloseTo(0.000891, 6)
+  })
+
+  it('is unknown without shares or a price', () => {
+    expect(marketValue(null, 100)).toBeNull()
+    expect(marketValue(1000, null)).toBeNull()
+    expect(turnoverRate(10, null)).toBeNull()
+    expect(turnoverRate(null, 1000)).toBeNull()
+    expect(turnoverRate(10, 0)).toBeNull()
   })
 })

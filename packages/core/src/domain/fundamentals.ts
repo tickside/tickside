@@ -79,6 +79,39 @@ export interface Valuation {
   date: string
 }
 
+/**
+ * A listed or OTC company's basic data (Yahoo `fundamental`, data-sources §13.1): who runs it,
+ * what it does, and its share count. An ETF answers with its issuer's people and no shares.
+ */
+export interface CompanyProfile {
+  /** English name. */
+  nameEn: string | null
+  sector: string | null
+  /** `YYYY-MM-DD`. */
+  founded: string | null
+  /** `YYYY-MM-DD`, first listed (上市或上櫃). */
+  listed: string | null
+  chairman: string | null
+  president: string | null
+  spokesperson: string | null
+  /** Main business as the company words it, line breaks kept. */
+  business: string | null
+  website: string | null
+  address: string | null
+  phone: string | null
+  auditor: string | null
+  /** 股務代理. */
+  transferAgent: string | null
+  /** Paid-in capital, TWD. */
+  capital: number | null
+  /** Shares issued (common), for market value and turnover. */
+  shares: number | null
+  /** Directors' and supervisors' holding, as a ratio. */
+  directorsHolding: number | null
+  /** Epoch ms of Yahoo's update. */
+  updated: number | null
+}
+
 /** An announced ex-rights / ex-dividend date. Amounts are per share; `null` when not set yet. */
 export interface ExRightsEvent {
   date: string

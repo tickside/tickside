@@ -24,6 +24,7 @@ import {
   fetchYahooDividends,
   fetchYahooMonthlyRevenue,
   fetchYahooPeRiver,
+  fetchYahooCompany,
   fetchYahooQuarterlyResults,
 } from './yahoo/fundamentals'
 import { fetchYahooTradeSnapshots, fetchYahooVolumeProfile } from './yahoo/trade-detail'
@@ -461,6 +462,17 @@ describe('company history (Yahoo revenues, dividendsByYear, symbolCalendars, per
     expect(events.length).toBeGreaterThan(0)
     expect(river.multiples).toHaveLength(6)
     expect(river.bands).toHaveLength(6)
+  }, 30_000)
+
+  it("gives a company's share count and people, and an ETF none", async () => {
+    const [company, etf] = await Promise.all([
+      fetchYahooCompany('tse:2330'),
+      fetchYahooCompany('tse:0050'),
+    ])
+    expect(company.shares).toBeGreaterThan(2.5e10)
+    expect(company.chairman).toBeTruthy()
+    expect(company.business).toBeTruthy()
+    expect(etf.shares).toBeNull()
   }, 30_000)
 
   it('answers an ETF and an OTC stock too', async () => {

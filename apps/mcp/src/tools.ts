@@ -477,7 +477,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_fundamentals',
     {
       title: '基本面歷史',
-      description: `一檔台股（上市、上櫃個股與 ETF）的公司歷史：月營收（最多 60 個月，含月增、年增、累計）、單季 EPS 與營收（最多 20 季）、股利（每次配息配股與依發放年度的彙總，最早到 1990 年代，含殖利率與填息天數）、公司行事曆（除權息、法說會、股東會、停券）、本益比河流（近 12 個月的均價、近四季 EPS 與 6 條本益比倍數的價格）；ETF 另有資料卡（etf：標的指數、規模、經理費、含息報酬與淨值報酬、折溢價、資產配置、產業權重、前十大持股），個股另有持有它的 ETF（etfHolders：各 ETF 的持股比重）。ETF 只有股利、行事曆、河流的價格與資料卡。資料來自 Yahoo 股市，美股沒有。${ID_HELP}`,
+      description: `一檔台股（上市、上櫃個股與 ETF）的公司歷史：月營收（最多 60 個月，含月增、年增、累計）、單季 EPS 與營收（最多 20 季）、股利（每次配息配股與依發放年度的彙總，最早到 1990 年代，含殖利率與填息天數）、公司行事曆（除權息、法說會、股東會、停券）、本益比河流（近 12 個月的均價、近四季 EPS 與 6 條本益比倍數的價格）、公司基本資料（company：董事長、總經理、主要業務、成立與上市日、資本額、已發行股數，可算市值與週轉率）；ETF 另有資料卡（etf：標的指數、規模、經理費、含息報酬與淨值報酬、折溢價、資產配置、產業權重、前十大持股），個股另有持有它的 ETF（etfHolders：各 ETF 的持股比重）。ETF 只有股利、行事曆、河流的價格與資料卡。資料來自 Yahoo 股市，美股沒有。${ID_HELP}`,
       inputSchema: {
         id: z.string().describe('台股 id 或代號'),
         parts: z
@@ -485,7 +485,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           .min(1)
           .optional()
           .describe(
-            '要哪些部分：revenue 月營收、earnings 單季 EPS、dividends 股利、calendar 行事曆、peRiver 本益比河流、etf ETF 資料卡（只有 ETF）、etfHolders 持有這檔的 ETF（只有個股）；省略時全部',
+            '要哪些部分：revenue 月營收、earnings 單季 EPS、dividends 股利、calendar 行事曆、peRiver 本益比河流、company 公司基本資料、etf ETF 資料卡（只有 ETF）、etfHolders 持有這檔的 ETF（只有個股）；省略時全部',
           ),
         months: z.number().int().min(1).max(60).default(13).describe('月營收回傳幾個月'),
         quarters: z.number().int().min(1).max(20).default(8).describe('單季資料回傳幾季'),

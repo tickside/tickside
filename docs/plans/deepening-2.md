@@ -87,7 +87,7 @@
 - **F**
   1. ETF〔概況〕〔成分〕（`etfInfo`）、0050 的評價顯示；MCP 加持有這檔的 ETF（`relatedETFs`）。
   2. 新高、新低家數（frontier §5.2 第 18 項）。
-  3. 市值、週轉率與〔公司〕的公司資料：Yahoo `stockList` 的 `marketCap` 對台股是 null［已驗證 2026-12-11］，股數仍要 `t187ap03_L`（1.3 MB，櫃買另有對應）；只在需要時抓、長期快取。
+  3. 市值、週轉率與〔公司〕的公司資料：Yahoo `stockList` 的 `marketCap` 對台股是 null，但 Yahoo `StockServices.fundamental`（3.6 KB）有已發行股數與公司資料，不需要 `t187ap03_L`（data-sources §13.1，2026-12-11）。
   4. 分價的參考價髮絲線、近一季的支撐壓力線。
 - **只等時段驗證**：明細與分價的收盤後、開盤前；注意處置的公布時刻；五檔漲停側；權證的明細與分價。
 - **派給 scout（2026-12-11）**：族群輪動、全市場廣度、明細累積、更細的族群來源（ABF 等）的成本，產出 `docs/research/market-wide-frontier.md`，之後請使用者排序。

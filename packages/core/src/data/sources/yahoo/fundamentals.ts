@@ -3,6 +3,7 @@ import type { $ZodType, output } from 'zod/v4/core'
 
 import type {
   CompanyEvent,
+  CompanyProfile,
   DividendHistory,
   DividendPayout,
   DividendYear,
@@ -336,4 +337,73 @@ export function normalizePeRiver(response: z.infer<typeof peRiverSchema>): PeRiv
 export async function fetchYahooPeRiver(id: InstrumentId, signal?: AbortSignal): Promise<PeRiver> {
   const path = `StockServices.perRiver;symbol=${symbolOf(id)}`
   return normalizePeRiver(await get(path, peRiverSchema, signal))
+}
+
+// ── Company data: StockServices.fundamental ──────────────────────────────────────────────────
+
+export const companySchema = z.object({
+  data: z.object({
+    result: z.object({
+      nameUs: text,
+      sectorName: text,
+      foundedDate: text,
+      listingDate: text,
+      director: text,
+      president: text,
+      spokesperson: text,
+      business: text,
+      url: text,
+      address: text,
+      phone: text,
+      cpa: text,
+      serveAgent: text,
+      capital: text,
+      capitalShares: text,
+      dirSupSHRt: text,
+      updatedTs: text,
+    }),
+  }),
+})
+
+/** `19870221` → `1987-02-21`. */
+const compactDay = (value: string | null | undefined): string | null =>
+  value && /^\d{8}$/.test(value)
+    ? `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6)}`
+    : null
+const words = (value: string | null | undefined): string | null => {
+  const trimmed = value?.replaceAll('\r\n', '\n').trim()
+  return trimmed ? trimmed : null
+}
+
+export function normalizeCompany(response: z.infer<typeof companySchema>): CompanyProfile {
+  const r = response.data.result
+  const updated = r.updatedTs ? Date.parse(r.updatedTs) : Number.NaN
+  return {
+    nameEn: words(r.nameUs),
+    sector: words(r.sectorName),
+    founded: compactDay(r.foundedDate),
+    listed: compactDay(r.listingDate),
+    chairman: words(r.director),
+    president: words(r.president),
+    spokesperson: words(r.spokesperson),
+    business: words(r.business),
+    website: words(r.url),
+    address: words(r.address),
+    phone: words(r.phone),
+    auditor: words(r.cpa),
+    transferAgent: words(r.serveAgent),
+    capital: num(r.capital),
+    shares: num(r.capitalShares),
+    directorsHolding: ratio(r.dirSupSHRt),
+    updated: Number.isFinite(updated) ? updated : null,
+  }
+}
+
+/** One request, about 4 KB; also answers for an ETF, with no share count. */
+export async function fetchYahooCompany(
+  id: InstrumentId,
+  signal?: AbortSignal,
+): Promise<CompanyProfile> {
+  const path = `StockServices.fundamental;symbol=${symbolOf(id)}`
+  return normalizeCompany(await get(path, companySchema, signal))
 }

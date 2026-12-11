@@ -21,6 +21,8 @@ import {
   dividendsSchema,
   normalizeDividends,
   normalizeMonthlyRevenue,
+  companySchema,
+  normalizeCompany,
   normalizePeRiver,
   normalizeQuarterlyResults,
   peRiverSchema,
@@ -32,6 +34,7 @@ import {
   tradeSnapshotsSchema,
   volumeProfileSchema,
 } from '@tickside/core/data/sources/yahoo/trade-detail'
+import company2330 from '../../../packages/core/tests/fixtures/yahoo/fundamental-2330.json'
 import etf0050 from '../../../packages/core/tests/fixtures/yahoo/etf-info-0050.json'
 import times2330 from '../../../packages/core/tests/fixtures/yahoo/price-by-times-2330.json'
 import heldBy2330 from '../../../packages/core/tests/fixtures/yahoo/related-etfs-2330.json'
@@ -1135,6 +1138,28 @@ describe('get_fundamentals', () => {
     expect(result.peRiver.months).toHaveLength(12)
     expect(result.peRiver.months.at(-1).bands).toHaveLength(6)
     expect(result.unavailable).toEqual([{ part: 'calendar', reason: '[yahoo] http: HTTP 503' }])
+  })
+
+  it("gives a company's data with its share count and capital in 億元", async () => {
+    const result = (
+      await call(
+        fakeData({
+          fundamentals: async () => ({
+            company: { ok: true, value: normalizeCompany(companySchema.parse(company2330)) },
+          }),
+        }),
+        'get_fundamentals',
+        { id: '2330', parts: ['company'] },
+      )
+    ).json()
+    expect(result.company).toMatchObject({
+      chairman: '魏哲家',
+      shares: 25_932_364_970,
+      capital億元: 2593.24,
+      directorsHoldingPercent: 6.5,
+      updated: '2026-12-11T08:02:38+08:00',
+    })
+    expect(result.company).not.toHaveProperty('capital')
   })
 
   it("gives an ETF's card with dated holdings, and a stock's holders within the limit", async () => {
