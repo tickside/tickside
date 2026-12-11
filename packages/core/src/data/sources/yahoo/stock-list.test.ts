@@ -6,6 +6,7 @@ import { SP500, TAIEX, TPEX_INDEX, TX_NEAR, yahooLookup } from '../../../domain/
 
 import extrasFixture from '../../../../tests/fixtures/yahoo/stock-list-extras.json'
 import indicesFixture from '../../../../tests/fixtures/yahoo/stock-list-indices.json'
+import limitDownFixture from '../../../../tests/fixtures/yahoo/stock-list-limit-down.json'
 import limitUpFixture from '../../../../tests/fixtures/yahoo/stock-list-limit-up.json'
 import orderFlowFixture from '../../../../tests/fixtures/yahoo/stock-list-order-flow.json'
 import fixture from '../../../../tests/fixtures/yahoo/stock-list.json'
@@ -84,6 +85,29 @@ describe('normalizeStockList (recorded 2026-12-10 10:45 Taipei: TW session, 3715
     expect(tsmc.bids[0]).toEqual({ price: 2115, size: 135 })
     expect(tsmc.asks[0]).toEqual({ price: 2120, size: 129 })
     expect(tsmc.time).toBe(Date.parse('2026-12-10T02:45:10Z'))
+  })
+})
+
+describe('normalizeStockList (recorded 2026-12-11 11:33 Taipei: locked limit-downs)', () => {
+  const quotes = normalizeStockList(
+    stockListResponseSchema.parse(limitDownFixture),
+    yahooLookup(['tse:2465', 'tse:3189', 'tse:4722']),
+  )
+
+  it('keeps the market sell queue Yahoo labels "-", as MIS lists it with 0.0000', () => {
+    // MIS at the same minute: 2465 a=0.0000_95.4000_…, f=370_120_…; 3189 f=599_489_….
+    expect(quotes['tse:2465']!.asks.slice(0, 2)).toEqual([
+      { price: 'market', size: 366 },
+      { price: 95.4, size: 121 },
+    ])
+    expect(quotes['tse:3189']!.asks[0]).toEqual({ price: 'market', size: 598 })
+    // Nothing bid at a locked limit-down: the bids' "-" levels have no size.
+    expect(quotes['tse:2465']!.bids).toEqual([])
+  })
+
+  it('has no market level when the limit-down queue holds only priced orders', () => {
+    expect(quotes['tse:4722']!.asks[0]).toEqual({ price: 95.4, size: 37 })
+    expect(quotes['tse:4722']!.asks).toHaveLength(5)
   })
 })
 

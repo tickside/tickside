@@ -117,6 +117,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
     - tickside 用法：`fetchYahooQuoteExtras`，詳情頁每 15 秒（盤中）。
   - 五檔：`orderbook[]`，每檔有 `bid`、`ask`、`bidVol`、`askVol`、`bidVolK`、`askVolK`
     - [已驗證 2026-12-10 盤中，4 檔漲停股] 市價委託排在第一檔，`bid` 是字串 `市價`（量和 MIS 的 `0.0000` 檔相同：3715 是 9,125 張）；鎖漲停時賣方各檔是 `-`。core 解析成 `price: 'market'`，錄製回應見 `packages/core/tests/fixtures/yahoo/stock-list-limit-up.json`
+    - [已驗證 2026-12-11 11:33 盤中，3 檔跌停股] **鎖跌停時的市價委賣不是標 `市價`，而是 `ask: "-"` 帶量**，排在第一檔：2465 第一檔 `-`／366 張、再來 95.4／121 張，同一分鐘 MIS 是 `a=0.0000_95.4000_…`、`f=370_120_…`；3189 `-`／598 張（MIS 599）。沒有市價單時第一檔就是跌停價（4722）。空的檔位也是 `-`，但量是 0。core 把第一檔的 `-` 帶量也解析成 `price: 'market'`；錄製回應見 `stock-list-limit-down.json`。在這之前（ADR 0018 改用 Yahoo 以後）跌停股的市價委賣都被略過。
   - 其他：`sectorName`、`marketStatus`、`exchange`（TAI / TWO / TFE / NMS…）、`holdingType`、`openInterest`（期貨）
   - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
 - **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。[已驗證 2026-12-08] 上限依檔數而定、不是 URL 長度：70 檔正常、75 檔以上 HTTP 400（64 檔長代號也正常）。core 保守地每 50 檔切一個請求（`STOCK_LIST_BATCH`）。
