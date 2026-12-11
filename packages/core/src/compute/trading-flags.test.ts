@@ -109,9 +109,9 @@ describe('tradingFlagsOn: disposition', () => {
   })
 })
 
-describe('tradingFlagsOn: 注意累計', () => {
-  const warning = (id: InstrumentId, listed: string) => ({ id, listed, situation: '連續二次' })
+const warning = (id: InstrumentId, listed: string) => ({ id, listed, situation: '連續二次' })
 
+describe('tradingFlagsOn: 注意累計', () => {
   it('shows on the listed day and the next trading day only', () => {
     // Listed Friday 12/11: shown through Monday 12/14, gone Tuesday.
     const list = { attention: [], dispositions: [], warnings: [warning('tse:3051', '2026-12-11')] }
