@@ -37,7 +37,6 @@
 - **core＋MCP 完成（2026-12-10）**：證交所 RWD 與櫃買網站的注意、處置頁（不用 OpenAPI，原因見 data-sources §14），`services/trading-notices.ts`（4 個請求）、`compute/trading-flags.ts`、MCP `get_quotes` 的 `flags`。擴充功能的 `queries/trading-notices.ts`（`useTradingFlags`）。
 - **介面完成（2026-12-10）**：自選列（一個標籤，處置優先）與詳情頁名稱後的標籤（點開說明：期間、撮合間隔、交易所原文）；名單沒取到時說明。規則在 DESIGN.md「注意股、處置股」，寫法在 frontend.md。
 - **還沒做**：
-  - 量公布時刻，改 `PUBLISHED_BY.notices`（暫定 18:30，2026-12-10 17:06 兩所都還沒公布）。
   - 置頂格、排行、類股成分、搜尋結果沒有標籤；要加就沿用 `FlagTag` 與 `features/watchlist/trading-flags.ts`，但會讓更多畫面觸發抓名單。
   - 「近期已達注意標準累計次數」（證交所 `notetrans`、櫃買 `tpex_trading_warning_note`，可能被處置的預告）沒有接。
 
@@ -89,7 +88,7 @@
   2. 新高、新低家數（frontier §5.2 第 18 項）。
   3. 市值、週轉率與〔公司〕的公司資料：Yahoo `stockList` 的 `marketCap` 對台股是 null，但 Yahoo `StockServices.fundamental`（3.6 KB）有已發行股數與公司資料，不需要 `t187ap03_L`（data-sources §13.1，2026-12-11）。
   4. 分價的參考價髮絲線、近一季的支撐壓力線。
-- **只等時段驗證**：明細與分價的收盤後、開盤前；注意處置的公布時刻；五檔漲停側；權證的明細與分價。
+- **只等時段驗證**：明細與分價的收盤後、開盤前；五檔漲停側；權證的明細與分價。
 - **scout 估完（2026-12-11）**：[market-wide-frontier.md](../research/market-wide-frontier.md)。概念股輪動每輪 37 個請求可行；站上均線家數用選股器每天 6 個請求可行；明細累積每檔每分鐘 1 個請求；個股逐筆做不到（期貨逐筆可，隔天）；供應鏈族群只有 CMoney 有（新來源，**待使用者決定要不要用**）。之後請使用者排序。
 - **先不做，等使用者用過**：分價期間的記憶、半區〔評價〕收成一列、明細虛擬化。
 
