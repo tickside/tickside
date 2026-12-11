@@ -137,7 +137,7 @@
 | 事項 | 類型 | 所在文件 |
 |---|---|---|
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
-| 是否使用 CMoney 的供應鏈族群（ABF、CoWoS 等，新來源）；§5.3 大項的排序 | 產品決策（使用者） | [plans/deepening-2.md](plans/deepening-2.md)、[research/market-wide-frontier.md](research/market-wide-frontier.md) |
+| §5.3 大項的範圍與排序（CMoney 已同意使用） | 產品決策（使用者） | [plans/deepening-2.md](plans/deepening-2.md)、[research/market-wide-frontier.md](research/market-wide-frontier.md) |
 | 需要 cookie 的端點能否在擴充功能內使用 | 技術（未驗證） | [architecture/data-layer.md](architecture/data-layer.md) |
 | MIS `pz`、`ps` 等欄位的確切含意 | 外部事實（未驗證） | [research/data-sources.md](research/data-sources.md) §1.1 |
 | lightweight-charts 能否解析 oklch 顏色 | 技術（未驗證） | [architecture/frontend.md](architecture/frontend.md) |
