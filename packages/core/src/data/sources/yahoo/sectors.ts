@@ -135,8 +135,8 @@ export async function fetchYahooGroupConstituents(
 }
 
 // categoryRanks: Yahoo's five concepts with today's best change. Only concepts answer (the other
-// labels 400) and only five (a `limit` 400s too). [Inferred] the change is the constituents'
-// equal-weighted mean: 雙十一 -1.06% against -1.05% averaged a minute apart (2026-12-11).
+// labels 400) and only five (a `limit` 400s too). The change is the equal-weighted mean of the
+// members that traded (verified 2026-12-11 against all five, data-sources §8.2.2).
 export const conceptRanksSchema = z.object({
   stockList: z.array(
     z.object({ categoryName: z.string(), categoryRankDay: z.optional(z.nullable(z.string())) }),

@@ -1304,7 +1304,46 @@ describe('get_sector_constituents', () => {
     ).json()
     expect(result.count).toBe(101)
     expect(result.groups).toContain('AI人工智慧')
-    expect(result.topConceptsToday).toEqual([{ name: '雙十一', changePercent: -1.06 }])
+    expect(result.topConcepts).toEqual([{ name: '雙十一', changePercent: -1.06 }])
+  })
+
+  it('says which kind has a name asked under the default kind', async () => {
+    const result = await call(fakeData(), 'get_sector_constituents', { name: 'AI人工智慧' })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('kind: concept')
+    const 台積電 = await call(fakeData(), 'get_sector_constituents', { name: '台積電' })
+    expect(台積電.text).toContain('kind: concept 或 conglomerate')
+  })
+
+  it('says the other market has a sector the asked market lacks', async () => {
+    const result = await call(fakeData(), 'get_sector_constituents', {
+      name: '水泥',
+      market: 'otc',
+    })
+    expect(result.isError).toBe(true)
+    expect(result.text).toContain('上櫃沒有「水泥」類股，上市有')
+  })
+
+  it('lists the names when the name is only whitespace', async () => {
+    const result = (await call(fakeData(), 'get_sector_constituents', { name: '  ' })).json()
+    expect(result.groups.length).toBeGreaterThan(40)
+  })
+
+  it('states the time of the quotes, not only of the call', async () => {
+    const result = (
+      await call(
+        fakeData({
+          groupConstituents: async () => [
+            quote('tse:2330', 95, { time: Date.parse('2026-12-04T13:30:00+08:00') }),
+            quote('tse:3443', 95, { time: Date.parse('2026-12-04T13:29:58+08:00') }),
+          ],
+        }),
+        'get_sector_constituents',
+        { kind: 'conglomerate', name: '台積電' },
+        new Date('2026-12-05T10:00:00+08:00'),
+      )
+    ).json()
+    expect(result).toMatchObject({ quotesAt: '2026-12-04T13:30:00+08:00', trading: false })
   })
 
   it('suggests near names for an unknown one', async () => {

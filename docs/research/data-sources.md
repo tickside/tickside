@@ -518,7 +518,7 @@ GET …/StockServices.categoryRanks;label=概念股
 - **成分**：[已驗證 2026-12-11 盤中] 回應和 §8.2.1 相同（`list` 是 `stockList` 的列，每頁 30 筆，`nextOffset` 翻頁），上市與上櫃混在一起（台積電集團：2330.TW、3374.TWO…）。
   - **要帶 `categoryLabel`**：只帶 `categoryName=台積電` 回 70 筆，是概念股（65）與集團股（5）的聯集。名稱裡的 `/`（`遠東/亞東`）編碼成 `%2F` 可以用。不存在的名稱回 `list: []`、`resultsTotal: 0`。
   - frontier §2.5 寫的 `category=…` 參數不需要。
-- **`categoryRanks`**：只有概念股有（集團股、電子產業回 400），只回 5 筆 `{categoryName, categoryRankDay: "-1.06%", categoryRankMonth: null}`，是今天漲跌幅最好的 5 個概念。[推論] `categoryRankDay` 是成分漲跌幅的簡單平均：雙十一 -1.06%，一分鐘內自算 10 檔的平均是 -1.05%；Nike -1.58% 對自算 -1.64%（時間差），未證實。
+- **`categoryRanks`**：只有概念股有（集團股、電子產業回 400），只回 5 筆 `{categoryName, categoryRankDay: "-1.06%", categoryRankMonth: null}`，是今天漲跌幅最好的 5 個概念。[已驗證 2026-12-11 11:40，tickside-reviewer 同時抓排行與 5 組成分] `categoryRankDay` 是**有成交成分**漲跌幅的簡單平均：五組自算都相符（雙十一 −0.86／−0.86、新掛牌 −1.11／−1.11、夏日飲料 −1.39／−1.40…）；米其林摘星有 1 檔未成交，算成 0% 會是 −1.38，剔除後才是 Yahoo 的 −1.57。不是市值加權、也不是中位數。另抽 12 組概念都沒有比第 5 名好。
 - tickside 用法：core `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（`data/sources/yahoo/sectors.ts`），整組的強弱用 `compute/group-breadth.ts`；MCP `get_sector_constituents`。
 
 ### 8.3 委託與成交統計：MIS `getStatis.jsp`

@@ -1155,6 +1155,7 @@ export function groupMembersView(
 ) {
   const breadth = groupBreadth(quotes)
   const phase = marketPhase(MARKETS.tse, now, holidays)
+  const latest = Math.max(0, ...quotes.map((q) => q.time))
   const members = quotes
     .map((quote) => ({ quote, ratio: changeRatio(quote) }))
     .toSorted((a, b) => (b.ratio ?? -Infinity) - (a.ratio ?? -Infinity))
@@ -1166,6 +1167,7 @@ export function groupMembersView(
     asOf: isoInZone(now.getTime(), TAIPEI),
     marketStatus: phase.label,
     trading: phase.trading,
+    quotesAt: latest > 0 ? isoInZone(latest, TAIPEI) : null,
     source: 'Yahoo 股市',
     count: quotes.length,
     breadth: {
@@ -1189,7 +1191,7 @@ export function groupMembersView(
     })),
     ...(members.length > limit ? { omitted: members.length - limit } : {}),
     note: [
-      'members 依今天漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
+      'quotesAt 是成分中最新一筆報價的時間：漲跌是那個交易日的（盤中就是今天；收盤後、休市日是最近一個交易日的）。members 依漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
       target.kind === 'sector'
         ? ''
         : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，沒有指數。',
@@ -1212,7 +1214,7 @@ export function groupListView(
     groups: names.map((g) => (g.market ? { name: g.name, market: g.market } : g.name)),
     ...(Array.isArray(top)
       ? {
-          topConceptsToday: top.map((g) => ({
+          topConcepts: top.map((g) => ({
             name: g.group.name,
             changePercent: percent(g.changeRatio),
           })),
@@ -1222,7 +1224,7 @@ export function groupListView(
         : {}),
     note:
       kind === 'concept'
-        ? '帶 name 再查一次可取得成分與今天的強弱。topConceptsToday 是 Yahoo 列出今天漲跌幅最好的 5 個概念（推測是成分的簡單平均，未證實）；其他概念要逐一查。'
+        ? '帶 name 再查一次可取得成分與強弱。topConcepts 是 Yahoo 列出最近一個交易日（盤中就是今天）漲跌幅最好的 5 個概念，changePercent 是有成交成分漲跌幅的簡單平均；其他概念要逐一查。'
         : '帶 name 再查一次可取得成分與今天的強弱。',
   }
 }

@@ -124,20 +124,27 @@ async function listedSecurity(
   return id
 }
 
-/** The tool error for a name not in the list, with the names that contain it or it contains. */
-function unknownGroup(
-  kind: 'sector' | StockGroupKind,
-  name: string,
-  names: readonly string[],
-): string {
+type GroupKind = 'sector' | StockGroupKind
+const GROUP_KINDS: readonly GroupKind[] = ['sector', 'concept', 'conglomerate', 'electronics']
+const namesOf = (kind: GroupKind): readonly string[] =>
+  kind === 'sector' ? [...new Set(SECTORS.map((s) => s.name))] : STOCK_GROUP_NAMES[kind]
+
+/**
+ * The tool error for a name not in the kind's list: the kinds that do have it (a forgotten `kind`
+ * defaults to sector), then this kind's names that contain it or it contains.
+ */
+function unknownGroup(kind: GroupKind, name: string): string {
   const q = normalizeQuery(name)
-  const near = [...new Set(names)].filter((n) => {
+  const elsewhere = GROUP_KINDS.filter(
+    (k) => k !== kind && namesOf(k).some((n) => normalizeQuery(n) === q),
+  )
+  const near = namesOf(kind).filter((n) => {
     const m = normalizeQuery(n)
     return m.includes(q) || q.includes(m)
   })
   return `找不到「${name}」（kind: ${kind}）。${
-    near.length > 0 ? `相近的名稱：${near.slice(0, 10).join('、')}。` : ''
-  }不帶 name 可以列出所有名稱。`
+    elsewhere.length > 0 ? `其他分類有這個名稱，請改帶 kind: ${elsewhere.join(' 或 ')}。` : ''
+  }${near.length > 0 ? `相近的名稱：${near.slice(0, 10).join('、')}。` : ''}不帶 name 可以列出所有名稱。`
 }
 
 const EMPTY_BATCH: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
@@ -312,8 +319,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_sector_constituents',
     {
       title: '類股、概念股、集團股成分',
-      description:
-        '一個類股（上市或上櫃的產業類股）、概念股（如 AI人工智慧、低軌衛星，101 組）、集團股（如 台積電、鴻海，65 組）或電子產業細分（如 PCB、被動元件，35 組）的成分股即時報價，依今天漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 今天最強的 5 個概念）。資料來自 Yahoo 股市；概念股與集團股是 Yahoo 的分類，含上市與上櫃。',
+      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃（market 只用於類股）。`,
       inputSchema: {
         kind: z
           .enum(['sector', 'concept', 'conglomerate', 'electronics'])
@@ -335,7 +341,8 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ kind, name, market, limit }) =>
       run(async () => {
-        if (!name) {
+        // Whitespace only is no name: it would "contain" every name.
+        if (!name || normalizeQuery(name) === '') {
           if (kind === 'sector') {
             const sectors = SECTORS.filter((s) => !market || s.market === market)
             return ok(groupListView(kind, sectors, null))
@@ -358,14 +365,14 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         if (kind === 'sector') {
           const matches = SECTORS.filter((s) => normalizeQuery(s.name) === wanted)
           const sector = matches.find((s) => !market || s.market === market)
-          if (!sector)
+          if (!sector && matches.length > 0) {
+            const has = matches[0]!.market === 'tse' ? '上市' : '上櫃'
+            const asked = market === 'tse' ? '上市' : '上櫃'
             return fail(
-              unknownGroup(
-                kind,
-                name,
-                SECTORS.map((s) => s.name),
-              ),
+              `${asked}沒有「${matches[0]!.name}」類股，${has}有：改帶 market: ${matches[0]!.market}。`,
             )
+          }
+          if (!sector) return fail(unknownGroup(kind, name))
           const other = !market && matches.some((s) => s.market !== sector.market)
           const quotes = await data.sectorConstituents(sector)
           return ok(
@@ -380,7 +387,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           )
         }
         const groupName = STOCK_GROUP_NAMES[kind].find((n) => normalizeQuery(n) === wanted)
-        if (!groupName) return fail(unknownGroup(kind, name, STOCK_GROUP_NAMES[kind]))
+        if (!groupName) return fail(unknownGroup(kind, name))
         const quotes = await data.groupConstituents({ kind, name: groupName })
         return ok(groupMembersView({ kind, name: groupName }, quotes, limit, at, holidays))
       }),
