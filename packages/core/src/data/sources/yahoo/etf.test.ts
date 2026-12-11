@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import active from '../../../../tests/fixtures/yahoo/etf-info-00400A.json'
+import gold from '../../../../tests/fixtures/yahoo/etf-info-00635U.json'
+import inverse from '../../../../tests/fixtures/yahoo/etf-info-00632R.json'
 import tw50 from '../../../../tests/fixtures/yahoo/etf-info-0050.json'
 import bonds from '../../../../tests/fixtures/yahoo/etf-info-00679B.json'
 import heldBy2330 from '../../../../tests/fixtures/yahoo/related-etfs-2330.json'
@@ -72,6 +74,23 @@ describe('normalizeEtfInfo', () => {
     expect(fund.category).toBe('主動型')
     expect(fund.distribution).toBe('monthly')
     expect(fund.returns.periods.some((p) => p.period === '1y')).toBe(false)
+  })
+})
+
+// Recorded 2026-12-11 ~15:40: Yahoo answers null, not [], for lists it does not have.
+describe('normalizeEtfInfo without holdings', () => {
+  it('reads a futures ETF whose every list is null as empty, dated null', () => {
+    const profile = normalizeEtfInfo(etfInfoSchema.parse(gold))
+    expect(profile.topHoldings).toEqual({ date: null, items: [] })
+    expect(profile.industries).toEqual({ date: null, items: [] })
+    expect(profile.allocation).toBeNull()
+    expect(profile.fundName).toBeTruthy()
+  })
+
+  it('keeps the lists it has beside a null top ten', () => {
+    const profile = normalizeEtfInfo(etfInfoSchema.parse(inverse))
+    expect(profile.topHoldings.items).toEqual([])
+    expect(profile.allocation).not.toBeNull()
   })
 })
 

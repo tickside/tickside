@@ -7,6 +7,7 @@ import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 
 // docs/research/data-sources.md §16. Unofficial, from Yahoo's front-end code: numbers are strings,
 // dates `2026/12/05`; a stock or an unknown symbol answers 500 (etfInfo) or [] (relatedETFs).
+// Lists an ETF has no data for come back null, not empty (00635U gold futures: every one).
 
 const text = z.optional(z.nullable(z.string()))
 const localized = z.optional(z.nullable(z.object({ local: text })))
@@ -43,10 +44,12 @@ export const etfInfoSchema = z.object({
           z.nullable(z.object({ date: text, stock: text, bond: text, cash: text, other: text })),
         ),
         investIndustryWeights: z.optional(
-          z.nullable(z.object({ date: text, detail: z.optional(z.array(weightRow)) })),
+          z.nullable(z.object({ date: text, detail: z.optional(z.nullable(z.array(weightRow))) })),
         ),
         top10Holdings: z.optional(
-          z.nullable(z.object({ date: text, holdingDetail: z.optional(z.array(holdingRow)) })),
+          z.nullable(
+            z.object({ date: text, holdingDetail: z.optional(z.nullable(z.array(holdingRow))) }),
+          ),
         ),
       }),
     ),
