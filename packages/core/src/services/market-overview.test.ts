@@ -4,6 +4,7 @@ import misFixture from '../../tests/fixtures/mis/stock-info.json'
 import institutional from '../../tests/fixtures/taifex/institutional-futures.json'
 import totals from '../../tests/fixtures/twse/bfi82u-latest.json'
 import extras from '../../tests/fixtures/yahoo/stock-list-extras.json'
+import screener from '../../tests/fixtures/yahoo/screener-high240.json'
 import yahooQuotes from '../../tests/fixtures/yahoo/stock-list.json'
 import { fetchMarketOverview } from './market-overview'
 
@@ -17,6 +18,7 @@ function stubUpstream(putCall: () => Promise<Response>) {
     vi.fn((url: string) => {
       if (url.includes('mis.twse')) return json(misFixture)
       // Extras ask for `fields=avgPrice;`, quotes for `fields=avgPrice%2Corderbook;`.
+      if (url.includes('fetchScreenerResult')) return json(screener)
       if (url.includes('fields=avgPrice;')) return json(extras)
       if (url.includes('yahoo')) return json(yahooQuotes)
       if (url.includes('BFI82U')) return json(totals)
@@ -41,6 +43,7 @@ describe('fetchMarketOverview', () => {
       value: { contract: '臺股期貨', foreign: { openNet: -103_586 } },
     })
     expect(overview.stats.ok).toBe(true)
+    expect(overview.highsLows).toMatchObject({ ok: true, value: { high240: 11, low240: 11 } })
   })
 
   it('takes the latest put/call day', async () => {

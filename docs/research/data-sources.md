@@ -753,6 +753,25 @@ GET …/StockServices.relatedETFs;symbol=2330.TW
 - **`relatedETFs`** [已驗證 2026-12-11 12:35；錄製 `related-etfs-2330.json`]：陣列，每列 `symbol`、`name`、`investRate`（這檔股票在該 ETF 的比重 %）、`totalAssetsM`（ETF 規模，百萬元）、`updatedTs`（`2026-11-30T15:00:59Z`，台北 11/30 23:00，約月底的資料）。2330 有 70 檔（0052 64.85%、0050 57.57%…）、6488 4 檔、1101 與 0050 是空陣列。`symbols=` 或 `ApacFinanceServices` 前綴回 400。
 - 資料量：`etfInfo` 約 5 KB，`relatedETFs` 2330 約 9 KB。
 
+## 17. 全市場家數：Yahoo 選股器 `fetchScreenerResult`
+
+```
+GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.fetchScreenerResult;criteria=<雙重 JSON 字串化>;offset=0;limit=50
+GET …/StockServices.screenerCriteria
+```
+
+- **誰在用**：tickside（core `data/sources/yahoo/screener.ts`，`services/market-overview.ts` 的 `fetchHighLowCounts`；MCP `get_market_overview` 的 `highsLows`）。非官方端點，從 Yahoo 選股器頁的程式（`Screener.*.js`）找到。
+- **參數**：`criteria` 是 `JSON.stringify(JSON.stringify({criteria:[{id, values}]}))` 再 URL 編碼（頁面就是這樣送）。條件清單來自 `screenerCriteria`（約 38 KB，每個條件 `id`、`title`、`matrix` 的可選值）。
+- **未登入時只回 2 筆**，但 `screenerResultQuotesTotal` 是完整家數；`screenerResultDataTime`（`2026/12/11 12:36`，台北）是結果時間，各條件各自快取，時間可能差十幾分鐘。[已驗證 2026-12-11 12:20–12:40 盤中]
+- 可當家數用的條件（2026-12-11 12:3x 的值）：
+  - `highestPrice`：`highestPriceIn3Days`／`5Days`／`20Days`（54）／`60Days`／`240Days`（10）。盤中會變（frontier 12/08 盤後是 14:30 的結果）。
+  - `lowestPrice`：只有 `lowestPriceIn240Days`（79）。
+  - `limitUp`（14）、`limitDown`（97），`values` 是空陣列。
+  - `priceMaUp`／`priceMaDown`：`price5MaResult`、`price20MaResult`（站上 1007、跌破 980）、`price60MaResult`（316、1680）。**用前一交易日收盤**：回應附 `price1D`（股價(前一日)）；1460 現價 6.00 低於自算 20MA 6.04，但前一日 6.13 在上，被算進站上。站上加跌破約 1,990 檔，就是選股器的母體（上市加上櫃，[推論] 不含 ETF，未逐檔核對）。
+  - `changePercentUp`（`changePercent1D`…`10D` × 1/3/5/9%）：1D 漲幅 > 1% 有 1067 檔，大跌日不合理，[推論] 是前一日的漲跌，未查證；tickside 不用。
+- 不分上市、上櫃；沒有市場條件。
+- 資料量：每個請求約 1 KB。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |
@@ -767,7 +786,7 @@ GET …/StockServices.relatedETFs;symbol=2330.TW
 
 ### 來源的使用政策
 
-- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15、§16）全部在 `/_td-stock` 底下。
+- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15、§16、§17）全部在 `/_td-stock` 底下。
 - [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
 - [已驗證 2026-12-08] `api.nasdaq.com/robots.txt` 是 `Disallow: /`；網站使用條款未讀到（frontier §2.5）。使用者同意加入（2026-12-08，ADR 0016）。
 - [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：

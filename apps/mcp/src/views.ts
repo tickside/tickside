@@ -499,6 +499,7 @@ export function overviewView(
       ['tpexInstitutional', overview.tpexInstitutional],
       ['futuresInstitutional', overview.futuresInstitutional],
       ['putCall', overview.putCall],
+      ['highsLows', overview.highsLows],
     ] as const
   ).flatMap(([part, result]) => (result.ok ? [] : [{ part, reason: result.reason }]))
 
@@ -528,6 +529,19 @@ export function overviewView(
         basis: futures && taiex ? round(basis(futures, taiex), 2) : null,
         basisNote: '期貨減加權指數（點），正數為正價差；現貨收盤後是和收盤價比較',
       },
+      highsLows: overview.highsLows.ok
+        ? {
+            newHigh20Days: overview.highsLows.value.high20,
+            newHigh60Days: overview.highsLows.value.high60,
+            newHigh240Days: overview.highsLows.value.high240,
+            newLow240Days: overview.highsLows.value.low240,
+            asOf:
+              overview.highsLows.value.time === null
+                ? null
+                : isoInZone(overview.highsLows.value.time, 'Asia/Taipei'),
+            note: '上市加上櫃股票今天創 N 日新高、新低的家數（Yahoo 選股器，約 2,000 檔母體；只有 240 日新低）。盤中會變，asOf 是 Yahoo 的結果時間。',
+          }
+        : null,
     },
     global: OVERVIEW_GLOBAL.map(quoteOf).filter((q) => q !== null),
     postClose: {

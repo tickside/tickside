@@ -64,6 +64,7 @@ import {
 } from './tpex/institutional-totals'
 import { fetchYahooBrokerTrades } from './yahoo/broker-trades'
 import { fetchYahooEtfProfile, fetchYahooEtfsHolding } from './yahoo/etf'
+import { fetchYahooScreenerCount } from './yahoo/screener'
 import {
   fetchTpexAttention,
   fetchTpexAttentionWarnings,
@@ -545,5 +546,18 @@ describe('Yahoo ETF card and holders', () => {
     expect(holders.length).toBeGreaterThan(20)
     expect(holders[0]!.weight).toBeGreaterThan(0.3)
     expect(none).toEqual([])
+  }, 30_000)
+})
+
+describe('Yahoo screener counts', () => {
+  it('counts market-wide matches signed out, within the listed and OTC universe', async () => {
+    const [above, below] = await Promise.all([
+      fetchYahooScreenerCount([{ id: 'priceMaUp', values: ['price20MaResult'] }]),
+      fetchYahooScreenerCount([{ id: 'priceMaDown', values: ['price20MaResult'] }]),
+    ])
+    // Above plus below the 20-day average is the screener's universe, about 2,000 stocks.
+    expect(above.count + below.count).toBeGreaterThan(1500)
+    expect(above.count + below.count).toBeLessThan(2600)
+    expect(above.time).toEqual(expect.any(Number))
   }, 30_000)
 })

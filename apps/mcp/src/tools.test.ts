@@ -100,6 +100,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       tpexInstitutional: { ok: false, reason: 'none' },
       futuresInstitutional: { ok: false, reason: 'none' },
       putCall: { ok: false, reason: 'none' },
+      highsLows: { ok: false, reason: 'none' },
     }),
     candles: async () => [],
     ranking: async () => ({ entries: [], asOf: 0 }),
@@ -741,6 +742,16 @@ describe('get_market_overview', () => {
         openInterestRatio: 0.579,
       },
     },
+    highsLows: {
+      ok: true as const,
+      value: {
+        high20: 54,
+        high60: 30,
+        high240: 10,
+        low240: 79,
+        time: Date.parse('2026-12-11T12:36:00+08:00'),
+      },
+    },
   }
 
   it('states amounts in 億元, ratios in percent, dates post-close data, and lists what is missing', async () => {
@@ -767,6 +778,11 @@ describe('get_market_overview', () => {
       { part: 'futuresInstitutional', reason: '[taifex] http: HTTP 503' },
     ])
     expect(result.units.amounts).toContain('億元')
+    expect(result.taiwan.highsLows).toMatchObject({
+      newHigh20Days: 54,
+      newLow240Days: 79,
+      asOf: '2026-12-11T12:36:00+08:00',
+    })
   })
 })
 
