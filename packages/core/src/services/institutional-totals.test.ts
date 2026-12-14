@@ -109,6 +109,8 @@ describe('fetchInstitutionalHistory', () => {
       latest: '2026-12-07',
       count: 3,
       holidays: new Set(['2026-11-23']),
+      // 12/07's week still running: once it has ended, its later weekdays are asked too.
+      now: new Date('2026-12-08T12:00:00+08:00'),
     })
     expect(urls.every((url) => url.includes('type=Weekly'))).toBe(true)
     // 11/24's week has ended, so after the wrong answer its later weekdays are asked too.
