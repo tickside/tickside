@@ -11,14 +11,15 @@ import {
 import { formatCompact } from '@/ui/format'
 
 import type { QuoteRow } from './QuoteRows.vue'
+import { compareNames, matchesName } from './rank-view'
 
 /**
  * Display rules for 類股's concept, business-group and electronics lists and for a group's
  * constituents (DESIGN.md「類股」): pure, so ordering, filtering and the limit marks are tested.
  */
 
-/** What 類股 lists: the sector indices of one market, or one kind of Yahoo group. */
-export type SectorView = 'tse' | 'otc' | StockGroupKind
+/** What 類股 lists: the sector indices of one market, one kind of Yahoo group, or CMoney's groups. */
+export type SectorView = 'tse' | 'otc' | StockGroupKind | 'cmoney'
 
 export const SECTOR_VIEWS: readonly { id: SectorView; label: string; hint: string }[] = [
   { id: 'tse', label: '上市', hint: '上市類股指數' },
@@ -30,31 +31,36 @@ export const SECTOR_VIEWS: readonly { id: SectorView; label: string; hint: strin
     label: '電子產業',
     hint: '電子產業細分（Yahoo 股市的分類，上市櫃合併），比電子類股指數分得細',
   },
+  {
+    id: 'cmoney',
+    label: '族群',
+    hint: 'CMoney（股市爆料同學會）的族群：概念、細產業與集團，概念與細產業有 CMoney 自編的族群指數（盤後資料）',
+  },
 ]
 
 /** The stored view: a group kind, else the shared market choice (排行's 全部 shows 上市). */
 export function sectorViewOf(kind: string | null, twMarket: string | null): SectorView {
-  if (kind === 'concept' || kind === 'conglomerate' || kind === 'electronics') return kind
+  if (
+    kind === 'concept' ||
+    kind === 'conglomerate' ||
+    kind === 'electronics' ||
+    kind === 'cmoney'
+  ) {
+    return kind
+  }
   return twMarket === 'otc' ? 'otc' : 'tse'
 }
-
-// Stroke order for Chinese (the usual index order in Taiwan): names starting with a digit come
-// first (3D感測, 5G), Latin ones last. Yahoo's own order follows nothing a reader can predict.
-const collator = new Intl.Collator('zh-Hant-TW', { sensitivity: 'base', numeric: true })
 
 /**
  * The groups of `kind` whose name contains `filter` (case and width ignored), in stroke order.
  * An empty filter lists them all.
  */
 export function groupList(kind: StockGroupKind, filter = ''): StockGroup[] {
-  const needle = normalize(filter)
   return STOCK_GROUP_NAMES[kind]
-    .filter((name) => needle === '' || normalize(name).includes(needle))
-    .toSorted(collator.compare)
+    .filter((name) => matchesName(name, filter))
+    .toSorted(compareNames)
     .map((name) => ({ kind, name }))
 }
-
-const normalize = (text: string) => text.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, '')
 
 /**
  * Empty cells that complete the last row of a name grid of `count` cells, two columns below

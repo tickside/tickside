@@ -41,7 +41,11 @@ export function nextQuotes(
   return previousSource === answer.source ? mergeNewer(previous, answer.quotes) : answer.quotes
 }
 
-function useGroupQuotes(group: QuoteGroupKey, ids: ComputedRef<InstrumentId[]>) {
+function useGroupQuotes(
+  group: QuoteGroupKey,
+  ids: ComputedRef<InstrumentId[]>,
+  pollMs = QUOTE_POLL_MS,
+) {
   const queryClient = useQueryClient()
   const key = computed(() => quoteKeys.list(group, ids.value))
   let lastSource: QuoteSource | undefined
@@ -57,8 +61,8 @@ function useGroupQuotes(group: QuoteGroupKey, ids: ComputedRef<InstrumentId[]>) 
     enabled: computed(() => ids.value.length > 0),
     // A remount (navigation, dev HMR) within one poll interval reuses the cache instead of
     // firing another request.
-    staleTime: QUOTE_POLL_MS,
-    refetchInterval: usePollWhileOpen(QUOTE_POLL_MS, () => ids.value.map(venueOf)),
+    staleTime: pollMs,
+    refetchInterval: usePollWhileOpen(pollMs, () => ids.value.map(venueOf)),
     placeholderData: keepPreviousData,
   })
 }
@@ -69,6 +73,12 @@ export interface QuoteOptions {
    * permission is granted (ADR 0016). Only for screens that show it: it polls Nasdaq.
    */
   extended?: boolean
+  /**
+   * Poll interval when not the default 5 s: long member lists (a CMoney group has up to ~170)
+   * poll as slowly as the other constituent pages, so they do not crowd the watchlist out of
+   * Yahoo's budget.
+   */
+  pollMs?: number
 }
 
 /**
@@ -88,10 +98,12 @@ export function useQuotes(
   const tw = useGroupQuotes(
     'tw',
     computed(() => byGroup.value.tw),
+    options.pollMs,
   )
   const other = useGroupQuotes(
     'other',
     computed(() => byGroup.value.other),
+    options.pollMs,
   )
 
   const extended = useExtendedTrades(ids, options.extended === true)

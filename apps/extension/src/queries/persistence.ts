@@ -28,6 +28,8 @@ const PERSISTED: Record<string, number> = {
   notices: 24 * 60 * 60_000,
   // 站上均線家數 (queries/ma-breadth.ts `maBreadthKeys`), keyed by day: ~200 bytes, six requests.
   'ma-breadth': 24 * 60 * 60_000,
+  // 類股〔概念〕's ranking of all 101 concepts (queries/concept-ranking.ts): ~6 KB, 41 requests.
+  'concept-ranking': 24 * 60 * 60_000,
 }
 
 const SAVE_DELAY_MS = 2_000

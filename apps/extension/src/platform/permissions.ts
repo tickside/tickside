@@ -12,6 +12,9 @@ export const TDCC_QUERY_ORIGINS = ['https://www.tdcc.com.tw/*']
 /** Nasdaq's quote API, for US extended-hours prices (ADR 0016, data-sources §1.4). */
 export const NASDAQ_ORIGINS = ['https://api.nasdaq.com/*']
 
+/** CMoney's forum pages, for its groups and their index changes (data-sources §18). */
+export const CMONEY_ORIGINS = ['https://www.cmoney.tw/*']
+
 export async function hasHostAccess(origins: string[]): Promise<boolean> {
   try {
     return await browser.permissions.contains({ origins })

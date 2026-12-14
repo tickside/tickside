@@ -34,6 +34,7 @@ const quote = (id: InstrumentId, price: number | null, prevClose = 100): Quote =
 describe('sectorViewOf', () => {
   it('prefers a stored group kind, else follows the shared market choice', () => {
     expect(sectorViewOf('concept', 'otc')).toBe('concept')
+    expect(sectorViewOf('cmoney', 'otc')).toBe('cmoney')
     expect(sectorViewOf(null, 'otc')).toBe('otc')
     // 排行's 全部 has no sector list of its own.
     expect(sectorViewOf(null, 'all')).toBe('tse')

@@ -32,10 +32,19 @@ export interface UiState {
   rankingKind: string | null
   /** `tse` or `otc`, shared by rankings and sectors. */
   twMarket: string | null
-  /** 類股's group list (`concept`, `conglomerate`, `electronics`); `null` lists the indices. */
+  /**
+   * 類股's group list (`concept`, `conglomerate`, `electronics`, or `cmoney` for CMoney's groups);
+   * `null` lists the indices.
+   */
   sectorKind: string | null
   /** Groups opened from 類股, newest first; validated by the feature against the known names. */
   recentGroups: readonly { kind: string; name: string }[] | null
+  /** Order of 類股〔概念〕's ranking; the column is validated by the feature. */
+  conceptRankSort: WatchlistSort | null
+  /** Order of 類股〔族群〕's ranking (CMoney); the column is validated by the feature. */
+  cmoneyRankSort: WatchlistSort | null
+  /** 類股〔族群〕's family (`concept`, `industry`, `conglomerate`). */
+  cmoneyKind: string | null
   /**
    * Last tabs of the detail page, per kind of instrument (stock, ETF, index, future…). Saved as
    * one field: if two open pages each change a different kind, the later save wins for both.
@@ -62,6 +71,9 @@ export const DEFAULT_UI_STATE: UiState = {
   twMarket: null,
   sectorKind: null,
   recentGroups: null,
+  conceptRankSort: null,
+  cmoneyRankSort: null,
+  cmoneyKind: null,
   detailLayout: null,
   chartPeriod: null,
   institutionalPeriod: null,
@@ -71,6 +83,9 @@ export const DEFAULT_UI_STATE: UiState = {
 
 const KEY = 'ui'
 const text = z.optional(z.nullable(z.string()))
+const sortSchema = z.optional(
+  z.nullable(z.object({ column: z.string(), direction: z.enum(['asc', 'desc']) })),
+)
 const detailMemory = z.object({
   upper: z.optional(z.string()),
   lower: z.optional(z.string()),
@@ -80,14 +95,15 @@ const detailMemory = z.object({
 const uiSchema = z.object({
   v: z.literal(1),
   activeGroupId: text,
-  watchlistSort: z.optional(
-    z.nullable(z.object({ column: z.string(), direction: z.enum(['asc', 'desc']) })),
-  ),
+  watchlistSort: sortSchema,
   section: text,
   rankingKind: text,
   twMarket: text,
   sectorKind: text,
   recentGroups: z.optional(z.nullable(z.array(z.object({ kind: z.string(), name: z.string() })))),
+  conceptRankSort: sortSchema,
+  cmoneyRankSort: sortSchema,
+  cmoneyKind: text,
   detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
   institutionalPeriod: text,
@@ -107,6 +123,9 @@ export async function loadUiState(): Promise<UiState> {
     twMarket: stored.twMarket ?? null,
     sectorKind: stored.sectorKind ?? null,
     recentGroups: stored.recentGroups ?? null,
+    conceptRankSort: stored.conceptRankSort ?? null,
+    cmoneyRankSort: stored.cmoneyRankSort ?? null,
+    cmoneyKind: stored.cmoneyKind ?? null,
     detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,

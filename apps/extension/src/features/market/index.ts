@@ -28,3 +28,9 @@ export const GroupPage = defineAsyncComponent({
   loadingComponent: loading,
   delay: 100,
 })
+
+export const CmoneyGroupPage = defineAsyncComponent({
+  loader: () => import('./CmoneyGroupPage.vue'),
+  loadingComponent: loading,
+  delay: 100,
+})

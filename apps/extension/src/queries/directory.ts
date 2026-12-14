@@ -20,15 +20,28 @@ const DEGRADED_STALE_MS = 5 * 60_000
  */
 export function useLocalDirectory(enabled: MaybeRefOrGetter<boolean>) {
   return useQuery({
-    // v2: the data became `TaiwanDirectory`; a persisted v1 array must not be read as one.
-    queryKey: ['directory', 'tw', 2] as const,
-    queryFn: ({ signal }): Promise<TaiwanDirectory> => fetchTaiwanDirectory(signal),
-    enabled: computed(() => toValue(enabled)),
-    staleTime: (query) => directoryStaleTime(query.state.data),
-    gcTime: 24 * HOUR,
-    placeholderData: { entries: [...STATIC_ENTRIES], missing: [] },
+    ...directoryOptions(enabled),
     select: (data): DirectoryEntry[] => data.entries,
   })
+}
+
+/** The same list with the exchanges it lacks (`missing`), for screens that must tell a gap. */
+export function useTaiwanDirectory(enabled: MaybeRefOrGetter<boolean>) {
+  return useQuery(directoryOptions(enabled))
+}
+
+function directoryOptions(enabled: MaybeRefOrGetter<boolean>) {
+  return {
+    // v2: the data became `TaiwanDirectory`; a persisted v1 array must not be read as one.
+    queryKey: ['directory', 'tw', 2] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<TaiwanDirectory> =>
+      fetchTaiwanDirectory(signal),
+    enabled: computed(() => toValue(enabled)),
+    staleTime: (query: { state: { data?: TaiwanDirectory } }) =>
+      directoryStaleTime(query.state.data),
+    gcTime: 24 * HOUR,
+    placeholderData: { entries: [...STATIC_ENTRIES], missing: [] },
+  }
 }
 
 /** A partial list (an exchange failed) is retried after a few minutes; a full one keeps 12 hours. */

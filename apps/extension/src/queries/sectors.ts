@@ -15,7 +15,7 @@ import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { usePollWhileOpen } from './poll'
 
 const SECTOR_POLL_MS = 15_000
-const CONSTITUENT_POLL_MS = 30_000
+export const CONSTITUENT_POLL_MS = 30_000
 const CONCEPTS_POLL_MS = 60_000
 
 /** All sector indices of one market in a single request, every 15 s during the session. */
@@ -73,13 +73,17 @@ export function useConceptsOf(id: MaybeRefOrGetter<InstrumentId>) {
   })
 }
 
-/** Yahoo's five concepts with today's best change (one small request), every 30 s in session. */
-export function useTopConcepts() {
+/**
+ * Yahoo's five concepts with today's best change (one small request), every 30 s in session.
+ * `enabled`: 類股〔概念〕 only needs it until its full ranking has arrived.
+ */
+export function useTopConcepts(enabled: MaybeRefOrGetter<boolean> = true) {
   const refetchInterval = usePollWhileOpen(CONSTITUENT_POLL_MS, ['tse', 'otc'])
   return useQuery({
     queryKey: ['top-concepts'] as const,
     queryFn: ({ signal }) => fetchYahooTopConcepts(signal),
     staleTime: CONSTITUENT_POLL_MS,
     refetchInterval,
+    enabled: computed(() => toValue(enabled)),
   })
 }

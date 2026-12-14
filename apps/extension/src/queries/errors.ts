@@ -7,6 +7,7 @@ const SOURCE_NAMES: Record<string, string> = {
   tpex: '櫃買中心',
   taifex: '期交所',
   tdcc: '集保',
+  cmoney: 'CMoney',
 }
 
 const timeFormat = new Intl.DateTimeFormat('zh-TW', {

@@ -143,6 +143,17 @@ describe('parsePages', () => {
     ])
   })
 
+  it('keeps a CMoney group with a CMoney id and a name, and only those', () => {
+    const pages = parsePages([
+      { kind: 'cmoney-group', id: 'C50020', name: '水資源', codes: ['1535'] },
+      { kind: 'cmoney-group', id: '50020', name: '水資源' },
+      { kind: 'cmoney-group', id: 'C50020;x', name: '水資源' },
+      { kind: 'cmoney-group', id: 'C50020', name: '' },
+      { kind: 'cmoney-group', id: 'C50020' },
+    ])
+    expect(pages).toEqual([{ kind: 'cmoney-group', id: 'C50020', name: '水資源' }])
+  })
+
   it('accepts only an array', () => {
     expect(parsePages({ kind: 'about' })).toEqual([])
     expect(parsePages(null)).toEqual([])

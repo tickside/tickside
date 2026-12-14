@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { ChevronRight, ListFilter, X } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
 import type { StockGroup, StockGroupKind } from '@tickside/core/domain/stock-groups'
 import { useUi } from '@/stores/ui'
 
 import { GROUP_NOUN } from './group-summary'
+import ConceptRanking from './ConceptRanking.vue'
+import GroupNameGrid from './GroupNameGrid.vue'
 import { gridFillers, groupList, recentOf } from './group-view'
-import TopConcepts from './TopConcepts.vue'
 
 /**
- * One kind of Yahoo group (概念、集團、電子產業): names only, so nothing is fetched to list them.
- * Found by a filter, by the groups opened lately, and for concepts by Yahoo's five best today
- * (one small request); the constituents are fetched only when a group is opened.
+ * One kind of Yahoo group (概念、集團、電子產業). Business groups and electronics industries are
+ * names only, so nothing is fetched to list them; concepts are ranked by their change
+ * (`ConceptRanking`, fetched while it is on screen), with the name grid as the fallback when the
+ * ranking fails. Found by a filter and by the groups opened lately; the constituents are fetched
+ * only when a group is opened.
  */
 const props = defineProps<{ kind: StockGroupKind }>()
 const emit = defineEmits<{ select: [group: StockGroup] }>()
@@ -25,15 +28,24 @@ const filtering = computed(() => filter.value.trim() !== '')
 
 const ui = useUi()
 const recent = computed(() => recentOf(ui.state.value.recentGroups, props.kind))
+const gridGroups = computed(() => shown.value.map((g) => ({ key: g.name, name: g.name })))
+function selectByName(name: string) {
+  const group = shown.value.find((g) => g.name === name)
+  if (group) emit('select', group)
+}
+const ranked = useTemplateRef<InstanceType<typeof ConceptRanking>>('ranked')
+/** What Enter opens: the first row shown (the ranking's order for concepts). */
+const firstShown = () => (props.kind === 'concept' ? ranked.value?.first : shown.value[0])
 
 function onFilterKey(event: KeyboardEvent) {
   if (event.key === 'Escape' && filter.value !== '') {
     // Clears first; a second Esc leaves the field (app/navigation.ts).
     event.preventDefault()
     filter.value = ''
-  } else if (event.key === 'Enter' && !event.isComposing && filtering.value && shown.value[0]) {
+  } else if (event.key === 'Enter' && !event.isComposing && filtering.value) {
     // isComposing: the Enter that confirms a 注音 candidate is not a request to open.
-    emit('select', shown.value[0])
+    const first = firstShown()
+    if (first) emit('select', first)
   }
 }
 
@@ -71,7 +83,6 @@ const nameCell =
     </div>
 
     <template v-if="!filtering">
-      <TopConcepts v-if="kind === 'concept'" @select="emit('select', $event)" />
       <section v-if="recent.length > 0" aria-labelledby="groups-recent">
         <h2 id="groups-recent" :class="subheading">最近看過</h2>
         <ul class="grid grid-cols-2 border-t @[32rem]:grid-cols-3">
@@ -97,41 +108,30 @@ const nameCell =
       </section>
     </template>
 
-    <section aria-labelledby="groups-all">
-      <h2 id="groups-all" :class="subheading">
-        <template v-if="filtering">符合的{{ noun }} {{ shown.length }} 個</template>
-        <template v-else>
-          全部 {{ all.length }} 個 ·
-          <span
-            class="font-normal text-subtle-foreground"
-            title="數字開頭的排最前，中文依筆畫，英文名稱排在最後"
-            >依筆畫</span
-          >
-        </template>
-      </h2>
-      <ul v-if="shown.length > 0" class="grid grid-cols-2 border-t @[32rem]:grid-cols-3">
-        <li v-for="group in shown" :key="group.name" class="min-w-0">
-          <button
-            type="button"
-            :class="nameCell"
-            :title="group.name"
-            @click="emit('select', group)"
-          >
-            <span class="truncate">{{ group.name }}</span>
-            <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
-          </button>
-        </li>
-        <li
-          v-for="(filler, i) in gridFillers(shown.length)"
-          :key="i"
-          :class="filler"
-          class="h-8 border-b"
-          aria-hidden="true"
+    <ConceptRanking
+      v-if="kind === 'concept'"
+      ref="ranked"
+      :filter="filter"
+      :names="all"
+      @select="emit('select', $event)"
+    >
+      <template #fallback>
+        <GroupNameGrid
+          :groups="gridGroups"
+          :total="all.length"
+          :noun="noun"
+          :filter="filter"
+          @select="selectByName"
         />
-      </ul>
-      <p v-else class="border-t px-3 py-6 text-center text-xs text-muted-foreground">
-        沒有名稱含「{{ filter.trim() }}」的{{ noun }}
-      </p>
-    </section>
+      </template>
+    </ConceptRanking>
+    <GroupNameGrid
+      v-else
+      :groups="gridGroups"
+      :total="all.length"
+      :noun="noun"
+      :filter="filter"
+      @select="selectByName"
+    />
   </div>
 </template>

@@ -13,8 +13,8 @@ import ChipsState from '../chips/ChipsState.vue'
 /**
  * 基本〔公司〕: the concepts this stock is in, each a way into its constituents. Yahoo answers at
  * most five, the best today, so a stock in more says so rather than look complete (data-sources
- * §8.2.2). The figures are Yahoo's: an equal-weighted mean of the traded members, emerging-market
- * stocks included, and a month figure whose meaning is inferred.
+ * §8.2.2). The figures are Yahoo's equal-weighted means of the members, emerging-market stocks
+ * included: today's over those that traded, and the change from the close 20 trading days ago.
  */
 const props = defineProps<{ instrumentId: InstrumentId }>()
 const emit = defineEmits<{ select: [group: StockGroup] }>()
@@ -47,7 +47,7 @@ const SCOPE_HINT =
   'Yahoo 只回這檔所屬概念中，依當天漲跌幅最強的 5 個；這檔可能還屬於其他概念，打開概念的成分股頁才看得到完整的組成'
 const DAY_HINT =
   '今日：Yahoo 算的有成交成分股漲跌幅的簡單平均（每檔權重相同，不是指數），含興櫃股；打開後 tickside 只算上市、上櫃，用當下的報價重算，所以會有差異'
-const MONTH_HINT = '近一月：Yahoo 給的月數字，推測是整組近一個月的漲跌幅，Yahoo 沒有說明算法'
+const MONTH_HINT = '近20日：成分股收盤對 20 個交易日前收盤漲跌幅的簡單平均（含興櫃）'
 </script>
 
 <template>
@@ -71,7 +71,7 @@ const MONTH_HINT = '近一月：Yahoo 給的月數字，推測是整組近一個
       >
         <span class="min-w-0 flex-1">概念</span>
         <span class="w-14 shrink-0 text-right" :title="DAY_HINT">今日</span>
-        <span class="w-14 shrink-0 text-right" :title="MONTH_HINT">近一月</span>
+        <span class="w-14 shrink-0 text-right" :title="MONTH_HINT">近20日</span>
         <span class="w-3.5 shrink-0" />
       </div>
       <ul class="divide-y border-y">
@@ -91,7 +91,7 @@ const MONTH_HINT = '近一月：Yahoo 給的月數字，推測是整組近一個
             <span
               class="w-14 shrink-0 text-right text-xs"
               :class="trendClass(entry.monthChangeRatio)"
-              ><span class="sr-only">近一月</span>{{ formatPercent(entry.monthChangeRatio) }}</span
+              ><span class="sr-only">近20日</span>{{ formatPercent(entry.monthChangeRatio) }}</span
             >
             <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
           </button>
@@ -99,7 +99,8 @@ const MONTH_HINT = '近一月：Yahoo 給的月數字，推測是整組近一個
       </ul>
       <p class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
         <template v-if="!complete">只列出當天最強的 5 個，這檔可能還屬於其他概念。</template
-        >今日是成分股的簡單平均（含興櫃），近一月的算法 Yahoo 沒有說明。來自 Yahoo 股市。
+        >今日與近20日都是成分股的簡單平均（含興櫃），近20日是對 20 個交易日前的收盤。來自 Yahoo
+        股市。
       </p>
     </template>
     <ChipsState

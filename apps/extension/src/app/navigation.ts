@@ -10,6 +10,8 @@ export type Page =
   | { kind: 'sector'; sector: Sector }
   /** A concept, business group or electronics industry (Yahoo's groups, no index). */
   | { kind: 'group'; group: StockGroup }
+  /** One of CMoney's groups (`C50020`); the name is shown before the groups load. */
+  | { kind: 'cmoney-group'; id: string; name: string }
   | { kind: 'groups' }
   | { kind: 'about' }
   | { kind: 'settings' }
@@ -60,6 +62,12 @@ export function parsePages(value: unknown): Page[] {
       if (kind !== 'concept' && kind !== 'conglomerate' && kind !== 'electronics') return []
       if (typeof name !== 'string' || name === '' || name.length > 40) return []
       return [{ kind: 'group', group: { kind, name } }]
+    }
+    if (item.kind === 'cmoney-group' && 'id' in item && 'name' in item) {
+      const { id, name } = item
+      if (typeof id !== 'string' || !/^C\d{1,8}$/.test(id)) return []
+      if (typeof name !== 'string' || name === '' || name.length > 40) return []
+      return [{ kind: 'cmoney-group', id, name }]
     }
     return []
   })

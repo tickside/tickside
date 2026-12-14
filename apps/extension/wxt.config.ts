@@ -40,7 +40,11 @@ export default defineConfig({
     // Sources only an optional feature needs, asked for when the user turns it on (ADR 0014):
     // TDCC's query form, for the full shareholding distribution history; Nasdaq, for US
     // pre-market, post-market and overnight prices (ADR 0016).
-    optional_host_permissions: ['https://www.tdcc.com.tw/*', 'https://api.nasdaq.com/*'],
+    optional_host_permissions: [
+      'https://www.tdcc.com.tw/*',
+      'https://api.nasdaq.com/*',
+      'https://www.cmoney.tw/*',
+    ],
     action: { default_title: 'tickside' },
   },
   // `pnpm dev` browser: a persistent profile so extension storage (watchlists, settings) survives

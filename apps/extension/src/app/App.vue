@@ -17,7 +17,13 @@ import { SettingsPage } from '@/features/settings'
 import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
-import { GroupPage, RankingsPanel, SectorPage, SectorsPanel } from '@/features/market'
+import {
+  CmoneyGroupPage,
+  GroupPage,
+  RankingsPanel,
+  SectorPage,
+  SectorsPanel,
+} from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
 import { GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
@@ -202,6 +208,14 @@ const statusText = computed(() => {
           @back="nav.back()"
           @open="openInstrument"
         />
+        <CmoneyGroupPage
+          v-else-if="top?.kind === 'cmoney-group'"
+          :id="top.id"
+          :key="top.id"
+          :name="top.name"
+          @back="nav.back()"
+          @open="openInstrument"
+        />
         <GroupsPage
           v-else-if="top?.kind === 'groups'"
           @back="nav.back()"
@@ -238,6 +252,7 @@ const statusText = computed(() => {
             v-else-if="section === 'sectors'"
             @select="nav.push({ kind: 'sector', sector: $event })"
             @select-group="openGroup"
+            @select-cmoney="nav.push({ kind: 'cmoney-group', id: $event.id, name: $event.name })"
           />
           <RankingsPanel v-else @open="openInstrument" />
         </template>
