@@ -2,7 +2,9 @@ import { sessionByChange } from '../compute/session-by-change'
 import { fetchCmoneyGroups, type CmoneyGroup } from '../data/sources/cmoney/groups'
 import { fetchYahooCandles } from '../data/sources/yahoo/chart'
 import type { DirectoryEntry } from '../domain/directory'
+import type { Candle } from '../domain/candle'
 import { TAIEX, venueOf, type InstrumentId } from '../domain/instrument'
+import { MARKETS, regularSessions, taipeiDate, zonedClock } from '../domain/market'
 
 export interface DatedCmoneyGroups {
   groups: CmoneyGroup[]
@@ -25,11 +27,30 @@ function impliedMarketChange(groups: readonly CmoneyGroup[]): number | null {
   return agreeing >= changes.length * 0.9 ? median : null
 }
 
+/** The Taiwan stock close, Taipei minutes (13:30). */
+const TW_CLOSE = Math.max(...regularSessions(MARKETS.tse).map((s) => s.close))
+
+/**
+ * Daily bars of sessions that had closed at `now`: CMoney cannot show a session's figures before
+ * its close, so a bar still moving must not be matched (its live change may pass through the
+ * previous session's).
+ */
+function closedBars(candles: readonly Candle[], now: Date): Candle[] {
+  const { date, minutes } = zonedClock(now, 'Asia/Taipei')
+  return candles.filter((bar) => {
+    const day = taipeiDate(new Date(bar.time * 1000))
+    return day < date || (day === date && minutes >= TW_CLOSE)
+  })
+}
+
 /**
  * CMoney's groups (one page) dated by TAIEX's daily bars (one Yahoo request, in parallel). The
  * groups come through when the bars fail; only `date` is then unknown.
  */
-export async function fetchDatedCmoneyGroups(signal?: AbortSignal): Promise<DatedCmoneyGroups> {
+export async function fetchDatedCmoneyGroups(
+  signal?: AbortSignal,
+  now: Date = new Date(),
+): Promise<DatedCmoneyGroups> {
   const [groups, candles] = await Promise.all([
     fetchCmoneyGroups(signal),
     fetchYahooCandles([TAIEX], 'd', signal).then(
@@ -38,7 +59,10 @@ export async function fetchDatedCmoneyGroups(signal?: AbortSignal): Promise<Date
     ),
   ])
   const change = impliedMarketChange(groups)
-  return { groups, date: change === null ? null : sessionByChange(candles, change) }
+  return {
+    groups,
+    date: change === null ? null : sessionByChange(closedBars(candles, now), change),
+  }
 }
 
 /**

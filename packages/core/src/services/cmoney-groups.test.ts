@@ -43,6 +43,15 @@ describe('fetchDatedCmoneyGroups', () => {
     expect(date).toBe('2026-12-14')
   })
 
+  it('never dates the figures to a session that has not closed', async () => {
+    stub(() => Promise.resolve(new Response(JSON.stringify(taiex))))
+    // 12/14 at 11:00, the bar still moving: even a match with its live change is not the date.
+    const { date } = await fetchDatedCmoneyGroups(undefined, new Date('2026-12-14T11:00:00+08:00'))
+    expect(date).toBeNull()
+    const after = await fetchDatedCmoneyGroups(undefined, new Date('2026-12-14T13:30:00+08:00'))
+    expect(after.date).toBe('2026-12-14')
+  })
+
   it('still gives the groups when the TAIEX bars fail, undated', async () => {
     stub(() => Promise.resolve(new Response('busy', { status: 503 })))
     const { groups, date } = await fetchDatedCmoneyGroups()
