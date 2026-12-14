@@ -164,7 +164,10 @@ export interface GroupChange {
   group: StockGroup
   /** Ratio (`-0.0106` for -1.06%). */
   changeRatio: number | null
-  /** Yahoo's `categoryRankMonth` as a ratio. [Inferred] the change over about a month. */
+  /**
+   * Yahoo's `categoryRankMonth` as a ratio: the members' equal-weighted change from the close 20
+   * trading days ago (verified 2026-12-14, data-sources §8.2.2). Only with a `symbol`.
+   */
   monthChangeRatio: number | null
 }
 
