@@ -774,14 +774,19 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.fetchScreene
 GET …/StockServices.screenerCriteria
 ```
 
-- **誰在用**：tickside（core `data/sources/yahoo/screener.ts`，`services/market-overview.ts` 的 `fetchHighLowCounts`；MCP `get_market_overview` 的 `highsLows`）。非官方端點，從 Yahoo 選股器頁的程式（`Screener.*.js`）找到。
+- **誰在用**：tickside（core `data/sources/yahoo/screener.ts`，`services/market-overview.ts` 的 `fetchHighLowCounts`、`fetchMaBreadth`；MCP `get_market_overview` 的 `highsLows`、`postClose.maBreadth`）。非官方端點，從 Yahoo 選股器頁的程式（`Screener.*.js`）找到。
 - **參數**：`criteria` 是 `JSON.stringify(JSON.stringify({criteria:[{id, values}]}))` 再 URL 編碼（頁面就是這樣送）。條件清單來自 `screenerCriteria`（約 38 KB，每個條件 `id`、`title`、`matrix` 的可選值）。
 - **未登入時只回 2 筆**，但 `screenerResultQuotesTotal` 是完整家數；`screenerResultDataTime`（`2026/12/11 12:36`，台北）是結果時間，各條件各自快取，時間可能差十幾分鐘。[已驗證 2026-12-11 12:20–12:40 盤中]
 - 可當家數用的條件（2026-12-11 12:3x 的值）：
   - `highestPrice`：`highestPriceIn3Days`／`5Days`／`20Days`（54）／`60Days`／`240Days`（10）。盤中會變（frontier 12/08 盤後是 14:30 的結果）。
   - `lowestPrice`：只有 `lowestPriceIn240Days`（79）。
   - `limitUp`（14）、`limitDown`（97），`values` 是空陣列。
-  - `priceMaUp`／`priceMaDown`：`price5MaResult`、`price20MaResult`（站上 1007、跌破 980）、`price60MaResult`（316、1680）。**用前一交易日收盤**：回應附 `price1D`（股價(前一日)）；1460 現價 6.00 低於自算 20MA 6.04，但前一日 6.13 在上，被算進站上。站上加跌破約 1,990 檔，就是選股器的母體（上市加上櫃，[推論] 不含 ETF，未逐檔核對）。
+  - `priceMaUp`／`priceMaDown`：`price5MaResult`、`price20MaResult`（站上 1007、跌破 980）、`price60MaResult`（316、1680）。**用前一交易日收盤**：回應的 `screenerResultFields` 是 `{"price1D":"股價(前一日)"}`，列出的兩筆各附 `price1D`；1460 現價 6.00 低於自算 20MA 6.04，但前一日 6.13 在上，被算進站上。站上加跌破約 1,990 檔，就是選股器的母體（上市加上櫃，[推論] 不含 ETF，未逐檔核對）。
+    - [已驗證 2026-12-14 14:39，週一；錄製 `screener-ma20-up.json`] `price1D` 是上週五 12/11 的收盤（1460 是 6.09、8099 是 177，和 Yahoo 日 K 相同；8099 的 177 高於截至 12/11 的 20MA 171.35，被算進站上）。值：5 日 381／1590、20 日 537／1455、60 日 227／1770，三條線的站上加跌破是 1971、1992、1997，不完全相同（[推論] 上市不足 N 日或剛好等於均線的不算）。
+    - 各條件的結果時間各自不同（同一刻有 13:30、14:30），是 Yahoo 重算結果的時間，不是資料日期；14:30 重算後仍是前一日收盤。core 的 `maBreadthDate` 因此把家數標成「結果時間的台北日期的前一個交易日」；只有六個結果時間都在同一個交易日的 12:20–14:30（已驗證的範圍，`MA_DATE_VERIFIED`）、欄位仍是「股價(前一日)」、而且有休市表時，才標 `dateConfirmed`。
+    - **同一個結果時間也可能回不同的家數** [已驗證 2026-12-14 15:05]：連續 8 次請求 60 日跌破，結果時間都是 13:30、列出的兩筆也相同，家數卻在 1770 與 1758 之間交替（designer 在 15:02 前後也看到站上 237）；15:11 的 20 日站上是 553（14:40、14:55 是 537，結果時間都是 14:30），5 日跌破 1596（原 1590）。[推論] Yahoo 後端有多台伺服器各自持有結果，目前看到最多差 16 檔（比例約差 0.8 個百分點）。所以同一天的快照與當下看到的數字可能差十幾檔。
+    - **換成當天收盤的時刻還沒量到**：2026-12-14 14:40 起每 15 分鐘記錄一次。收盤當天晚上就換日的話，上面的規則會把當天的值標成前一日，要改。
+    - `pnpm test:live` 檢查 `price1D` 仍是「股價(前一日)」。
   - `changePercentUp`（`changePercent1D`…`10D` × 1/3/5/9%）：1D 漲幅 > 1% 有 1067 檔，大跌日不合理，[推論] 是前一日的漲跌，未查證；tickside 不用。
 - 不分上市、上櫃；沒有市場條件。
 - 資料量：每個請求約 1 KB。

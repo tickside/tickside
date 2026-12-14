@@ -36,7 +36,11 @@ import { marketOf, marketPhase, MARKETS, type HolidayCalendar } from '@tickside/
 import { publicationStatus } from '@tickside/core/domain/publication'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
-import { OVERVIEW_GLOBAL, type MarketOverview } from '@tickside/core/services/market-overview'
+import {
+  OVERVIEW_GLOBAL,
+  type MaBreadth,
+  type MarketOverview,
+} from '@tickside/core/services/market-overview'
 import type {
   DerivativesPositioning,
   OptionsStructure,
@@ -500,6 +504,7 @@ export function overviewView(
       ['futuresInstitutional', overview.futuresInstitutional],
       ['putCall', overview.putCall],
       ['highsLows', overview.highsLows],
+      ['maBreadth', overview.maBreadth],
     ] as const
   ).flatMap(([part, result]) => (result.ok ? [] : [{ part, reason: result.reason }]))
 
@@ -568,12 +573,32 @@ export function overviewView(
             callOpenInterest: overview.putCall.value.callOpenInterest,
           }
         : null,
+      maBreadth: overview.maBreadth.ok ? maBreadthView(overview.maBreadth.value) : null,
     },
     ...(unavailable.length > 0 ? { unavailable } : {}),
     ...(overview.quotes.failed.length > 0 ? { failedSources: overview.quotes.failed } : {}),
     ...(overview.quotes.fallbacks.length > 0
       ? { fallbackSources: overview.quotes.fallbacks.map(fallbackView) }
       : {}),
+  }
+}
+
+function maBreadthView(breadth: MaBreadth) {
+  return {
+    date: breadth.date,
+    lines: breadth.lines.map(({ period, above, below }) => ({
+      movingAverageDays: period,
+      above,
+      below,
+      abovePercent: above + below > 0 ? percent(above / (above + below)) : null,
+    })),
+    note: '上市加上櫃股票在 date 那天收盤站上（above）、跌破（below）N 日均線的家數（Yahoo 選股器，約 2,000 檔，不分市場）；abovePercent = above ÷ (above + below)。比的是前一交易日收盤，所以盤中不會變。',
+    ...(breadth.dateConfirmed
+      ? {}
+      : {
+          dateNote:
+            'date 是推定的：Yahoo 這次的結果時間不在已驗證的時段，或休市表取不到。收盤後到隔天中午前，家數可能已是當天收盤或還是兩個交易日前的，date 可能差一個交易日。',
+        }),
   }
 }
 

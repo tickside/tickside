@@ -67,7 +67,8 @@ import {
  */
 export interface MarketData {
   quotes(ids: readonly InstrumentId[]): Promise<QuoteBatch>
-  overview(): Promise<MarketOverview>
+  /** `holidays` (Taiwan) dates the moving-average counts; without it the date is unconfirmed. */
+  overview(holidays: HolidayCalendar | undefined): Promise<MarketOverview>
   stockChips(id: InstrumentId, days: number): Promise<StockChips>
   /** Yahoo's company history: revenue, EPS, dividends, events, P/E river. */
   fundamentals(id: InstrumentId, parts: readonly FundamentalPart[]): Promise<Fundamentals>
@@ -212,7 +213,7 @@ export function liveMarketData(): MarketData {
   return {
     // Node needs no host permission; views show the price as extendedHours (ADR 0016).
     quotes: (ids) => fetchQuoteBatch(ids, undefined, { extendedHours: true }),
-    overview: () => fetchMarketOverview(),
+    overview: (taiwanHolidays) => fetchMarketOverview({ holidays: taiwanHolidays }),
     stockChips: (id, days) => fetchStockChips(id, days, { shareholderTable }),
     // Changes at most daily (revenue by the 10th, EPS quarterly); a failed part is kept briefly.
     fundamentals: (id, parts) =>

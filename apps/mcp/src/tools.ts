@@ -698,16 +698,22 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     {
       title: '大盤總覽',
       description:
-        '一次看整體市場：加權、櫃買指數的即時點位、成交值與漲跌家數；上市櫃創 20、60、240 日新高與 240 日新低的家數；台指期近月的價格、未平倉與基差；費半、那斯達克、標普 500、VIX；以及最近一個交易日的盤後籌碼：上市與上櫃的三大法人買賣超金額、三大法人台指期未平倉、選擇權 Put/Call 比。盤後資料都附上它所屬的交易日。',
+        '一次看整體市場：加權、櫃買指數的即時點位、成交值與漲跌家數；上市櫃創 20、60、240 日新高與 240 日新低的家數；上市櫃前一交易日收盤站上、跌破 5、20、60 日均線的家數；台指期近月的價格、未平倉與基差；費半、那斯達克、標普 500、VIX；以及最近一個交易日的盤後籌碼：上市與上櫃的三大法人買賣超金額、三大法人台指期未平倉、選擇權 Put/Call 比。盤後資料都附上它所屬的交易日。',
       inputSchema: {},
       annotations: READ_ONLY,
     },
     () =>
       run(async () => {
         const at = now()
-        const overview = await data.overview()
         const calendars = new Map<Venue, HolidayCalendar>()
         for (const venue of VENUES) calendars.set(venue, await holidaysFor(data, venue, at))
+        // `holidays` answers an empty calendar when TWSE fails, and every year has closures: then
+        // the counts go undated rather than dated on weekdays alone. Last year's covers January.
+        const thisYear = calendars.get('tse') ?? new Set<string>()
+        const lastYear = await holidaysFor(data, 'tse', new Date(at.getTime() - 366 * 86_400_000))
+        const overview = await data.overview(
+          thisYear.size > 0 ? new Set([...lastYear, ...thisYear]) : undefined,
+        )
         return ok(overviewView(overview, at, calendars))
       }),
   )

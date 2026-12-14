@@ -104,6 +104,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       futuresInstitutional: { ok: false, reason: 'none' },
       putCall: { ok: false, reason: 'none' },
       highsLows: { ok: false, reason: 'none' },
+      maBreadth: { ok: false, reason: 'none' },
     }),
     candles: async () => [],
     ranking: async () => ({ entries: [], asOf: 0 }),
@@ -781,6 +782,19 @@ describe('get_market_overview', () => {
         time: Date.parse('2026-12-11T12:36:00+08:00'),
       },
     },
+    maBreadth: {
+      ok: true as const,
+      value: {
+        date: '2026-12-11',
+        dateConfirmed: true,
+        lines: [
+          { period: 5 as const, above: 381, below: 1590 },
+          { period: 20 as const, above: 537, below: 1455 },
+          { period: 60 as const, above: 0, below: 0 },
+        ],
+        time: Date.parse('2026-12-14T13:30:00+08:00'),
+      },
+    },
   }
 
   it('states amounts in 億元, ratios in percent, dates post-close data, and lists what is missing', async () => {
@@ -812,6 +826,61 @@ describe('get_market_overview', () => {
       newLow240Days: 79,
       asOf: '2026-12-11T12:36:00+08:00',
     })
+    expect(result.postClose.maBreadth.date).toBe('2026-12-11')
+    expect(result.postClose.maBreadth.lines).toEqual([
+      { movingAverageDays: 5, above: 381, below: 1590, abovePercent: 19.33 },
+      { movingAverageDays: 20, above: 537, below: 1455, abovePercent: 26.96 },
+      // An empty answer has no share rather than a 0% that reads as "every stock below".
+      { movingAverageDays: 60, above: 0, below: 0, abovePercent: null },
+    ])
+  })
+
+  /** The calendar `get_market_overview` hands the overview, sorted; `undefined` for none. */
+  async function given(byYear: Record<number, string[]>) {
+    const seen: { calls: number; calendar?: ReadonlySet<string> } = { calls: 0 }
+    await call(
+      fakeData({
+        holidays: async (venue, year) => new Set(venue === 'tse' ? (byYear[year] ?? []) : []),
+        overview: async (calendar) => {
+          seen.calls += 1
+          seen.calendar = calendar
+          return overview
+        },
+      }),
+      'get_market_overview',
+      {},
+    )
+    expect(seen.calls).toBe(1)
+    return seen.calendar && [...seen.calendar].toSorted((a, b) => a.localeCompare(b))
+  }
+
+  async function view(dateConfirmed: boolean) {
+    const result = await call(
+      fakeData({
+        overview: async () => ({
+          ...overview,
+          maBreadth: { ok: true, value: { ...overview.maBreadth.value, dateConfirmed } },
+        }),
+      }),
+      'get_market_overview',
+      {},
+    )
+    return result.json().postClose.maBreadth
+  }
+
+  it('dates the moving-average counts with last and this year’s Taiwan holidays, or none if TWSE failed', async () => {
+    // The fake clock is in 2026.
+    expect(await given({ 2025: ['2025-12-25'], 2026: ['2026-12-25'] })).toEqual([
+      '2025-12-25',
+      '2026-12-25',
+    ])
+    // An empty calendar is TWSE failing, not a year without closures.
+    expect(await given({ 2025: ['2025-12-25'] })).toBeUndefined()
+  })
+
+  it('says when the date of the moving-average counts is only inferred', async () => {
+    expect((await view(true)).dateNote).toBeUndefined()
+    expect((await view(false)).dateNote).toContain('推定')
   })
 })
 

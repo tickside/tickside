@@ -16,12 +16,19 @@ export interface ScreenerCriterion {
 export const screenerResultSchema = z.object({
   screenerResultDataTime: z.optional(z.nullable(z.string())),
   screenerResultQuotesTotal: z.number(),
+  // Read loosely: only the moving-average counts use it, and a change here must not fail the rest.
+  screenerResultFields: z.optional(z.unknown()),
 })
 
 export interface ScreenerCount {
   count: number
   /** Epoch ms of Yahoo's result time (`2026/12/11 12:36`, Taipei); `null` when absent. */
   time: number | null
+  /**
+   * The extra columns the criteria add, by key: `{ price1D: '股價(前一日)' }` for the moving-average
+   * ones, which say what the condition compares. Empty when none.
+   */
+  fields: Record<string, string>
 }
 
 export function normalizeScreenerCount(
@@ -43,7 +50,16 @@ export function normalizeScreenerCount(
       `screener total ${response.screenerResultQuotesTotal}`,
     )
   }
-  return { count: response.screenerResultQuotesTotal, time }
+  const raw = response.screenerResultFields
+  const fields =
+    raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+      ? Object.fromEntries(
+          Object.entries(raw).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+          ),
+        )
+      : {}
+  return { count: response.screenerResultQuotesTotal, time, fields }
 }
 
 /** How many listed and OTC stocks meet all `criteria` (one request). */

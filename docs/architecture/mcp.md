@@ -27,7 +27,7 @@
 | `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
 | `get_sector_constituents` | `kind`（sector、concept、conglomerate、electronics）、`name`（省略時列出名稱）、`market`（只用於類股）、`limit`（≤ 300）、`id`（反查一檔股票所屬的概念股，和 `name` 互斥） | core 的 `data/sources/yahoo/sectors.ts`：類股用 `sectorId`，概念股、集團股、電子產業細分用名稱（清單是 core 的常數 `domain/stock-groups.ts`）；整組的漲跌家數、漲跌停、平均與中位數漲跌幅用 `compute/group-breadth.ts`；附成分中最新的報價時間 `quotesAt`；列名稱時概念股附 Yahoo 當天最強的 5 個概念；名稱找不到時說明哪個分類有這個名稱，並回相近的名稱；帶 `id` 時用 `fetchYahooConceptsOf`（最多 5 個，`complete` 標明是否可能不完整）；不快取 |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc、all 上市櫃合併） | Yahoo 排行，前 30 名；`limitState` 含漲停、跌停與「打開」 |
-| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數（含鎖漲停、鎖跌停）、成交值、委買委賣筆數與量、台指期與基差及其委託統計、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比、上市櫃創新高新低家數（Yahoo 選股器 4 個請求，data-sources §17） |
+| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數（含鎖漲停、鎖跌停）、成交值、委買委賣筆數與量、台指期與基差及其委託統計、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比、上市櫃創新高新低家數（Yahoo 選股器 4 個請求，data-sources §17）、上市櫃前一交易日收盤站上與跌破 5、20、60 日均線的家數（`postClose.maBreadth`，選股器 6 個請求，附 `date` 與 `abovePercent`；日期用台股休市日推算）。Yahoo 請求共 13 個，超過每 5 秒 12 個的限流，最後一個要等下一個窗口（最多約 5 秒） |
 | `get_market_status` | 無 | `MARKETS` ＋證交所休市日（程序內快取 1 天）＋NYSE 規則 |
 
 - 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。

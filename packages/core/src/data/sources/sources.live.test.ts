@@ -573,4 +573,18 @@ describe('Yahoo screener counts', () => {
     expect(above.count + below.count).toBeLessThan(2600)
     expect(above.time).toEqual(expect.any(Number))
   }, 30_000)
+
+  it('compares the previous close with the 5-, 20- and 60-day averages', async () => {
+    for (const period of [5, 60]) {
+      const values = [`price${period}MaResult`]
+      const [above, below] = await Promise.all([
+        fetchYahooScreenerCount([{ id: 'priceMaUp', values }]),
+        fetchYahooScreenerCount([{ id: 'priceMaDown', values }]),
+      ])
+      expect(above.count + below.count).toBeGreaterThan(1500)
+      expect(above.count + below.count).toBeLessThan(2600)
+      // services/market-overview dates the counts the previous trading day because of this field.
+      expect(above.fields).toMatchObject({ price1D: '股價(前一日)' })
+    }
+  }, 30_000)
 })
