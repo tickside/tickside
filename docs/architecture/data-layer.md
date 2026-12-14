@@ -20,7 +20,11 @@ packages/core/src/data/
     twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）；RWD：announcements.ts（注意、處置）
     tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）；網站 JSON：announcements.ts（注意、處置）
     announcement-table.ts  兩所公告表共用的讀法：依欄名取欄、民國日期與期間、撮合間隔的國字數字
+    cmoney/          CMoney 股市爆料同學會：client.ts、nuxt-state.ts（讀 Nuxt 2 頁面狀態，不執行）、
+                     groups.ts（族群成分與族群指數漲跌）
 ```
+
+- **頁面內嵌的狀態**（目前只有 CMoney，data-sources §18）：有些網站把資料放在頁面腳本裡（`window.__NUXT__=(function(…){…}(…))`），不是 JSON。擴充功能不能 `eval`（MV3 CSP），執行別人的腳本也不對，所以 `nuxt-state.ts` 把它當資料讀：斷詞、把參數綁到引數、只解析要的屬性後面的字面值；遇到不認得的語法就拋 `SourceError('parse')`，不猜。測試以「在 Node 的 `vm` 實際執行錄製的腳本」為對照。
 
 ## 一個來源模組的寫法
 
@@ -64,6 +68,8 @@ packages/core/src/data/
   - `trading-notices.ts`：證交所與櫃買的注意、處置名單（4 個請求，兩個市場各自成敗，失敗的市場列在 `failed`）；某一天的標示由 `compute/trading-flags.ts` 計算。
   - `trade-detail.ts`：一檔台股的分價量表（當日與近一季兩個請求，各自成敗），以及往回連續翻頁的成交明細（每 30 列一個請求，依序抓、以時間去重，盤中翻頁時的重疊見 data-sources §15）。
   - `market-overview.ts`：大盤快照。由五個部分組成，各自成功或失敗，用 `Part<T>` 表示。
+  - `concept-ranking.ts`：Yahoo 101 組概念的排行，由 41 檔見證股的 `categoryRanks;symbol=` 合成（data-sources §8.2.2），一次只排 4 個請求進 Yahoo 的佇列；部分失敗時其他組照常，沒取到的列在 `missing`。
+  - `cmoney-groups.ts`：CMoney 族群（一頁）加上加權日 K（一個 Yahoo 請求）推出資料日期；日 K 失敗時族群照常、日期是 `null`。另有 `cmoneyMemberIds` 用證券清單把 CMoney 的代號對應到上市或上櫃。
 - services 不快取、不輪詢、不保存狀態。快取由使用端決定：擴充功能用 TanStack Query，MCP 用程序內快取。
 - 盤後資料用「沒有資料」表示當天還沒發布或休市，例如 `fetchTwseInstitutionalTotals` 回傳 `null`；這和來源錯誤（拋出 `SourceError`）分開處理。
 

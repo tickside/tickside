@@ -117,7 +117,10 @@
    - **完成（2026-12-14）**：core `services/market-overview.ts` 的 `fetchMaBreadth`（`date` 是前一交易日，只有結果時間落在已驗證時段 `MA_DATE_VERIFIED` 時 `dateConfirmed`）、MCP `get_market_overview` 的 `postClose.maBreadth`（日期未確認時附 `dateNote`）、擴充功能「漲跌家數」的「站上均線家數」與「每日站上比例」（打開時才抓、只存日期已確認的快照、同日期先寫入者為準、不在背景抓）。規則在 DESIGN.md、performance.md。
    - **還沒做**：量選股器換成當天收盤的時刻（12/14 14:40 起每 15 分鐘記錄到 12/15 上午）。量到之後放寬 `MA_DATE_VERIFIED`（目前只有 12:20–14:30，其他時段打開不會存快照）；收盤當晚就換日的話，`maBreadthDate` 也要改。
    - 開放：歷史只列比例、第一列放當天、比例條沿用漲跌家數樣式、週線／月線／季線別名只在 hover（designer 的決定，可推翻）；放大後的下半區、載入與錯誤狀態沒有截圖。
-2. 概念股輪動與 CMoney 供應鏈族群：類股頁的族群強弱排行（概念股每輪 37 個請求；CMoney 每天 1 個網頁）。
+2. 概念股輪動與 CMoney 供應鏈族群：類股頁的族群強弱排行（概念股每輪 41 個請求；CMoney 每天 1 個網頁）。
+   - **core＋MCP 完成（2026-12-14）**：`services/concept-ranking.ts`（見證股，data-sources §8.2.2；`categoryRankMonth` 驗證是近 20 個交易日）、`data/sources/cmoney/`（不 eval 的 Nuxt 狀態解析）與 `services/cmoney-groups.ts`（用加權日 K 推資料日期，data-sources §18）；MCP `get_group_ranking`、`get_sector_constituents` 的 `kind: cmoney`。
+   - 介面：派 designer（類股區的概念強弱與 CMoney 族群；CMoney 用 optional host permission，ADR 0014）。
+   - **還沒做**：量 CMoney 換成當天值的時刻（12/15 09:00–19:00 每 30 分鐘記錄；`date` 已由加權比對推得，量到的時刻只用來決定輪詢）；CMoney 族群的盤中即時排行（成分 839 檔、每輪 17 個 `stockList` 請求，frontier §5.4）沒做，打開一組時才即時算。
 3. 全市場收盤資料：上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求；分市場的站上均線比例、全市場排序。儲存要先決定（見下）。
 4. 明細累積：詳情頁開著時每檔每分鐘 1 頁，累積整天的 5 秒明細與大量成交。
 5. 期貨逐筆：期交所前 30 日每筆成交（每天 2.66 MB 壓縮檔），期貨詳情的昨日分價、大單、時段分布，加 MCP。

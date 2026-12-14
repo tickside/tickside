@@ -521,11 +521,12 @@ GET …/StockServices.categoryRanks;label=概念股
   - **含興櫃股**：[已驗證 2026-12-11 11:58] 每列有 `exchange`：`TAI` 上市、`TWO` 上櫃、`OES` 興櫃，興櫃的代號也是 `.TWO`（凱鈿 `7737.TWO`）。AI人工智慧 62 檔裡 5 檔興櫃、低軌衛星 50 檔裡 3 檔、PCB 58 檔裡 4 檔、新掛牌 16 檔裡 5 檔；類股（`sectorId`）沒有。興櫃沒有漲跌停價（`limitUpPrice` 是 `-`），量以股計、常不滿一張（凱鈿 `volume` 100）。tickside 的代號只有上市、上櫃，興櫃會被當成上櫃，所以 core 的 `normalizeClassQuotes` 略過 `OES` 的列（agent 的決定，2026-12-11）。
 - **`categoryRanks`**：只有概念股有（集團股、電子產業回 400），只回 5 筆 `{categoryName, categoryRankDay: "-1.06%", categoryRankMonth: null}`，是今天漲跌幅最好的 5 個概念。[已驗證 2026-12-11 11:40，tickside-reviewer 同時抓排行與 5 組成分] `categoryRankDay` 是**有成交成分**漲跌幅的簡單平均：五組自算都相符（雙十一 −0.86／−0.86、新掛牌 −1.11／−1.11、夏日飲料 −1.39／−1.40…）；米其林摘星有 1 檔未成交，算成 0% 會是 −1.38，剔除後才是 Yahoo 的 −1.57。不是市值加權、也不是中位數。另抽 12 組概念都沒有比第 5 名好。這個平均**含興櫃股**（驗證時尚未略過興櫃）；tickside 略過興櫃後自算的平均會不同（米其林摘星 Yahoo −1.66%，只算上市櫃 −1.92%，tickside-reviewer 12:0x 驗證）。
 - **`categoryRanks` 帶 `symbol`**（反查所屬概念）：`…/StockServices.categoryRanks;label=概念股;symbol=2330.TW`（`sortBy=-changePercent` 可省；Yahoo 個股頁「相關概念股」用的就是它）。[已驗證 2026-12-11 12:2x]
-  - 回這檔股票**所屬概念中當天最強的最多 5 個**，形狀同上，`categoryRankMonth` 有值（例如 `-6.11%`，同一概念對不同股票的值相同，所以是整組的數字；[推論] 近一個月的漲跌幅，未證實）。
+  - 回這檔股票**所屬概念中當天最強的最多 5 個**，形狀同上，`categoryRankMonth` 有值（例如 `-6.11%`，同一概念對不同股票的值相同，所以是整組的數字）。[已驗證 2026-12-14 盤後] `categoryRankMonth` 是成分「今天收盤對 20 個交易日前收盤」漲跌幅的簡單平均：植物工廠 −10.35%、人臉辨識 −8.64%，用日 K 自算 20 個交易日完全相同（19、21 日都不同）。
   - 不是完整清單：2330 也在 AI人工智慧、5G（`getClassQuotes` 成分裡有它），但沒出現在回應中。回不到 5 個時應是全部（1101 回 2 個：海外掛牌、一帶一路；2881 回 1 個）［推論，依「上限 5 個」］。
   - ETF（0050）回 `{"stockList":[]}`；不存在的代號（9999.TW）回 404。升冪（`sortBy=changePercent`）回 400。集團股、電子產業帶 `symbol` 也是 400，沒有反查。
   - core：`fetchYahooConceptsOf`（`complete` = 不到 5 個）。
-- tickside 用法：core `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（`data/sources/yahoo/sectors.ts`），整組的強弱用 `compute/group-breadth.ts`；MCP `get_sector_constituents`。
+  - **見證股排行**（core `services/concept-ranking.ts`）：所屬概念不超過 5 個的股票，回應就列出它的全部概念。`packages/core/scripts/concept-witnesses.mjs` 讀一次全部 101 組的成分（145 頁、約 1 分鐘），用貪婪法挑出 41 檔涵蓋全部 101 組（每輪挑新涵蓋最多的；平手時才優先挑所屬概念不超過 4 個、留一格餘裕的。2026-12-14 有 9 檔已經屬於 5 個概念，29 組只靠它們回報：它們再多屬一個概念，當天最弱的那組就會落進 `missing`），寫成 `domain/concept-witnesses.ts`。執行時每輪 41 個請求、約 15 秒，一次只排 4 個進 Yahoo 的佇列，讓報價可以插隊。[已驗證 2026-12-14 盤後] 41 檔都列出預期的概念，101 組全拿到，同一概念從不同見證股拿到的值相同。成分異動讓某組沒被列出時，回報在 `missing`；`pnpm test:live` 檢查覆蓋率，失敗就重跑腳本。
+- tickside 用法：core `fetchYahooGroupConstituents`、`fetchYahooTopConcepts`（`data/sources/yahoo/sectors.ts`），整組的強弱用 `compute/group-breadth.ts`；全部概念的排行用 `services/concept-ranking.ts`；MCP `get_sector_constituents`、`get_group_ranking`。
 
 ### 8.3 委託與成交統計：MIS `getStatis.jsp`
 
@@ -791,6 +792,26 @@ GET …/StockServices.screenerCriteria
 - 不分上市、上櫃；沒有市場條件。
 - 資料量：每個請求約 1 KB。
 
+## 18. CMoney 族群：股市爆料同學會概念頁的 Nuxt 狀態
+
+```
+GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；約 960 KB HTML）
+```
+
+- **誰在用**：tickside（core `data/sources/cmoney/groups.ts`、`services/cmoney-groups.ts`；MCP `get_group_ranking`（source: cmoney）、`get_sector_constituents`（kind: cmoney））。
+- **使用裁決**：使用者 2026-12-11 同意個人使用（accepted（owner））。[已驗證 2026-12-11，frontier §2.4] `robots.txt` 是 `Allow: /`（只擋 `/member/` 等）；服務條款（`member/tos.aspx`）寫明「網站內所有著作及資料均受著作權法保護」、禁止「未經他人同意而擅自複製他人資訊轉售、轉載」，沒有明文禁止自動存取。成分是 CMoney 的編輯成果：tickside 只拿來顯示與計算，不轉載、不散布。前端的 `POST /forum/api/dtno` 未登入回 401，不嘗試。
+- **資料在哪** [已驗證 2026-12-14 17:43]：頁面的 `window.__NUXT__` 不是 JSON，是 Nuxt 2 的 IIFE（`(function(a,b,…){a.x=…;return {…}}("…",1,…))`，重複的值提到參數）。`state.dtno` 裡：
+  - `classStockSortDataMap`（`new Map`，315 組）：`{id, constituentStocks: "3037、3189、8046", name}`。`id` 的前兩碼分家族：`C5` 概念（157，名稱 `概念股_CoWoS`）、`C6` 集團（71，`集團股_台塑`）、`C1`–`C3` 細產業（87，`電子上游-ABF`、`傳產-水泥`）。成分只有代號、沒有市場；共約 2,000 檔，含 TDR（`910322`）。
+  - `classStockOverviewMap`（244 組，概念加細產業；集團沒有）：`closingPrice`（族群指數）、`increase`（日漲跌 %）、`weeklyIncrease`、`monthlyIncrease`、`relativeIncrease`、`quotePrice`、`quoteAmount`（後兩者單位未查）。7 組的週、月、相對是 `null`（含電子上游-IC-設計 83 檔、PCB-製造，不像新組；原因未查）。
+  - 概念索引頁（`/forum/concept`，570 KB）的兩個 Map 是空的，所以要抓個別概念頁。
+- **解析**：擴充功能不能 `eval`（MV3 CSP），core 的 `nuxt-state.ts` 把腳本當資料讀：斷詞、把參數綁到引數、只解析指定屬性後面的字面值（陣列、物件、`new Map`、`!0`、`void 0`、`Object.create(null, …)`）。單元測試以「在 Node 實際執行錄製的腳本」為對照，兩個 Map 逐筆相同。前端改版（不再用 Nuxt 2、改名）就會失效，`pnpm test:live` 會偵測。
+- **漲跌的意義**：
+  - `increase` 是 CMoney 族群指數的漲跌，不是成分的簡單平均。[已驗證 2026-12-14] ABF（3037、3189、8046）是 −1.65%，三檔等權平均 −2.91%（+0.17、−2.22、−6.69）；[推論] 依市值加權。
+  - `relativeIncrease` ＝ `increase` − 加權指數當日漲跌。[已驗證 2026-12-14] 237 組的差全部是 0.58，等於加權當天 +0.58%。
+  - 週、月的計算區間 CMoney 沒有說明（ABF 週 −24.01% 大於三檔各自五日的跌幅，未查證）。
+- **日期**：頁面沒有任何日期。盤中顯示前一交易日的值（[已驗證 2026-12-11 12:3x，frontier]），收盤後某個時刻換成當天（[已驗證 2026-12-14 17:43] 已是當天）；換日時刻還在量（12/15 每 30 分鐘記錄）。core 用上一點推日期：各組隱含的加權漲跌（`increase − relativeIncrease`）比對加權日 K 最近 3 個交易日的漲跌（容許 CMoney 兩位小數的誤差），取最新相符的一天（`compute/session-by-change.ts`）；對不到就是 `null`。
+- 資料量：每天約 1 MB（HTML 960 KB，狀態腳本 364 KB）。限流每 10 秒 2 個。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |
@@ -807,6 +828,7 @@ GET …/StockServices.screenerCriteria
 
 - [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15、§16、§17）全部在 `/_td-stock` 底下。
 - [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
+- CMoney（§18）：`robots.txt` 允許、條款聲明著作權並禁止擅自轉載；使用者 2026-12-11 同意個人使用。
 - [已驗證 2026-12-08] `api.nasdaq.com/robots.txt` 是 `Disallow: /`；網站使用條款未讀到（frontier §2.5）。使用者同意加入（2026-12-08，ADR 0016）。
 - [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：
   - 「基於任何未獲本公司明確事前允許的目的，以任何自動化方式、裝置、程式、演算法或方法（包括但不限於機器人、網路爬蟲、網頁抓取器、資料探勘工具或資料收集/擷取工具）實際或嘗試存取或收集我們服務中的資料。」

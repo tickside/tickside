@@ -92,6 +92,8 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     groupConstituents: async () => [],
     topConcepts: async () => [],
     conceptsOf: async () => ({ concepts: [], complete: true }),
+    conceptRanking: async () => ({ concepts: [], missing: [], failed: 0 }),
+    cmoneyGroups: async () => ({ groups: [], date: null }),
     institutionalHistory: async () => ({ reports: [], next: null }),
     putCallHistory: async () => ({ days: [], next: null }),
     majorHolders: async () => ({ weeks: [], next: null }),
@@ -112,6 +114,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       { id: 'tse:2330', code: '2330', name: '台積電' },
       { id: 'tse:3051', code: '3051', name: '力特' },
     ],
+    directoryGaps: async () => [],
     searchUs: async () => [],
     holidays: async () => new Set(),
     tradingNotices: async () => ({
@@ -1590,5 +1593,199 @@ describe('get_sector_constituents', () => {
     })
     expect(result.isError).toBe(true)
     expect(result.text).toContain('AI人工智慧')
+  })
+})
+
+const concept = (name: string, day: number | null, month: number | null) => ({
+  group: { kind: 'concept' as const, name },
+  changeRatio: day,
+  monthChangeRatio: month,
+})
+
+const cmoney = (
+  id: string,
+  kind: 'concept' | 'industry' | 'conglomerate',
+  name: string,
+  codes: string[],
+  change: { day: number | null; week: number | null; month: number | null } | null,
+) => ({ id, kind, name, codes, change, marketChange: change ? 0.0058 : null })
+
+const CMONEY = {
+  date: '2026-12-14',
+  groups: [
+    cmoney('C30021', 'industry', '電子上游-ABF', ['3037', '3189', '8046'], {
+      day: -0.0165,
+      week: -0.2401,
+      month: -0.174,
+    }),
+    cmoney('C50020', 'concept', '水資源', ['1101'], { day: -0.005, week: null, month: null }),
+    cmoney('C50999', 'concept', '台積電', ['2330'], { day: 0.01, week: 0.02, month: 0.03 }),
+    cmoney('C51200', 'concept', 'CoWoS', ['2330', '3131'], { day: 0.021, week: 0.05, month: 0.1 }),
+    cmoney('C60020', 'conglomerate', '台積電', ['2330', '3443'], null),
+  ],
+}
+
+describe('get_group_ranking', () => {
+  it('ranks Yahoo concepts by today or 20 sessions, in percent, naming what it could not see', async () => {
+    const data = fakeData({
+      conceptRanking: async () => ({
+        concepts: [
+          concept('AI人工智慧', 0.012, -0.05),
+          concept('低軌衛星', -0.02, 0.1),
+          concept('新掛牌', null, 0.01),
+        ],
+        missing: ['眼球商機'],
+        failed: 1,
+      }),
+    })
+    const byMonth = (await call(data, 'get_group_ranking', { sortBy: 'month' })).json()
+    expect(byMonth.groups.map((g: { name: string }) => g.name)).toEqual([
+      '低軌衛星',
+      '新掛牌',
+      'AI人工智慧',
+    ])
+    expect(byMonth.groups[0]).toEqual({
+      name: '低軌衛星',
+      dayChangePercent: -2,
+      month20ChangePercent: 10,
+    })
+    expect(byMonth.missing).toEqual(['眼球商機'])
+    expect(byMonth.note).toContain('不代表漲跌為零')
+    // Weakest first still puts the concept that has not traded last.
+    const weakest = (await call(data, 'get_group_ranking', { order: 'asc', limit: 2 })).json()
+    expect(weakest.groups.map((g: { name: string }) => g.name)).toEqual(['低軌衛星', 'AI人工智慧'])
+    expect((await call(data, 'get_group_ranking', { sortBy: 'week' })).isError).toBe(true)
+  })
+
+  it('ranks one CMoney family by its index change, dated', async () => {
+    const data = fakeData({ cmoneyGroups: async () => CMONEY })
+    const result = (
+      await call(data, 'get_group_ranking', { source: 'cmoney', sortBy: 'week' })
+    ).json()
+    expect(result.date).toBe('2026-12-14')
+    expect(result.family).toBe('概念')
+    // Concepts only, a missing week last.
+    expect(result.groups.map((g: { name: string }) => g.name)).toEqual([
+      'CoWoS',
+      '台積電',
+      '水資源',
+    ])
+    const industry = (
+      await call(data, 'get_group_ranking', { source: 'cmoney', kind: 'industry' })
+    ).json()
+    expect(industry.groups).toEqual([
+      {
+        name: '電子上游-ABF',
+        members: 3,
+        dayChangePercent: -1.65,
+        weekChangePercent: -24.01,
+        monthChangePercent: -17.4,
+      },
+    ])
+  })
+})
+
+const directory = async () => [
+  { id: 'tse:2330' as const, code: '2330', name: '台積電' },
+  { id: 'tse:3037' as const, code: '3037', name: '欣興' },
+  { id: 'otc:8046' as const, code: '8046', name: '南電' },
+]
+
+describe('get_sector_constituents with CMoney groups', () => {
+  it('quotes the members in their own markets, with the group index and unplaced codes', async () => {
+    let asked: readonly string[] = []
+    const data = fakeData({
+      cmoneyGroups: async () => CMONEY,
+      directory,
+      quotes: async (ids) => {
+        asked = ids
+        return {
+          quotes: Object.fromEntries(ids.map((id) => [id, quote(id, 110)])),
+          failed: [],
+          fallbacks: [],
+        }
+      },
+    })
+    const result = (
+      await call(data, 'get_sector_constituents', { kind: 'cmoney', name: '電子上游-abf' })
+    ).json()
+    expect(asked).toEqual(['tse:3037', 'otc:8046'])
+    expect(result.unlistedCodes).toEqual(['3189'])
+    expect(result.family).toBe('細產業')
+    expect(result.groupIndex).toEqual({
+      date: '2026-12-14',
+      dayChangePercent: -1.65,
+      weekChangePercent: -24.01,
+      monthChangePercent: -17.4,
+    })
+    expect(result.count).toBe(2)
+    expect(result.source).toContain('CMoney')
+  })
+
+  it('says which members got no quote, and fails when none did', async () => {
+    const failed = { source: 'yahoo' as const, ids: ['otc:8046' as const], reason: 'HTTP 503' }
+    const partial = fakeData({
+      cmoneyGroups: async () => CMONEY,
+      directory,
+      quotes: async () => ({
+        quotes: { 'tse:3037': quote('tse:3037', 110) },
+        failed: [failed],
+        fallbacks: [],
+      }),
+    })
+    const result = (
+      await call(partial, 'get_sector_constituents', { kind: 'cmoney', name: '電子上游-ABF' })
+    ).json()
+    expect(result.count).toBe(1)
+    expect(result.membersWithoutQuote).toEqual(['otc:8046'])
+    expect(result.failedSources).toEqual([failed])
+
+    const none = fakeData({
+      cmoneyGroups: async () => CMONEY,
+      directory,
+      quotes: async () => ({ quotes: {}, failed: [failed], fallbacks: [] }),
+    })
+    const error = await call(none, 'get_sector_constituents', {
+      kind: 'cmoney',
+      name: '電子上游-ABF',
+    })
+    expect(error.isError).toBe(true)
+    expect(error.text).toContain('HTTP 503')
+  })
+
+  it('warns that unplaced codes may only be a directory gap', async () => {
+    const data = fakeData({
+      cmoneyGroups: async () => CMONEY,
+      directory,
+      directoryGaps: async () => ['tpex'],
+    })
+    const result = (
+      await call(data, 'get_sector_constituents', { kind: 'cmoney', name: '電子上游-ABF' })
+    ).json()
+    expect(result.note).toContain('缺少上櫃')
+  })
+
+  it('takes the concept when a name is in two families, and says so', async () => {
+    const data = fakeData({ cmoneyGroups: async () => CMONEY, directory })
+    const result = (
+      await call(data, 'get_sector_constituents', { kind: 'cmoney', name: '台積電' })
+    ).json()
+    expect(result.family).toBe('概念')
+    expect(result.note).toContain('集團也有同名')
+  })
+
+  it('lists names by family, and suggests near names for an unknown one', async () => {
+    const data = fakeData({ cmoneyGroups: async () => CMONEY })
+    const list = (await call(data, 'get_sector_constituents', { kind: 'cmoney' })).json()
+    expect(
+      list.families.map((f: { family: string; count: number }) => [f.family, f.count]),
+    ).toEqual([
+      ['概念', 3],
+      ['細產業', 1],
+      ['集團', 1],
+    ])
+    const miss = await call(data, 'get_sector_constituents', { kind: 'cmoney', name: 'ABF' })
+    expect(miss.isError).toBe(true)
+    expect(miss.text).toContain('電子上游-ABF')
   })
 })

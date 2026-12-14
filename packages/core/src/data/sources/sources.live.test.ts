@@ -9,6 +9,7 @@ import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '../../domain/instrument'
 import { activeSession, MARKETS } from '../../domain/market'
 import { SECTORS } from '../../domain/sectors'
 
+import { fetchCmoneyGroups } from './cmoney/groups'
 import { fetchMisEtfNav } from './mis/etf-nav'
 import { fetchMisAfterHoursOddLots, fetchMisOddLots } from './mis/odd-lot'
 import { fetchMisQuotes } from './mis/stock-info'
@@ -586,5 +587,20 @@ describe('Yahoo screener counts', () => {
       // services/market-overview dates the counts the previous trading day because of this field.
       expect(above.fields).toMatchObject({ price1D: '股價(前一日)' })
     }
+  }, 30_000)
+})
+
+describe('CMoney groups page', () => {
+  it('still carries every group with members and index changes in its Nuxt state', async () => {
+    const groups = await fetchCmoneyGroups()
+    const of = (kind: string) => groups.filter((g) => g.kind === kind)
+    expect(of('concept').length).toBeGreaterThan(140)
+    expect(of('industry').length).toBeGreaterThan(70)
+    expect(of('concept').filter((g) => g.change?.day != null).length).toBeGreaterThan(140)
+    // relativeIncrease is still the day's change less TAIEX's: one implied market move.
+    const implied = new Set(
+      groups.flatMap((g) => (g.marketChange === null ? [] : [g.marketChange.toFixed(4)])),
+    )
+    expect(implied.size).toBe(1)
   }, 30_000)
 })

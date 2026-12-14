@@ -65,6 +65,9 @@ import type { VolumeBin, VolumeProfile } from '@tickside/core/domain/trade-detai
 import type { TradeSnapshotRun, VolumeProfiles } from '@tickside/core/services/trade-detail'
 import { groupBreadth } from '@tickside/core/compute/group-breadth'
 import type { ConceptsOf, GroupChange } from '@tickside/core/data/sources/yahoo/sectors'
+import type { CmoneyGroup, CmoneyGroupKind } from '@tickside/core/data/sources/cmoney/groups'
+import type { ConceptRanking } from '@tickside/core/services/concept-ranking'
+import type { DatedCmoneyGroups } from '@tickside/core/services/cmoney-groups'
 
 import { dateInZone, isoInZone } from './time'
 
@@ -1259,13 +1262,41 @@ export function tradeSnapshotsView(
 export type GroupTarget =
   | { kind: 'sector'; name: string; market: 'tse' | 'otc' }
   | { kind: 'concept' | 'conglomerate' | 'electronics'; name: string }
+  | {
+      kind: 'cmoney'
+      name: string
+      group: CmoneyGroup
+      date: string | null
+      unknownCodes: string[]
+    }
 
 export const GROUP_KIND_NAMES = {
   sector: '類股',
   concept: '概念股',
   conglomerate: '集團股',
   electronics: '電子產業細分',
+  cmoney: 'CMoney 族群',
 } as const
+
+export const CMONEY_FAMILY_NAMES: Record<CmoneyGroupKind, string> = {
+  concept: '概念',
+  industry: '細產業',
+  conglomerate: '集團',
+}
+
+/** A CMoney group's own index change, dated (`null` date: could not be told). */
+function cmoneyIndexView(group: CmoneyGroup, date: string | null) {
+  if (!group.change) return null
+  return {
+    date,
+    dayChangePercent: percent(group.change.day),
+    weekChangePercent: percent(group.change.week),
+    monthChangePercent: percent(group.change.month),
+  }
+}
+
+const CMONEY_INDEX_NOTE =
+  'CMoney 的族群指數漲跌（CMoney 自編，推測依市值加權，不是成分的簡單平均）；date 是這組數字所屬的交易日：CMoney 盤中顯示前一交易日、收盤後某個時刻才換成當天，date 是 null 時表示無法確定。週、月漲跌的計算區間 CMoney 沒有說明。'
 
 export function groupMembersView(
   target: GroupTarget,
@@ -1290,7 +1321,15 @@ export function groupMembersView(
     marketStatus: phase.label,
     trading: phase.trading,
     quotesAt: latest > 0 ? isoInZone(latest, TAIPEI) : null,
-    source: 'Yahoo 股市',
+    source:
+      target.kind === 'cmoney' ? '成分：CMoney 股市爆料同學會；報價：Yahoo 股市' : 'Yahoo 股市',
+    ...(target.kind === 'cmoney'
+      ? {
+          family: CMONEY_FAMILY_NAMES[target.group.kind],
+          groupIndex: cmoneyIndexView(target.group, target.date),
+          ...(target.unknownCodes.length > 0 ? { unlistedCodes: target.unknownCodes } : {}),
+        }
+      : {}),
     count: quotes.length,
     breadth: {
       traded: breadth.traded,
@@ -1316,7 +1355,9 @@ export function groupMembersView(
       'quotesAt 是成分中最新一筆報價的時間：漲跌是那個交易日的（盤中就是今天；收盤後、休市日是最近一個交易日的）。members 依漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
       target.kind === 'sector'
         ? ''
-        : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，不含興櫃股，沒有指數。',
+        : target.kind === 'cmoney'
+          ? `成分是 CMoney 的分類（只有代號，用證券清單對應上市或上櫃；清單找不到的列在 unlistedCodes）。groupIndex 是${CMONEY_INDEX_NOTE}`
+          : '概念股、集團股、電子產業細分是 Yahoo 的分類，包含上市與上櫃，不含興櫃股，沒有指數。',
       extraNote ?? '',
     ]
       .filter(Boolean)
@@ -1340,7 +1381,7 @@ export function conceptsOfView(id: InstrumentId, result: ConceptsOf, now: Date) 
       result.complete
         ? '不到 Yahoo 的上限 5 個，應是這檔股票所屬的全部概念股。'
         : `Yahoo 最多回 5 個：這檔所屬概念中最近一個交易日（盤中就是今天）漲跌幅最好的 5 個，可能還屬於其他概念；要確認某個概念有沒有它，帶 name 查那一組的成分。`,
-      'changePercent 是 Yahoo 算的有成交成分漲跌幅的簡單平均（含興櫃股）；monthChangePercent 是 Yahoo 的 categoryRankMonth，推測是近一個月的漲跌幅，未證實。',
+      'changePercent 是 Yahoo 算的有成交成分漲跌幅的簡單平均（含興櫃股）；monthChangePercent 是成分近 20 個交易日（今天收盤對 20 個交易日前收盤）漲跌幅的簡單平均。',
       result.concepts.length === 0 ? 'ETF 與沒有被 Yahoo 歸入任何概念的股票會是空的。' : '',
     ]
       .filter(Boolean)
@@ -1370,7 +1411,100 @@ export function groupListView(
         : {}),
     note:
       kind === 'concept'
-        ? '帶 name 再查一次可取得成分與強弱。topConcepts 是 Yahoo 列出最近一個交易日（盤中就是今天）漲跌幅最好的 5 個概念，changePercent 是有成交成分漲跌幅的簡單平均；其他概念要逐一查。'
+        ? '帶 name 再查一次可取得成分與強弱。topConcepts 是 Yahoo 列出最近一個交易日（盤中就是今天）漲跌幅最好的 5 個概念，changePercent 是有成交成分漲跌幅的簡單平均；全部概念的強弱排行用 get_group_ranking。'
         : '帶 name 再查一次可取得成分與今天的強弱。',
+  }
+}
+
+type RankKey = 'day' | 'week' | 'month'
+
+/** Ranks rows by `key`, `null` always last whichever the order. */
+function rankBy<T>(rows: T[], value: (row: T) => number | null, order: 'desc' | 'asc'): T[] {
+  const sign = order === 'desc' ? -1 : 1
+  return rows.toSorted((a, b) => {
+    const x = value(a)
+    const y = value(b)
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1
+    return sign * (x - y)
+  })
+}
+
+/** `get_group_ranking` for Yahoo's concepts: live, equal-weighted. */
+export function yahooRankingView(
+  ranking: ConceptRanking,
+  sortBy: Exclude<RankKey, 'week'>,
+  order: 'desc' | 'asc',
+  limit: number,
+  now: Date,
+) {
+  const value = (g: GroupChange) => (sortBy === 'day' ? g.changeRatio : g.monthChangeRatio)
+  const rows = rankBy(ranking.concepts, value, order)
+  return {
+    source: 'Yahoo 股市概念股',
+    asOf: isoInZone(now.getTime(), TAIPEI),
+    sortBy,
+    order,
+    count: ranking.concepts.length,
+    groups: rows.slice(0, limit).map((g) => ({
+      name: g.group.name,
+      dayChangePercent: percent(g.changeRatio),
+      month20ChangePercent: percent(g.monthChangeRatio),
+    })),
+    ...(ranking.missing.length > 0 ? { missing: ranking.missing } : {}),
+    note: [
+      'dayChangePercent 是最近一個交易日（盤中就是今天、即時）有成交成分漲跌幅的簡單平均；month20ChangePercent 是成分近 20 個交易日漲跌幅的簡單平均（收盤後驗證是今天收盤對 20 個交易日前收盤；盤中是否用即時價未查）。兩者都是 Yahoo 計算，含興櫃股；不是指數。沒有成交的組排在最後。',
+      ranking.missing.length > 0
+        ? `missing 是這次沒取到的概念（${ranking.failed > 0 ? `${ranking.failed} 個請求失敗，` : ''}或成分異動），不代表漲跌為零。`
+        : '',
+      '要看一組的成分用 get_sector_constituents（kind: concept）。',
+    ]
+      .filter(Boolean)
+      .join(''),
+  }
+}
+
+/** `get_group_ranking` for CMoney's concepts or finer industries: their index changes, dated. */
+export function cmoneyRankingView(
+  { groups, date }: DatedCmoneyGroups,
+  family: Exclude<CmoneyGroupKind, 'conglomerate'>,
+  sortBy: RankKey,
+  order: 'desc' | 'asc',
+  limit: number,
+  now: Date,
+) {
+  const ofFamily = groups.filter((g) => g.kind === family && g.change)
+  const rows = rankBy(ofFamily, (g) => g.change?.[sortBy] ?? null, order)
+  return {
+    source: 'CMoney 股市爆料同學會',
+    family: CMONEY_FAMILY_NAMES[family],
+    date,
+    asOf: isoInZone(now.getTime(), TAIPEI),
+    sortBy,
+    order,
+    count: ofFamily.length,
+    groups: rows.slice(0, limit).map((g) => ({
+      name: g.name,
+      members: g.codes.length,
+      dayChangePercent: percent(g.change?.day ?? null),
+      weekChangePercent: percent(g.change?.week ?? null),
+      monthChangePercent: percent(g.change?.month ?? null),
+    })),
+    note: `${CMONEY_INDEX_NOTE}要看一組的成分與即時強弱用 get_sector_constituents（kind: cmoney，name 用這裡的名稱）。`,
+  }
+}
+
+/** `get_sector_constituents` with kind cmoney and no name: CMoney's group names by family. */
+export function cmoneyListView({ groups, date }: DatedCmoneyGroups) {
+  const families = (['concept', 'industry', 'conglomerate'] as const).map((family) => {
+    const names = groups.filter((g) => g.kind === family).map((g) => g.name)
+    return { family: CMONEY_FAMILY_NAMES[family], count: names.length, names }
+  })
+  return {
+    kind: 'cmoney',
+    kindName: GROUP_KIND_NAMES.cmoney,
+    source: 'CMoney 股市爆料同學會',
+    indexDate: date,
+    families,
+    note: '帶 name 再查一次可取得成分與即時強弱；各族群指數的漲跌排行用 get_group_ranking（source: cmoney）。集團沒有族群指數。',
   }
 }

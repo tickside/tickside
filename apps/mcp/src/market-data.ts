@@ -37,6 +37,11 @@ import { periodBounds, type ReportPeriod } from '@tickside/core/domain/report-pe
 import { taipeiDate } from '@tickside/core/domain/market'
 import type { FuturesCommodity } from '@tickside/core/data/sources/taifex/downloads'
 import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/services/directory'
+import { fetchConceptRanking, type ConceptRanking } from '@tickside/core/services/concept-ranking'
+import {
+  fetchDatedCmoneyGroups,
+  type DatedCmoneyGroups,
+} from '@tickside/core/services/cmoney-groups'
 import { fetchMarketOverview, type MarketOverview } from '@tickside/core/services/market-overview'
 import { fetchQuoteBatch, type QuoteBatch } from '@tickside/core/services/quotes'
 import { fetchStockChips, type StockChips } from '@tickside/core/services/stock-chips'
@@ -105,10 +110,16 @@ export interface MarketData {
   /** Yahoo's five concepts with the best change today. */
   topConcepts(): Promise<GroupChange[]>
   conceptsOf(id: InstrumentId): Promise<ConceptsOf>
+  /** Every Yahoo concept's change today and over 20 sessions (41 requests, ~15 s); cached briefly. */
+  conceptRanking(): Promise<ConceptRanking>
+  /** CMoney's groups (one ~1 MB page) dated by TAIEX; cached for half an hour. */
+  cmoneyGroups(): Promise<DatedCmoneyGroups>
   /** Both exchanges' attention and disposition lists for today (Taipei). */
   tradingNotices(): Promise<TradingNotices>
   /** Taiwan stocks, ETFs, indices, futures and headline US indices; cached for hours. */
   directory(): Promise<readonly DirectoryEntry[]>
+  /** The exchanges whose lists the directory is missing (`twse`, `tpex`); empty when complete. */
+  directoryGaps(): Promise<readonly string[]>
   searchUs(query: string): Promise<DirectoryEntry[]>
   /** Holidays of this and next year for the venue; Taiwan weekdays count as open if TWSE fails. */
   holidays(venue: Venue, year: number): Promise<HolidayCalendar>
@@ -133,12 +144,16 @@ const DEGRADED_TTL = 5 * 60_000
  */
 type FinalPage = InstitutionalHistoryPage & { final: boolean }
 
-function cached<T>(ttl: number | ((value: T) => number), load: () => Promise<T>): () => Promise<T> {
+export function cached<T>(
+  ttl: number | ((value: T) => number),
+  load: () => Promise<T>,
+): () => Promise<T> {
   let entry: { at: number; ttlMs: number; value: Promise<T> } | null = null
   return () => {
     if (!entry || Date.now() - entry.at > entry.ttlMs) {
       const value = load()
-      const current = { at: Date.now(), ttlMs: typeof ttl === 'number' ? ttl : 0, value }
+      // Shared while in flight: a TTL that depends on the value is known only when it arrives.
+      const current = { at: Date.now(), ttlMs: typeof ttl === 'number' ? ttl : Infinity, value }
       entry = current
       value.then(
         (v) => {
@@ -197,6 +212,13 @@ export function liveMarketData(): MarketData {
   // Announced once a day after the close (data-sources §14); keyed by Taipei date, so a new day
   // asks again. Half an hour catches the evening's announcements without asking all day.
   const noticePages = new Map<string, () => Promise<TradingNotices>>()
+  // Live during the session; a minute spares a follow-up question the 41 requests.
+  const conceptRanking = cached(MINUTE, () => fetchConceptRanking())
+  // One page a day after the close (data-sources §18); an undated answer is asked again sooner.
+  const cmoneyGroups = cached(
+    (result: DatedCmoneyGroups) => (result.date === null ? DEGRADED_TTL : 30 * MINUTE),
+    () => fetchDatedCmoneyGroups(),
+  )
   // TDCC publishes one 2.4 MB file a week; keep it for half a day.
   const shareholderTable = cached(12 * HOUR, () => fetchTdccDistribution())
 
@@ -315,7 +337,10 @@ export function liveMarketData(): MarketData {
     groupConstituents: (group) => fetchYahooGroupConstituents(group),
     topConcepts: () => fetchYahooTopConcepts(),
     conceptsOf: (id) => fetchYahooConceptsOf(id),
+    conceptRanking,
+    cmoneyGroups,
     directory: async () => (await directory()).entries,
+    directoryGaps: async () => (await directory()).missing,
     searchUs: (query) => searchYahooUs(query),
     holidays,
   }

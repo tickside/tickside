@@ -21,6 +21,8 @@ import { tradingFlagsOn } from '@tickside/core/compute/trading-flags'
 import { isTaiwanTradingDate, PUBLISHED_BY } from '@tickside/core/domain/publication'
 import { SECTORS } from '@tickside/core/domain/sectors'
 import { STOCK_GROUP_NAMES, type StockGroupKind } from '@tickside/core/domain/stock-groups'
+import type { CmoneyGroupKind } from '@tickside/core/data/sources/cmoney/groups'
+import { cmoneyMemberIds } from '@tickside/core/services/cmoney-groups'
 
 import { describeError, type MarketData, type QuoteBatch } from './market-data'
 import { dateInZone, isoInZone } from './time'
@@ -31,8 +33,12 @@ import {
   fundamentalsView,
   conceptsOfView,
   GROUP_KIND_NAMES,
+  CMONEY_FAMILY_NAMES,
+  cmoneyListView,
+  cmoneyRankingView,
   groupListView,
   groupMembersView,
+  yahooRankingView,
   INDICATORS,
   instrumentView,
   marketStatusView,
@@ -127,6 +133,8 @@ async function listedSecurity(
 }
 
 type GroupKind = 'sector' | StockGroupKind
+/** CMoney's families in the order a shared name resolves to. */
+const CMONEY_FAMILIES: readonly CmoneyGroupKind[] = ['concept', 'industry', 'conglomerate']
 const GROUP_KINDS: readonly GroupKind[] = ['sector', 'concept', 'conglomerate', 'electronics']
 const namesOf = (kind: GroupKind): readonly string[] =>
   kind === 'sector' ? [...new Set(SECTORS.map((s) => s.name))] : STOCK_GROUP_NAMES[kind]
@@ -333,16 +341,79 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
       run(async () => ok(rankingView(kind, market, await data.ranking(kind, market)))),
   )
 
+  /** `get_sector_constituents` for CMoney: list the groups, or one group's members live. */
+  const cmoneyMembers = async (name: string | undefined, limit: number) => {
+    const dated = await data.cmoneyGroups()
+    if (!name || normalizeQuery(name) === '') return ok(cmoneyListView(dated))
+    const wanted = normalizeQuery(name)
+    // No name is in two families today (2026-12-14), but nothing says it cannot be: concepts first.
+    const matches = CMONEY_FAMILIES.flatMap((family) =>
+      dated.groups.filter((g) => g.kind === family && normalizeQuery(g.name) === wanted),
+    )
+    const group = matches[0]
+    if (!group) {
+      const near = dated.groups
+        .filter((g) => {
+          const n = normalizeQuery(g.name)
+          return n.includes(wanted) || wanted.includes(n)
+        })
+        .map((g) => g.name)
+      return fail(
+        `找不到 CMoney 族群「${name}」。${near.length > 0 ? `相近的名稱：${near.slice(0, 10).join('、')}。` : ''}不帶 name 可以列出所有名稱。`,
+      )
+    }
+    const [entries, gaps] = await Promise.all([data.directory(), data.directoryGaps()])
+    const { ids, unknown } = cmoneyMemberIds(group.codes, entries)
+    const at = now()
+    const [holidays, batch] = await Promise.all([holidaysFor(data, 'tse', at), data.quotes(ids)])
+    const quotes = ids.flatMap((id) => {
+      const quote = batch.quotes[id]
+      return quote ? [quote] : []
+    })
+    if (ids.length > 0 && quotes.length === 0) {
+      const reasons = batch.failed.map((f) => `${f.source}: ${f.reason}`).join('；')
+      return fail(`取不到「${group.name}」成分的報價${reasons ? `（${reasons}）` : ''}。`)
+    }
+    const noQuote = ids.filter((id) => !batch.quotes[id])
+    const others = matches.slice(1).map((g) => CMONEY_FAMILY_NAMES[g.kind])
+    const notes = [
+      others.length > 0
+        ? `CMoney 的${others.join('、')}也有同名的組，這裡是${CMONEY_FAMILY_NAMES[group.kind]}。`
+        : '',
+      gaps.length > 0
+        ? `證券清單這次缺少${gaps.map((g) => (g === 'twse' ? '上市' : '上櫃')).join('與')}的部分，unlistedCodes 可能只是對不到市場，不代表下市或興櫃。`
+        : '',
+      noQuote.length > 0
+        ? 'membersWithoutQuote 是對得到市場、但這次沒取到報價的成分，不列入 breadth。'
+        : '',
+    ].filter(Boolean)
+    return ok({
+      ...groupMembersView(
+        { kind: 'cmoney', name: group.name, group, date: dated.date, unknownCodes: unknown },
+        quotes,
+        limit,
+        at,
+        holidays,
+        notes.length > 0 ? notes.join('') : undefined,
+      ),
+      ...(noQuote.length > 0 ? { membersWithoutQuote: noQuote } : {}),
+      ...(batch.failed.length > 0 ? { failedSources: batch.failed } : {}),
+      ...(batch.fallbacks.length > 0 ? { fallbackSources: batch.fallbacks.map(fallbackView) } : {}),
+    })
+  }
+
   server.registerTool(
     'get_sector_constituents',
     {
       title: '類股、概念股、集團股成分',
-      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。帶 id 改為反查一檔股票所屬的概念股（最多 5 個）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。`,
+      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。帶 id 改為反查一檔股票所屬的概念股（最多 5 個）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。kind: cmoney 用 CMoney 股市爆料同學會的族群（有 ABF載板、CoWoS、重電這種更細的題材與細產業），成分來自 CMoney、報價來自 Yahoo，另附 CMoney 的族群指數漲跌。`,
       inputSchema: {
         kind: z
-          .enum(['sector', 'concept', 'conglomerate', 'electronics'])
+          .enum(['sector', 'concept', 'conglomerate', 'electronics', 'cmoney'])
           .default('sector')
-          .describe('sector 類股、concept 概念股、conglomerate 集團股、electronics 電子產業細分'),
+          .describe(
+            'sector 類股、concept 概念股、conglomerate 集團股、electronics 電子產業細分（以上是 Yahoo 的分類）；cmoney 是 CMoney 的族群（概念、細產業、集團）',
+          ),
         name: z
           .string()
           .min(1)
@@ -369,6 +440,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           if (name !== undefined)
             return fail('id 與 name 只能帶一個：id 反查所屬概念，name 列一組的成分。')
           if (kind !== 'sector' && kind !== 'concept') {
+            if (kind === 'cmoney') return fail('反查只支援 Yahoo 的概念股（kind: concept）。')
             return fail(
               `反查只支援概念股（kind: concept）；Yahoo 沒有提供${GROUP_KIND_NAMES[kind]}的反查。`,
             )
@@ -377,6 +449,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           if (typeof id !== 'string') return id
           return ok(conceptsOfView(id, await data.conceptsOf(id), now()))
         }
+        if (kind === 'cmoney') return cmoneyMembers(name, limit)
         // Whitespace only is no name: it would "contain" every name.
         if (!name || normalizeQuery(name) === '') {
           if (kind === 'sector') {
@@ -426,6 +499,41 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         if (!groupName) return fail(unknownGroup(kind, name))
         const quotes = await data.groupConstituents({ kind, name: groupName })
         return ok(groupMembersView({ kind, name: groupName }, quotes, limit, at, holidays))
+      }),
+  )
+
+  server.registerTool(
+    'get_group_ranking',
+    {
+      title: '族群強弱排行',
+      description: `所有族群的漲跌排行，看資金輪動到哪些題材。source: yahoo 是 Yahoo 的 ${STOCK_GROUP_NAMES.concept.length} 組概念股，盤中即時，附當日與近 20 個交易日的漲跌（成分的簡單平均，含興櫃）；一次要約 15 秒。source: cmoney 是 CMoney 股市爆料同學會的族群（kind: concept 概念約 157 組，例如 CoWoS、矽光子、重電；kind: industry 細產業約 87 組，例如 電子上游-ABF），是 CMoney 的族群指數漲跌（日、週、月），盤中是前一交易日的、收盤後才換成當天，附資料所屬的交易日。`,
+      inputSchema: {
+        source: z
+          .enum(['yahoo', 'cmoney'])
+          .default('yahoo')
+          .describe('yahoo 即時概念股；cmoney 族群指數（盤後）'),
+        kind: z
+          .enum(['concept', 'industry'])
+          .default('concept')
+          .describe('只用於 cmoney：concept 概念、industry 細產業'),
+        sortBy: z
+          .enum(['day', 'week', 'month'])
+          .default('day')
+          .describe('day 當日；month：yahoo 是近 20 個交易日、cmoney 是月漲跌；week 只有 cmoney'),
+        order: z.enum(['desc', 'asc']).default('desc').describe('desc 最強在前、asc 最弱在前'),
+        limit: z.number().int().min(1).max(160).default(20).describe('最多列出幾組'),
+      },
+      annotations: READ_ONLY,
+    },
+    ({ source, kind, sortBy, order, limit }) =>
+      run(async () => {
+        if (source === 'yahoo') {
+          if (sortBy === 'week')
+            return fail('Yahoo 的概念股沒有週漲跌：改用 sortBy: day 或 month，或 source: cmoney。')
+          if (kind !== 'concept') return fail('Yahoo 只有概念股的排行；細產業請用 source: cmoney。')
+          return ok(yahooRankingView(await data.conceptRanking(), sortBy, order, limit, now()))
+        }
+        return ok(cmoneyRankingView(await data.cmoneyGroups(), kind, sortBy, order, limit, now()))
       }),
   )
 
