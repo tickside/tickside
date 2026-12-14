@@ -172,3 +172,43 @@ export function mergeSearchResults(
   const seen = new Set(localMatches.map((entry) => entry.id))
   return [...localMatches, ...remote.filter((entry) => !seen.has(entry.id))].slice(0, limit)
 }
+
+/** What a pasted list of codes resolved to: matches in paste order (deduplicated), and the rest. */
+export interface CodeListMatch {
+  entries: DirectoryEntry[]
+  /** Tokens that named nothing in `entries`, as typed (deduplicated). */
+  unknown: string[]
+}
+
+/**
+ * Resolves a pasted list ("2330 2317、0050", one per line, `2330.TW`, `2330 台積電`) against the
+ * directory. A token matches only exactly: a code (leading zeros optional, as in search, and
+ * Yahoo's `.TW`/`.TWO` suffix dropped) or a whole name. Never a prefix or substring, so a typo
+ * shows up as unknown instead of silently adding some other instrument.
+ */
+export function resolveCodeList(entries: readonly DirectoryEntry[], text: string): CodeListMatch {
+  const byCode = new Map<string, DirectoryEntry>()
+  const byName = new Map<string, DirectoryEntry>()
+  for (const entry of entries) {
+    const code = entry.code.toUpperCase()
+    if (!byCode.has(code)) byCode.set(code, entry)
+    const name = normalizeQuery(entry.name)
+    if (!byName.has(name)) byName.set(name, entry)
+  }
+  // Second pass, so a real code always wins over another entry's code without its zeros.
+  for (const entry of entries) {
+    const bare = stripLeadingZeros(entry.code.toUpperCase())
+    if (!byCode.has(bare)) byCode.set(bare, entry)
+  }
+  const found = new Map<InstrumentId, DirectoryEntry>()
+  const unknown = new Set<string>()
+  for (const raw of text.normalize('NFKC').split(/[\s,;、，；]+/)) {
+    const token = normalizeQuery(raw)
+    if (!token) continue
+    const code = token.replace(/\.TWO?$/, '')
+    const entry = byCode.get(code) ?? byName.get(token)
+    if (entry) found.set(entry.id, entry)
+    else unknown.add(raw.normalize('NFKC').trim())
+  }
+  return { entries: [...found.values()], unknown: [...unknown] }
+}

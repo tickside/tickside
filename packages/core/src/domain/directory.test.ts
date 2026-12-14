@@ -5,6 +5,7 @@ import {
   looksLikeTicker,
   mergeSearchResults,
   normalizeQuery,
+  resolveCodeList,
   searchDirectory,
   STATIC_ENTRIES,
   tileLabel,
@@ -109,5 +110,55 @@ describe('tileLabel', () => {
     expect(tileLabel('fut:WTX@')).toBe('台指期次月')
     expect(tileLabel('tse:2330', '台積電')).toBe('台積電')
     expect(tileLabel('us:NVDA', 'NVIDIA Corporation')).toBe('NVDA')
+  })
+})
+
+const resolvedIds = (text: string) =>
+  resolveCodeList(ENTRIES, text).entries.map((entry) => entry.id)
+
+describe('resolveCodeList', () => {
+  it('splits on spaces, newlines, and Chinese or Latin punctuation, keeping paste order', () => {
+    expect(resolvedIds('2603\n2330、0050，6488;2303,2618\t2211')).toEqual([
+      'tse:2603',
+      'tse:2330',
+      'tse:0050',
+      'otc:6488',
+      'tse:2303',
+      'tse:2618',
+      'tse:2211',
+    ])
+  })
+
+  it('reads full-width digits, Yahoo suffixes, optional leading zeros, and whole names', () => {
+    expect(resolvedIds('２３３０ 6488.two 50 長榮航 wtx&')).toEqual([
+      'tse:2330',
+      'otc:6488',
+      'tse:0050',
+      'tse:2618',
+      'fut:WTX&',
+    ])
+  })
+
+  it('prefers a real code over another code without its leading zeros', () => {
+    // 006208 is listed first, and "6208" is also what 006208 reads as without its zeros.
+    const list: DirectoryEntry[] = [
+      { id: 'tse:006208', code: '006208', name: '富邦台50' },
+      { id: 'tse:6208', code: '6208', name: '日揚' },
+    ]
+    expect(resolveCodeList(list, '6208 006208').entries.map((entry) => entry.id)).toEqual([
+      'tse:6208',
+      'tse:006208',
+    ])
+  })
+
+  it('counts a code followed by its name once', () => {
+    expect(resolvedIds('2330 台積電\n2330')).toEqual(['tse:2330'])
+  })
+
+  it('never matches a prefix or part of a name, so typos surface as unknown', () => {
+    // 233 is a prefix of 2330 and 233001; 長 begins three names; 台積 is part of two.
+    const result = resolveCodeList(ENTRIES, '233 長 台積 AAPL 2330 233')
+    expect(result.entries.map((entry) => entry.id)).toEqual(['tse:2330'])
+    expect(result.unknown).toEqual(['233', '長', '台積', 'AAPL'])
   })
 })
