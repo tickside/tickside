@@ -222,7 +222,7 @@ const indicator = computed(() => {
   <div role="table" aria-label="自選清單" class="@container">
     <div
       role="row"
-      class="group/header sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+      class="group/header sticky top-[var(--page-header-height,0px)] z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
     >
       <div role="columnheader" class="min-w-0 flex-1">名稱</div>
       <div

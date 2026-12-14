@@ -5,7 +5,7 @@
  * a long list escapes the zone's clipping and makes the whole page scroll (分價's「（現價）」did).
  */
 export const ZONE_SCROLL =
-  'relative min-h-0 flex-1 overflow-y-auto overscroll-contain [&>section:first-child]:border-t-0'
+  'min-h-0 flex-1 scroll-y overscroll-contain [&>section:first-child]:border-t-0'
 
 /** A half zone: section headings are 28 px instead of 32 (DESIGN.md「詳情頁」). */
 export const ZONE_COMPACT = '[&_h2]:h-7'

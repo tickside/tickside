@@ -228,7 +228,7 @@ function onEscape(event: KeyboardEvent) {
     >
       <!-- mousedown kept from moving focus: the input must not blur mid-click, because on pushed
            pages a blurred search folds away and would take the clicked result with it. -->
-      <ComboboxViewport class="max-h-72 overflow-y-auto p-1" @mousedown.prevent>
+      <ComboboxViewport class="scroll-y max-h-72 p-1" @mousedown.prevent>
         <ComboboxEmpty class="px-2 py-3 text-center text-xs text-muted-foreground">
           {{ loading ? '搜尋中…' : '找不到符合的商品' }}
         </ComboboxEmpty>

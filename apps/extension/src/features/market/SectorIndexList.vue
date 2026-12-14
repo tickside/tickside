@@ -50,7 +50,7 @@ const sharePercent = (share: number | null) => {
 <template>
   <div>
     <div
-      class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+      class="sticky top-[var(--page-header-height,0px)] z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
     >
       <span class="w-20 shrink-0">類股</span>
       <span class="flex-1 text-center">漲跌幅</span>

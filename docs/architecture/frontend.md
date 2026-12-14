@@ -147,7 +147,12 @@
 - **共用同一個 App**：popup 與 side panel 的差異只靠寬度，不寫兩套畫面。
 - **元件依容器寬度調整**：用 Tailwind 4 的 container query（`@container`、`@[26rem]:…`），不要用視窗寬度（`sm:`、`md:`）。原因是同一個元件可能放在寬度不同的區塊裡。
   - 範例：`PinnedStrip.vue` 依格數與容器寬度決定欄數（三格以下從 21rem 起一列；四格要 24rem 以上才一列，popup 扣掉 Windows 常駐捲軸仍符合；五、六格兩列三格；36rem 以上一列放完），36rem 以上多顯示漲跌點數。自選清單在 22rem 以下隱藏走勢欄（`columns.ts` 的 `width`）。
-- **捲動**：只有 `main` 捲動，搜尋列與 footer 固定。
+- **捲動**：只有 `main` 捲動，搜尋列與 footer 固定（詳情頁例外：整頁不捲，兩區各自捲動）。
+- **捲動區**：捲動的容器一律用 `scroll-y`（`styles/main.css` 的 utility：`position: relative` 加 `overflow-y: auto`），不直接寫 `overflow-y-auto`。
+  - 原因：絕對定位的子孫（`sr-only` 的讀屏文字、長條、角標）以最近的「有定位的祖先」為包含區塊。捲動容器自己沒有定位時，它們會跳過容器的裁切，掛到更外層，把外層或整份文件撐高，面板就出現第二條、外層的捲軸。
+  - 這個問題出現過不只一次：詳情頁的區塊（`85fb7a8`）、自選與成分股清單的儲存格（`QuoteRows`、`WatchlistTable` 的 `relative`）各自局部修過；`main` 一直沒有定位，直到類股的強弱排行（2026-12-14）才在 `main` 修掉。現在由 `scroll-y` 統一保證，各元件不必再在儲存格上補 `relative`。
+  - `pnpm smoke` 檢查兩件事：每個截圖的頁面整份文件都不溢出；在 `main` 底部塞一個 `sr-only` 也不會撐高文件（不依賴頁面上剛好有哪種清單）。拿掉 `scroll-y` 的 `position: relative` 時這項會失敗（2026-12-14 驗證）。
+- **推進頁的標題列黏在頂端**：`PageHeader` 是 `sticky top-0`，並把自己的高度寫成捲動區上的 `--page-header-height`（`ui/page/header-offset.ts`，跟著換行與尺寸更新，頁面離開時清掉，只清自己寫的）。頁內會黏住的清單表頭用 `top-[var(--page-header-height,0px)]`，黏在標題列下方；`main` 的 `scroll-pt-[var(--page-header-height,0px)]` 讓鍵盤移到的列不會被標題列蓋住。沒有標題列的區塊（自選、類股清單）變數不存在，表頭照舊黏在 0。新的黏性表頭也要用這個 `top`。`pnpm smoke` 的 `sector-scrolled` 捲到底檢查標題列與表頭都還在、上下相接。
 - **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。
 
 ## 元件測試

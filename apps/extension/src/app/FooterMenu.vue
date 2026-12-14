@@ -29,7 +29,7 @@ const item =
         align="end"
         :side-offset="4"
         :collision-padding="8"
-        class="z-20 max-h-(--reka-dropdown-menu-content-available-height) min-w-40 overflow-y-auto rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
+        class="scroll-y z-20 max-h-(--reka-dropdown-menu-content-available-height) min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
       >
         <DropdownMenuItem :class="item" @select="emit('groups')">
           <FolderCog class="size-3.5" />管理自選群組

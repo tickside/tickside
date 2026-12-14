@@ -315,7 +315,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       <div
         v-if="flags && flagsOpen"
         id="trading-flags"
-        class="max-h-36 overflow-y-auto border-y px-3 py-2 text-xs"
+        class="scroll-y max-h-36 border-y px-3 py-2 text-xs"
       >
         <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
           <template v-for="(line, index) in flags.lines" :key="index">

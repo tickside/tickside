@@ -66,7 +66,7 @@ function onCloseAutoFocus(event: Event) {
 const item =
   'flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-accent-raised data-[state=open]:bg-accent-raised'
 const content =
-  'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg max-h-(--reka-dropdown-menu-content-available-height) overflow-y-auto'
+  'z-20 min-w-40 rounded-lg border bg-surface-raised p-1 text-sm shadow-lg max-h-(--reka-dropdown-menu-content-available-height) scroll-y'
 </script>
 
 <template>

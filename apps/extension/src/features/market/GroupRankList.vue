@@ -71,7 +71,7 @@ const headerButton = (active: boolean) =>
 <template>
   <div class="@container/rank">
     <div
-      class="group/header sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+      class="group/header sticky top-[var(--page-header-height,0px)] z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
     >
       <span class="w-5 shrink-0" :title="rankHint" />
       <span class="min-w-0 flex-1">

@@ -249,6 +249,18 @@
   }
 }
 
+/*
+ * A vertical scroll region. Always use this, never a bare `overflow-y-auto`: the region must be
+ * the containing block of its absolutely positioned descendants (`sr-only` labels, bars, badges).
+ * A scroller that is not positioned lets them resolve to an ancestor outside it, past its clip,
+ * and their offsets then grow that ancestor or the document: a second, outer scrollbar
+ * (docs/architecture/frontend.md「捲動區」).
+ */
+@utility scroll-y {
+  position: relative;
+  overflow-y: auto;
+}
+
 @utility animate-flash-up {
   animation: flash-up 0.8s ease-out;
 }

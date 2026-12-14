@@ -1,21 +1,30 @@
 <script setup lang="ts">
 import { ArrowLeft, Search } from '@lucide/vue'
-import { inject } from 'vue'
+import { inject, useTemplateRef } from 'vue'
 
 import { PAGE_SEARCH } from './search-key'
+import { usePageHeaderOffset } from './header-offset'
 
 /**
  * Title row of a page pushed over a section: back button, title (with optional marks beside it),
  * subtitle, trailing slot, and a
  * search button where the app keeps the search bar folded away (the detail page).
+ *
+ * Sticky at the top of the scroll region, so a long list keeps its way back. Its height is
+ * published as `--page-header-height` on that region (`header-offset.ts`): list headers stick
+ * under it, and the region's scroll padding keeps a focused row out from under it.
  */
 defineProps<{ title: string }>()
 const emit = defineEmits<{ back: [] }>()
 const search = inject(PAGE_SEARCH, null)
+usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
 </script>
 
 <template>
-  <header class="flex min-h-11 items-center gap-2 px-3 py-1">
+  <header
+    ref="header"
+    class="sticky top-0 z-10 flex min-h-11 items-center gap-2 bg-background px-3 py-1"
+  >
     <button
       type="button"
       aria-label="返回"

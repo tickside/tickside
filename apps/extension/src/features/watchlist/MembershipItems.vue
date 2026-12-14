@@ -61,7 +61,7 @@ const item =
   <DropdownMenuLabel class="shrink-0 truncate px-2 py-1 text-2xs text-subtle-foreground">
     {{ label }} · 自選群組
   </DropdownMenuLabel>
-  <div class="flex min-h-0 flex-col overflow-y-auto">
+  <div class="scroll-y flex min-h-0 flex-col">
     <DropdownMenuCheckboxItem
       v-for="group in groups"
       :key="group.id"

@@ -145,7 +145,7 @@ watch(
     await nextTick()
     const ladder = list.value
     const row = ladder?.querySelector<HTMLElement>('[data-current]')
-    const scroller = ladder?.closest<HTMLElement>('.overflow-y-auto')
+    const scroller = ladder?.closest<HTMLElement>('.scroll-y')
     if (!ladder || !row || !scroller) return
     const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top
     // The sticky period row covers the top 32 px.

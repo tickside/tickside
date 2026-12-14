@@ -183,7 +183,7 @@ const statusText = computed(() => {
       />
     </header>
     <div class="relative min-h-0 flex-1">
-      <main ref="main" class="h-full overflow-y-auto">
+      <main ref="main" class="scroll-y h-full scroll-pt-[var(--page-header-height,0px)]">
         <InstrumentDetail
           v-if="top?.kind === 'instrument'"
           :key="top.id"

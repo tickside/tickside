@@ -54,6 +54,43 @@ if (!extensionId) {
 }
 if (!extensionId) throw new Error('Extension did not load')
 
+/**
+ * Only `main` and the detail zones scroll. A taller document means something escaped its scroll
+ * region (an absolutely positioned descendant of a scroller that is not positioned, as `sr-only`
+ * labels are): the panel then shows a second, outer scrollbar (frontend.md「捲動區」).
+ */
+const documentOverflow = (page) =>
+  page.evaluate(() => {
+    const root = document.documentElement
+    return root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1
+      ? [
+          `the document scrolls (${root.scrollWidth}×${root.scrollHeight} in ${root.clientWidth}×${root.clientHeight})`,
+        ]
+      : []
+  })
+
+/**
+ * The rule behind it, whatever the page shows: a `sr-only` label at the bottom of a tall block in
+ * `main` must stay inside `main`. Lists that happen to wrap theirs in a positioned cell would hide
+ * a `main` that is not positioned; this probe does not depend on them.
+ */
+const escapeProbe = (page) =>
+  page.evaluate(() => {
+    const main = document.querySelector('main')
+    if (!main) return ['no main']
+    const block = document.createElement('div')
+    block.style.height = '3000px'
+    const label = document.createElement('span')
+    label.className = 'sr-only'
+    label.textContent = 'probe'
+    block.append(label)
+    main.append(block)
+    const root = document.documentElement
+    const escaped = root.scrollHeight > root.clientHeight + 1
+    block.remove()
+    return escaped ? ['a sr-only label at the bottom of main grows the document'] : []
+  })
+
 const report = []
 for (const { name, label = name, viewport } of PAGES) {
   const page = await context.newPage()
@@ -72,6 +109,7 @@ for (const { name, label = name, viewport } of PAGES) {
       .map((el) => el.textContent?.trim()),
   )
   for (const text of clipped) errors.push(`clipped price in the pinned strip: ${text}`)
+  errors.push(...(await documentOverflow(page)), ...(await escapeProbe(page)))
   const file = join(OUT, `${label}${dark ? '-dark' : ''}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: label, loadMs, screenshot: file, errors })
@@ -103,10 +141,54 @@ for (const { name, label = name, viewport } of PAGES) {
     }
     return out
   })
-  errors.push(...problems)
+  errors.push(...problems, ...(await documentOverflow(page)))
   const file = join(OUT, `detail${dark ? '-dark' : ''}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: 'detail', loadMs: 0, screenshot: file, errors })
+  await page.close()
+}
+
+// A pushed page with a long list (上市半導體, ~96 rows with `sr-only` labels): the document must
+// not scroll, and scrolled to the bottom the page header and the list header still stick, one
+// under the other.
+{
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 380, height: 800 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: '類股', exact: true }).first().click()
+  await page.getByRole('button', { name: '上市', exact: true }).first().click()
+  await page
+    .getByRole('button', { name: /^半導體/ })
+    .first()
+    .click({ timeout: 15000 })
+  await page.waitForFunction(() => document.querySelectorAll('main li').length > 30, null, {
+    timeout: 20000,
+  })
+  await page.evaluate(() => {
+    const main = document.querySelector('main')
+    main.scrollTop = main.scrollHeight
+  })
+  await page.waitForTimeout(300)
+  errors.push(...(await documentOverflow(page)))
+  const problems = await page.evaluate(() => {
+    const out = []
+    const main = document.querySelector('main').getBoundingClientRect()
+    const header = document.querySelector('main header')?.getBoundingClientRect()
+    const listHeader = [...document.querySelectorAll('main div.sticky')]
+      .at(-1)
+      ?.getBoundingClientRect()
+    if (!header || Math.abs(header.top - main.top) > 1) out.push('the page header scrolled away')
+    if (!listHeader || !header || Math.abs(listHeader.top - header.bottom) > 1)
+      out.push('the list header is not right under the page header')
+    return out
+  })
+  errors.push(...problems)
+  const file = join(OUT, `sector-scrolled${dark ? '-dark' : ''}-${RUN}.png`)
+  await page.screenshot({ path: file })
+  report.push({ page: 'sector-scrolled', loadMs: 0, screenshot: file, errors })
   await page.close()
 }
 
