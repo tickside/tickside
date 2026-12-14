@@ -13,6 +13,10 @@ export type Page =
   /** One of CMoney's groups (`C50020`); the name is shown before the groups load. */
   | { kind: 'cmoney-group'; id: string; name: string }
   | { kind: 'groups' }
+  /** One watchlist group's items, managed (group management's second level). */
+  | { kind: 'group-items'; groupId: string }
+  /** Pasting codes into a watchlist group. */
+  | { kind: 'group-import'; groupId: string }
   | { kind: 'about' }
   | { kind: 'settings' }
   | { kind: 'alerts' }
@@ -44,6 +48,12 @@ export function parsePages(value: unknown): Page[] {
       const instrumentId =
         typeof instrument === 'string' && isInstrumentId(instrument) ? instrument : undefined
       return [{ kind: 'alert-editor', alertId, instrumentId }]
+    }
+    if ((item.kind === 'group-items' || item.kind === 'group-import') && 'groupId' in item) {
+      // Group ids are short generated strings; a group deleted since opens a page that says so.
+      const { groupId } = item
+      if (typeof groupId !== 'string' || !/^[\w-]{1,40}$/.test(groupId)) return []
+      return [{ kind: item.kind, groupId }]
     }
     if (item.kind === 'instrument' && 'id' in item && typeof item.id === 'string') {
       return isInstrumentId(item.id) ? [{ kind: 'instrument', id: item.id }] : []

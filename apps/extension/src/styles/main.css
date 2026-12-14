@@ -40,6 +40,9 @@
   /* Highlight inside floating layers (menus, search results): on white it can equal accent. */
   --accent-raised: oklch(0.955 0.004 260);
   --selection: oklch(0.89 0.05 255);
+  /* Selected rows (group management): a tint of the focus blue over the page, light enough that
+     11 px subtle text keeps 4.5:1 (DESIGN.md Token 目錄). Same formula in dark. */
+  --selected: color-mix(in oklab, var(--primary) 12%, var(--background));
 
   /* Status — for app state (errors, stale data), never for price moves */
   --danger: oklch(0.55 0.2 15);
@@ -170,6 +173,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-raised: var(--accent-raised);
   --color-selection: var(--selection);
+  --color-selected: var(--selected);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warning: var(--warning);

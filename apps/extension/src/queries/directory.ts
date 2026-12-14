@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/vue-query'
+import { useQueries, useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { searchYahooUs } from '@tickside/core/data/sources/yahoo/autocomplete'
@@ -58,4 +58,41 @@ export function useUsSearch(query: MaybeRefOrGetter<string>) {
     enabled: computed(() => looksLikeTicker(normalized.value)),
     staleTime: HOUR,
   })
+}
+
+/** What `useUsTickers` knows about one ticker: Yahoo's results, a failure, or still asking. */
+export type UsTickerAnswer =
+  | { status: 'done'; results: DirectoryEntry[] }
+  | { status: 'failed' }
+  | { status: 'pending' }
+
+/**
+ * Looks up several typed tickers at once (a pasted list), each as its own query under the same
+ * key as `useUsSearch`, so a ticker already searched is not asked again. Only latin tokens reach
+ * here; the caller decides which result, if any, is an exact match.
+ */
+export function useUsTickers(tickers: MaybeRefOrGetter<readonly string[]>) {
+  const normalized = computed(() => [...new Set(toValue(tickers).map(normalizeQuery))])
+  const results = useQueries({
+    queries: computed(() =>
+      normalized.value.map((ticker) => ({
+        queryKey: ['search', 'us', ticker] as const,
+        queryFn: ({ signal }: { signal: AbortSignal }) => searchYahooUs(ticker, signal),
+        enabled: looksLikeTicker(ticker),
+        staleTime: HOUR,
+        retry: 1,
+      })),
+    ),
+  })
+  return computed(
+    () =>
+      new Map(
+        normalized.value.map((ticker, index): [string, UsTickerAnswer] => {
+          const query = results.value[index]
+          if (query?.data) return [ticker, { status: 'done', results: query.data }]
+          if (query?.isError) return [ticker, { status: 'failed' }]
+          return [ticker, { status: 'pending' }]
+        }),
+      ),
+  )
 }

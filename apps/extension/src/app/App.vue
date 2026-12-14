@@ -25,7 +25,7 @@ import {
   SectorsPanel,
 } from '@/features/market'
 import { InstrumentSearch } from '@/features/search'
-import { GroupsPage } from '@/features/watchlist'
+import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { StockGroup } from '@tickside/core/domain/stock-groups'
@@ -38,6 +38,7 @@ import {
 import { useDataStatus } from '@/queries/status'
 import { useAlertLog } from '@/stores/alert-log'
 import { useUi } from '@/stores/ui'
+import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { PAGE_SEARCH } from '@/ui/page/search-key'
 import { toast } from '@/ui/toast/toast'
@@ -81,6 +82,13 @@ function selectSection(id: SectionId) {
 
 onMounted(() => onBeforeUnmount(bindNavigationInputs(nav)))
 const openAlerts = () => nav.push({ kind: 'alerts' })
+const watchlist = useWatchlist()
+/** The current group's 管理群組…: straight to its items, with the group list one step back. */
+function manageCurrentGroup() {
+  nav.push({ kind: 'groups' })
+  const groupId = watchlist.activeGroup.value?.id
+  if (groupId) nav.push({ kind: 'group-items', groupId })
+}
 const editAlert = (alertId?: string, instrumentId?: InstrumentId) =>
   nav.push({ kind: 'alert-editor', alertId, instrumentId })
 // A clicked alert notification asks the next (or already open) page to show its instrument, or
@@ -219,7 +227,21 @@ const statusText = computed(() => {
         <GroupsPage
           v-else-if="top?.kind === 'groups'"
           @back="nav.back()"
-          @open="selectSection('watchlist')"
+          @manage="nav.push({ kind: 'group-items', groupId: $event })"
+        />
+        <GroupItemsPage
+          v-else-if="top?.kind === 'group-items'"
+          :key="top.groupId"
+          :group-id="top.groupId"
+          @back="nav.back()"
+          @import="nav.push({ kind: 'group-import', groupId: $event })"
+        />
+        <GroupImportPage
+          v-else-if="top?.kind === 'group-import'"
+          :key="top.groupId"
+          :group-id="top.groupId"
+          @back="nav.back()"
+          @done="nav.back()"
         />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
         <SettingsPage
@@ -246,7 +268,7 @@ const statusText = computed(() => {
           <WatchlistPanel
             v-if="section === 'watchlist'"
             @open="openInstrument"
-            @manage="nav.push({ kind: 'groups' })"
+            @manage="manageCurrentGroup"
           />
           <SectorsPanel
             v-else-if="section === 'sectors'"

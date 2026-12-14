@@ -114,6 +114,11 @@
   - **詳情頁的所屬概念**（基本〔公司〕的 `fundamentals/ConceptsSection.vue`）：`queries/sectors.ts` 的 `useConceptsOf`，直接用 core 的 `fetchYahooConceptsOf`；點概念經 `FundamentalsZone` → `UpperZone` → `InstrumentDetail` 的 `openGroup` 事件交給 `App.vue` 推入分組頁（同提醒的 `editAlert` 一路往上送的寫法）。
 - **五檔的漲跌停價**：`OrderBook.vue` 依 `instrument-detail/order-book.ts` 的 `levelLimit`（有單元測試）反白漲停價、跌停價那一檔，「市價」不標；props 的 `quote` 要帶 `limitUp`／`limitDown`（整股的報價或盤中零股的五檔，兩者的漲跌停價相同）。不 import `trade-detail-format.ts` 的 `limitOf`：那個模組在明細、分價的延遲 chunk 裡，五檔一 import 就會把它拉進下半區的 chunk。
 - **自選清單的變更**一律經過 `features/watchlist/actions.ts`（`attempt`、`addToGroup`、`removeFromGroup`、`deleteGroupWithUndo`）。這些函式負責把限制錯誤（`WatchlistError`）轉成警告 toast，並提供復原；搜尋、詳情頁、市場清單、群組管理都用它們，回饋才會一致。
+- **群組管理**（`features/watchlist/`）：三個推進頁 `GroupsPage`（群組清單）、`GroupItemsPage`（一個群組的商品）、`GroupImportPage`（貼上代號），各是延遲載入的 chunk（`features/watchlist/index.ts`），頁面是 `app/navigation.ts` 的 `groups`、`group-items`、`group-import`（後兩個帶 `groupId`，交接讀回時只檢查形狀，已刪除的群組打開後說明找不到）。
+  - 規則是 `group-items.ts` 的純函式（有單元測試）：選取（`toggleOne`、Shift 連選的 `selectRange`、`extendTo`、`pruneSelection`、作用對象 `targetsOf`）、多列的一格移動（`nudge`）、重新排列（`sortedOrder`，名稱依筆畫、市場是穩定排序）、移出後的焦點（`focusAfterRemoval`）、代號文字（`codesText`，可以貼回 `resolveCodeList`）、貼上的預覽（`importPreview`、`exactUsMatch`）、拖曳時邊緣捲動的速度（`edgeScrollSpeed`）。
+  - 批次變更經過 `batch-actions.ts`（不放進 `actions.ts`，那個檔在首頁的 chunk）：每個函式呼叫 store 的批次方法（`moveManyToTop`、`removeMany`、`transferMany`…），限制轉成警告 toast，並附「復原」。重排的復原一律是記下原本的 `items` 再 `reorder`；移出的復原是 `addMany` 加 `reorder`；複製、移到其他群組的復原只拿掉目標群組原本沒有的那幾檔。有單元測試（真的 store、fake storage）。
+  - 頁面不取報價：名稱用 `queries/known-names.ts` 的 `useKnownNames`（讀一次已持久化的報價快取，再用證券清單補台股；只有證券清單會發請求）。貼上代號的美股查詢是 `queries/directory.ts` 的 `useUsTickers`（每個代號一個 query，和搜尋共用 `['search', 'us', 代號]` 的快取）。
+  - 焦點：清單是 roving tabindex（只有一列可以 Tab 到）。Vue 移動 DOM 節點時 Chrome 會讓焦點掉到 body，所以移動後由頁面把焦點放回去（鍵盤操作跟著那一列，滑鼠操作留在原位）；`GroupItemsPage.test.ts` 在 happy-dom 裡模擬這個 blur，否則測試量不到。
 
 ## 樣式與設計 token
 

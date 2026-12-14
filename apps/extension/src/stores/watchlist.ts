@@ -3,18 +3,27 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import {
   addItem,
+  addItems,
   createGroup,
   deleteGroup,
   insertItem,
   moveGroup,
   moveItem,
+  moveItemsBefore,
+  moveItemsToBottom,
+  moveItemsToTop,
   pinItem,
   removeItem,
+  removeItems,
   renameGroup,
+  reorderItems,
   restoreGroup,
+  returnTransferredItems,
   transferItem,
+  transferItems,
   WatchlistError,
   type RemovedGroup,
+  type ReturnedTransfer,
   type WatchlistGroup,
 } from '@/domain/watchlist'
 import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
@@ -86,6 +95,35 @@ export function createWatchlistStore(ui: UiStore = createUiStore()) {
     transfer(id: InstrumentId, toId: string, options: { move: boolean; fromId?: string }) {
       const fromId = requireGroup(options.fromId)
       groups.update((list) => transferItem(list, id, fromId, toId, options))
+    },
+    // Batch operations (the group management page). Each is one storage write; limits throw
+    // `WatchlistError` before anything changes.
+    addMany(ids: readonly InstrumentId[], groupId: string) {
+      updateGroup(groupId, (group) => addItems(group, ids))
+    },
+    removeMany(ids: readonly InstrumentId[], groupId: string) {
+      updateGroup(groupId, (group) => removeItems(group, ids))
+    },
+    /** Moves `ids` as one block in front of `before` (`null` = to the end). */
+    moveManyBefore(ids: readonly InstrumentId[], before: InstrumentId | null, groupId: string) {
+      updateGroup(groupId, (group) => moveItemsBefore(group, ids, before))
+    },
+    moveManyToTop(ids: readonly InstrumentId[], groupId: string) {
+      updateGroup(groupId, (group) => moveItemsToTop(group, ids))
+    },
+    moveManyToBottom(ids: readonly InstrumentId[], groupId: string) {
+      updateGroup(groupId, (group) => moveItemsToBottom(group, ids))
+    },
+    /** Stores `order` as the group's order (also the undo of any reordering). */
+    reorder(order: readonly InstrumentId[], groupId: string) {
+      updateGroup(groupId, (group) => reorderItems(group, order))
+    },
+    transferMany(ids: readonly InstrumentId[], fromId: string, toId: string, move: boolean) {
+      groups.update((list) => transferItems(list, ids, fromId, toId, { move }))
+    },
+    /** Undoes a `transferMany` move in one update, or not at all (see `returnTransferredItems`). */
+    returnTransferred(transfer: ReturnedTransfer) {
+      groups.update((list) => returnTransferredItems(list, transfer))
     },
     /** `activate`: make the new group current (the tab bar's ＋ does; the manage page does not). */
     createGroup(name: string, { activate = true }: { activate?: boolean } = {}): string {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GripVertical, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { ChevronRight, GripVertical, Pencil, Plus, Trash2 } from '@lucide/vue'
 import { computed, nextTick, ref } from 'vue'
 
 import { canDeleteGroup, MAX_GROUP_NAME_LENGTH, MAX_GROUPS } from '@/domain/watchlist'
@@ -10,11 +10,11 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 import { attempt, deleteGroupWithUndo } from './actions'
 
 /**
- * All watchlist groups in one place: open, rename, reorder (drag, or Alt+↑/↓ on a focused row)
- * and delete. Deleting is immediate with an undo toast instead of a confirmation step. On a
- * focused row: Enter opens, F2 renames, Delete removes.
+ * All watchlist groups in one place: rename, reorder (drag, or Alt+↑/↓ on a focused row), delete,
+ * and open one to manage its items (GroupItemsPage). Deleting is immediate with an undo toast
+ * instead of a confirmation step. On a focused row: Enter opens, F2 renames, Delete removes.
  */
-const emit = defineEmits<{ back: []; open: [groupId: string] }>()
+const emit = defineEmits<{ back: []; manage: [groupId: string] }>()
 
 const watchlist = useWatchlist()
 const groups = computed(() => watchlist.groups.value ?? [])
@@ -47,10 +47,7 @@ function addGroup() {
   })
 }
 
-function open(groupId: string) {
-  watchlist.setActiveGroup(groupId)
-  emit('open', groupId)
-}
+const open = (groupId: string) => emit('manage', groupId)
 
 // Native drag and drop, as in the watchlist table.
 const dragFrom = ref<number | null>(null)
@@ -83,9 +80,7 @@ function edgeOf(index: number) {
 <template>
   <article>
     <PageHeader title="管理自選群組" @back="emit('back')">
-      <template #subtitle>
-        {{ groups.length }} / {{ MAX_GROUPS }} 個群組 · 拖曳或 Alt+↑↓ 排序 · F2 改名 · Delete 刪除
-      </template>
+      <template #subtitle>{{ groups.length }} / {{ MAX_GROUPS }} 個群組</template>
     </PageHeader>
     <ul class="border-t">
       <li
@@ -93,7 +88,7 @@ function edgeOf(index: number) {
         :key="group.id"
         tabindex="0"
         :draggable="editingId === null"
-        :aria-label="`${group.name}，${group.items.length} 檔`"
+        :aria-label="`${group.name}，${group.items.length} 檔，按 Enter 管理商品`"
         :class="
           cn(
             'group relative flex h-11 cursor-default items-center gap-2 border-b pr-2 pl-1 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
@@ -113,7 +108,7 @@ function edgeOf(index: number) {
       >
         <span
           v-if="edgeOf(index)"
-          class="absolute inset-x-0 h-0.5 bg-primary"
+          class="absolute inset-x-0 h-0.5 bg-ring"
           :class="edgeOf(index) === 'top' ? '-top-px' : '-bottom-px'"
         />
         <GripVertical
@@ -134,7 +129,7 @@ function edgeOf(index: number) {
             @blur="commitRename"
           />
           <template v-else>
-            <div class="truncate text-sm font-medium">{{ group.name }}</div>
+            <div class="truncate text-sm font-medium" :title="group.name">{{ group.name }}</div>
             <div class="text-2xs text-subtle-foreground">
               {{ group.items.length }} 檔<template v-if="group.id === activeId">
                 · 目前群組</template
@@ -163,6 +158,7 @@ function edgeOf(index: number) {
         >
           <Trash2 class="size-3.5" />
         </button>
+        <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
       </li>
     </ul>
     <button
@@ -173,5 +169,12 @@ function edgeOf(index: number) {
     >
       <Plus class="size-4" />新增群組
     </button>
+    <!-- Each hint stays on one line; the text wraps only between them. -->
+    <p class="flex flex-wrap gap-x-1.5 border-t px-3 py-3 text-2xs text-subtle-foreground">
+      <span class="whitespace-nowrap">點一下群組管理裡面的商品 ·</span>
+      <span class="whitespace-nowrap">拖曳或 Alt+↑↓ 排序 ·</span>
+      <span class="whitespace-nowrap">F2 改名 ·</span>
+      <span class="whitespace-nowrap">Delete 刪除</span>
+    </p>
   </article>
 </template>

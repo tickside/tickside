@@ -57,6 +57,7 @@ ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢�
 | [plans/core-data.md](plans/core-data.md) | 補齊 core 的基本資料（大盤、籌碼、指標）與 services 層，之後才回頭做提醒 |
 | [plans/core-surfaces.md](plans/core-surfaces.md) | 高頻畫面（自選、詳情、大盤、排行）的深化與優化：使用者指示、優化項目評估、可發現性規則草案、順序 |
 | [plans/deepening-2.md](plans/deepening-2.md) | 深化第二期：基本分頁、注意與處置、分價與明細、概念股的決策、批次與順序 |
+| [plans/holdings.md](plans/holdings.md) | 庫存管理：使用者裁決（交易制、深度、同步）與未驗證的稅費規則 |
 
 ## 外部調查
 

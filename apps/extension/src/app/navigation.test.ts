@@ -126,6 +126,19 @@ describe('parsePages', () => {
     expect(pages[0]).toMatchObject({ sector: { id: '40', name: '半導體' } })
   })
 
+  it('keeps a watchlist group page with a plausible group id, and only that id', () => {
+    const pages = parsePages([
+      { kind: 'group-items', groupId: 'a1b2c3d4', extra: 1 },
+      { kind: 'group-import', groupId: 'default' },
+      { kind: 'group-items', groupId: '<script>' },
+      { kind: 'group-items' },
+    ])
+    expect(pages).toEqual([
+      { kind: 'group-items', groupId: 'a1b2c3d4' },
+      { kind: 'group-import', groupId: 'default' },
+    ])
+  })
+
   it('keeps a group of a known kind with a name, and only its kind and name', () => {
     const pages = parsePages([
       { kind: 'group', group: { kind: 'concept', name: 'AI人工智慧', extra: 1 } },

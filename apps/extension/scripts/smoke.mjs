@@ -192,6 +192,47 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.close()
 }
 
+// Group management's item page, reached the way the watchlist reaches it (the group's ⋯ →
+// 管理群組…), at the popup's size and the narrowest side panel: the document must not scroll, and
+// the toolbar must sit right under the page header (both are sticky).
+for (const [width, height, label] of [
+  [400, 560, 'group-items'],
+  [320, 800, 'group-items-narrow'],
+]) {
+  const page = await context.newPage()
+  await page.setViewportSize({ width, height })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await page.waitForLoadState('networkidle')
+  // The section is remembered: the sector step above left it on 類股.
+  await page.getByRole('button', { name: '自選', exact: true }).first().click()
+  await page.getByRole('button', { name: '群組選項' }).click()
+  await page.getByRole('menuitem', { name: '管理群組…' }).click()
+  await page.waitForSelector('main [role="listbox"] li', { timeout: 15000 })
+  await page.waitForTimeout(500)
+  errors.push(...(await documentOverflow(page)), ...(await escapeProbe(page)))
+  const problems = await page.evaluate(() => {
+    const header = document.querySelector('main header')?.getBoundingClientRect()
+    const toolbar = document.querySelector('main [role="toolbar"]')
+    const out = []
+    if (!header || !toolbar) return ['no page header or toolbar']
+    const bar = toolbar.getBoundingClientRect()
+    if (Math.abs(bar.top - header.bottom) > 1) out.push('the toolbar is not under the page header')
+    // Every control in the toolbar fits: nothing pushed past its right edge.
+    for (const control of toolbar.querySelectorAll('button')) {
+      if (control.getBoundingClientRect().right > bar.right + 1)
+        out.push(`toolbar control cut off: ${control.textContent?.trim() || control.ariaLabel}`)
+    }
+    return out
+  })
+  errors.push(...problems)
+  const file = join(OUT, `${label}${dark ? '-dark' : ''}-${RUN}.png`)
+  await page.screenshot({ path: file })
+  report.push({ page: label, loadMs: 0, screenshot: file, errors })
+  await page.close()
+}
+
 await context.close()
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2))
 for (const { page, loadMs, screenshot, errors } of report) {

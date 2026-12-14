@@ -97,6 +97,136 @@ export function transferItem(
   })
 }
 
+/** Throws unless `group` has room for `count` more items, naming how many are left. */
+function assertRoom(group: WatchlistGroup, count: number): void {
+  const free = MAX_ITEMS_PER_GROUP - group.items.length
+  if (count > free) {
+    throw new WatchlistError(
+      free > 0
+        ? `「${group.name}」只剩 ${free} 個空位（每個群組最多 ${MAX_ITEMS_PER_GROUP} 檔）`
+        : `「${group.name}」已滿（每個群組最多 ${MAX_ITEMS_PER_GROUP} 檔）`,
+    )
+  }
+}
+
+/**
+ * Appends every id not yet in the group, in the given order. All or nothing: when they do not
+ * all fit, nothing is added, so a batch never silently lands half-way.
+ */
+export function addItems(group: WatchlistGroup, ids: readonly InstrumentId[]): WatchlistGroup {
+  const present = new Set(group.items)
+  const fresh = [...new Set(ids)].filter((id) => !present.has(id))
+  if (fresh.length === 0) return group
+  assertRoom(group, fresh.length)
+  return { ...group, items: [...group.items, ...fresh] }
+}
+
+export function removeItems(group: WatchlistGroup, ids: readonly InstrumentId[]): WatchlistGroup {
+  const drop = new Set(ids)
+  const items = group.items.filter((id) => !drop.has(id))
+  return items.length === group.items.length ? group : { ...group, items }
+}
+
+/**
+ * Moves `ids` as one block, keeping their relative order, in front of the item `before`
+ * (`null` = to the end). When `before` is itself being moved, the block lands in front of the
+ * first unmoved item after it, so "in front of the first item" is always "to the top".
+ */
+export function moveItemsBefore(
+  group: WatchlistGroup,
+  ids: readonly InstrumentId[],
+  before: InstrumentId | null,
+): WatchlistGroup {
+  const moving = new Set(ids.filter((id) => group.items.includes(id)))
+  if (moving.size === 0) return group
+  let anchor: InstrumentId | null = null
+  if (before !== null) {
+    const start = group.items.indexOf(before)
+    // The anchor left the group meanwhile (synced away, a stale drop target): moving the block
+    // to the end instead would not be what the user asked for.
+    if (start < 0) return group
+    anchor = group.items.slice(start).find((id) => !moving.has(id)) ?? null
+  }
+  const block = group.items.filter((id) => moving.has(id))
+  const rest = group.items.filter((id) => !moving.has(id))
+  const at = anchor === null ? rest.length : rest.indexOf(anchor)
+  const items = [...rest.slice(0, at), ...block, ...rest.slice(at)]
+  return items.every((id, i) => id === group.items[i]) ? group : { ...group, items }
+}
+
+export function moveItemsToTop(group: WatchlistGroup, ids: readonly InstrumentId[]) {
+  return moveItemsBefore(group, ids, group.items[0] ?? null)
+}
+
+export function moveItemsToBottom(group: WatchlistGroup, ids: readonly InstrumentId[]) {
+  return moveItemsBefore(group, ids, null)
+}
+
+/**
+ * Stores `order` as the group's order. Ids no longer in the group are skipped and items missing
+ * from `order` (added meanwhile, e.g. synced from another computer) follow at the end in their
+ * current order, so an order computed a moment ago never drops or resurrects an item.
+ */
+export function reorderItems(
+  group: WatchlistGroup,
+  order: readonly InstrumentId[],
+): WatchlistGroup {
+  const present = new Set(group.items)
+  const ordered = [...new Set(order)].filter((id) => present.has(id))
+  const listed = new Set(ordered)
+  const items = [...ordered, ...group.items.filter((id) => !listed.has(id))]
+  return items.every((id, i) => id === group.items[i]) ? group : { ...group, items }
+}
+
+/**
+ * `transferItem` for many ids in one update: copies them into `toId` (appended, skipping ones
+ * already there) and, with `move`, removes them from `fromId`. All or nothing on the target's cap.
+ */
+export function transferItems(
+  groups: readonly WatchlistGroup[],
+  ids: readonly InstrumentId[],
+  fromId: string,
+  toId: string,
+  { move }: { move: boolean },
+): WatchlistGroup[] {
+  if (fromId === toId) return [...groups]
+  const target = groups.find((group) => group.id === toId)
+  if (!target) throw new WatchlistError('找不到目標群組')
+  const filled = addItems(target, ids)
+  return groups.map((group) => {
+    if (group.id === toId) return filled
+    if (move && group.id === fromId) return removeItems(group, ids)
+    return group
+  })
+}
+
+/**
+ * Undoes a `transferItems` move in one update: `added` (the ids the target did not have before)
+ * leave the target, and `ids` return to the source in `sourceOrder`. All or nothing: when the
+ * source has filled up meanwhile, nothing changes, so the items are never left in neither group.
+ */
+export function returnTransferredItems(
+  groups: readonly WatchlistGroup[],
+  { ids, added, fromId, toId, sourceOrder }: ReturnedTransfer,
+): WatchlistGroup[] {
+  const source = groups.find((group) => group.id === fromId)
+  if (!source) throw new WatchlistError('找不到原本的群組')
+  const back = reorderItems(addItems(source, ids), sourceOrder)
+  return groups.map((group) => {
+    if (group.id === fromId) return back
+    if (group.id === toId) return removeItems(group, added)
+    return group
+  })
+}
+
+export interface ReturnedTransfer {
+  ids: readonly InstrumentId[]
+  added: readonly InstrumentId[]
+  fromId: string
+  toId: string
+  sourceOrder: readonly InstrumentId[]
+}
+
 export function renameGroup(group: WatchlistGroup, name: string): WatchlistGroup {
   return { ...group, name: normalizeGroupName(name) }
 }
