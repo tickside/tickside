@@ -113,7 +113,10 @@
 
 使用者選了：概念股輪動、站上均線家數、明細累積、全市場收盤資料（「做吧」）、CMoney 供應鏈族群（同意個人使用）；期貨逐筆問「不做 UI 嗎」，agent 依此納入介面（可推翻）。成本見 [market-wide-frontier.md](../research/market-wide-frontier.md)。E、F 收尾完成後開始，順序由 agent 提議：
 
-1. 站上均線家數：選股器 `priceMaUp`／`priceMaDown`（data-sources §17），收盤後 6 個請求，存每日快照。
+1. 站上均線家數：選股器 `priceMaUp`／`priceMaDown`（data-sources §17），6 個請求，存每日快照。
+   - **完成（2026-12-14）**：core `services/market-overview.ts` 的 `fetchMaBreadth`（`date` 是前一交易日，只有結果時間落在已驗證時段 `MA_DATE_VERIFIED` 時 `dateConfirmed`）、MCP `get_market_overview` 的 `postClose.maBreadth`（日期未確認時附 `dateNote`）、擴充功能「漲跌家數」的「站上均線家數」與「每日站上比例」（打開時才抓、只存日期已確認的快照、同日期先寫入者為準、不在背景抓）。規則在 DESIGN.md、performance.md。
+   - **還沒做**：量選股器換成當天收盤的時刻（12/14 14:40 起每 15 分鐘記錄到 12/15 上午）。量到之後放寬 `MA_DATE_VERIFIED`（目前只有 12:20–14:30，其他時段打開不會存快照）；收盤當晚就換日的話，`maBreadthDate` 也要改。
+   - 開放：歷史只列比例、第一列放當天、比例條沿用漲跌家數樣式、週線／月線／季線別名只在 hover（designer 的決定，可推翻）；放大後的下半區、載入與錯誤狀態沒有截圖。
 2. 概念股輪動與 CMoney 供應鏈族群：類股頁的族群強弱排行（概念股每輪 37 個請求；CMoney 每天 1 個網頁）。
 3. 全市場收盤資料：上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求；分市場的站上均線比例、全市場排序。儲存要先決定（見下）。
 4. 明細累積：詳情頁開著時每檔每分鐘 1 頁，累積整天的 5 秒明細與大量成交。

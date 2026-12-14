@@ -36,6 +36,12 @@ const HighLowSection = defineAsyncComponent({
   delay: 0,
 })
 
+const MaBreadthSection = defineAsyncComponent({
+  loader: () => import('./MaBreadthSection.vue'),
+  loadingComponent: () => h(Spinner, { class: 'h-24' }),
+  delay: 0,
+})
+
 const VolumeProfileSection = defineAsyncComponent({
   loader: () => import('./VolumeProfileSection.vue'),
   loadingComponent: () => h(Spinner, { class: 'h-24' }),
@@ -143,6 +149,7 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
       </p>
       <Spinner v-else class="h-24" />
       <HighLowSection />
+      <MaBreadthSection />
     </template>
 
     <SpreadSection

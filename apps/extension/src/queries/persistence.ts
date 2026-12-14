@@ -26,6 +26,8 @@ const PERSISTED: Record<string, number> = {
   company: 12 * 60 * 60_000,
   // 注意、處置 lists (queries/trading-notices.ts `noticeKeys`), keyed by day: ~10–20 KB.
   notices: 24 * 60 * 60_000,
+  // 站上均線家數 (queries/ma-breadth.ts `maBreadthKeys`), keyed by day: ~200 bytes, six requests.
+  'ma-breadth': 24 * 60 * 60_000,
 }
 
 const SAVE_DELAY_MS = 2_000
