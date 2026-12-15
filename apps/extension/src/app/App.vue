@@ -252,12 +252,7 @@ const statusText = computed(() => {
           @done="nav.back()"
         />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
-        <SettingsPage
-          v-else-if="top?.kind === 'settings'"
-          :surface="props.surface"
-          @back="nav.back()"
-          @open-sidepanel="switchTo('sidepanel')"
-        />
+        <SettingsPage v-else-if="top?.kind === 'settings'" @back="nav.back()" />
         <AlertsPage
           v-else-if="top?.kind === 'alerts'"
           @back="nav.back()"

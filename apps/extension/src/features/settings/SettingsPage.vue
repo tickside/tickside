@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Surface } from '@/platform/surface-switch'
 import { DEFAULT_SETTINGS, useSettings, type Settings } from '@/stores/settings'
 import { cn } from '@/ui/cn'
 import PageHeader from '@/ui/page/PageHeader.vue'
@@ -14,8 +13,7 @@ import ExtendedHoursSection from './ExtendedHoursSection.vue'
  * and the backup of the user's data. Per-view choices (columns, chart panes) stay where they are
  * made.
  */
-const props = defineProps<{ surface: Surface }>()
-const emit = defineEmits<{ back: []; openSidepanel: [] }>()
+const emit = defineEmits<{ back: [] }>()
 
 const store = useSettings()
 const theme = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).theme)
@@ -78,6 +76,6 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
       </div>
     </section>
     <ExtendedHoursSection />
-    <BackupSection :surface="props.surface" @open-sidepanel="emit('openSidepanel')" />
+    <BackupSection />
   </article>
 </template>

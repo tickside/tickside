@@ -10,17 +10,13 @@ import {
   summarizeBackup,
   type Backup,
 } from '@/platform/user-data/backup'
-import type { Surface } from '@/platform/surface-switch'
 import { Button } from '@/ui/button'
 import { toast } from '@/ui/toast/toast'
 
 /**
  * Export and import of the user's own data (`platform/user-data/backup.ts`). Importing replaces
- * the settings, watchlists and alerts, so a picked file is summarized and confirmed first. The
- * file picker runs in the side panel only: Chrome closes the popup when the picker takes focus.
+ * the settings, watchlists and alerts, so a picked file is summarized and confirmed first.
  */
-const props = defineProps<{ surface: Surface }>()
-const emit = defineEmits<{ openSidepanel: [] }>()
 
 const input = useTemplateRef<HTMLInputElement>('input')
 const pending = shallowRef<Backup | null>(null)
@@ -60,8 +56,7 @@ async function download() {
 }
 
 function pick() {
-  if (props.surface === 'popup') emit('openSidepanel')
-  else input.value?.click()
+  input.value?.click()
 }
 
 async function read(event: Event) {
@@ -120,9 +115,7 @@ async function confirm() {
     </p>
     <div v-if="!pending" class="flex gap-2 px-3 pt-2 pb-3">
       <Button variant="outline" size="sm" @click="download">匯出</Button>
-      <Button variant="outline" size="sm" @click="pick">
-        {{ props.surface === 'popup' ? '在側邊欄匯入' : '匯入' }}
-      </Button>
+      <Button variant="outline" size="sm" @click="pick">匯入</Button>
       <input
         ref="input"
         type="file"
