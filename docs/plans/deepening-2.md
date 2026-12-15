@@ -121,7 +121,7 @@
    - **core＋MCP 完成（2026-12-14）**：`services/concept-ranking.ts`（見證股，data-sources §8.2.2；`categoryRankMonth` 驗證是近 20 個交易日）、`data/sources/cmoney/`（不 eval 的 Nuxt 狀態解析）與 `services/cmoney-groups.ts`（用加權日 K 推資料日期，data-sources §18）；MCP `get_group_ranking`、`get_sector_constituents` 的 `kind: cmoney`。
    - **介面完成（2026-12-14）**：類股〔概念〕是 101 組的強弱排行（今日／近20日、點表頭排序、持久化上次的排行，第一次先列 Yahoo 當天最強 5 個），新分類〔族群〕是 CMoney 的概念、細產業、集團（選用權限 `www.cmoney.tw`，日期標在標題列），族群的成分股頁用即時報價算簡單平均並另列 CMoney 的族群指數。designer 中途斷線（額度不足），主 agent 接手補完測試、權限與文件。規則在 DESIGN.md「類股」、performance.md「排行與類股」。
    - 開放（agent 與 designer 的決定，可推翻）：兩種口徑（Yahoo 簡單平均即時、CMoney 指數盤後）都寫在標題列；細產業名稱拆成產業與鏈兩段；沒有數字與沒取到的組不論升降冪都排在最後；`useQuotes` 的 `pollMs` 測試沒補（只是把間隔傳下去）。
-   - **還沒做**：量 CMoney 換成當天值的時刻（12/15 09:00–19:00 每 30 分鐘記錄；`date` 已由加權比對推得，量到的時刻只用來決定輪詢）；CMoney 族群的盤中即時排行（成分 839 檔、每輪 17 個 `stockList` 請求，frontier §5.4）沒做，打開一組時才即時算。
+   - **還沒做**：CMoney 換日已量（12/15 收盤後 13:56–14:26 之間，data-sources §18），現行「收盤後每 30 分鐘重抓」約 14:30 拿到，不用改；CMoney 族群的盤中即時排行（成分 839 檔、每輪 17 個 `stockList` 請求，frontier §5.4）沒做，打開一組時才即時算。
 3. 全市場收盤資料：上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求；分市場的站上均線比例、全市場排序。儲存要先決定（見下）。
 4. 明細累積：詳情頁開著時每檔每分鐘 1 頁，累積整天的 5 秒明細與大量成交。
 5. 期貨逐筆：期交所前 30 日每筆成交（每天 2.66 MB 壓縮檔），期貨詳情的昨日分價、大單、時段分布，加 MCP。
