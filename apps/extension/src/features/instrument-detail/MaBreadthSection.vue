@@ -44,7 +44,7 @@ const stamp = computed(() => {
   // say so, and the day is not recorded below.
   const inferred = b.dateConfirmed
     ? ''
-    : '。日期是推定的：這次的結果時間不在已確認的時段，可能差一個交易日，所以不記進每日紀錄'
+    : '。日期是推定的：只有交易日 09:00–14:30 抓到的家數確定是前一個交易日的；收盤後 Yahoo 會花幾個小時換成當天的收盤，其他時候可能差一個交易日，所以不記進每日紀錄'
   return {
     label: `上市櫃合計 · ${b.dateConfirmed ? '' : '推定 '}${date.value} 收盤`,
     hint: `比的是 ${date.value}（前一個交易日）的收盤價，盤中不會變${result}${inferred}`,

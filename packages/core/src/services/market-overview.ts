@@ -13,7 +13,7 @@ import {
   TX_NEAR,
   type InstrumentId,
 } from '../domain/instrument'
-import { taipeiDate, zonedClock, type HolidayCalendar } from '../domain/market'
+import { zonedClock, type HolidayCalendar } from '../domain/market'
 import { isTaiwanTradingDate, previousTaiwanTradingDate } from '../domain/publication'
 import { fetchLatestInstitutionalTotals } from './institutional-totals'
 import { settle, type Part } from './part'
@@ -73,33 +73,42 @@ export interface MaBreadth {
   /** The trading day whose close the counts compare (by {@link maBreadthDate}). */
   date: string
   /**
-   * Whether `date` is known to be right: all six results were computed on one trading day, at
-   * Taipei times the previous-close rule has been seen to hold ({@link MA_DATE_VERIFIED}), they
-   * still say they compare 股價(前一日), and the holiday calendar was given. Otherwise `date` is
-   * the rule's guess: fine to show as such, not to keep as that day's record.
+   * Whether `date` is known to be right: fetched on a trading day in the hours the counts were
+   * seen to hold still ({@link MA_DATE_VERIFIED}), the criteria still say they compare
+   * 股價(前一日), and the holiday calendar was given. Otherwise `date` is the rule's guess: fine
+   * to show as such, not to keep as that day's record.
    */
   dateConfirmed: boolean
   lines: { period: MaBreadthPeriod; above: number; below: number }[]
-  /** Oldest of the six result times, which Yahoo caches separately; `null` when none came. */
+  /**
+   * Oldest of the six result times, which Yahoo caches separately; `null` when none came. Not a
+   * data date: Yahoo swaps in a new close without changing it (data-sources §17).
+   */
   time: number | null
 }
 
 /**
- * The trading day a moving-average count fetched at `time` describes: the one before the result
- * time's Taipei date. [Verified 2026-12-11 12:37 and 2026-12-14 14:39: `price1D` was the previous
- * trading day's close.]
+ * Taipei minutes of a trading day in which the counts held still, describing the previous
+ * session's close: 09:08–14:45 on 2026-12-15 (and 14:39–14:55 on 12-14). From about 15:00 Yahoo
+ * moves them to the day's own close, server by server and with wild values on the way, until
+ * about 22:00 (12-14; 12-15 started at 15:15), keeping the old result times (data-sources §17).
  */
-export function maBreadthDate(time: number, holidays?: HolidayCalendar): string {
-  return previousTaiwanTradingDate(taipeiDate(new Date(time)), holidays)
-}
+export const MA_DATE_VERIFIED = { from: 9 * 60, to: 14 * 60 + 30 } as const
+
+/** From this Taipei minute of a trading day the counts were the day's own close (12-14 night). */
+const MA_SETTLED_FOR_TODAY = 22 * 60
 
 /**
- * Taipei minutes of the result times at which {@link maBreadthDate} has been verified: 12:20
- * (2026-12-11) to 14:30 (2026-12-14). When Yahoo moves the counts to the day's own close is not
- * yet measured (data-sources §17): before 12:20 they might still be two closes back, after 14:30
- * already the same day's. Widen as measurements come in.
+ * The session whose close a count fetched at `now` describes, by the Taipei time of the fetch
+ * (the result times are no guide): the session before today until 22:00 of a trading day, today
+ * from then on; on a closed day, the last session. Only the hours in {@link MA_DATE_VERIFIED} are
+ * known to be right; 15:00–22:00 the counts are in the middle of switching.
  */
-export const MA_DATE_VERIFIED = { from: 12 * 60 + 20, to: 14 * 60 + 30 } as const
+export function maBreadthDate(now: Date, holidays?: HolidayCalendar): string {
+  const { date, minutes } = zonedClock(now, 'Asia/Taipei')
+  if (isTaiwanTradingDate(date, holidays) && minutes >= MA_SETTLED_FOR_TODAY) return date
+  return previousTaiwanTradingDate(date, holidays)
+}
 
 const PREVIOUS_CLOSE_LABEL = '股價(前一日)'
 
@@ -118,28 +127,22 @@ export async function fetchMaBreadth({
   )
   const results = counts.flat()
   const times = results.flatMap((c) => (c.time === null ? [] : [c.time]))
-  const time = times.length > 0 ? Math.min(...times) : null
-  const clocks = times.map((t) => zonedClock(new Date(t), 'Asia/Taipei'))
-  const day = clocks[0]?.date
+  const { date: today, minutes } = zonedClock(now, 'Asia/Taipei')
   const dateConfirmed =
     holidays !== undefined &&
-    day !== undefined &&
-    times.length === results.length &&
-    isTaiwanTradingDate(day, holidays) &&
-    clocks.every(
-      (c) =>
-        c.date === day && c.minutes >= MA_DATE_VERIFIED.from && c.minutes <= MA_DATE_VERIFIED.to,
-    ) &&
+    isTaiwanTradingDate(today, holidays) &&
+    minutes >= MA_DATE_VERIFIED.from &&
+    minutes <= MA_DATE_VERIFIED.to &&
     results.every((c) => c.fields.price1D === PREVIOUS_CLOSE_LABEL)
   return {
-    date: maBreadthDate(time ?? now.getTime(), holidays),
+    date: maBreadthDate(now, holidays),
     dateConfirmed,
     lines: MA_BREADTH_PERIODS.map((period, i) => ({
       period,
       above: counts[i]![0].count,
       below: counts[i]![1].count,
     })),
-    time,
+    time: times.length > 0 ? Math.min(...times) : null,
   }
 }
 

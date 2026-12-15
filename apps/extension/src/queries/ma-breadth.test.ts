@@ -102,14 +102,15 @@ describe('useMaBreadth', () => {
   it('shows but does not record counts whose date core could not confirm', async () => {
     twse.holidays = []
     vi.setSystemTime(taipei('2026-12-14T21:30:00'))
-    // Recomputed in the evening: possibly the same day's close already.
+    // Fetched in the evening: Yahoo is moving to the same day's close.
     yahoo.time = taipei('2026-12-14T21:00:00').getTime()
     const evening = await settled()
     expect(evening.breadth.data.value).toMatchObject({ date: '2026-12-11', dateConfirmed: false })
     expect(evening.history.data.value).toEqual([])
 
-    // Without the TWSE schedule a long weekend could move the date: same.
+    // Without the TWSE schedule a long weekend could move the date: same, even in the session.
     twse.fail = true
+    vi.setSystemTime(taipei('2026-12-14T13:00:00'))
     yahoo.time = taipei('2026-12-14T13:30:00').getTime()
     const noCalendar = await settled()
     expect(noCalendar.breadth.data.value?.dateConfirmed).toBe(false)
