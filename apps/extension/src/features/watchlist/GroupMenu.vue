@@ -13,6 +13,9 @@ import { ref, watch } from 'vue'
 /**
  * The current group's menu. Without `reference` it is the ⋯ button; with one it is the tab's
  * right-click menu, open while rendered and anchored at the pointer (or the tab, from the keyboard).
+ *
+ * `manage` means a different place in each: the right-click menu manages that tab's group (its
+ * items page), the ⋯ button opens group management's list of all groups.
  */
 const props = defineProps<{
   canDelete: boolean
@@ -87,7 +90,7 @@ function onCloseAutoFocus(event: Event) {
           class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised"
           @select="emit('manage')"
         >
-          <FolderCog class="size-3.5" />管理群組…
+          <FolderCog class="size-3.5" />{{ reference ? '管理這個群組…' : '管理所有群組…' }}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>

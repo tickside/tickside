@@ -102,6 +102,14 @@ export function createNavigation() {
       stack.value = [...stack.value, page]
       ahead.value = []
     },
+    /**
+     * Swaps the top page for `page` (a page switching what it shows, e.g. group management's
+     * group switcher), so back still leads where it did. With nothing open it pushes.
+     */
+    replace(page: Page) {
+      stack.value = [...stack.value.slice(0, -1), page]
+      ahead.value = []
+    },
     /** Returns false when already at the section (nothing to go back to). */
     back(): boolean {
       const top = stack.value.at(-1)

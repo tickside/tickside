@@ -83,9 +83,11 @@ function selectSection(id: SectionId) {
 onMounted(() => onBeforeUnmount(bindNavigationInputs(nav)))
 const openAlerts = () => nav.push({ kind: 'alerts' })
 const watchlist = useWatchlist()
-/** The current group's 管理群組…: straight to its items, with the group list one step back. */
+/**
+ * A tab's 管理這個群組…: straight to its items; back returns to the watchlist. (The ⋯ menu's
+ * 管理所有群組… opens the group list instead, from which an items page goes back to the list.)
+ */
 function manageCurrentGroup() {
-  nav.push({ kind: 'groups' })
   const groupId = watchlist.activeGroup.value?.id
   if (groupId) nav.push({ kind: 'group-items', groupId })
 }
@@ -235,6 +237,7 @@ const statusText = computed(() => {
           :group-id="top.groupId"
           @back="nav.back()"
           @import="nav.push({ kind: 'group-import', groupId: $event })"
+          @switch="nav.replace({ kind: 'group-items', groupId: $event })"
         />
         <GroupImportPage
           v-else-if="top?.kind === 'group-import'"
@@ -269,6 +272,7 @@ const statusText = computed(() => {
             v-if="section === 'watchlist'"
             @open="openInstrument"
             @manage="manageCurrentGroup"
+            @groups="nav.push({ kind: 'groups' })"
           />
           <SectorsPanel
             v-else-if="section === 'sectors'"

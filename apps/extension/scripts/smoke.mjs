@@ -192,8 +192,8 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.close()
 }
 
-// Group management's item page, reached the way the watchlist reaches it (the group's ⋯ →
-// 管理群組…), at the popup's size and the narrowest side panel: the document must not scroll, and
+// Group management's item page, reached the way the watchlist reaches it (the current group's
+// tab → right-click → 管理這個群組…), at the popup's size and the narrowest side panel: the document must not scroll, and
 // the toolbar must sit right under the page header (both are sticky).
 for (const [width, height, label] of [
   [400, 560, 'group-items'],
@@ -207,8 +207,8 @@ for (const [width, height, label] of [
   await page.waitForLoadState('networkidle')
   // The section is remembered: the sector step above left it on 類股.
   await page.getByRole('button', { name: '自選', exact: true }).first().click()
-  await page.getByRole('button', { name: '群組選項' }).click()
-  await page.getByRole('menuitem', { name: '管理群組…' }).click()
+  await page.locator('main nav button[data-active]').first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '管理這個群組…' }).click()
   await page.waitForSelector('main [role="listbox"] li', { timeout: 15000 })
   await page.waitForTimeout(500)
   errors.push(...(await documentOverflow(page)), ...(await escapeProbe(page)))

@@ -33,7 +33,8 @@ const GroupMenu = defineAsyncComponent({
 })
 
 const props = defineProps<{ viewLabel: string }>()
-const emit = defineEmits<{ manage: [] }>()
+/** `manage`: the current group's items; `groups`: group management's list of all groups. */
+const emit = defineEmits<{ manage: []; groups: [] }>()
 
 const watchlist = useWatchlist()
 const activeId = computed(() => watchlist.activeGroup.value?.id)
@@ -171,7 +172,7 @@ function deleteActive() {
       :can-delete="canDelete"
       @rename="startRename"
       @delete="deleteActive"
-      @manage="emit('manage')"
+      @manage="emit('groups')"
     />
     <GroupMenu
       v-if="contextMenu"

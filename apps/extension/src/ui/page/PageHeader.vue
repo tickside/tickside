@@ -6,8 +6,8 @@ import { PAGE_SEARCH } from './search-key'
 import { usePageHeaderOffset } from './header-offset'
 
 /**
- * Title row of a page pushed over a section: back button, title (with optional marks beside it),
- * subtitle, trailing slot, and a
+ * Title row of a page pushed over a section: back button, title (with optional marks beside it,
+ * or a `title` slot that replaces its text, e.g. with a switcher), subtitle, trailing slot, and a
  * search button where the app keeps the search bar folded away (the detail page).
  *
  * Sticky at the top of the scroll region, so a long list keeps its way back. Its height is
@@ -41,7 +41,9 @@ usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
         <h1 class="truncate text-base leading-5 font-semibold" :title="title">{{ title }}</h1>
         <slot name="marks" />
       </div>
-      <h1 v-else class="truncate text-base leading-5 font-semibold">{{ title }}</h1>
+      <h1 v-else class="truncate text-base leading-5 font-semibold">
+        <slot name="title">{{ title }}</slot>
+      </h1>
       <p
         v-if="$slots.subtitle"
         class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground"

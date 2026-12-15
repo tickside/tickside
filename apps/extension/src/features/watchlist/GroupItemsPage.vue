@@ -72,6 +72,7 @@ import {
   type Selection,
   type SortKey,
 } from './group-items'
+import GroupSwitcher from './GroupSwitcher.vue'
 import TransferItems from './TransferItems.vue'
 
 /**
@@ -85,7 +86,7 @@ import TransferItems from './TransferItems.vue'
  * on the row alone (`targetsOf`).
  */
 const props = defineProps<{ groupId: string }>()
-const emit = defineEmits<{ back: []; import: [groupId: string] }>()
+const emit = defineEmits<{ back: []; import: [groupId: string]; switch: [groupId: string] }>()
 
 const GroupItemMenu = defineAsyncComponent(() => import('./GroupItemMenu.vue'))
 
@@ -520,6 +521,9 @@ const hints = computed(() => [
 <template>
   <article @keydown="onPageKeydown">
     <PageHeader :title="group?.name ?? '群組'" @back="emit('back')">
+      <template v-if="group" #title>
+        <GroupSwitcher :group-id="group.id" :name="group.name" @switch="emit('switch', $event)" />
+      </template>
       <template v-if="group" #subtitle>
         {{ items.length }} / {{ MAX_ITEMS_PER_GROUP }} 檔<template v-if="isCurrent">
           · 目前群組</template

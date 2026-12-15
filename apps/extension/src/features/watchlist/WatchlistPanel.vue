@@ -30,7 +30,7 @@ import WatchlistTable from './WatchlistTable.vue'
 // The group's breadth under the rows (Taiwan securities only), out of the first load.
 const WatchlistBreadth = defineAsyncComponent(() => import('./WatchlistBreadth.vue'))
 
-const emit = defineEmits<{ open: [id: InstrumentId]; manage: [] }>()
+const emit = defineEmits<{ open: [id: InstrumentId]; manage: []; groups: [] }>()
 
 const watchlist = useWatchlist()
 const settings = useSettings()
@@ -148,7 +148,7 @@ function onEmptyDrop() {
 
 <template>
   <section>
-    <GroupTabs :view-label="view.label" @manage="emit('manage')" />
+    <GroupTabs :view-label="view.label" @manage="emit('manage')" @groups="emit('groups')" />
     <!-- Above the rows: under a long list it went unnoticed (owner 2026-12-08). -->
     <ExtendedHoursPrompt v-if="offerExtended" />
     <p

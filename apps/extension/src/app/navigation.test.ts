@@ -28,6 +28,23 @@ describe('createNavigation', () => {
     expect(nav.canGoForward.value).toBe(false)
   })
 
+  it('replaces the top page, so back still leads to the page under it', () => {
+    const nav = createNavigation()
+    nav.push({ kind: 'groups' })
+    nav.push({ kind: 'group-items', groupId: 'a' })
+    nav.replace({ kind: 'group-items', groupId: 'b' })
+    expect(nav.stack.value).toEqual([{ kind: 'groups' }, { kind: 'group-items', groupId: 'b' }])
+    expect(nav.canGoForward.value).toBe(false)
+    expect(nav.back()).toBe(true)
+    expect(nav.top.value).toEqual({ kind: 'groups' })
+    // Straight from the section: back returns to it.
+    const direct = createNavigation()
+    direct.replace({ kind: 'group-items', groupId: 'a' })
+    expect(direct.stack.value).toEqual([{ kind: 'group-items', groupId: 'a' }])
+    expect(direct.back()).toBe(true)
+    expect(direct.top.value).toBeUndefined()
+  })
+
   it('reports when there is nothing to go back to', () => {
     const nav = createNavigation()
     expect(nav.back()).toBe(false)
