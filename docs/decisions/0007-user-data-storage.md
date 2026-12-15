@@ -23,6 +23,7 @@
 | sync | `watchlist.group.<id>` | `{ v: 1, name, items: InstrumentId[] }`：**一個群組一個 item** |
 | sync | `settings` | `{ v: 1, theme, trend, watchlistView, watchlistColumns, chartOverlays, chartPane }`：檢視模式、自訂欄位與圖表指標跨電腦同步 |
 | sync | `alert.<id>` | `{ v: 2, ...Alert }`：一個提醒一個 item，最多 100 個（[ADR 0011](0011-alerts-v2.md)；v1 的 `alerts` 會自動轉換） |
+| sync | `holdings`、`holding.<InstrumentId>` | 庫存的設定，與一檔一個 item 的交易紀錄（[ADR 0020](0020-holdings.md)） |
 | local | `background` | `{ v: 1, samples, held, holidays, badge }`：背景的暫存狀態（提醒用的近期樣本與成立狀態、休市日快取、最後的 badge） |
 | local | `alerts.log` | `{ v: 1, entries }`：提醒的觸發紀錄，只有背景寫入（ADR 0011） |
 | local | `navigation.pending` | `InstrumentId` 或 `alerts`：通知被點擊後要打開的商品或提醒總覽，App 讀取後刪除 |
