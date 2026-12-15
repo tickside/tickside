@@ -1,10 +1,13 @@
 import {
   lotsOf,
+  realizedInRange,
   replayPosition,
   valuePosition,
   yearTotals,
+  type DateRange,
   type PositionLedger,
   type PositionValue,
+  type RealizedInRange,
 } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
@@ -316,6 +319,91 @@ export function portfolioTotals(rows: readonly PositionRow[], today: string): Po
     dividends,
     yearPending,
     yearMissing,
+  }
+}
+
+/** One position's part of a period on the 已實現 page. */
+export interface RealizedHolding {
+  row: PositionRow
+  range: RealizedInRange
+  /** Its latest sale, adjustment or dividend in the period. */
+  lastOn: string
+}
+
+/** The 已實現 page (ADR 0020「介面」): a period's realized gains and dividends, every position. */
+export interface RealizedSummary {
+  /** Positions that realized something in the period, the most recent first. */
+  holdings: RealizedHolding[]
+  realized: number
+  salesGain: number
+  salesBasis: number
+  /** salesGain ÷ salesBasis; `null` without a sale. */
+  return: number | null
+  proceeds: number
+  fees: number
+  taxes: number
+  dividendIncome: number
+  /** Sales in the period, every position. */
+  sales: number
+  /**
+   * Positions that could have realized something in the period but have no figures: payouts
+   * still loading (`pending`), or failed or not adding up (`missing`). The sums leave them out.
+   */
+  pending: number
+  missing: number
+}
+
+/** A year before `date`: a dividend paid in the period can come from shares held that long. */
+const yearBefore = (date: string) => `${Number(date.slice(0, 4)) - 1}${date.slice(4)}`
+
+/** Whether a position without figures could have realized something within `range`. */
+function couldRealizeIn(row: PositionRow, { from, to }: DateRange) {
+  const trades = row.trades.filter(isTrade)
+  if (!trades.some((trade) => to === undefined || trade.date <= to)) return false
+  if (from === undefined || isOpen(row)) return true
+  const since = yearBefore(from)
+  return trades.some((trade) => trade.date >= since)
+}
+
+export function realizedSummary(rows: readonly PositionRow[], range: DateRange): RealizedSummary {
+  const holdings: RealizedHolding[] = []
+  let pending = 0
+  let missing = 0
+  for (const row of rows) {
+    if (row.state !== 'ok') {
+      if (couldRealizeIn(row, range)) {
+        if (row.state === 'pending') pending++
+        else missing++
+      }
+      continue
+    }
+    const part = realizedInRange(row.ledger, range)
+    const dates = [
+      ...part.sales.map((sale) => sale.date),
+      ...part.adjustments.map((adjustment) => adjustment.date),
+      ...part.dividends.map((receipt) => receipt.payDate ?? receipt.exDate),
+    ]
+    if (dates.length === 0) continue
+    holdings.push({ row, range: part, lastOn: dates.toSorted().at(-1)! })
+  }
+  holdings.sort((a, b) => b.lastOn.localeCompare(a.lastOn) || a.row.code.localeCompare(b.row.code))
+  const sum = (of: (part: RealizedInRange) => number) =>
+    holdings.reduce((total, holding) => total + of(holding.range), 0)
+  const salesGain = sum((part) => part.salesGain)
+  const salesBasis = sum((part) => part.salesBasis)
+  return {
+    holdings,
+    realized: sum((part) => part.realized),
+    salesGain,
+    salesBasis,
+    return: salesBasis > 0 ? salesGain / salesBasis : null,
+    proceeds: sum((part) => part.proceeds),
+    fees: sum((part) => part.fees),
+    taxes: sum((part) => part.taxes),
+    dividendIncome: sum((part) => part.dividendIncome),
+    sales: sum((part) => part.sales.length),
+    pending,
+    missing,
   }
 }
 

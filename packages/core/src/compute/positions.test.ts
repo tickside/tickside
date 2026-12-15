@@ -4,7 +4,7 @@ import type { DividendPayout } from '../domain/fundamentals'
 import type { PositionRecord, PositionTrade } from '../domain/position'
 import { DEFAULT_FEES } from '../domain/tw-trading-costs'
 
-import { lotsOf, replayPosition, valuePosition, yearTotals } from './positions'
+import { lotsOf, realizedInRange, replayPosition, valuePosition, yearTotals } from './positions'
 
 const buy = (date: string, shares: number, price: number, fee: number): PositionTrade => ({
   date,
@@ -417,6 +417,76 @@ describe('yearTotals', () => {
         taxes: 330,
       },
     ])
+  })
+})
+
+describe('realizedInRange', () => {
+  const trades: PositionRecord[] = [
+    buy('2025-11-03', 2000, 100, 285),
+    sell('2025-12-01', 1000, 110, 156, 330),
+    sell('2026-01-05', 1000, 90, 128, 270),
+  ]
+  // Ex in December, paid in January: it belongs to January.
+  const ledger = replayPosition(trades, {
+    payouts: [payout({ amount: 2, exDate: '2025-12-10', payDate: '2026-01-08' })],
+  })
+
+  it('counts sales on their date and dividends on their pay date, bounds inclusive', () => {
+    const december = realizedInRange(ledger, { from: '2025-12-01', to: '2025-12-31' })
+    expect(december.sales.map((sale) => sale.date)).toEqual(['2025-12-01'])
+    expect(december.dividends).toEqual([])
+    expect(december.realized).toBe(110_000 - 156 - 330 - 100_142.5)
+
+    const january = realizedInRange(ledger, { from: '2026-01-05', to: '2026-01-08' })
+    expect(january.sales.map((sale) => sale.date)).toEqual(['2026-01-05'])
+    expect(january.dividendIncome).toBe(2000)
+    expect(january.fees).toBe(128)
+    expect(january.taxes).toBe(270)
+    expect(january.proceeds).toBe(90_000)
+
+    expect(realizedInRange(ledger, { from: '2026-01-06', to: '2026-01-07' }).sales).toEqual([])
+  })
+
+  it('agrees with yearTotals over a calendar year', () => {
+    for (const year of yearTotals(trades, ledger)) {
+      const range = realizedInRange(ledger, {
+        from: `${year.year}-01-01`,
+        to: `${year.year}-12-31`,
+      })
+      expect([range.realized, range.dividendIncome]).toEqual([year.realized, year.dividends])
+    }
+  })
+
+  it('returns over the sales alone, and counts what an adjustment realized in the gains', () => {
+    // 1,000 held at 100,000; one sold for 110,000; the rest reduced to nothing (written off).
+    const records: PositionRecord[] = [
+      buy('2026-01-05', 2000, 100, 0),
+      sell('2026-02-02', 1000, 110, 0, 0),
+      { date: '2026-03-02', side: 'adjust', ratio: 0 },
+    ]
+    const range = realizedInRange(replayPosition(records))
+    expect(range.salesGain).toBe(10_000)
+    expect(range.salesBasis).toBe(100_000)
+    expect(range.adjustments.map((adjustment) => adjustment.gain)).toEqual([-100_000])
+    expect(range.realized).toBe(-90_000)
+  })
+
+  it('leaves out stock dividends and the part of a cash dividend that lowered the cost', () => {
+    const records = [buy('2026-03-02', 1000, 100, 0)]
+    const reduced = replayPosition(records, {
+      payouts: [
+        payout(
+          { amount: 5, exDate: '2026-06-12', payDate: '2026-07-10' },
+          {
+            amount: 1,
+            exDate: '2026-06-12',
+          },
+        ),
+      ],
+      cashDividends: 'reduce-cost',
+    })
+    expect(realizedInRange(reduced).dividends).toEqual([])
+    expect(realizedInRange(reduced).dividendIncome).toBe(0)
   })
 })
 

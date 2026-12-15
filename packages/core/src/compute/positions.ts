@@ -373,3 +373,68 @@ export function yearTotals(
   }
   return [...years.values()].toSorted((a, b) => b.year.localeCompare(a.year))
 }
+
+/** `YYYY-MM-DD` bounds, both inclusive; a missing bound is open. */
+export interface DateRange {
+  from?: string
+  to?: string
+}
+
+/** A cash dividend counted as income: `income` is `amount − reducedCost`. */
+export type CashReceipt = Extract<DividendReceipt, { kind: 'cash' }> & { income: number }
+
+/**
+ * What a position realized within a period, as a broker's 已實現損益 counts it (ADR 0020「介面」).
+ * Sales and adjustments count on their date, dividends on their pay date (the ex date when the
+ * pay date is unknown), as `yearTotals` does, so a calendar year here equals that year's row.
+ */
+export interface RealizedInRange {
+  sales: RealizedSale[]
+  /** Adjustments that realized something (`gain` ≠ 0). */
+  adjustments: AppliedAdjustment[]
+  /** Cash dividends with an income part. Stock dividends realize nothing: they add shares. */
+  dividends: CashReceipt[]
+  /** The sales' gains plus the adjustments': what `yearTotals` calls `realized`. */
+  realized: number
+  /** The sales' gains alone, over `salesBasis`: the period's return. */
+  salesGain: number
+  salesBasis: number
+  /** The sales' proceeds, fees and taxes (the buy commissions are in `salesBasis`). */
+  proceeds: number
+  fees: number
+  taxes: number
+  dividendIncome: number
+}
+
+const sum = <T>(items: readonly T[], of: (item: T) => number) =>
+  items.reduce((total, item) => total + of(item), 0)
+
+export function realizedInRange(
+  ledger: Pick<PositionLedger, 'sales' | 'dividends' | 'adjustments'>,
+  { from, to }: DateRange = {},
+): RealizedInRange {
+  const within = (date: string) =>
+    (from === undefined || date >= from) && (to === undefined || date <= to)
+  const sales = ledger.sales.filter((sale) => within(sale.date))
+  const adjustments = ledger.adjustments.filter(
+    (adjustment) => adjustment.gain !== 0 && within(adjustment.date),
+  )
+  const dividends = ledger.dividends.flatMap((receipt): CashReceipt[] => {
+    if (receipt.kind !== 'cash') return []
+    const income = receipt.amount - receipt.reducedCost
+    return income > 0 && within(receipt.payDate ?? receipt.exDate) ? [{ ...receipt, income }] : []
+  })
+  const salesGain = sum(sales, (sale) => sale.gain)
+  return {
+    sales,
+    adjustments,
+    dividends,
+    realized: salesGain + sum(adjustments, (adjustment) => adjustment.gain),
+    salesGain,
+    salesBasis: sum(sales, (sale) => sale.basis),
+    proceeds: sum(sales, (sale) => sale.proceeds),
+    fees: sum(sales, (sale) => sale.fee),
+    taxes: sum(sales, (sale) => sale.tax),
+    dividendIncome: sum(dividends, (receipt) => receipt.income),
+  }
+}

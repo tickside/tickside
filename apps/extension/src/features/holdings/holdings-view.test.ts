@@ -20,6 +20,7 @@ import {
   positionRow,
   priceForReturn,
   readableMessage,
+  realizedSummary,
   sharesText,
   shortDate,
   suggestsMissingSplit,
@@ -244,6 +245,93 @@ describe('openRows, closedRows, portfolioTotals', () => {
     // The 2023 position cannot bring this year anything: not counted as missing.
     expect(totals.yearPending).toBe(1)
     expect(totals.realized).toBe(10_000)
+  })
+})
+
+const cash = (exDate: string, payDate: string, amount: number): DividendPayout => ({
+  fiscalYear: '2025',
+  period: 'FY',
+  upcoming: false,
+  cash: { amount, exDate, payDate, recoveryDays: null, recoveryExpired: false },
+  stock: null,
+  previousClose: null,
+  cashYield: null,
+})
+
+describe('realizedSummary (the 已實現 page)', () => {
+  const rows = [
+    // Sold half in March (+10,000), half in November (−5,000); 2 NT$ paid in August on the 1,000 left.
+    positionRow(
+      {
+        id: TSMC,
+        trades: [
+          buy('2026-01-05', 2000, 100),
+          sell('2026-03-02', 1000, 110),
+          sell('2026-11-02', 1000, 95),
+        ],
+      },
+      input({ payouts: [cash('2026-07-01', '2026-08-01', 2)] }),
+    ),
+    // Still held, never sold: no realization, so not listed.
+    positionRow(
+      { id: ETF, trades: [buy('2026-01-05', 1000, 150)] },
+      input({ quote: quote(ETF, 160, 150, '2026-12-15') }),
+    ),
+    // Closed in 2025 (+3,000).
+    positionRow(
+      { id: 'tse:2317', trades: [buy('2025-02-03', 1000, 100), sell('2025-06-02', 1000, 103)] },
+      input({}),
+    ),
+  ]
+
+  it('sums the period’s sales and dividends over every position, closed ones included', () => {
+    const year = realizedSummary(rows, { from: '2026-01-01', to: '2026-12-31' })
+    expect(year.holdings.map((holding) => holding.row.id)).toEqual([TSMC])
+    expect(year.realized).toBe(5_000)
+    expect(year.sales).toBe(2)
+    expect(year.return).toBeCloseTo(5_000 / 200_000)
+    expect(year.dividendIncome).toBe(2_000)
+
+    const all = realizedSummary(rows, {})
+    expect(all.holdings.map((holding) => holding.row.id)).toEqual([TSMC, 'tse:2317'])
+    expect(all.realized).toBe(8_000)
+  })
+
+  it('cuts at the period’s bounds', () => {
+    const spring = realizedSummary(rows, { from: '2026-03-02', to: '2026-08-01' })
+    expect(spring.realized).toBe(10_000)
+    expect(spring.dividendIncome).toBe(2_000)
+    expect(spring.holdings[0]!.lastOn).toBe('2026-08-01')
+    const none = realizedSummary(rows, { from: '2026-03-03', to: '2026-07-31' })
+    expect(none.holdings).toEqual([])
+    expect(none.return).toBeNull()
+  })
+
+  it('counts the positions it cannot figure that could have realized something', () => {
+    const waiting = positionRow(
+      { id: 'tse:00878', trades: [buy('2026-03-02', 1000, 20), sell('2026-05-04', 1000, 21)] },
+      input({ payouts: undefined }),
+    )
+    const failed = positionRow(
+      { id: 'tse:1101', trades: [buy('2026-03-02', 1000, 20)] },
+      input({ payouts: null }),
+    )
+    // Closed long before: nothing it could have realized this year.
+    const old = positionRow(
+      { id: 'tse:2303', trades: [buy('2023-03-02', 1000, 20), sell('2023-05-02', 1000, 25)] },
+      input({ payouts: null }),
+    )
+    // Bought after the period: nothing either.
+    const later = positionRow(
+      { id: 'tse:2454', trades: [buy('2026-12-01', 1000, 20)] },
+      input({ payouts: undefined }),
+    )
+    const year = realizedSummary([...rows, waiting, failed, old, later], {
+      from: '2026-01-01',
+      to: '2026-11-30',
+    })
+    expect([year.pending, year.missing]).toEqual([1, 1])
+    expect(year.realized).toBe(5_000)
   })
 })
 
