@@ -17,11 +17,15 @@ packages/core/src/data/
                      autocomplete.ts（美股搜尋）、fundamentals.ts（月營收、單季 EPS、股利、
                      公司行事曆、本益比河流，ADR 0019）、trade-detail.ts（分價量表、
                      5 秒成交明細）、sectors.ts（類股指數與成分、概念股與集團股的成分）
-    twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）；RWD：announcements.ts（注意、處置）
-    tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）；網站 JSON：announcements.ts（注意、處置）
+    twse/            證交所 OpenAPI：stock-day-all.ts（上市證券清單）；RWD：announcements.ts（注意、處置）、
+                     institutional.ts（大盤法人日週月）、holidays.ts（休市日）
+    tpex/            櫃買 OpenAPI：mainboard-quotes.ts（上櫃證券清單）；網站 JSON：announcements.ts、institutional.ts
+    taifex/          期交所 MIS（日盤補價）、OpenAPI 與下載端點（期權法人、TXO 未平倉、Put/Call 歷史）
+    tdcc/            集保開放資料 CSV（最新一週）與查詢頁表單（歷史完整 15 級，需選用權限與 cookie session）
+    nasdaq/          Nasdaq 美股延長時段報價（需選用權限）
     announcement-table.ts  兩所公告表共用的讀法：依欄名取欄、民國日期與期間、撮合間隔的國字數字
     cmoney/          CMoney 股市爆料同學會：client.ts、nuxt-state.ts（讀 Nuxt 2 頁面狀態，不執行）、
-                     groups.ts（族群成分與族群指數漲跌）
+                     groups.ts（族群成分與族群指數漲跌，需選用權限）
 ```
 
 - **頁面內嵌的狀態**（目前只有 CMoney，data-sources §18）：有些網站把資料放在頁面腳本裡（`window.__NUXT__=(function(…){…}(…))`），不是 JSON。擴充功能不能 `eval`（MV3 CSP），執行別人的腳本也不對，所以 `nuxt-state.ts` 把它當資料讀：斷詞、把參數綁到引數、只解析要的屬性後面的字面值；遇到不認得的語法就拋 `SourceError('parse')`，不猜。測試以「在 Node 的 `vm` 實際執行錄製的腳本」為對照。
@@ -93,5 +97,4 @@ packages/core/src/data/
 
 ## 開放問題
 
-- **需要 cookie 的端點**（MIS `getStatis`、TDCC 歷史查詢）還沒在擴充功能環境驗證 `credentials: 'include'`。用到時再驗證，並記錄結果。
-- **大型檔案**（TDCC 2.4 MB CSV）的解析與快取位置尚未實作。方向見 [performance.md](performance.md)。
+- 目前無未驗證的資料層阻斷項目；全市場收盤資料的本機儲存架構待寫 IndexedDB ADR（見 [roadmap.md](../roadmap.md)）。

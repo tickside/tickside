@@ -5,7 +5,7 @@
   - 其餘細節由 agent 決定，標為 provisional。
 - **日期**：2026-12-04
 - 取代 [ADR 0009](0009-background-alerts.md) 的「提醒語意」與「儲存」兩節；排程、badge、通知點擊仍以 0009 為準。
-- 尚未實作的部分（K 線條件、組合條件介面、籌碼與事件、盤後評估）在 [plans/alerts-v2.md](../plans/alerts-v2.md)。
+- 報價類、K 線類、組合條件（AND）與盤後籌碼條件均已實作；剩餘事件條件與集保週變化見 [roadmap.md](../roadmap.md)。
 
 ## 背景
 

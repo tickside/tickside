@@ -1,6 +1,6 @@
 # ADR 0019：公司歷史（營收、EPS、股利、行事曆、河流）只用 Yahoo
 
-- **狀態**：provisional（agent 決定，2026-12-09 規劃、2026-12-10 實作，見 [plans/deepening-2.md](../plans/deepening-2.md)）
+- **狀態**：provisional（agent 決定，2026-12-10 實作）
 
 ## 背景
 

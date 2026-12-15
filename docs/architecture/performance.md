@@ -1,189 +1,80 @@
 # 效能
 
-popup 每次點開都會重新建立整個頁面。這和一般網頁不同，**冷啟動速度就是使用者體感**。本文列出預算、規則與量測方式。
+popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用者體感**。本文記錄效能預算、按需原則、查詢快取策略與開發模式注意事項。
 
 ## 預算
 
-| 項目 | 預算 | 現況（2026-12-03） | 如何檢查 |
+| 項目 | 預算 | 現況 | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入的 JS + CSS（gzip） | ≤ 150 KB（防呆門檻） | 86.1 KB（2026-12-04） | `pnpm check:bundle`，已包含在 `verify` |
-| 開啟到 networkidle（headless、本機） | 觀察值，尚未設門檻 | 約 700 ms，含一次台股報價請求 | `pnpm smoke` 的輸出 |
-| 首次載入 bundle 的組成 | — | Vue 執行時期、TanStack Query、tailwind-merge、reka-ui（基礎元件）最大 | `pnpm analyze`，報告在 `.output/analyze.html` |
+| popup / side panel 首次載入 JS + CSS（gzip） | ≤ 150 KB（防呆門檻） | 見最近一次 `pnpm check:bundle` 輸出（2026-12-04 為 86.1 KB） | `pnpm check:bundle`（含在 `verify`） |
+| 開啟到 networkidle（headless、本機） | 觀察值，未設硬門檻 | 約 700 ms（含一次台股報價請求） | `pnpm smoke` |
+| 首次載入 bundle 組成 | — | Vue、TanStack Query、tailwind-merge、reka-ui 基礎元件為主 | `pnpm analyze`（`.output/analyze.html`） |
 
-- 超過預算時，優先把新程式碼改成延遲載入。
-- 真的要調高預算，要在本表寫下理由。
-- **2026-12-04 使用者裁決**：首次載入不必卡在一個緊的上限，實際使用沒有感到卡頓，重點是持續延遲載入。所以門檻從 90 KB 放寬到 150 KB，改為**防呆用途**：用來攔下誤把大型套件（例如圖表庫，約 55 KB）打進首頁 chunk 的情況，而不是逐 KB 斤斤計較的目標。
+- **2026-12-04 使用者裁決**：首次載入以 150 KB 作為**防呆門檻**（防止誤將圖表庫等大型套件打進首屏），不逐 KB 斤斤計較，重點是持續延遲載入。
 
-## 按需取得、按需計算
+## 按需原則與首次載入
 
-產品原則是：**沒有使用的功能，不產生任何執行成本**（見 [vision.md](../vision.md)「設計原則」）。
+產品硬性要求：**沒有使用的功能不產生執行成本**（[vision.md](../vision.md)）——不抓資料、不計算、不載入程式碼。
 
-- **不抓資料**：功能或欄位沒有啟用時，對應的 query 不啟動（`enabled: false`，或根本不呼叫 `useXxx()`）。
-- **不計算**：衍生計算只對畫面上看得到的列、啟用的欄位與指標執行。
-- **不載入程式碼**：進階功能用延遲載入的 chunk。
-- 自選清單的「欄位登錄表」與「指標登錄表」會把這三點變成結構上的保證，見 [overview.md](overview.md)「按需取得、按需計算」。
-- **全市場計算**：能用一個請求拿到全市場結果的，就不逐檔抓。例如站上均線家數用 Yahoo 選股器的家數（6 個請求，見下方），不抓約 2,000 檔的日 K。要分市場、自訂均線或回補歷史時，才改抓證交所與櫃買的全市場收盤（每天 2 個請求，[market-wide-frontier.md](../research/market-wide-frontier.md) §5.2）。
+- **首屏以外一律延遲載入**：詳情頁、K 線圖（lightweight-charts ~55 KB gzip）、設定頁、帳務（庫存／已實現分拆）、群組管理、類股與排行、搜尋 Combobox、分組名稱（201 組約 2 KB gzip）、自選整組漲跌等，全部拆獨立 chunk。
+- **開啟先顯示快取**（`queries/persistence.ts`）：mount 前還原上次資料並保留原 `updatedAt`，由正常輪詢接續更新；資料更新後 2 秒合併寫入，頁面隱藏時立即寫入。
+  - 持久化的 query 改動資料形狀時，**必須調高該 query key 版本號或 `CACHE_VERSION`**，避免舊形狀直接進 `select`／元件。
+  - `PERSISTED` 涵蓋：`quotes`、`candles`、`extras`、`ma-breadth`、`concept-ranking`、`notices`（24h）；`directory`、`technical`、`company`（12h）；`calendars`（7d）。大型整表（本益比／除權息全市場表、籌碼歷史、CMoney 整頁）不進 `query-cache` 快照，避免每次報價更新整份重寫。
+- **不下載網路字型**：只用系統字型，避免公司網路擋 CDN。
+- **依賴體積控管**：驗證用 `zod/mini`，引入大型套件前先跑 `pnpm analyze`。
 
-## 首次載入
+## 網路、輪詢與快取總覽
 
-- **首屏以外的東西一律延遲載入。** 用 `defineAsyncComponent` 或動態 `import()`，例如：
-  - 個股詳情頁
-  - K 線圖：lightweight-charts v5 本身約 55 KB gzip，一定要延遲載入（在詳情頁的 `IntradayPanel`、`TechnicalPanel` chunk 裡，標題與下半區會先出現）
-  - 設定頁
-- 擴充功能的延遲載入 chunk 是從本機讀取，沒有網路成本，主要成本是解析與執行。
-- **先顯示快取。** popup 開啟時立即顯示上次的資料，再由正常輪詢更新（`queries/persistence.ts`）。
-  - 還原的資料不會經過 `queryFn`。持久化的 query 改了資料形狀時，query key 也要跟著改（例如加上版本號，`['directory', 'tw', 2]`），否則舊形狀會直接進到 `select` 和元件。
-  - 哪些 query 會保存，由 key 的第一段決定：`quotes`、`candles`、`extras`（自選的盤中統計）、`ma-breadth`（站上均線家數）、`concept-ranking`（概念的強弱排行）最多 24 小時，`directory`、`technical`、`company`（基本分頁的公司歷史）12 小時，`calendars` 7 天。新增需要保存的 query 時，加進 `PERSISTED`。
-- **詳情頁的盤中統計與評價**（`queries/fundamentals.ts`）：均價、內外盤、昨量、委買委賣、漲跌家數等每 15 秒（只在盤中），同一個請求；本益比與除權息是整個市場一張表（每張 110–150 KB），只有打開「基本」分頁時才抓（`FundamentalsZone.vue`），同一個頁面 6 小時內不重抓。這兩張表**不寫入**開啟時的快照：快照每次報價更新都會整份重寫，放進去會讓寫入量加倍。
-- **詳情頁的公司歷史**（基本〔評價〕的本益比河流、〔營收〕〔獲利〕〔股利〕〔配息〕〔公司〕，`queries/company-history.ts` 的 `companyKeys`，ADR 0019）：每個子分頁只抓自己的那一部分，各一個 Yahoo 請求（原始回應 5–30 KB），不輪詢，`staleTime` 12 小時。持久化（key `['company', 1, 部分, id]`，形狀改了要加版本），所以 popup 12 小時內再打開同一檔不必再發請求。快照只帶最近用過的（沒有觀察者的 query 5 分鐘後被回收），解析後每部分約 2.5–15 KB（2330 的股利 59 次發放約 15 KB，已量測 2026-12-10）。股利的 key 另帶台北日期：core 依抓取當天判斷「已公告、還沒除息」，跨日要重抓，否則除息日當天看不到填息進度。
-- **排行與類股**：只有切到該區塊才抓，離開就停止（ADR 0008）。排行一次 30 名、盤中每 30 秒；法人排行一天一次（1 小時內不重抓）。類股一個請求查完同一市場的所有類股指數，盤中每 15 秒；成分股每 30 檔一個請求，盤中每 30 秒。概念、集團、電子產業的清單是 core 的常數，列出來不發請求（看「集團」「電子產業」時 0 個請求，2026-12-11 在 dev 瀏覽器看過請求紀錄）；「概念」是全部 101 組的排行（`queries/concept-ranking.ts`）：每輪 41 個 Yahoo 請求、約 15 秒，core 一次只排 4 個進佇列讓報價插隊；盤中每 3 分鐘、只在看得見時，收盤後抓到收盤後的那一輪就不再抓；持久化 24 小時（約 6 KB），popup 再打開先顯示上次的排行與時間。第一次打開、排行還沒到時，另抓一個 `categoryRanks`（今日最強 5 個）先列出來，排行到了就停。「族群」（CMoney，選用權限）：一個約 1 MB 的頁面加一個 Yahoo 日 K 請求，解析後存在 `chrome.storage.local` 的 `cmoney-groups`（約 70 KB，不放進 query 快照）；存下的數字已是最近一個收盤的就不再抓（盤中 CMoney 仍是前一日），否則最多每 30 分鐘重抓一次（`cmoneyRefetchDue`）。CMoney 族群的成分股頁用一般的報價請求（每 50 檔一個），但盤中只每 30 秒輪詢（`useQuotes` 的 `pollMs`；最大的組約 170 檔，5 秒一次會佔去 Yahoo 額度的三分之一）。打開一組才抓它的成分（上市櫃合併，每 30 檔一個請求，盤中每 30 秒）。除了概念的排行，都不持久化。不為了排出 101 組的強弱去抓每一組的成分。
-- **公司資料、ETF 資料卡、持有個股的 ETF**（`queries/company-profile.ts`、`company-history.ts` 的 `useEtfProfile`、`useEtfHolders`，data-sources §13.1、§16）：同公司歷史，各一個 Yahoo 請求（約 4 KB、5 KB、2330 約 9 KB），不輪詢，`staleTime` 12 小時、持久化（key `['company', 1, 'profile' | 'etf' | 'etf-holders', id]`）。公司資料在基本〔公司〕或個股的報價統計（市值、週轉率要股數）看得見時抓，兩處共用同一個 query；ETF 資料卡在〔概況〕〔成分〕共用；持有的 ETF 在〔公司〕。ETF 不抓公司資料（沒有股數），也不再抓本益比表（表裡沒有 ETF）。
-- **新高、新低家數**（加權、櫃買的「漲跌家數」，`queries/high-low.ts`）：Yahoo 選股器 4 個請求（各約 1 KB），只在這個分頁看得見時抓；上市、上櫃任一在交易時段時每 5 分鐘重抓（Yahoo 各條件約十幾分鐘才更新一次），`staleTime` 5 分鐘、不持久化（盤中會變，舊的數字會被讀成現在的）。加權與櫃買共用同一個 key。
-- **站上均線家數**（同上，`queries/ma-breadth.ts`）：Yahoo 選股器 6 個請求（每條均線的站上與跌破，各約 1 KB），只在這個分頁看得見時抓，**不輪詢**：比的是前一個交易日的收盤，盤中不會變。見下方「網路與輪詢」的頻率表。
-  - 抓到的數字存成那個收盤日的快照（`platform/user-data/ma-breadth-storage.ts`，`chrome.storage.local` 一個鍵 `ma-breadth-history`，每天約 100 bytes，最多 400 個資料日，約 40 KB）。錯的日期一存就改不掉，所以：
-    - **只存 core 標為 `dateConfirmed` 的**：交易日 09:00–14:30 抓到（core 的 `MA_DATE_VERIFIED`，依抓取時刻，不看 Yahoo 的結果時間），而且有休市表。收盤後約 15:00 到 22:00 Yahoo 逐台換成當天的收盤、結果時間卻不變（data-sources §17）；其他時候的數字照樣顯示，標題列寫「推定」，但不存。
-    - **同一個日期已經存過就不覆寫（先寫入者為準）**：同一刻 Yahoo 不同伺服器的家數也可能差約 1%，鎖住第一筆讓紀錄不會跳動。
-    - popup 與側欄用 Web Lock（`platform/exclusive.ts` 的 `takeTurn`）輪流讀寫，同一天只存一次。
-  - 不在背景定期抓（沒有打開的功能不產生成本），所以歷史只有打開過的日子；畫面把中間沒有紀錄的交易日標成缺口。
-- **詳情頁的所屬概念**（基本〔公司〕）：只有〔公司〕看得見時抓一個 Yahoo `categoryRanks;symbol=`（約 1 KB），盤中每 60 秒（數字與「最強的 5 個」是哪幾個會在盤中變），收盤後只在掛載時抓；`staleTime` 60 秒、不持久化（舊的排行會被讀成今天的）。ETF、美股沒有〔公司〕，不抓。
-- **搜尋的分組名稱**：201 個名稱是獨立 chunk（`stock-groups-*.js`，約 2 KB gzip），搜尋框第一次聚焦時才載入，不在首次載入。
-- **自選群組的整組漲跌**：用清單已有的報價計算，不發請求；元件是延遲載入的 chunk（放在首次載入會多約 1.4 KB gzip，2026-12-11 量測）。
-- **背景**：每 30 秒醒來一次；只抓「有未觸發提醒的商品」加上 badge 的三個指數，而且只限正在交易的市場。開盤前的集合競價（台股 08:30–09:00、期貨開盤前 15 分鐘，`MARKETS` 的 `preOpenAuction`）照樣抓報價給 badge，但不判斷提醒、不記樣本：那時的價格是試撮價，不是成交（2026-12-10 00632R 在 08:30 以 −9.40% 觸發跌幅提醒）。例外是選了「含盤前、盤後與夜間」的美股提醒：美股延長時段開著、而且有 Nasdaq 權限時，也抓這些美股（Yahoo 一個請求加 Nasdaq 每 20 檔一個請求，ADR 0016）；沒有權限連 Yahoo 都不抓。夜間與假日（且已經顯示過 badge）時只讀一次 storage 就結束。
-  - 有 K 線條件的提醒時，另外為它的商品抓日 K 或 5 分 K：每檔每個交易日一次（每 50 檔一個請求；只在該市場可報價的時段），失敗時 10 分鐘後再試，報價暫缺時不重抓，結果存在 `storage.local` 的 `alert-history`（每檔日 K 約 7 KB）。沒有這類提醒時不讀、不抓；最後一個刪掉後清除。
-  - 有籌碼條件的提醒時，每 20 分鐘（任何時段）做一次盤後檢查：每檔每種資料一個 Yahoo 請求，同一天的資料只抓一次；公布前只用一檔探測（每種資料每 20 分鐘 1 個請求），見 [plans/alerts-v2.md](../plans/alerts-v2.md)「D 的實作」。
-- **詳情頁的分頁**：上下兩區各只掛載選中的分頁（ADR 0017），放大時另一區卸載，所以新聞、評價、K 線只有打開該分頁時才抓；新聞 10 分鐘內不重抓。
-- **籌碼分頁**（`queries/chips.ts`、`queries/market-chips.ts`）：分頁的程式是獨立 chunk（`chips/ChipsZone.vue`），詳情頁只用 `layout.ts` 判斷要不要顯示這個分頁，不會把資料來源打進詳情頁的 chunk。分頁內再分子分頁，**只有選中的子分頁會掛載並抓資料**。切走再切回同一個分頁時用快取，不會再發請求（各 query 的 `staleTime` 不短於它的輪詢間隔；2026-12-09 實測：籌碼、新聞、基本切回時 0 個請求）。
-  - 個股：法人與資券各一個 Yahoo 請求（21 個交易日，夠算 20 日合計）；集保另一個 query，見下方「大型資料」；主力是一個 Yahoo `brokerTrades` 請求（30 個交易日），集中度的分母（每日成交量）用日 K：以技術分頁同一個 query key 取（`candleKeys.list('d', [id])`，也會被持久化），一分鐘內抓過就直接用，否則抓一次；取不到時只有集中度變成「—」，分點照常顯示。
-  - 大盤（加權、台指期近月）：現貨是證交所法人金額一個小請求。期貨是期交所下載端點的一年台指期法人（一個 POST，約 750 列 CSV，query 只留每天三個淨額與摘要），期現價差用頁面原本就在輪詢的報價，只多一個商品的報價請求。選擇權是三個 query：法人買賣權（一個 POST，約 54 個日曆日）、Put/Call 比（下載端點，見下方）、未平倉結構（`optDataDown` 一天約 600 KB；還沒公布時先查到只有表頭的空回應，再往前一天）。
-  - 櫃買指數：櫃買法人金額一個小請求。
-  - **大盤法人的歷史**（現貨子分頁與櫃買指數的「買賣超歷史」）：一期一個請求，證交所、櫃買各自每 10 秒 4 個，所以第一段只給 10 日、8 週或 12 個月（冷快取約 20–30 秒），「載入更早」每次再一段。載入時頁尾寫出進度與原因，日資料另提示「看長期改用週、月較快」。最新一日沿用上方表格那個請求的結果（`setQueryData`），不重抓；它定案時（盤中顯示的前一日）也一併存起來。
-    - 每一期的 query 由 `queries/institutional-history.ts` 的 `reportQueryOptions` 建立：
-      - 期間已結束時先讀 `platform/user-data/institutional-reports-storage.ts`，有就不發請求。
-      - 抓到的報表經 core 的 `isFinalReport` 判定定案才存：日是今天以前；週、月要結束而且合計涵蓋到最後一個交易日，或結束超過 7 天（core 的 `isSettledPeriod`）。
-      - `null`（查不到）一律不存；但期間結束超過 7 天後也視為不再改變（`staleTime` Infinity、不輪詢），所以過去年份的平日休市日、整週休市的農曆年週只在這個頁面查一次，不會每 30 分鐘重查。
-      - 其餘（本期、還沒補齊的週月、最近查不到的期間）照盤後資料 30 分鐘重抓。
-    - core 對已結束卻查不到的週，會用同一週的下一個工作日重查（證交所的休市表只有 2021 年以後，更早的週一假日週要靠重查）；一個這樣的週最多 5 個請求，結束超過 7 天後不再重查。
-    - 儲存：`chrome.storage.local`，依市場、期間、年份分桶，鍵如 `insti-reports:twse:d:2025`；一日約 490 bytes，一年日資料約 120 KB，證交所日資料全部（2004 年起）約 2.7 MB。存入延後 1 秒合併成一次寫入，頁面隱藏（`visibilitychange`、`pagehide`）時立刻寫。不放進 `query-cache` 快照：快照每次報價更新都整份重寫。
-    - popup 與側欄各自在記憶體裡持有分桶。寫入前會重新讀一次該分桶、把對方存的期間併進來再寫，所以開著的側欄不會蓋掉 popup 這段時間存的期間；只剩兩邊在同一瞬間寫同一分桶時的競爭，輸的一方那幾期下次重抓。
-  - **Put/Call 比**：期交所 `dlPcRatioDown`，比 OpenAPI 新（16:30 已有當天）。頁是從 TXO 第一天（2001-12-24）起算、固定的 60 天區塊（兩個請求，30 天一個），最新一頁是最後一個區塊起點到今天（`putCallPages`）。
-    - 最新一頁的 query key 另外標成 live，30 分鐘重抓；日期跨過區塊邊界時，它變成較舊的頁、換成新的 key 再完整抓一次，不會缺最後一天。較舊的頁 key 不變、不重抓。
-    - 第一段：最新一頁已有 30 天以上就只抓它（1–2 個請求），否則連前一頁（約 1–3 個月、最多 3 個請求）；之後每次一頁。請求很便宜，所以不另外持久化。
-    - 和未平倉結構（約 600 KB）共用期交所的限流，第一次打開可能要十幾秒；載入時骨架下方與頁尾寫出還有幾段與原因。
-  - 「今天」用每分鐘更新的時鐘（`useNow`），側欄跨過午夜開著時，本週、本月與 Put/Call 的最新一頁會跟著換日。
-  - 都是盤後資料：分頁開著時 30 分鐘重抓一次，`staleTime` 也是 30 分鐘；選擇權未平倉結構因為每次約 600 KB，改成 60 分鐘。都不寫入開啟時的快照，query 只保留畫面要的摘要（原始 CSV 在 queryFn 裡解析完就丟）。
-  - 期交所下載端點（`www.taifex.com.tw`）是另一個主機，有自己的限流器（每 3 秒 2 個請求）；期貨與選擇權子分頁同時有兩到三個請求，可能要排隊一下。
-- **詳情頁的 52 週高低**（台股個股與指數）：只在完整的報價統計看得見時（放大的「報價」，或夠高的半區）抓一次日 K（`QuoteBlock.vue` 的 `useDailyReferences`，單檔、縮減成約 25 個數字，30 分鐘內不重抓、不輪詢、和自選一樣持久化）；popup 第一眼不抓。期貨詳情在「價差」分頁看得見時，頁面的報價請求加入「價差」要比的商品（`spreadPeersOf`）：另一個月份併進同一個請求，加權多一個台股組的請求（台股收盤後只抓一次）。
-- **詳情頁的明細與分價**（`queries/trade-detail.ts`，data-sources §15）：只在該分頁看得見時掛載，各一個 Yahoo 請求（走 Yahoo 的限流器），台股可報價時才輪詢：明細的第一頁每 5 秒（來源本來就是 5 秒一列），當日分價每 10 秒、近一季每 60 秒；收盤後只在掛載時抓一次。往回翻的明細每按一次一個請求，不輪詢、不快取。都不持久化（是即時資料，舊的快照會被當成現在）。來源程式在 popup 與 side panel 是獨立 chunk（`trade-detail-format-*.js`），不在首次載入。[已驗證 2026-12-11 盤中，dev 瀏覽器] 兩個分頁同時開著時，請求間隔約 5.3 秒與 10.3 秒。明細沒有虛擬化：使用者一直往回載入到全天約 3,000 列時才會有上千個 DOM 列，等量到有感再做。
-- **詳情頁的零股與 ETF 淨值**（`queries/odd-lot.ts`、`queries/etf-nav.ts`）：零股只在「零股」分頁看得見時掛載（台股個股與 ETF，不含權證，見 core `hasOddLots`）；淨值在基本〔概況〕，或 ETF 的報價統計（折溢價）看得見時（代號 `00` 開頭的上市櫃商品），都不持久化。
-  - 盤中零股：MIS `getOddInfo.jsp` 一個請求，台股可報價時每 30 秒（撮合約每分鐘一次，輪詢是它的一半）。
-  - 盤後零股：MIS `getStockInfo.jsp` 一個請求，每個「時段」抓一次：query key 帶 `auctionPlan` 的 `slot`，交易日 14:31 換成新的 slot，所以開著的頁面會在撮合後自動抓一次；14:31–15:30 來源還是前一天的結果時每分鐘再問一次，拿到今天的就停（間隔是反應式的值，不是函式）。其他時候 30 分鐘內不重抓。
-  - ETF 淨值：MIS `all_etf.txt`（約 65 KB，含全部 ETF）一個請求，台股可報價時每 30 秒。整份檔案一個 query（`['etf-nav']`），各 ETF 用 `select` 取出自己的一列，換一檔 ETF 不會重抓。
-- **美股延長時段價格**（`queries/extended-quotes.ts`，ADR 0016）：只有呼叫 `useQuotes(ids, { extended: true })` 的畫面、有 Nasdaq 權限、有美股（不含指數）時才抓。正規時段以外打開時抓一次，延長時段進行中每 30 秒；正規時段不抓。Nasdaq 的程式碼在 popup 與 side panel 是獨立 chunk，第一次使用才載入（background 是單一檔案，仍內含）。
-- **自選清單的盤中欄位**（均價、外盤比、昨量、今/昨量）：只有選到「盤中」檢視或自訂了這些欄位時才抓（`DataNeed` 的 `extras`）。整個群組一個 query（`useQuoteExtrasList`），core 每 50 檔拆一個 Yahoo 請求；任一商品的市場可報價時每 15 秒更新，否則不輪詢。持久化（key `['extras', 1, …]`，`QuoteExtras` 改形狀時加版本），所以打開 popup 先顯示上次的值。
-- **自選清單的技術欄位**（距月線、5 日、52 週）：只有選到「技術」檢視或自訂了這些欄位時才抓日 K。日 K 一抓到就縮減成每檔約 25 個數字（`compute/technical.ts` 的 `dailyReference`），快取 30 分鐘、不輪詢；畫面上的數值由即時報價即時重算，所以不必反覆抓歷史資料。
-  - 資料更新後 2 秒寫入一次，頁面隱藏時立即寫入；mount 前先還原，並保留原本的 `updatedAt`，所以過期的資料會先顯示、再立刻重抓。
-  - 被保存的資料形狀改變時，要調高 `CACHE_VERSION`，舊快照就會被忽略。
-  - 實測（2026-12-04）：斷網狀態下第二次開啟 popup，約 100 ms 就顯示完整清單與走勢。
-- **資料狀態**：footer 顯示報價最後更新時間；任一報價來源失敗時，改成警告色的「連線失敗，顯示 HH:mm:ss 的資料」（`queries/status.ts`）。
-- **不在執行時下載字型。** 只用系統字型（`styles/main.css` 的 `--font-sans`）。盯盤從 jsDelivr 載入思源黑體，在公司網路擋 CDN 時會出問題。
-- 依賴套件要算 gzip 成本：
-  - zod 用 `zod/mini`，原本整包 76 KB，改用後首次載入從 224 KB 降到 159 KB（未壓縮）。
-  - 搜尋框的 reka Combobox 與 floating-ui 拆成延遲載入的 chunk，首次載入因此從 99.9 KB 降到 68.4 KB（gzip）。
-  - 證券清單（上游合計約 680 KB）只在第一次輸入搜尋、或打開群組管理的商品頁與貼上代號頁時才抓（持久化 12 小時，通常已在快取）。群組管理不取報價、不輪詢。
-  - 引入大型套件前先跑 `pnpm analyze` 確認影響。
+### 硬規則
 
-## 網路與輪詢
+- **只在可能變動時輪詢**：由 `domain/market.ts` 的 `isQuoteWindow` 分市場判斷。一律用 `queries/poll.ts` 的 `usePollWhileOpen`（每分鐘重算的反應式值，**不可寫成函式**——TanStack Query 在休市回傳 `false` 後不會在開盤時自動重算函式型 `refetchInterval`）。
+- **合併請求與共用限流**：同畫面同來源代號批次查詢；同一主機共用限流器，頁面透過 `localStorage` 跨 popup／side panel 共享額度（MIS 5 秒 4 次、Yahoo 5 秒 12 次、期交所 3 秒 2 次、證交所／櫃買 10 秒 4 次、集保查詢 3 秒 1 次）。
+- **`staleTime` 至少等於輪詢間隔**，避免 HMR 或反覆切換分頁重發請求。
+- **雙開取捨**：popup 與 side panel 同時開著時各自輪詢，超量由限流器排隊（[ADR 0005](../decisions/0005-polling-in-pages.md)）。
 
-- **只在可能變動時輪詢。** 依各市場的時段加上延伸時間判斷（`domain/market.ts` 的 `isQuoteWindow`）；不在時段內就停止，只顯示最後的資料。台股、期貨、美股分開判斷，所以晚上只有期貨與美股會輪詢。
-  - 依時段開關的輪詢一律用 `queries/poll.ts` 的 `usePollWhileOpen`：它是每分鐘重算的反應式值，不是函式。TanStack 只在抓完一次或 options 改變時才重算函式型的 `refetchInterval`，休市時回傳的 `false` 不會在開盤時自己變回來（已驗證：讀 query-core 5.108 原始碼，並由 `poll.test.ts` 重現）。
-  - 例外：美股延長時段的 Nasdaq 輪詢（`queries/extended-quotes.ts`）條件是「在延長時段、而且不在正規時段」，自己用同樣的每分鐘反應式值算；分鐘 tick 可能晚於開盤，所以 queryFn 送出前再看一次時鐘。
-- **合併請求。** 一個畫面所需的所有代號合併成一個請求，用 query key 去重。
-- **共用限流。** 同一主機的請求走同一個限流器；popup 與 side panel 共用同一份額度。
-- **頻率分級**：
+### 各類資料策略速查
 
-| 資料 | 頻率 |
-|---|---|
-| 報價、五檔 | 5 秒 |
-| 分時走勢 | 60 秒 |
-| 日 K | 盤中 60 秒更新最後一根，其餘快取一天 |
-| 法人、融資券、主力、期貨與選擇權法人、Put/Call 比 | 盤後資料；只在籌碼的該子分頁開著時抓，30 分鐘重抓一次 |
-| 選擇權未平倉結構（約 600 KB） | 只在選擇權子分頁開著時抓，60 分鐘重抓一次 |
-| 集保 | 每週；每個代號存一份切片，新的一週可能出現前不重抓 |
-| 站上均線家數（6 個請求，共約 6 KB） | 只在「漲跌家數」看得見時抓，不輪詢。query key 帶台北日期（`['ma-breadth', 1, 日期]`，每分鐘的時鐘），開著的頁面跨過午夜時換 key、重抓一次；`staleTime` 30 分鐘，同一天裡再掛載也只在 30 分鐘後重抓。持久化 24 小時，popup 當天再打開不必重抓。queryFn 先取得證交所今年與去年的休市表（`calendars` 的 query，有快取就不發請求；去年的給一月初與較舊的缺口用，取不到不影響）才抓：日期是結果時間的前一個交易日，長週末會影響它；今年的休市表取不到時照樣顯示、標成推定，不存快照 |
-| 注意、處置、注意累計名單（6 個請求，共約 52 KB） | 自選、詳情、置頂、市場清單、搜尋結果任一畫面上有台股證券才抓，各畫面共用同一份（key 不含代號）；query key 帶日期與「公布時刻前／後」（`PUBLISHED_BY.notices`），一天抓兩次。交易日公布時刻後，兩個市場都看到當天公告、而且兩份注意累計名單的日期都是當天之前，每 30 分鐘重抓（某所當天完全沒公告、或櫃買的注意累計名單是空的而沒有日期時，會抓到午夜）；休市日不重抓；某個市場或某份注意累計名單失敗時 5 分鐘後重抓。core 在第一次用到時才載入。持久化 24 小時（key `['notices', 3, …]`：加了注意累計與各份名單的日期後形狀改變） |
-| 帳務（庫存與已實現，[ADR 0020](../decisions/0020-holdings.md)） | 只在「帳務」區塊或單檔頁開著時讀 `holdings`。〔庫存〕輪詢報價，只含持有中的部位（5 秒，這個畫面的代號合成一個請求）；除權息資料一檔一個 Yahoo 請求（`useDividendHistories`，和詳情頁〔股利〕同一個 key，12 小時新鮮、持久化），只抓持有中的部位與去年以來有交易的部位（只看交易像是結清、其實配股留下零股的部位）。〔已實現〕是獨立 chunk，打開才載入，抓全部持股（含很久以前結清的）的除權息資料，不抓報價；名稱用本機的商品清單。交易輸入頁只輪詢那一檔（新增時，用來帶入現價） |
+| 資料 | 觸發條件 | 輪詢頻率（交易時段） | `staleTime` / 持久化 |
+|---|---|---|---|
+| 報價、五檔 | 畫面可見 | 5 秒（CMoney 族群成分頁 30 秒） | 5 秒 / 持久化 24h |
+| 分時走勢（1m） | 勾選走勢欄或詳情走勢 | 60 秒；開盤前 5 分鐘無首根時每 15 秒追趕 | 60 秒 / 持久化 24h |
+| 自選盤中統計（`extras`） | 選盤中檢視或自訂欄位 | 15 秒（每 50 檔一批） | 15 秒 / 持久化 24h |
+| 自選技術參考（日 K 縮減 ~25 數） | 選技術檢視或自訂欄位 | 不輪詢（即時報價重算） | 30 分 / 持久化 12h |
+| 詳情分價／5 秒明細 | 該分頁可見 | 當日分價 10 秒、近一季 60 秒、明細第一頁 5 秒（往回翻不快取） | 同輪詢 / 不持久化 |
+| 零股／ETF 淨值 | 零股分頁或 ETF 概況／折溢價 | 盤中零股與淨值 30 秒；盤後零股 14:31–15:30 每分直到有結果 | 30 秒 / 不持久化 |
+| 美股延長時段（Nasdaq） | 選用 `extended: true` 且有權限 | 延長時段 30 秒（正規時段不抓） | 30 秒 / 獨立 chunk |
+| 排行／類股／概念排行 | 切到該區塊可見 | 類股指數 15 秒、排行與成分 30 秒、概念 101 組 3 分（41 請求分批排隊） | 同輪詢 / 概念排行持久化 24h |
+| CMoney 族群 | 切到族群且有權限 | 未拿最新收盤時最多 30 分重抓 | 獨立存 `cmoney-groups`（~70 KB） |
+| 公司歷史／ETF 資料卡／本益比表 | 對應基本子分頁或報價統計可見 | 不輪詢（股利 key 帶台北日期） | 12h（本益比表 6h）/ 公司歷史持久化 |
+| 注意／處置／注意累計名單 | 畫面有台股證券（各頁共用一份） | 公布時刻後至雙所皆更新前每 30 分（失敗 5 分重試） | 依日期與時段 / 持久化 24h |
+| 新高新低／站上均線家數 | 漲跌家數分頁可見 | 新高新低 5 分；站上均線不輪詢（每日快照限 `dateConfirmed`） | 5 分／30 分 / 均線存 `ma-breadth-history` |
+| 籌碼（法人、資券、主力、期權、P/C） | 該籌碼子分頁可見 | 30 分（TXO 未平倉 ~600 KB 為 60 分） | 30／60 分 / 定案歷史存分桶 |
+| 集保（CSV＋歷史分級） | 集保子分頁可見（完整分級需授權） | 不輪詢（CSV 6 天內用切片；完整分級逐週按需查） | 切片存 `holders-cache`、週別存 `tdcc-weeks:*` |
+| 帳務（庫存／已實現） | 帳務區塊或單檔頁可見 | 庫存報價 5 秒；已實現不輪詢報價；股利沿用公司歷史 key | 除權息 12h 持久化 |
+| 背景 tick（service worker） | 每 30 秒 `chrome.alarms` | 只抓未觸發提醒與 badge 指數（開盤前試撮不觸發提醒）；K 線提醒每日一次；籌碼提醒每 20 分探測一檔 | K 線快取於 `alert-history`（~7 KB／檔） |
 
-- popup 與 side panel 同時開著時，會各自輪詢一次，請求數變成兩倍，限流器會擋住超量。取捨見 [ADR 0005](../decisions/0005-polling-in-pages.md)。
+## 渲染與 K 線圖
 
-## 渲染
+- **長清單虛擬化**：超過約 50 列且量測有感時使用 `@tanstack/vue-virtual`（明細載滿全天 ~3,000 列等項目目前延後至有感再做）。
+- **避免深層 reactive**：K 棒與分時陣列用 `shallowRef` 或直接交給圖表；圖表實例用 `markRaw`，元件 unmount 時必須呼叫 `chart.remove()` 防止 popup 反覆開關累積記憶體。
+- **動畫與迷你走勢**：價格閃爍走 CSS animation；清單迷你走勢用純 SVG `polyline` 搭配 `downsampleMinMax` 降到 80 點內，不逐列建圖表實例。
+- **分時圖即時更新**：兩次 1m 重抓間用每 5 秒報價推最後一根（`compute/live-bars.ts`）；目前 ~270 點整批 `setData`，若量測出瓶頸再改 `series.update`。
 
-- **長清單要虛擬化。** 超過約 50 列就用 `@tanstack/vue-virtual`，只渲染看得到的列。
-- **大型陣列不要深層 reactive。**
-  - K 棒、分時資料用 `shallowRef`，或直接交給圖表，不要放進 `reactive()`。
-  - TanStack Query 的 `structuralSharing` 會深度比較資料。對幾千筆的 K 線陣列可以關掉，改用整份替換。
-- **價格閃爍提示**用 CSS animation，以 class 觸發，不要用 JS 計時器逐格修改樣式。
-- **清單中的迷你走勢**用 SVG `polyline`（`ui/sparkline`），點數先用 `compute/series.ts` 的 `downsampleMinMax` 降到 80 點以內。**不要每一列建立一個圖表實例。**
-- 所有自選的 1 分 K 合併成一個 Yahoo 請求，每 60 秒更新，只在勾選「走勢」欄時才啟動。
-- 開盤追趕（`queries/candles.ts` 的 `awaitingFirstBar`，1 分 K 都適用）：一盤開始後的前 5 分鐘內，只要有一檔還沒有這一盤的 K 棒，就改成每 15 秒抓一次，拿到後回到 60 秒。原因：報價開盤就有成交，但 Yahoo 的第一根分 K 要等那一分鐘結束才出現，60 秒輪詢可能再錯過將近一分鐘，走勢會空白約 2 分鐘（台指期夜盤 15:02，使用者回報 2026-12-11）。最多多出約 16 個請求／盤；沒有成交的冷門股最多也只讓這一批快抓 5 分鐘。
-- 欄位選單（reka DropdownMenu）與搜尋框一樣是延遲載入的 chunk。
+## 大型資料與儲存配額
 
-## K 線圖
+- 大型檔案（TDCC 2.4 MB CSV、全市場 OpenAPI 表）**不在首屏路徑抓取**，解析後僅保留單檔切片或精簡摘要，原始文字用完即丟。
+- 歷史資料（大盤法人 `insti-reports:*`、集保週別 `tdcc-weeks:*`）走 `bucket-store.ts` 分桶存入 `chrome.storage.local`（1 秒合併寫入，寫前重讀合併以降低 popup／側欄互蓋）；跨頁共享寫入以 Web Lock（`takeTurn`）序列化。
+- `chrome.storage.local` 預設上限 **10 MB**（2026-12-11 實測使用 ~0.61 MB；證交所日法人全載約 2.7 MB）。未來的全市場收盤歷史預計改用 IndexedDB（配額 ~10 GB，動手前寫 ADR）。
 
-lightweight-charts 用 canvas 繪製，選型理由見 [ADR 0004](../decisions/0004-lightweight-charts.md)。
+## 開發模式（`pnpm dev`）與排錯
 
-- **資料量很小。** Yahoo 每個週期最多約 361 根。畫圖本身不會是瓶頸，瓶頸通常在使用方式。
-- **使用規則：**
-  1. 一個詳情畫面只建立一個 chart 實例。實例用 `markRaw` 包起來，不要讓 Vue 追蹤。
-  2. 第一次載入用 `series.setData()`。資料每分鐘整批重抓、只有數百點時（例如分時圖），整批 `setData` 的成本可以接受。分時圖在兩次重抓之間，用每 5 秒的報價推動最後一根（core `compute/live-bars.ts`，只動價格、不動量），也是整批 `setData`：圖在最後一根之後補了到收盤的空白點來固定時間軸，`series.update` 只能改最後一筆，用不上。[推論，未量測] 每 5 秒重設約 270 點的成本很小；量到有感時，改成不補空白點、用時間軸設定固定範圍，再換成 `update`。
-  3. 元件 unmount 時呼叫 `chart.remove()` 釋放資源，否則 popup 和 side panel 反覆開關會累積記憶體。
-  4. 尺寸用 `autoSize: true`，交給內建的 ResizeObserver 處理。
-- **技術指標**寫成 `domain/` 的純函式，接收 `Candle[]` 回傳數值陣列，時間複雜度 O(n)。
-  - 依 candles 陣列的參考做 memoize。
-  - 只有最後一根變動時，可以只重算最後一個值；等量測出瓶頸再做這個最佳化。
-- 指標量大時（多條均線、多個副圖），先量測再考慮放進 Web Worker。目前資料量下不需要。
-
-## 大型資料
-
-- 適用對象：TDCC 集保 CSV（約 2.4 MB）、證交所與櫃買的 OpenAPI 全市場 JSON（數百 KB）。
-- 處理原則：
-  - **不在 popup 開啟的路徑上抓取或解析。**
-  - 只保留需要的部分，例如單一代號的切片或精簡過的對照表，存進 `chrome.storage.local`；UI 只讀這份小資料。
-  - `chrome.storage.local` 預設上限 10 MB。真的不夠時，再加 `unlimitedStorage` 權限。
-- **集保的做法**（`queries/chips.ts` 的 `loadHolders`）：使用者打開某檔的籌碼分頁時才處理。
-  - 先讀 `platform/user-data/holders-cache-storage.ts` 存的該代號切片（約 1 KB，最多 40 檔，依下載時間淘汰）。
-  - 切片的資料日期加 6 天之前，不可能有更新的一週（假日可能讓週別落在週四），直接使用；之後最多每 12 小時重新下載一次。
-  - 要下載時，整份表留在記憶體 30 分鐘（TanStack Query 的 `tdcc-distribution`），同一個頁面連續看好幾檔只下載一次。
-  - 下載失敗時，用存著的舊一週（日期顯示在畫面上），沒有才顯示錯誤。
-  - 集保的限流是每分鐘 2 次，短時間內看第三檔會等限流。
-  - [已驗證 2026-12-07，curl] 整份約 2.4 MB，本機下載約 1.1 秒；所以第一次看某檔時，集保區塊會比法人、資券晚出現。
-- **集保的歷史週別**（`queries/holder-history.ts`，只在集保子分頁掛載時）：
-  - 千張大戶與持股比例：Yahoo 一個請求兩年（約 20 KB），打開子分頁時只抓最新一頁；最新一頁 12 小時內不重抓，較舊的頁不重抓（`staleTime` Infinity），只在記憶體保留 30 分鐘，不持久化（請求很便宜）。
-  - 完整分級：要選用權限，而且使用者對這一檔按過「載入」（或這台電腦存過這檔的週）才會查。一週一個請求，集保每 3 秒一個（`tdccQueryLimiter`，popup 與側欄共用）；清單以外、週五休市的週要往前多試幾天，整週查無要 5 個請求；確認到集保起點約 12 個請求、35 秒。第一段 12 週（最新一週用 CSV 切片，約 11 個請求、35–40 秒），之後每次 13 週。
-  - 已回答的週存在 `platform/user-data/tdcc-weeks-storage.ts`：每檔一個分桶（`tdcc-weeks:2330`），以週一為鍵，15 級存成欄（約 400 bytes／週，一檔三年約 65 KB），寫入與合併沿用 `bucket-store.ts`（和大盤法人歷史同一套）。查無的週不存（可能是 token 用過）。沒有上限：每一週都是使用者要的、3 秒一個，要接近 10 MB 約需逐檔載完 150 檔三年。
-- 背景排程（`chrome.alarms`）預先抓取目前沒有使用；要做全市場的計算或提醒的盤後籌碼條件時再考慮。
-
-## 開發模式（`pnpm dev`）不要狂發請求
-
-HMR 會反覆重新掛載元件，popup 每次打開也是重新載入。以下機制防止請求暴增：
-
-| 機制 | 效果 |
-|---|---|
-| 報價 query 設定 `staleTime` 等於輪詢間隔（5 秒） | 5 秒內重新掛載會沿用快取，不重發請求 |
-| 限流器的計數存在 `localStorage` | 頁面重新載入後，額度仍然延續：MIS 任意 5 秒最多 4 次，Yahoo 最多 12 次（原本 8 次，台股報價移過來後調高，ADR 0018）。首頁的置頂區與自選清單各分台股與其他兩組，每頁每 5 秒最多 4 個報價請求，兩個頁面就是 8 個，加上盤中統計與迷你走勢仍在 12 次內；自選群組超過 50 檔台股時每 50 檔多一個請求，可能開始排隊（報價變慢，不會失敗） |
-| 不在輪詢時段內不輪詢 | 盤後開發台股畫面時，只會在掛載時抓一次 |
-| dev build 會把每個請求印在 console（`[tickside] <source> <url>`） | 打開 popup 或 side panel 的 DevTools 就能看到有沒有重複請求 |
-
-- 新增 query 時，`staleTime` 至少要等於它的輪詢間隔；沒有輪詢的資料（例如日 K、法人）要設成合理的快取時間。
-- 新增的來源都要有自己的限流器，dev 下出錯時，打爆上游的上限就是限流額度。
-- `pnpm dev` 使用固定的瀏覽器 profile（`apps/extension/.wxt/chrome-data/`），重開後擴充功能的 storage 仍會保留。要乾淨的環境時，刪除這個資料夾即可。
-- [已驗證 2026-12-07，WXT 0.21.5、Chrome 158] background 的程式一改，WXT 會 reload 擴充功能，結果擴充功能變成**停用**，重開 `pnpm dev` 後也維持停用。到 `chrome://extensions` 重新啟用即可，或在該頁執行 `chrome.management.setEnabled(<id>, true)`。
-- [已驗證 2026-12-07，同上] 改 `wxt.config.ts`（manifest）時更嚴重：擴充功能先被停用，接著從 `chrome.management` 消失。用 CDP 的 `Extensions.loadUnpacked` 載回 `.output/chrome-mv3-dev` 即可，id 不變，local 與 sync storage 都還在。
-- 要讓 agent 用 CDP 操作 dev 瀏覽器：在 git-ignored 的 `apps/extension/web-ext.config.ts` 用 `defineWebExtConfig` 的 `chromiumArgs` 加上 `--remote-debugging-port=<port>`，並同時帶上 `--user-data-dir=./.wxt/chrome-data`。
-  - 目前用的埠是 `9333`（避開日常 Chrome 常用的 9222）。Claude Code 的 chrome-devtools MCP 在本專案用 local scope 覆蓋全域設定，指向這個埠：`claude mcp add --scope local chrome-devtools -- mise exec node@26 -- npx -y chrome-devtools-mcp@latest --browserUrl http://127.0.0.1:9333`（存在 `~/.claude.json` 的本專案區塊，不進版控；全域的 `--autoConnect` 會連到日常的 Chrome）。新 session 才生效；`pnpm dev` 沒開時 MCP 連不上，屬正常。
+- `pnpm dev` 使用固定 profile（`apps/extension/.wxt/chrome-data/`）保存 storage，dev build 會於 console 印出 `[tickside] <source> <url>` 供檢查重複請求。
+- **WXT reload 停用擴充功能**（WXT 0.21.5／Chrome 158 實測）：改動 background 會導致擴充功能被停用，至 `chrome://extensions` 重新啟用即可；改動 `wxt.config.ts` 可能讓擴充功能從清單消失，以 CDP `Extensions.loadUnpacked` 重載 `.output/chrome-mv3-dev` 即可保留 ID 與 storage。
+- **CDP 連線**：本機 git-ignored 的 `apps/extension/web-ext.config.ts` 可開 `--remote-debugging-port=9333`（搭配 `--user-data-dir=./.wxt/chrome-data`）供 chrome-devtools MCP 連接。
 
 ## 量測方式
 
-- `pnpm check:bundle`：首次載入的 gzip 大小，超過預算就失敗。
-- `pnpm smoke`：每個頁面到 networkidle 的時間與截圖。
-- `pnpm analyze`：bundle 組成。
-- Chrome DevTools：在 popup 上按右鍵選「檢查」，用 Performance 面板錄製開啟過程。
+- `pnpm check:bundle`：驗證首次載入 gzip 大小是否低於預算。
+- `pnpm smoke` / `pnpm smoke:dark`：各寬度截圖與開啟至 networkidle 時間。
+- `pnpm analyze`：分析 bundle 組成（`.output/analyze.html`）。
+- Chrome DevTools Performance 面板：於 popup 右鍵「檢查」錄製冷啟動。

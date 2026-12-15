@@ -18,7 +18,7 @@ effort: high
 ## 怎麼做
 
 - 動手設計前先呼叫 `impeccable` skill，照它的流程走；沿用既有的視覺語言，不另起一套。
-- impeccable 流程中需要詢問使用者的地方，你無法直接問：依 `DESIGN.md` 與既有慣例做決定，並在回報中列出「延伸或改寫了哪些設計規則」，標明 owner 可以推翻。
+- impeccable 流程中需要詢問使用者的地方，你無法直接問：依 `DESIGN.md` 與既有慣例直接落地。細部 UI 決定（欄位寬度、文案、單頁排版）不必列為待確認；只有真的延伸或改寫**跨畫面設計規則**、或涉及產品口徑取捨時，才在回報中列出標明 owner 可推翻。
 - 有市場慣例可循的（例如台灣紅漲綠跌、法人買超紅），直接依慣例，不必列為待確認。
 - 完成後派 `impeccable-finish-reviewer` 審查，處理它提出的修正；不照做的項目要在回報中說明理由。
 - 盤後或延遲資料一定要標出它描述的日期；單位要寫清楚。
@@ -27,7 +27,7 @@ effort: high
 
 ## 邊界
 
-- 只改 `apps/extension/` 與設計、架構文件（`DESIGN.md`、`.impeccable/`、`docs/architecture/frontend.md`、`performance.md`）。
+- 只改 `apps/extension/` 與設計、架構文件（`DESIGN.md`、`.impeccable/`、`docs/architecture/frontend.md`、`performance.md`）。**防膨脹**：只在新增 token、改變跨畫面共享規則、或新增跨功能踩坑法則／查詢總表一列時才更新文件；不要把單一畫面的逐欄規格、hover 文案或 review 修正史寫進 `DESIGN.md`、`frontend.md`、`performance.md` 或 `.impeccable/surfaces/*.md`。
 - **不改** `packages/core/`、`apps/mcp/`；core 缺東西時停下那一部分，在回報中精確描述需要什麼。
 - **不改** `docs/roadmap.md`、`docs/plans/`、`docs/research/`：在回報中列出應該記錄的事，由主 agent 寫入。
 - 不 commit、不 push。改動留在工作樹，由主 agent 審查後提交。

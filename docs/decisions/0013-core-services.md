@@ -1,7 +1,7 @@
 # 0013 core 的 services 層：跨來源與計算的組合
 
 - **狀態**：provisional；台股報價的路由（MIS 為主、Yahoo 備援）superseded by [ADR 0018](0018-taiwan-quotes-from-yahoo.md)
-  - 使用者在 2026-12-07 提出疑慮：core 開始出現大量跨來源、跨 compute 的組合需求時，可能要引入 services 或 queries 層。同一天裁決「先補齊 core 的基本資料」（[plans/core-data.md](../plans/core-data.md)）。
+  - 使用者在 2026-12-07 提出疑慮：core 開始出現大量跨來源、跨 compute 的組合需求時，可能要引入 services 或 queries 層。同一天裁決先補齊 core 的基本資料與籌碼。
   - 這一層的形式、名稱與邊界由 agent 決定。
 - **日期**：2026-12-07
 

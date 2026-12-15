@@ -126,7 +126,7 @@ apps/extension/src/
   app/                App.vue、mount.ts
   features/           每個功能一個資料夾，例如 market-overview/、alerts/（總覽、編輯頁、提醒文字）
   queries/            query-client.ts、各資料的 useXxx()
-  stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts
+  stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts、holdings.ts
   compute/            提醒的條件引擎：alert-metrics.ts、alert-templates.ts、alerts.ts
   ui/                 cn.ts、format.ts、button/、menu/…（shadcn-vue 風格：一個元件一個資料夾）
   platform/           storage.ts、surface-switch.ts、dev-request-log.ts、user-data/（各類使用者資料的儲存格式）
@@ -161,9 +161,9 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 ## 導覽
 
 - 沒有 router，決策見 [ADR 0008](../decisions/0008-state-navigation.md)。`App.vue` 保存兩個狀態：
-  - `section`：底部狀態列切換的區塊（自選、類股、排行），存在本機 `ui.section`。
-  - `stack`：疊在區塊上的頁面（個股詳情、類股成分股），只渲染最上層；返回鍵或 Esc pop 一層，切換區塊時清空。
-- 指數列在每個區塊頂部都顯示；點指數卡片開啟該指數的詳情頁，也就是大盤總覽。
+  - `section`：底部狀態列切換的區塊（自選、類股、排行、帳務），存在本機 `ui.section`。
+  - `stack`：疊在區塊上的頁面（個股詳情、類股成分股、群組管理、帳務單檔／交易頁等），只渲染最上層；返回鍵或 Esc pop 一層，切換區塊時清空。
+- 置頂區在每個區塊頂部都顯示；點置頂格開啟該商品的詳情頁。
 - 區塊與 stack 頁面都是延遲載入的 chunk（`features/market/index.ts`、`features/instrument-detail/index.ts`）。離開的頁面直接卸載，它的 query 不再輪詢；不用 `<KeepAlive>`。
 
 ## 使用者資料
