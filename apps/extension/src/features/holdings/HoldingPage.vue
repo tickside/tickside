@@ -2,7 +2,7 @@
 import { ChevronRight, Info, Plus, Trash2, TriangleAlert } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
 import { replayPosition, yearTotals } from '@tickside/core/compute/positions'
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
@@ -15,6 +15,7 @@ import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
 import { useHoldings } from '@/stores/holdings'
 import { cn } from '@/ui/cn'
+import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { formatPercent, formatPrice, formatPriceOf, trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
@@ -36,15 +37,17 @@ import {
 } from './holdings-view'
 import { holdingAlertsOf, stopsUnavailableLabel, stopsUnavailableReason } from './stop-alerts'
 import StopAlertsSection from './StopAlertsSection.vue'
-import { totalCell, totalLabel, totalsGrid } from './styles'
 import { cashOf, kindOf } from './trade-form'
 
 /**
- * One holding (ADR 0020), in the shape of the app's other pages rather than one long scroll:
- * the totals strip of 庫存 for this position, a few figures a step smaller under it, 停損停利
- * folded into one line, then the histories (which only grow) behind tabs like the detail page's:
+ * One holding (ADR 0020), in the shape of the app's other pages rather than one long scroll. It
+ * answers what the row it was opened from does not: how much this position is up or down (one
+ * figure, in the title row where the detail page has its price), what it is worth against what it
+ * cost, and the prices a sale is weighed against (two lines under the title); then 停損停利
+ * folded into one line, and the histories (which only grow) behind tabs like the detail page's:
  * 紀錄 (every trade and split; a row opens it for editing), 股利 (worked out from the payouts),
- * 年度. Its quote polls only while it is held and this page is open.
+ * 年度 (with a 合計 row across years while held). Each figure has one place on the page.
+ * Its quote polls only while it is held and this page is open.
  */
 const props = defineProps<{ id: InstrumentId }>()
 const emit = defineEmits<{
@@ -99,14 +102,24 @@ const ledger = computed(() => row.value?.ledger)
 const ok = computed(() => row.value?.state === 'ok')
 const held = computed(() => (ledger.value?.shares ?? 0) > 0)
 
+/**
+ * The title row's second line; `days` shows from 30rem (the figure beside it takes the room), and
+ * the hover has it all.
+ */
 const subtitle = computed(() => {
-  if (!ledger.value) return code
+  if (!ledger.value) return { text: code, days: null }
   if (!held.value && !ledger.value.oversold) {
     const closedOn = row.value?.closedOn
-    return `${code} · ${closedOn ? `${shortDate(closedOn, today.value)} 結清` : '已結清'}`
+    return {
+      text: `${code} · ${closedOn ? `${shortDate(closedOn, today.value)} 結清` : '已結清'}`,
+      days: null,
+    }
   }
   const days = ledger.value.openedOn ? daysBetween(ledger.value.openedOn, today.value) : null
-  return `${code} · ${sharesText(ledger.value.shares)}${days !== null ? ` · 持有 ${days} 天` : ''}`
+  return {
+    text: `${code} · ${sharesText(ledger.value.shares)}`,
+    days: days !== null ? `持有 ${days} 天` : null,
+  }
 })
 
 const dayName = computed(() => (row.value ? dayLabel(row.value.session, today.value) : '今日'))
@@ -121,51 +134,42 @@ const breakEven = computed(() =>
     : null,
 )
 
-interface Stat {
-  label: string
-  value: string
-  note?: string
-  hint?: string
-}
 /**
- * The figures under the totals: what a decision to sell is weighed against, and what the totals
- * leave out. 12 px, a step below the totals.
+ * The page's one figure, in the title row: the position's unrealized gain while held, what all
+ * its sales came to once closed. `null` while the figures are not worked out (the notes under
+ * the title say why); its value is `null` when a held position has no quote.
  */
-const stats = computed<Stat[]>(() => {
+const headline = computed(() => {
   const r = row.value
-  if (!r || !ok.value) return []
-  const l = r.ledger
-  const v = r.value
-  // Cash dividends set to lower the cost: not income, already off the cost (and in the gains).
-  const reduced: Stat[] =
-    received.value && received.value.reducedCost > 0
-      ? [
-          {
-            label: '攤低成本（元）',
-            value: formatMoney(received.value.reducedCost),
-            note: '預估',
-            hint: '設定為「現金股利攤低成本」的股利：已從成本扣掉，不算進股利',
-          },
-        ]
-      : []
-  if (!held.value) return reduced
-  return [
-    { label: '平均成本', value: formatPrice(l.averageCost), hint: '移動平均，含買進手續費' },
-    {
-      label: '兩平價',
-      value: breakEven.value === null ? '—' : formatPriceOf(props.id, breakEven.value),
-      hint: '賣出後扣手續費與證交稅不賠的最低價（對齊升降單位）',
-    },
-    {
-      label: '賣出稅費（元）',
-      value: v ? formatMoney(v.sellFee + v.sellTax) : '—',
+  if (!r || r.state !== 'ok') return null
+  if (held.value) {
+    const v = r.value
+    return {
+      label: '未實現',
+      value: v?.unrealized ?? null,
+      ratio: v?.return ?? null,
+      // The selling costs live here: they are how this figure is worked out, not a figure of
+      // their own.
       hint: v
-        ? `現在全部賣出的預估：手續費 ${formatMoney(v.sellFee)}、證交稅 ${formatMoney(v.sellTax)}`
-        : '現在全部賣出的預估手續費與證交稅',
-    },
-    ...reduced,
-  ]
+        ? `市值 ${formatMoney(v.marketValue)} − 預估賣出手續費 ${formatMoney(v.sellFee)} − 證交稅 ${formatMoney(v.sellTax)} − 成本 ${formatMoney(r.ledger.cost)}（元）；停損停利提醒用的是同一個數字。報酬率是未實現 ÷ 成本`
+        : '市值扣掉預估的賣出手續費與證交稅，再減去成本；停損停利提醒用的是同一個數字',
+    }
+  }
+  return {
+    label: '已實現',
+    value: lifetimeRealized.value,
+    ratio: null,
+    hint: '每筆賣出：成交金額 − 手續費 − 證交稅 − 平均成本 × 股數，加總；和「年度」的各年相加相同',
+  }
 })
+/** The figures are on their way: the title row shows a placeholder, not 「—」. */
+const headlineLoading = computed(() => row.value?.state === 'pending' || quoting.value)
+
+/** Cash dividends set to lower the cost: not income, already off the cost (and in the gains). */
+const reducedCost = computed(() =>
+  ok.value && received.value && received.value.reducedCost > 0 ? received.value.reducedCost : null,
+)
+const REDUCED_COST_HINT = '設定為「現金股利攤低成本」的股利：已從成本扣掉，不算進股利'
 
 const KIND_LABEL = { buy: '買進', sell: '賣出', opening: '期初' } as const
 const joined = (parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
@@ -238,6 +242,36 @@ const years = computed(() => {
     unpaid: unpaid.get(year.year) ?? 0,
   }))
 })
+/** The years added up: what the position has realized and paid since it was opened. */
+type YearRow = (typeof years.value)[number]
+const yearsSum = computed(() =>
+  years.value.reduce(
+    (sum, year) => ({
+      realized: sum.realized + year.realized,
+      dividends: sum.dividends + year.dividends,
+      fees: sum.fees + year.fees,
+      taxes: sum.taxes + year.taxes,
+    }),
+    { realized: 0, dividends: 0, fees: 0, taxes: 0 },
+  ),
+)
+/** All the sales (and cash-returning reductions) ever: a closed position's figure. */
+const lifetimeRealized = computed(() => yearsSum.value.realized)
+/**
+ * 年度's 合計 row: while held, and only when it adds something up, a column with figures in two
+ * years or more. Over one year the row is its own total, and a dividend paid in the next year
+ * alone makes two rows whose sum repeats each cell. A closed position's total heads the page.
+ */
+const yearsTotalShown = computed(
+  () =>
+    held.value &&
+    // The table's columns: 手續費與稅 is one.
+    [
+      (year: YearRow) => year.realized,
+      (year: YearRow) => year.dividends,
+      (year: YearRow) => year.fees + year.taxes,
+    ].some((cell) => years.value.filter((year) => cell(year) !== 0).length > 1),
+)
 /** Whether to ask about a split left out (`suggestsMissingSplit`). */
 const askSplit = computed(() => (row.value ? suggestsMissingSplit(row.value) : false))
 
@@ -255,12 +289,6 @@ const stopsShown = computed(
     (ledger.value?.oversold ?? null) !== null ||
     holdingAlertsOf(alerts.alerts.value, props.id).length > 0,
 )
-/** Nothing between the totals strip and the tab row: their hairlines meet. */
-const gridLast = computed(() => {
-  const state = row.value?.state
-  if (stopsShown.value || state === 'unavailable' || state === 'mismatch') return false
-  return state === 'pending' || (ok.value && stats.value.length === 0 && !askSplit.value)
-})
 
 /** Why 股利 and 年度 have nothing to show: the position's figures are not worked out. */
 const figuresMissing = computed(() => {
@@ -276,9 +304,27 @@ const figuresMissing = computed(() => {
   }
 })
 
+/**
+ * Deleting every record asks first (DESIGN.md「刪除的確認」): the whole history goes, on every
+ * device, and its undo is one toast. The undo stays after the confirmation.
+ */
+const confirmingDelete = ref(false)
+const deleteButton = useTemplateRef<HTMLButtonElement>('deleteButton')
+const deleteQuestion = computed(
+  () =>
+    `刪除${name.value}的 ${holding.value?.trades.length ?? 0} 筆紀錄？其他電腦上的也會一起刪除。`,
+)
+
 function removeAll() {
+  confirmingDelete.value = false
   removeHoldingWithUndo(store, props.id, name.value)
   emit('back')
+}
+
+async function cancelDelete() {
+  confirmingDelete.value = false
+  await nextTick()
+  deleteButton.value?.focus()
 }
 
 /**
@@ -292,14 +338,68 @@ const tabTrigger =
   'relative -mb-px flex h-9 shrink-0 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground'
 const textButton =
   'inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground'
+/** The lines of small figures under the title: label and value pairs that wrap between pairs. */
+const figureLine = 'flex flex-wrap gap-x-3 gap-y-0.5'
+const figure = 'flex gap-1 whitespace-nowrap'
+const figureLabel = 'text-muted-foreground'
 /** A tab's one line when its figures cannot be worked out yet. */
 const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
 </script>
 
 <template>
-  <article>
+  <article class="@container/holding">
     <PageHeader :title="name" @back="emit('back')">
-      <template #subtitle>{{ subtitle }}</template>
+      <template #subtitle>
+        <span
+          class="min-w-0 truncate"
+          :title="subtitle.days ? `${subtitle.text} · ${subtitle.days}` : subtitle.text"
+          >{{ subtitle.text
+          }}<span v-if="subtitle.days" class="hidden @[30rem]/holding:inline">
+            · {{ subtitle.days }}</span
+          ></span
+        >
+      </template>
+      <!-- The page's one figure, where the detail page has its price. -->
+      <div
+        v-if="headline"
+        role="group"
+        :aria-label="headline.label"
+        class="shrink-0 text-right"
+        :title="headline.hint"
+      >
+        <div
+          v-if="headline.value === null && headlineLoading"
+          class="space-y-1.5"
+          role="status"
+          aria-label="計算中"
+        >
+          <Skeleton class="ml-auto h-5 w-20" />
+          <Skeleton class="ml-auto h-3 w-14" />
+        </div>
+        <template v-else>
+          <div :class="cn('text-xl font-semibold', trendClass(headline.value))">
+            {{ formatSignedMoney(headline.value)
+            }}<span class="ml-0.5 text-xs font-normal text-muted-foreground">元</span>
+          </div>
+          <div class="text-xs">
+            <span class="text-muted-foreground">{{ headline.label }}</span>
+            <span
+              v-if="headline.ratio !== null"
+              :class="cn('ml-1 font-medium', trendClass(headline.ratio))"
+              >{{ formatPercent(headline.ratio) }}</span
+            >
+          </div>
+        </template>
+      </div>
+      <div
+        v-else-if="row?.state === 'pending'"
+        class="shrink-0 space-y-1.5"
+        role="status"
+        aria-label="計算中"
+      >
+        <Skeleton class="ml-auto h-5 w-20" />
+        <Skeleton class="ml-auto h-3 w-14" />
+      </div>
       <button
         type="button"
         class="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -323,14 +423,15 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
     </p>
 
     <template v-else>
-      <!-- The position: the totals strip of 庫存 for this one, the figures behind it a step
-           smaller, and 停損停利 folded into a line. -->
-      <section class="@container/totals" aria-label="部位">
-        <div v-if="row?.state === 'pending'" :class="totalsGrid" role="status" aria-label="計算中">
-          <div v-for="n in 4" :key="n" :class="totalCell">
-            <Skeleton class="h-3 w-12" />
-            <Skeleton class="h-4 w-20" />
-          </div>
+      <!-- Under the title: what the figure is made of, and what a sale is weighed against. -->
+      <section aria-label="部位">
+        <div
+          v-if="row?.state === 'pending'"
+          class="space-y-1.5 px-3 pt-0.5 pb-2.5"
+          aria-hidden="true"
+        >
+          <Skeleton class="h-3 w-56 max-w-full" />
+          <Skeleton class="h-3 w-40" />
         </div>
         <div
           v-else-if="row?.state === 'unavailable'"
@@ -360,132 +461,81 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
           </p>
         </div>
 
-        <template v-else-if="row && ok">
-          <!-- Held: the four figures of the 庫存 totals, for this position. -->
-          <dl v-if="held" :class="totalsGrid">
-            <div :class="totalCell">
-              <dt :class="totalLabel">市值（元）</dt>
-              <dd v-if="quoting"><Skeleton class="my-0.5 h-4 w-20" /></dd>
-              <dd v-else class="text-base font-semibold">
-                {{ formatMoney(row.value?.marketValue) }}
-              </dd>
-              <dd
-                class="truncate text-2xs text-subtle-foreground"
-                title="持有股數的成本，含買進手續費"
-              >
-                成本 {{ formatMoney(row.ledger.cost) }}
-              </dd>
-            </div>
-            <div :class="totalCell">
-              <dt
-                :class="totalLabel"
-                title="市值扣掉預估的賣出手續費與證交稅，再減去成本；停損停利提醒用的是同一個數字"
-              >
-                未實現（元）
-              </dt>
-              <dd v-if="quoting"><Skeleton class="my-0.5 h-4 w-20" /></dd>
-              <dd v-else :class="cn('text-base font-semibold', trendClass(row.value?.unrealized))">
-                {{ formatSignedMoney(row.value?.unrealized) }}
-              </dd>
-              <dd
-                :class="cn('text-2xs', trendClass(row.value?.return))"
-                title="報酬率：未實現 ÷ 成本"
-              >
-                {{ formatPercent(row.value?.return) }}
-              </dd>
-            </div>
-            <div :class="totalCell">
-              <dt
-                :class="totalLabel"
+        <div v-else-if="row && ok" class="space-y-0.5 px-3 pt-0.5 pb-2.5 text-xs">
+          <!-- Held: the figure's parts and the day, then the prices to sell against. -->
+          <template v-if="held">
+            <dl :class="figureLine">
+              <div :class="figure" title="持有股數的市值，依現價">
+                <dt :class="figureLabel">市值</dt>
+                <dd>
+                  <Skeleton v-if="quoting" class="h-3 w-16" />
+                  <template v-else>{{ formatMoney(row.value?.marketValue) }} 元</template>
+                </dd>
+              </div>
+              <div :class="figure" title="持有股數的成本，含買進手續費">
+                <dt :class="figureLabel">成本</dt>
+                <dd>{{ formatMoney(row.ledger.cost) }} 元</dd>
+              </div>
+              <div v-if="reducedCost !== null" :class="figure" :title="REDUCED_COST_HINT">
+                <dt :class="figureLabel">攤低成本</dt>
+                <dd>
+                  {{ formatMoney(reducedCost) }} 元<span
+                    class="ml-1 text-2xs text-subtle-foreground"
+                    >預估</span
+                  >
+                </dd>
+              </div>
+              <div
+                :class="figure"
                 :title="
                   dayName === '今日'
                     ? '和昨收比：昨天以前持有的股數依昨收，今天的買賣依成交價，扣手續費與稅'
                     : `今天不是交易日，這是 ${dayName} 那一天的損益`
                 "
               >
-                {{ dayName === '今日' ? '今日' : `${dayName} ` }}損益（元）
-              </dt>
-              <dd v-if="quoting"><Skeleton class="my-0.5 h-4 w-16" /></dd>
-              <dd v-else :class="cn('text-base font-semibold', trendClass(row.day))">
-                {{ formatSignedMoney(row.day) }}
-              </dd>
-              <dd :class="cn('truncate text-2xs', trendClass(row.changeRatio))">
-                現價 {{ row.price === null ? '—' : formatPriceOf(id, row.price) }}
-              </dd>
-            </div>
-            <div :class="totalCell">
-              <dt
-                :class="totalLabel"
-                title="每筆賣出：成交金額 − 手續費 − 證交稅 − 平均成本 × 股數，加總（持有以來）"
-              >
-                已實現（元）
-              </dt>
-              <dd :class="cn('text-base font-semibold', trendClass(row.realized))">
-                {{ formatSignedMoney(row.realized) }}
-              </dd>
-              <dd
-                class="truncate text-2xs text-subtle-foreground"
-                title="依除權息資料與持股推算的現金股利合計，未扣二代健保補充保費與匯費；和「年度」同一個數字"
-              >
-                股利 {{ formatMoney(received?.income) }}（預估）
-              </dd>
-            </div>
-          </dl>
-          <!-- Closed: what it came to. -->
-          <dl v-else :class="cn(totalsGrid, '@[30rem]/totals:grid-cols-2')">
-            <div :class="totalCell">
-              <dt
-                :class="totalLabel"
-                title="每筆賣出：成交金額 − 手續費 − 證交稅 − 平均成本 × 股數，加總"
-              >
-                已實現（元）
-              </dt>
-              <dd :class="cn('text-base font-semibold', trendClass(row.realized))">
-                {{ formatSignedMoney(row.realized) }}
-              </dd>
-              <dd class="truncate text-2xs text-subtle-foreground">
-                {{ holding.trades.length }} 筆紀錄
-              </dd>
-            </div>
-            <div :class="totalCell">
-              <dt
-                :class="totalLabel"
-                title="依除權息資料與持股推算的現金股利合計，未扣二代健保補充保費與匯費；和「年度」同一個數字"
-              >
-                股利（元）
-              </dt>
-              <dd class="text-base font-semibold">{{ formatMoney(received?.income) }}</dd>
-              <dd class="truncate text-2xs text-subtle-foreground">預估</dd>
-            </div>
-          </dl>
-
-          <dl
-            v-if="stats.length > 0"
-            class="grid grid-cols-2 gap-x-px gap-y-1.5 pt-2.5 text-xs @[30rem]/totals:grid-cols-4"
-          >
-            <!-- The totals' columns (1 px gap, 12 px inside each cell): the labels line up under
-                 the totals' labels at every width. -->
+                <dt :class="figureLabel">{{ dayName === '今日' ? '今日' : `${dayName} 損益` }}</dt>
+                <dd :class="trendClass(row.day)">
+                  <Skeleton v-if="quoting" class="h-3 w-12" />
+                  <template v-else>{{ formatSignedMoney(row.day) }} 元</template>
+                </dd>
+              </div>
+            </dl>
+            <dl :class="figureLine">
+              <div :class="figure" title="移動平均，含買進手續費">
+                <dt :class="figureLabel">平均成本</dt>
+                <dd>{{ formatPrice(row.ledger.averageCost) }}</dd>
+              </div>
+              <div :class="figure" title="賣出後扣手續費與證交稅不賠的最低價（對齊升降單位）">
+                <dt :class="figureLabel">兩平價</dt>
+                <dd>{{ breakEven === null ? '—' : formatPriceOf(id, breakEven) }}</dd>
+              </div>
+            </dl>
+          </template>
+          <!-- Closed: what it came to besides the sales (the figure in the title row). -->
+          <dl v-else :class="figureLine">
             <div
-              v-for="stat in stats"
-              :key="stat.label"
-              class="flex justify-between gap-2 px-3"
-              :title="stat.hint"
+              :class="figure"
+              title="依除權息資料與持股推算的現金股利合計，未扣二代健保補充保費與匯費；和「年度」的各年相加相同"
             >
-              <dt class="truncate text-muted-foreground">{{ stat.label }}</dt>
-              <dd class="shrink-0">
-                <Skeleton v-if="stat.value === '—' && quoting" class="h-3 w-12" />
-                <template v-else>{{ stat.value }}</template>
-                <span v-if="stat.note" class="ml-1 text-2xs text-subtle-foreground">{{
-                  stat.note
-                }}</span>
+              <dt :class="figureLabel">股利</dt>
+              <dd>
+                {{ formatMoney(received?.income) }} 元<span
+                  class="ml-1 text-2xs text-subtle-foreground"
+                  >預估</span
+                >
+              </dd>
+            </div>
+            <div v-if="reducedCost !== null" :class="figure" :title="REDUCED_COST_HINT">
+              <dt :class="figureLabel">攤低成本</dt>
+              <dd>
+                {{ formatMoney(reducedCost) }} 元<span class="ml-1 text-2xs text-subtle-foreground"
+                  >預估</span
+                >
               </dd>
             </div>
           </dl>
           <!-- A split left out reads as a loss of most of the value (0050 after 1 拆 4). -->
-          <p
-            v-if="askSplit"
-            class="flex items-start gap-1 px-3 pt-2.5 text-2xs text-muted-foreground"
-          >
+          <p v-if="askSplit" class="flex items-start gap-1 pt-2 text-2xs text-muted-foreground">
             <Info class="mt-px size-3 shrink-0 text-subtle-foreground" aria-hidden="true" />
             <span>
               帳上虧損超過一半。如果持有期間這檔分割過（例如一拆四），要記一筆分割，之前買的股數與成本才會換算。
@@ -494,11 +544,10 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
               </button>
             </span>
           </p>
-        </template>
+        </div>
 
         <StopAlertsSection
           v-if="stopsShown"
-          class="mt-1.5"
           :instrument-id="id"
           :position="ok && held && ledger ? { shares: ledger.shares, cost: ledger.cost } : null"
           :unavailable="{
@@ -513,9 +562,7 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
 
       <!-- The histories, which only grow: behind tabs, as on the detail page. The row sticks
            under the header, so 買進／賣出 stay in reach down a long list. -->
-      <!-- When the totals strip is the last thing above, the tab row's top hairline lies on the
-           strip's bottom one: one line, not two. -->
-      <TabsRoot v-model="tab" :class="gridLast ? '-mt-px' : 'mt-1.5'">
+      <TabsRoot v-model="tab" class="mt-1.5">
         <div
           class="sticky top-[var(--page-header-height,0px)] z-[1] flex h-[37px] items-end gap-2 border-y bg-background pr-1.5 pl-3"
         >
@@ -716,6 +763,30 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
               >
               <span role="columnheader" class="w-16 shrink-0 text-right">手續費與稅</span>
             </div>
+            <!-- Across the years, first as in 庫存's list: the position's realized and paid so far. -->
+            <div
+              v-if="yearsTotalShown"
+              role="row"
+              class="flex h-7 items-center gap-2 border-b px-3 text-xs"
+            >
+              <span role="rowheader" class="shrink-0 font-medium whitespace-nowrap">合計</span>
+              <span
+                role="cell"
+                :class="
+                  cn('min-w-0 flex-1 text-right font-semibold', trendClass(yearsSum.realized))
+                "
+                >{{ formatSignedMoney(yearsSum.realized) }}</span
+              >
+              <span role="cell" class="w-16 shrink-0 text-right font-semibold">{{
+                formatMoney(yearsSum.dividends)
+              }}</span>
+              <span
+                role="cell"
+                class="w-16 shrink-0 text-right font-semibold"
+                :title="`手續費 ${formatMoney(yearsSum.fees)}、證交稅 ${formatMoney(yearsSum.taxes)}`"
+                >{{ formatMoney(yearsSum.fees + yearsSum.taxes) }}</span
+              >
+            </div>
             <div
               v-for="year in years"
               :key="year.year"
@@ -754,10 +825,19 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
       </TabsRoot>
 
       <div class="border-t px-3 py-3">
+        <InlineConfirm
+          v-if="confirmingDelete"
+          :message="deleteQuestion"
+          confirm-label="刪除全部紀錄"
+          @confirm="removeAll"
+          @cancel="cancelDelete"
+        />
         <button
+          v-else
+          ref="deleteButton"
           type="button"
           class="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-danger hover:bg-danger-soft"
-          @click="removeAll"
+          @click="confirmingDelete = true"
         >
           <Trash2 class="size-3.5" />刪除這檔的全部紀錄
         </button>

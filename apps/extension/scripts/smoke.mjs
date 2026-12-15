@@ -321,7 +321,7 @@ for (const [width, height, label] of [
     const clipped = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '[aria-label="庫存總計"] dd, [aria-label="部位"] dd, [aria-label="持有中的部位"] [role="cell"] > div',
+          '[aria-label="部位"] dd, header [role="group"] > div, [aria-label="持有中的部位"] [role="cell"] > div',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -336,7 +336,7 @@ for (const [width, height, label] of [
   await settle('main')
   await shoot(label)
   // The holding page: its first view, the stops opened, and each tab (ADR 0020).
-  await page.locator('[aria-label="持有中的部位"] li').first().click()
+  await page.locator('[aria-label="持有中的部位"] li[tabindex="0"]').first().click()
   await page.waitForSelector('#holding-stops', { timeout: 15000 })
   await settle('main')
   await shoot(`${label}-holding`)
@@ -376,7 +376,8 @@ for (const [width, height, label] of [
     await page.getByRole('button', { name: '返回' }).first().click()
     await page.getByRole('button', { name: '返回' }).first().click()
     await page.getByRole('button', { name: /^已結清/ }).click()
-    await page.locator('[aria-label="已結清的部位"] li').first().click()
+    await shoot(`${label}-closed-open`)
+    await page.locator('[aria-label="今年的已實現與已結清的部位"] li').first().click()
     await page.waitForSelector('[role="tablist"]', { timeout: 15000 })
     await settle('main')
     await shoot(`${label}-holding-closed`)

@@ -5,14 +5,16 @@ import { computed, nextTick, ref } from 'vue'
 import { canDeleteGroup, MAX_GROUP_NAME_LENGTH, MAX_GROUPS } from '@/domain/watchlist'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 
-import { attempt, deleteGroupWithUndo } from './actions'
+import { attempt, useGroupDeletion } from './actions'
 
 /**
  * All watchlist groups in one place: rename, reorder (drag, or Alt+↑/↓ on a focused row), delete,
- * and open one to manage its items (GroupItemsPage). Deleting is immediate with an undo toast
- * instead of a confirmation step. On a focused row: Enter opens, F2 renames, Delete removes.
+ * and open one to manage its items (GroupItemsPage). Deleting an empty group is immediate with an
+ * undo toast; a group with items asks first, in the row's place (`useGroupDeletion`). On a
+ * focused row: Enter opens, F2 renames, Delete removes.
  */
 const emit = defineEmits<{ back: []; manage: [groupId: string] }>()
 
@@ -49,6 +51,19 @@ function addGroup() {
 
 const open = (groupId: string) => emit('manage', groupId)
 
+const deletion = useGroupDeletion()
+const listEl = ref<HTMLElement>()
+
+/** After the question, focus goes to the row at that place: the group's, or the next one. */
+async function settleDeletion(index: number, confirmed: boolean) {
+  if (confirmed) deletion.confirm()
+  else deletion.cancel()
+  await nextTick()
+  const rows = listEl.value?.children
+  if (!rows?.length) return
+  ;(rows[Math.min(index, rows.length - 1)] as HTMLElement).focus()
+}
+
 // Native drag and drop, as in the watchlist table.
 const dragFrom = ref<number | null>(null)
 const dropAt = ref<number | null>(null)
@@ -82,84 +97,93 @@ function edgeOf(index: number) {
     <PageHeader title="管理自選群組" @back="emit('back')">
       <template #subtitle>{{ groups.length }} / {{ MAX_GROUPS }} 個群組</template>
     </PageHeader>
-    <ul class="border-t">
-      <li
-        v-for="(group, index) in groups"
-        :key="group.id"
-        tabindex="0"
-        :draggable="editingId === null"
-        :aria-label="`${group.name}，${group.items.length} 檔，按 Enter 管理商品`"
-        :class="
-          cn(
-            'group relative flex h-11 cursor-default items-center gap-2 border-b pr-2 pl-1 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
-            dragFrom === index && 'opacity-50',
-          )
-        "
-        @click="editingId !== group.id && open(group.id)"
-        @keydown.enter.self="open(group.id)"
-        @keydown.alt.up.prevent="moveByKey($event, index, -1)"
-        @keydown.alt.down.prevent="moveByKey($event, index, 1)"
-        @keydown.f2.self.prevent="startRename(group)"
-        @keydown.delete.self.prevent="canDelete && deleteGroupWithUndo(group.id)"
-        @dragstart="dragFrom = index"
-        @dragover.prevent="dragFrom !== null && (dropAt = index)"
-        @drop="onDrop"
-        @dragend="dragFrom = dropAt = null"
-      >
-        <span
-          v-if="edgeOf(index)"
-          class="absolute inset-x-0 h-0.5 bg-ring"
-          :class="edgeOf(index) === 'top' ? '-top-px' : '-bottom-px'"
-        />
-        <GripVertical
-          class="size-4 shrink-0 cursor-grab text-subtle-foreground"
-          aria-hidden="true"
-        />
-        <div class="min-w-0 flex-1">
-          <input
-            v-if="editingId === group.id"
-            ref="input"
-            v-model="draft"
-            :maxlength="MAX_GROUP_NAME_LENGTH"
-            aria-label="群組名稱"
-            class="h-7 w-full max-w-48 rounded-md border border-ring bg-surface px-2 text-sm outline-none"
-            @click.stop
-            @keydown.enter.stop="commitRename"
-            @keydown.esc.prevent="editingId = null"
-            @blur="commitRename"
+    <ul ref="listEl" class="border-t">
+      <template v-for="(group, index) in groups" :key="group.id">
+        <li v-if="deletion.pending.value?.groupId === group.id" class="border-b px-3 py-2">
+          <InlineConfirm
+            :message="deletion.pending.value.message"
+            confirm-label="刪除群組"
+            @confirm="settleDeletion(index, true)"
+            @cancel="settleDeletion(index, false)"
           />
-          <template v-else>
-            <div class="truncate text-sm font-medium" :title="group.name">{{ group.name }}</div>
-            <div class="text-2xs text-subtle-foreground">
-              {{ group.items.length }} 檔<template v-if="group.id === activeId">
-                · 目前群組</template
-              >
-            </div>
-          </template>
-        </div>
-        <button
-          type="button"
-          tabindex="-1"
-          :aria-label="`重新命名「${group.name}」`"
-          title="重新命名"
-          class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-background hover:text-foreground"
-          @click.stop="startRename(group)"
+        </li>
+        <li
+          v-else
+          tabindex="0"
+          :draggable="editingId === null"
+          :aria-label="`${group.name}，${group.items.length} 檔，按 Enter 管理商品`"
+          :class="
+            cn(
+              'group relative flex h-11 cursor-default items-center gap-2 border-b pr-2 pl-1 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+              dragFrom === index && 'opacity-50',
+            )
+          "
+          @click="editingId !== group.id && open(group.id)"
+          @keydown.enter.self="open(group.id)"
+          @keydown.alt.up.prevent="moveByKey($event, index, -1)"
+          @keydown.alt.down.prevent="moveByKey($event, index, 1)"
+          @keydown.f2.self.prevent="startRename(group)"
+          @keydown.delete.self.prevent="canDelete && deletion.request(group.id)"
+          @dragstart="dragFrom = index"
+          @dragover.prevent="dragFrom !== null && (dropAt = index)"
+          @drop="onDrop"
+          @dragend="dragFrom = dropAt = null"
         >
-          <Pencil class="size-3.5" />
-        </button>
-        <button
-          type="button"
-          tabindex="-1"
-          :disabled="!canDelete"
-          :aria-label="`刪除「${group.name}」`"
-          :title="canDelete ? '刪除' : '至少要保留一個群組'"
-          class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle-foreground"
-          @click.stop="deleteGroupWithUndo(group.id)"
-        >
-          <Trash2 class="size-3.5" />
-        </button>
-        <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
-      </li>
+          <span
+            v-if="edgeOf(index)"
+            class="absolute inset-x-0 h-0.5 bg-ring"
+            :class="edgeOf(index) === 'top' ? '-top-px' : '-bottom-px'"
+          />
+          <GripVertical
+            class="size-4 shrink-0 cursor-grab text-subtle-foreground"
+            aria-hidden="true"
+          />
+          <div class="min-w-0 flex-1">
+            <input
+              v-if="editingId === group.id"
+              ref="input"
+              v-model="draft"
+              :maxlength="MAX_GROUP_NAME_LENGTH"
+              aria-label="群組名稱"
+              class="h-7 w-full max-w-48 rounded-md border border-ring bg-surface px-2 text-sm outline-none"
+              @click.stop
+              @keydown.enter.stop="commitRename"
+              @keydown.esc.prevent="editingId = null"
+              @blur="commitRename"
+            />
+            <template v-else>
+              <div class="truncate text-sm font-medium" :title="group.name">{{ group.name }}</div>
+              <div class="text-2xs text-subtle-foreground">
+                {{ group.items.length }} 檔<template v-if="group.id === activeId">
+                  · 目前群組</template
+                >
+              </div>
+            </template>
+          </div>
+          <button
+            type="button"
+            tabindex="-1"
+            :aria-label="`重新命名「${group.name}」`"
+            title="重新命名"
+            class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-background hover:text-foreground"
+            @click.stop="startRename(group)"
+          >
+            <Pencil class="size-3.5" />
+          </button>
+          <button
+            type="button"
+            tabindex="-1"
+            :disabled="!canDelete"
+            :aria-label="`刪除「${group.name}」`"
+            :title="canDelete ? '刪除' : '至少要保留一個群組'"
+            class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle-foreground"
+            @click.stop="deletion.request(group.id)"
+          >
+            <Trash2 class="size-3.5" />
+          </button>
+          <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
+        </li>
+      </template>
     </ul>
     <button
       type="button"

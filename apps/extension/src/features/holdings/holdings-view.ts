@@ -60,7 +60,10 @@ export interface PositionRow {
   session: string | null
   /** Share of the priced open positions' market value. */
   weight: number | null
-  /** All the sales' gains; `null` unless `state` is `ok`. */
+  /**
+   * All that was realized: the sales' gains and what adjustments realized (cash returned above
+   * cost, a write-off when no shares are left), as `yearTotals` counts it. `null` unless `ok`.
+   */
   realized: number | null
   /** The last trade's date (not a split's), for a position that is flat. */
   closedOn: string | null
@@ -102,7 +105,11 @@ export function positionRow(holding: Holding, input: RowInput): PositionRow {
     state,
     price,
     changeRatio,
-    realized: state === 'ok' ? ledger.sales.reduce((sum, sale) => sum + sale.gain, 0) : null,
+    realized:
+      state === 'ok'
+        ? ledger.sales.reduce((sum, sale) => sum + sale.gain, 0) +
+          ledger.adjustments.reduce((sum, adjustment) => sum + adjustment.gain, 0)
+        : null,
     // The last trade's: a split recorded after the sale changed nothing (nothing was held). A
     // holding left with only a split still shows (and can be deleted), dated by it.
     closedOn:

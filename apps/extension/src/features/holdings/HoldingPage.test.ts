@@ -54,20 +54,26 @@ async function open() {
   return wrapper
 }
 type Wrapper = Awaited<ReturnType<typeof open>>
-/** The figure next to a label among the figures under the totals. */
+/** The figure next to a label among the small figures under the title. */
 const stat = (wrapper: Wrapper, label: string) =>
   wrapper
     .findAll('dl > div')
     .find((item) => item.find('dt').text() === label)
     ?.find('dd')
     .text()
-/** A cell of the totals strip, by its label (without the unit): its figure and second line. */
-const total = (wrapper: Wrapper, label: string) =>
-  wrapper
-    .findAll('dl > div')
-    .find((item) => item.find('dt').text() === `${label}（元）`)
-    ?.findAll('dd')
-    .map((dd) => dd.text())
+/** The page's one figure in the title row (`未實現` held, `已實现` closed): its text and hover. */
+const headline = (wrapper: Wrapper, label: '未實現' | '已實現') => {
+  const group = wrapper.find(`header [role="group"][aria-label="${label}"]`)
+  return group.exists() ? { text: group.text(), hint: group.attributes('title') } : undefined
+}
+/** The 年度 rows by their first cell: 合計 or a year, with the realized, dividends, fees cells. */
+async function yearRows(wrapper: Wrapper) {
+  await showTab(wrapper, '年度')
+  return panel(wrapper)
+    .findAll('[role="table"] [role="row"]')
+    .slice(1)
+    .map((row) => row.findAll('[role="rowheader"], [role="cell"]').map((cell) => cell.text()))
+}
 /** Selects a tab the way a click does (reka selects on mouse down). */
 async function showTab(wrapper: Wrapper, name: string) {
   const trigger = wrapper.findAll('[role="tab"]').find((t) => t.text().startsWith(name))!
@@ -119,28 +125,39 @@ describe('HoldingPage: figures', () => {
     reset([opening])
     dividends.data.value = { payouts: [cashDividend('2026-06-11', 5)] }
     const wrapper = await open()
-    expect(total(wrapper, '已實現')?.[1]).toBe('股利 0（預估）')
-    expect(stat(wrapper, '攤低成本（元）')).toBe('5,000預估')
+    expect(stat(wrapper, '攤低成本')).toBe('5,000 元預估')
+    expect(stat(wrapper, '成本')).toBe('595,000 元')
+    expect((await yearRows(wrapper)).find((row) => row[0] === '2026')?.[2]).toBe('0')
   })
 
-  it('lists no 攤低成本 when dividends are income', async () => {
+  it('lists no 攤低成本 when dividends are income, and the dividends under 年度', async () => {
     reset([opening])
     dividends.data.value = { payouts: [cashDividend('2026-06-11', 5)] }
     const wrapper = await open()
-    expect(total(wrapper, '已實現')?.[1]).toBe('股利 5,000（預估）')
-    expect(stat(wrapper, '攤低成本（元）')).toBeUndefined()
+    expect(stat(wrapper, '攤低成本')).toBeUndefined()
+    expect((await yearRows(wrapper)).find((row) => row[0] === '2026')?.[2]).toBe('5,000')
   })
 
-  it('heads the page with the totals of 庫存 for this position, the price under 今日', async () => {
+  it('heads the page with one figure, the unrealized; the selling costs are in its hover', async () => {
     reset([opening])
     quotes.value = { [ID]: { id: ID, name: '台積電', price: 610, prevClose: 600, time: 0 } }
     const wrapper = await open()
-    expect(total(wrapper, '市值')).toEqual(['610,000', '成本 600,000'])
     // 610,000 less the selling fee (0.1425 % × 2.8 折 = 243) and the tax (0.3 % = 1,830), less
     // the cost.
-    expect(total(wrapper, '未實現')?.[0]).toBe('+7,927')
-    expect(total(wrapper, '今日損益')).toEqual(['+10,000', '現價 610'])
-    expect(total(wrapper, '已實現')?.[0]).toBe('0')
+    const figure = headline(wrapper, '未實現')
+    expect(figure?.text).toBe('+7,927元未實現+1.32%')
+    expect(figure?.hint).toContain(
+      '市值 610,000 − 預估賣出手續費 243 − 證交稅 1,830 − 成本 600,000',
+    )
+    // Under it: what it is made of and the day, then the prices to sell against.
+    expect(stat(wrapper, '市值')).toBe('610,000 元')
+    expect(stat(wrapper, '成本')).toBe('600,000 元')
+    expect(stat(wrapper, '今日')).toBe('+10,000 元')
+    expect(stat(wrapper, '平均成本')).toBe('600.00')
+    // One place per figure: not a second strip of the same sums, no 已實現 above the tabs.
+    expect(wrapper.text().split('+7,927')).toHaveLength(2)
+    expect(headline(wrapper, '已實現')).toBeUndefined()
+    expect(stat(wrapper, '已實現')).toBeUndefined()
   })
 
   it('shows what a closed position came to, with no figures of a held one', async () => {
@@ -149,8 +166,10 @@ describe('HoldingPage: figures', () => {
       { date: '2026-02-02', side: 'sell', shares: 1000, price: 650, fee: 259, tax: 1950 },
     ])
     const wrapper = await open()
-    expect(total(wrapper, '已實現')?.[0]).toBe('+47,791')
-    expect(total(wrapper, '市值')).toBeUndefined()
+    expect(headline(wrapper, '已實現')?.text).toBe('+47,791元已實現')
+    expect(headline(wrapper, '未實現')).toBeUndefined()
+    expect(stat(wrapper, '股利')).toBe('0 元預估')
+    expect(stat(wrapper, '市值')).toBeUndefined()
     expect(stat(wrapper, '兩平價')).toBeUndefined()
     // Nothing held and no stops left: no 停損停利 line, and no 賣出.
     expect(wrapper.find('section[aria-labelledby="holding-stops"]').exists()).toBe(false)
@@ -355,6 +374,64 @@ describe('HoldingPage: splits (ADR 0020「分割與減資」)', () => {
 })
 
 describe('HoldingPage: 年度彙總', () => {
+  // 2 張 at 500; 1 張 sold at 550 in 2025 and 500 股 at 600 in 2026 (no fees: round gains).
+  const acrossYears: PositionRecord[] = [
+    { date: '2025-03-03', side: 'buy', shares: 2000, price: 500, fee: 0, tax: 0 },
+    { date: '2025-06-02', side: 'sell', shares: 1000, price: 550, fee: 0, tax: 0 },
+    { date: '2026-02-02', side: 'sell', shares: 500, price: 600, fee: 0, tax: 0 },
+  ]
+
+  it('adds the years up in a 合計 row first, while held', async () => {
+    reset(acrossYears)
+    const wrapper = await open()
+    const rows = await yearRows(wrapper)
+    expect(rows.map((row) => row.slice(0, 2))).toEqual([
+      ['合計', '+100,000'],
+      ['2026', '+50,000'],
+      ['2025', '+50,000'],
+    ])
+  })
+
+  it('has no 合計 row when it would add nothing up: a dividend paid the next year', async () => {
+    // One year of trades and a dividend paid in January: two rows, each column in one of them.
+    reset([opening])
+    const next = String(Number(today.slice(0, 4)) + 1)
+    dividends.data.value = {
+      payouts: [
+        {
+          ...cashDividend(today, 7),
+          cash: {
+            amount: 7,
+            exDate: today,
+            payDate: `${next}-01-07`,
+            recoveryDays: null,
+            recoveryExpired: false,
+          },
+        },
+      ],
+    }
+    const wrapper = await open()
+    expect((await yearRows(wrapper)).map((row) => row[0]!.slice(0, 4))).toEqual([
+      next,
+      today.slice(0, 4),
+    ])
+  })
+
+  it('has no 合計 row over one year, nor once closed (the title row is the total)', async () => {
+    reset([opening])
+    const held = await open()
+    expect((await yearRows(held)).map((row) => row[0])).toEqual(['2026'])
+    held.unmount()
+
+    reset([
+      ...acrossYears,
+      { date: '2026-03-02', side: 'sell', shares: 500, price: 600, fee: 0, tax: 0 },
+    ])
+    const closed = await open()
+    expect(headline(closed, '已實現')?.text).toBe('+150,000元已實現')
+    expect((await yearRows(closed)).map((row) => row[0])).toEqual(['2026', '2025'])
+  })
+
   it('marks a year whose dividends are not paid yet', async () => {
     reset([opening])
     const payDate = `${Number(today.slice(0, 4)) + 1}-01-07`
@@ -400,7 +477,8 @@ describe('HoldingPage: ways out', () => {
     expect(alert.text()).toContain('交易紀錄對不上')
     expect(alert.text()).toContain('賣出 1,200 股，但當時只持有 1,000 股')
     // No figures from a history that does not add up.
-    expect(total(wrapper, '市值')).toBeUndefined()
+    expect(headline(wrapper, '未實現')).toBeUndefined()
+    expect(stat(wrapper, '市值')).toBeUndefined()
     // The sale is marked in 紀錄, and the stops say why none can be set.
     expect(records(wrapper).find((text) => text.includes('賣出'))).toContain('超過持有')
     expect(section(wrapper).text()).toContain('交易紀錄對不上')
@@ -422,10 +500,44 @@ describe('HoldingPage: ways out', () => {
     expect(dividends.refetch).toHaveBeenCalledTimes(1)
   })
 
-  it('deletes the whole holding, goes back, and the toast brings it back', async () => {
+  it('asks before deleting the whole holding, saying how much goes and where', async () => {
+    reset([opening, { ...opening, date: '2026-02-02', opening: undefined }])
+    const wrapper = await open()
+    await button(wrapper, '刪除這檔的全部紀錄')!.trigger('click')
+    const question = wrapper.find('[role="group"][aria-labelledby]')
+    expect(question.text()).toContain('刪除台積電的 2 筆紀錄？其他電腦上的也會一起刪除。')
+    // Nothing gone yet, and the focus is on 取消: a second Enter does not delete.
+    expect(holdings.holdingOf(ID)?.trades).toHaveLength(2)
+    expect(wrapper.emitted('back')).toBeUndefined()
+    expect(document.activeElement?.textContent?.trim()).toBe('取消')
+  })
+
+  it('changes nothing when cancelled, by 取消 or Esc, and gives the focus back', async () => {
     reset([opening])
     const wrapper = await open()
     await button(wrapper, '刪除這檔的全部紀錄')!.trigger('click')
+    await button(wrapper, '取消')!.trigger('click')
+    await flushPromises()
+    expect(holdings.holdingOf(ID)?.trades).toEqual([opening])
+    expect(wrapper.find('[role="group"][aria-labelledby]').exists()).toBe(false)
+    expect(document.activeElement?.textContent?.trim()).toBe('刪除這檔的全部紀錄')
+
+    await button(wrapper, '刪除這檔的全部紀錄')!.trigger('click')
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    document.activeElement!.dispatchEvent(esc)
+    await flushPromises()
+    // Consumed, so the app does not also go back a page.
+    expect(esc.defaultPrevented).toBe(true)
+    expect(wrapper.find('[role="group"][aria-labelledby]').exists()).toBe(false)
+    expect(holdings.holdingOf(ID)?.trades).toEqual([opening])
+    expect(currentToast.value).toBeNull()
+  })
+
+  it('deletes once confirmed, goes back, and the toast still brings it back', async () => {
+    reset([opening])
+    const wrapper = await open()
+    await button(wrapper, '刪除這檔的全部紀錄')!.trigger('click')
+    await button(wrapper, '刪除全部紀錄')!.trigger('click')
     expect(wrapper.emitted('back')).toHaveLength(1)
     expect(holdings.holdingOf(ID)).toBeUndefined()
     expect(currentToast.value?.message).toBe('已刪除台積電的全部紀錄')

@@ -391,6 +391,28 @@ describe('splits and capital reductions (ADR 0020「分割與減資」)', () => 
     expect(positionRow(holding, input({})).closedOn).toBe('2025-05-02')
   })
 
+  it('counts a capital reduction’s gain or write-off as realized, as the year totals do', () => {
+    // 1,000 shares costing 10,000; a reduction to nothing returning 12 a share: 2,000 above cost.
+    const refunded: Holding = {
+      id: TSMC,
+      trades: [
+        buy('2025-03-03', 1000, 10),
+        { date: '2025-06-18', side: 'adjust', ratio: 0, cashPerShare: 12 },
+      ],
+    }
+    const row = positionRow(refunded, input({}))
+    expect(row.realized).toBe(2000)
+    expect(row.realized).toBe(
+      yearTotals(refunded.trades, row.ledger).reduce((s, y) => s + y.realized, 0),
+    )
+    // Reduced to nothing with nothing returned: the whole cost is lost.
+    const wiped: Holding = {
+      id: TSMC,
+      trades: [buy('2025-03-03', 1000, 10), { date: '2025-06-18', side: 'adjust', ratio: 0 }],
+    }
+    expect(positionRow(wiped, input({})).realized).toBe(-10_000)
+  })
+
   it('still lists a holding left with only a split, so it can be found and deleted', () => {
     const holding: Holding = { id: ETF, trades: [split('2025-06-18', 4)] }
     expect(positionRow(holding, input({})).closedOn).toBe('2025-06-18')

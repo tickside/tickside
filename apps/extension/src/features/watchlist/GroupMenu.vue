@@ -27,6 +27,9 @@ const emit = defineEmits<{ rename: []; delete: []; manage: []; close: [] }>()
 // Rename is emitted only after the menu has closed and skipped returning focus to its trigger;
 // otherwise the restored focus would immediately blur the rename input.
 const renameRequested = ref(false)
+// Delete too: a group with items asks in place (`useGroupDeletion`), and the question must get
+// the focus after the menu has let it go, not lose it to the trigger.
+const deleteRequested = ref(false)
 
 // The right-click menu stays mounted until its close has finished, so the rename above still
 // runs after it; a new right-click while it is closing reopens it at the new spot.
@@ -45,6 +48,10 @@ function onCloseAutoFocus(event: Event) {
     event.preventDefault()
     // A deleted group's tab is gone; the parent focuses the current tab on `close` instead.
     if (props.returnFocus?.isConnected) props.returnFocus.focus()
+  }
+  if (deleteRequested.value) {
+    deleteRequested.value = false
+    emit('delete')
   }
   if (props.reference) emit('close')
 }
@@ -81,7 +88,7 @@ function onCloseAutoFocus(event: Event) {
         <DropdownMenuItem
           :disabled="!canDelete"
           class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-danger outline-none data-disabled:cursor-default data-disabled:opacity-50 data-highlighted:bg-danger-soft"
-          @select="emit('delete')"
+          @select="deleteRequested = true"
         >
           <Trash2 class="size-3.5" />刪除群組
         </DropdownMenuItem>

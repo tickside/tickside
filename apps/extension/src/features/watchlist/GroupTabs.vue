@@ -5,9 +5,10 @@ import { computed, defineAsyncComponent, h, nextTick, ref, watch } from 'vue'
 import { canDeleteGroup, MAX_GROUP_NAME_LENGTH } from '@/domain/watchlist'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
 
-import { attempt, deleteGroupWithUndo } from './actions'
+import { attempt, useGroupDeletion } from './actions'
 
 // Menus pull in reka's DropdownMenu; load them after first paint.
 const iconPlaceholder = (icon: typeof Ellipsis) => () =>
@@ -112,9 +113,20 @@ async function onContextMenuClose() {
     strip.value?.querySelector<HTMLElement>('button[data-active]')?.focus()
 }
 
+// Deleting from a menu: a group with items asks under the strip, where its tab still shows.
+const deletion = useGroupDeletion()
+
 function deleteActive() {
   const id = activeId.value
-  if (id) deleteGroupWithUndo(id)
+  if (id) deletion.request(id)
+}
+
+/** After the question: back to the current tab (the deleted one's is gone). */
+async function settleDeletion(confirmed: boolean) {
+  if (confirmed) deletion.confirm()
+  else deletion.cancel()
+  await nextTick()
+  strip.value?.querySelector<HTMLElement>('button[data-active]')?.focus()
 }
 </script>
 
@@ -185,4 +197,12 @@ function deleteActive() {
       @close="onContextMenuClose"
     />
   </nav>
+  <div v-if="deletion.pending.value" class="px-3 pb-2">
+    <InlineConfirm
+      :message="deletion.pending.value.message"
+      confirm-label="刪除群組"
+      @confirm="settleDeletion(true)"
+      @cancel="settleDeletion(false)"
+    />
+  </div>
 </template>
