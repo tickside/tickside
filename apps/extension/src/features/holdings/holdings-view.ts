@@ -3,11 +3,13 @@ import {
   realizedInRange,
   replayPosition,
   valuePosition,
-  yearTotals,
+  type AppliedAdjustment,
+  type CashReceipt,
   type DateRange,
   type PositionLedger,
   type PositionValue,
   type RealizedInRange,
+  type RealizedSale,
 } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
@@ -205,13 +207,6 @@ export function openRows(rows: readonly PositionRow[]): PositionRow[] {
     )
 }
 
-/** Flat positions, the most recently closed first. */
-export function closedRows(rows: readonly PositionRow[]): PositionRow[] {
-  return rows
-    .filter((row) => row.closedOn !== null)
-    .toSorted((a, b) => (b.closedOn ?? '').localeCompare(a.closedOn ?? ''))
-}
-
 export interface PortfolioTotals {
   /** Open positions with a value (the totals cover only these). */
   priced: number
@@ -231,16 +226,6 @@ export interface PortfolioTotals {
    * a stale quote): their move is of another day, so `day` leaves them out.
    */
   dayOther: number
-  year: string
-  /** This year's realized gains and income dividends, every position (closed ones too). */
-  realized: number
-  dividends: number
-  /**
-   * Positions that could count toward this year but have no figures: payouts still loading
-   * (`yearPending`), or failed or not adding up (`yearMissing`). The year's sums leave them out.
-   */
-  yearPending: number
-  yearMissing: number
 }
 
 /**
@@ -250,18 +235,10 @@ export interface PortfolioTotals {
 export const inDayTotal = (row: PositionRow, session: string | null) =>
   row.session !== null && row.session === session
 
-/** The first day whose trades can still bring this year a gain or a dividend. */
-const yearRelevantSince = (today: string) => `${Number(today.slice(0, 4)) - 1}-01-01`
-
-/** Whether a position can count toward this year's realized gains or dividends. */
-function countsThisYear(trades: Holding['trades'], open: boolean, today: string) {
-  const since = yearRelevantSince(today)
-  // Only a trade can bring a gain or start a holding that earns a dividend; a split cannot.
-  return open || trades.some((trade) => isTrade(trade) && trade.date >= since)
-}
-
-export function portfolioTotals(rows: readonly PositionRow[], today: string): PortfolioTotals {
-  const year = today.slice(0, 4)
+/**
+ * The open positions' sums (the 庫存 page answers "now"; what was realized is the 已實現 page's).
+ */
+export function portfolioTotals(rows: readonly PositionRow[]): PortfolioTotals {
   let priced = 0
   let unpriced = 0
   let marketValue = 0
@@ -275,10 +252,6 @@ export function portfolioTotals(rows: readonly PositionRow[], today: string): Po
   }
   let day = 0
   let dayOther = 0
-  let realized = 0
-  let dividends = 0
-  let yearPending = 0
-  let yearMissing = 0
   for (const row of rows) {
     const open = isOpen(row)
     if (open && row.value) {
@@ -291,18 +264,6 @@ export function portfolioTotals(rows: readonly PositionRow[], today: string): Po
     } else if (open) {
       unpriced++
     }
-    if (row.state !== 'ok') {
-      if (countsThisYear(row.trades, open, today)) {
-        if (row.state === 'pending') yearPending++
-        else yearMissing++
-      }
-      continue
-    }
-    const totals = yearTotals(row.trades, row.ledger).find((entry) => entry.year === year)
-    if (totals) {
-      realized += totals.realized
-      dividends += totals.dividends
-    }
   }
   return {
     priced,
@@ -314,11 +275,6 @@ export function portfolioTotals(rows: readonly PositionRow[], today: string): Po
     day,
     session,
     dayOther,
-    year,
-    realized,
-    dividends,
-    yearPending,
-    yearMissing,
   }
 }
 
@@ -347,10 +303,12 @@ export interface RealizedSummary {
   sales: number
   /**
    * Positions that could have realized something in the period but have no figures: payouts
-   * still loading (`pending`), or failed or not adding up (`missing`). The sums leave them out.
+   * still loading (`pending`), failed (`unavailable`), or trades that do not add up
+   * (`mismatched`). The sums leave them out.
    */
   pending: number
-  missing: number
+  unavailable: InstrumentId[]
+  mismatched: InstrumentId[]
 }
 
 /** A year before `date`: a dividend paid in the period can come from shares held that long. */
@@ -365,15 +323,21 @@ function couldRealizeIn(row: PositionRow, { from, to }: DateRange) {
   return trades.some((trade) => trade.date >= since)
 }
 
+/** The day a cash dividend counts on: its pay date, the ex date while that is unknown. */
+const countedOn = (receipt: { payDate: string | null; exDate: string }) =>
+  receipt.payDate ?? receipt.exDate
+
 export function realizedSummary(rows: readonly PositionRow[], range: DateRange): RealizedSummary {
   const holdings: RealizedHolding[] = []
   let pending = 0
-  let missing = 0
+  const unavailable: InstrumentId[] = []
+  const mismatched: InstrumentId[] = []
   for (const row of rows) {
     if (row.state !== 'ok') {
       if (couldRealizeIn(row, range)) {
         if (row.state === 'pending') pending++
-        else missing++
+        else if (row.state === 'unavailable') unavailable.push(row.id)
+        else mismatched.push(row.id)
       }
       continue
     }
@@ -381,7 +345,7 @@ export function realizedSummary(rows: readonly PositionRow[], range: DateRange):
     const dates = [
       ...part.sales.map((sale) => sale.date),
       ...part.adjustments.map((adjustment) => adjustment.date),
-      ...part.dividends.map((receipt) => receipt.payDate ?? receipt.exDate),
+      ...part.dividends.map(countedOn),
     ]
     if (dates.length === 0) continue
     holdings.push({ row, range: part, lastOn: dates.toSorted().at(-1)! })
@@ -403,25 +367,94 @@ export function realizedSummary(rows: readonly PositionRow[], range: DateRange):
     dividendIncome: sum((part) => part.dividendIncome),
     sales: sum((part) => part.sales.length),
     pending,
-    missing,
+    unavailable,
+    mismatched,
   }
 }
 
+/** One line under a position on the 已實現 page: a sale, an adjustment that realized, a dividend. */
+export type RealizedEvent =
+  | { kind: 'sale'; date: string; sale: RealizedSale; price: number | null }
+  | { kind: 'adjust'; date: string; adjustment: AppliedAdjustment }
+  | { kind: 'dividend'; date: string; receipt: CashReceipt }
+
+const EVENT_ORDER = { sale: 0, adjust: 1, dividend: 2 } as const
+
 /**
- * Whose payouts the screen fetches: open positions (shares and cost depend on them), positions
- * with a trade since the start of last year (a dividend paid this year can come from shares held
- * then), and every closed one while the closed list is shown.
+ * A position's part of the period line by line, newest first (on one day: sales, adjustments,
+ * dividends). A sale carries its trade's price, the dividend the day it counts on (its pay date).
+ */
+export function realizedEvents(holding: Pick<RealizedHolding, 'row' | 'range'>): RealizedEvent[] {
+  const { row, range } = holding
+  const events: RealizedEvent[] = [
+    ...range.sales.map((sale): RealizedEvent => {
+      const trade = row.trades[sale.index]
+      return {
+        kind: 'sale',
+        date: sale.date,
+        sale,
+        price: trade && isTrade(trade) ? trade.price : null,
+      }
+    }),
+    ...range.adjustments.map((adjustment): RealizedEvent => ({
+      kind: 'adjust',
+      date: adjustment.date,
+      adjustment,
+    })),
+    ...range.dividends.map((receipt): RealizedEvent => ({
+      kind: 'dividend',
+      date: countedOn(receipt),
+      receipt,
+    })),
+  ]
+  return events.toSorted(
+    (a, b) => b.date.localeCompare(a.date) || EVENT_ORDER[a.kind] - EVENT_ORDER[b.kind],
+  )
+}
+
+/**
+ * The calendar years with something realized (a sale, an adjustment's gain or loss, a dividend's
+ * income), newest first, always with `today`'s: the 已實現 page's year choices. Not a year still
+ * to come: a dividend paid next January is not realized yet (全部 shows it, as 待發放).
+ */
+export function realizedYears(rows: readonly PositionRow[], today: string): string[] {
+  const thisYear = today.slice(0, 4)
+  const years = new Set([thisYear])
+  for (const row of rows) {
+    if (row.state !== 'ok') continue
+    const all = realizedInRange(row.ledger)
+    for (const date of [
+      ...all.sales.map((sale) => sale.date),
+      ...all.adjustments.map((adjustment) => adjustment.date),
+      ...all.dividends.map(countedOn),
+    ]) {
+      if (date.slice(0, 4) <= thisYear) years.add(date.slice(0, 4))
+    }
+  }
+  return [...years].toSorted().toReversed()
+}
+
+/** The first day whose trades can leave shares a stock dividend added after the last sale. */
+const recentSince = (today: string) => `${Number(today.slice(0, 4)) - 1}-01-01`
+
+/**
+ * Whose payouts a page fetches. 庫存 (`all` false): open positions (shares and cost depend on
+ * them), and positions traded since the start of last year: trades alone can look flat while a
+ * stock dividend left odd shares (sell the whole lots of 1,050 held, 50 stay). 已實現 (`all`):
+ * every one, closed long ago or not.
  */
 export function payoutsNeeded(
   holdings: readonly Holding[],
   today: string,
-  closedShown: boolean,
+  all: boolean,
 ): InstrumentId[] {
+  const since = recentSince(today)
   return holdings
     .filter((holding) => {
-      if (closedShown) return true
+      if (all) return true
       const ledger = replayPosition(holding.trades)
-      return countsThisYear(holding.trades, ledger.shares > 0 || ledger.oversold !== null, today)
+      if (ledger.shares > 0 || ledger.oversold !== null) return true
+      return holding.trades.some((trade) => isTrade(trade) && trade.date >= since)
     })
     .map((holding) => holding.id)
 }

@@ -281,6 +281,23 @@ for (const [width, height, label] of [
           { date: '2026-08-03', side: 'sell', shares: 3000, price: 190, fee: 227, tax: 1710 },
         ],
       },
+      // 120 lots: its dividend lines carry a six-digit share count (the narrowest panel's test).
+      'holding.tse:2884': {
+        v: 1,
+        trades: [
+          { date: '2025-01-06', side: 'buy', shares: 120000, price: 27, fee: 1293, tax: 0 },
+          { date: '2026-03-02', side: 'sell', shares: 20000, price: 30, fee: 239, tax: 1800 },
+        ],
+      },
+      // Held across 2024 and 2025 (dividends both years), sold in two parts: 已實現's years.
+      'holding.tse:2412': {
+        v: 1,
+        trades: [
+          { date: '2024-02-01', side: 'buy', shares: 2000, price: 122, fee: 104, tax: 0 },
+          { date: '2025-03-03', side: 'sell', shares: 1000, price: 128, fee: 51, tax: 384 },
+          { date: '2025-09-01', side: 'sell', shares: 1000, price: 133.5, fee: 53, tax: 400 },
+        ],
+      },
     }),
   )
   await page.close()
@@ -296,7 +313,8 @@ for (const [width, height, label] of [
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: '庫存', exact: true }).first().click()
+  await page.getByRole('button', { name: '帳務', exact: true }).first().click()
+  await page.getByRole('tab', { name: /^庫存/ }).click()
   await page.waitForSelector('[aria-label="持有中的部位"] li', { timeout: 15000 })
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(500)
@@ -321,7 +339,7 @@ for (const [width, height, label] of [
     const clipped = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '[aria-label="部位"] dd, header [role="group"] > div, [aria-label="持有中的部位"] [role="cell"] > div',
+          '[aria-label="部位"] dd, header [role="group"] > div, [aria-label="持有中的部位"] [role="cell"] > div, [aria-label="已實現損益"] button > span.text-right, [aria-label="已實現損益"] dd',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -335,6 +353,34 @@ for (const [width, height, label] of [
   }
   await settle('main')
   await shoot(label)
+  // 已實現: this year, then its 合計 and a position opened, then everything, and 自訂 (popup).
+  await page.getByRole('tab', { name: /^已實現/ }).click()
+  await page.waitForSelector('[aria-label="期間"]', { timeout: 15000 })
+  await settle('main')
+  await page.waitForTimeout(300)
+  await shoot(`${label}-realized`)
+  await page.locator('[aria-label="已實現損益"] > li > button').nth(0).click()
+  const sixDigits = page.locator('[aria-label="已實現損益"] > li > button', { hasText: '2884' })
+  await sixDigits.click()
+  await shoot(`${label}-realized-open`)
+  // Its lines in view (under the sticky header), for the six-digit share count.
+  await sixDigits.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+  await shoot(`${label}-realized-lines`)
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0))
+  await page.getByRole('button', { name: '全部', exact: true }).click()
+  await page.waitForTimeout(300)
+  await shoot(`${label}-realized-all`)
+  if (width === 400) {
+    await page.getByRole('button', { name: '自訂', exact: true }).click()
+    await page.waitForTimeout(300)
+    await shoot(`${label}-realized-custom`)
+  }
+  // Collapsed again and this year, so a later run starts from the same screen.
+  const expandedRows = page.locator('[aria-label="已實現損益"] button[aria-expanded="true"]')
+  while ((await expandedRows.count()) > 0) await expandedRows.first().click()
+  await page.getByRole('button', { name: '2026', exact: true }).click()
+  await page.getByRole('tab', { name: /^庫存/ }).click()
+  await page.waitForSelector('[aria-label="持有中的部位"] li', { timeout: 15000 })
   // The holding page: its first view, the stops opened, and each tab (ADR 0020).
   await page.locator('[aria-label="持有中的部位"] li[tabindex="0"]').first().click()
   await page.waitForSelector('#holding-stops', { timeout: 15000 })
@@ -375,10 +421,10 @@ for (const [width, height, label] of [
   if (width === 400) {
     await page.getByRole('button', { name: '返回' }).first().click()
     await page.getByRole('button', { name: '返回' }).first().click()
-    await page.getByRole('button', { name: /^已結清/ }).click()
-    await shoot(`${label}-closed-open`)
-    await page.locator('[aria-label="今年的已實現與已結清的部位"] li').first().click()
-    await page.waitForSelector('[role="tablist"]', { timeout: 15000 })
+    await page.getByRole('tab', { name: /^已實現/ }).click()
+    await page.locator('[aria-label="已實現損益"] > li > button', { hasText: '2317' }).click()
+    await page.getByRole('button', { name: /的全部紀錄/ }).click()
+    await page.waitForSelector('article [role="tablist"]', { timeout: 15000 })
     await settle('main')
     await shoot(`${label}-holding-closed`)
   }
@@ -438,9 +484,10 @@ for (const [width, height, label] of [
   const openHolding = async (code) => {
     await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: '庫存', exact: true }).first().click()
+    await page.getByRole('button', { name: '帳務', exact: true }).first().click()
+    await page.getByRole('tab', { name: /^庫存/ }).click()
     await page.locator('[aria-label="持有中的部位"] li', { hasText: code }).click()
-    await page.waitForSelector('[role="tablist"]', { timeout: 15000 })
+    await page.waitForSelector('article [role="tablist"]', { timeout: 15000 })
   }
 
   await openHolding('2454')

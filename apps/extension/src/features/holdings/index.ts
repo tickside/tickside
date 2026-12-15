@@ -5,7 +5,7 @@ import Spinner from '@/ui/loading/Spinner.vue'
 const loading = () => h(Spinner, { class: 'py-10' })
 
 /**
- * 庫存 (ADR 0020): the section and its pages load on first visit, so the holdings store, the
+ * 帳務 (ADR 0020): the section and its pages load on first visit, so the holdings store, the
  * position maths and the trade form stay out of the first load.
  */
 export const HoldingsPanel = defineAsyncComponent({

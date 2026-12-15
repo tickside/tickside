@@ -61,6 +61,10 @@ export interface UiState {
    * was turned down here; Settings still offers it.
    */
   nasdaqPromptDismissed: boolean
+  /** 帳務's page (`positions` or `realized`); validated by the feature. */
+  holdingsPage: string | null
+  /** 已實現's period, as `features/holdings/realized-period.ts` writes it; `null` is this year. */
+  realizedPeriod: string | null
 }
 
 export const DEFAULT_UI_STATE: UiState = {
@@ -79,6 +83,8 @@ export const DEFAULT_UI_STATE: UiState = {
   institutionalPeriod: null,
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
+  holdingsPage: null,
+  realizedPeriod: null,
 }
 
 const KEY = 'ui'
@@ -109,6 +115,8 @@ const uiSchema = z.object({
   institutionalPeriod: text,
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
+  holdingsPage: text,
+  realizedPeriod: text,
 })
 
 export async function loadUiState(): Promise<UiState> {
@@ -131,6 +139,8 @@ export async function loadUiState(): Promise<UiState> {
     institutionalPeriod: stored.institutionalPeriod ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
+    holdingsPage: stored.holdingsPage ?? null,
+    realizedPeriod: stored.realizedPeriod ?? null,
   }
 }
 

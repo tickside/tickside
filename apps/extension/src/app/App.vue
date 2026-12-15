@@ -64,7 +64,7 @@ const SECTIONS = [
   { id: 'watchlist', label: '自選' },
   { id: 'sectors', label: '類股' },
   { id: 'rankings', label: '排行' },
-  { id: 'holdings', label: '庫存' },
+  { id: 'holdings', label: '帳務' },
 ] as const
 type SectionId = (typeof SECTIONS)[number]['id']
 

@@ -9,7 +9,6 @@ import type { Quote } from '@tickside/core/domain/quote'
 import { DEFAULT_HOLDINGS_SETTINGS, type Holding } from '@/domain/holdings'
 
 import {
-  closedRows,
   dayLabel,
   daysBetween,
   dividendSums,
@@ -20,13 +19,16 @@ import {
   positionRow,
   priceForReturn,
   readableMessage,
+  realizedEvents,
   realizedSummary,
+  realizedYears,
   sharesText,
   shortDate,
   suggestsMissingSplit,
   unpaidDividends,
   type RowInput,
 } from './holdings-view'
+import { periodRange, upcomingRange } from './realized-period'
 
 const TSMC = 'tse:2330' as InstrumentId
 const ETF = 'tse:0050' as InstrumentId
@@ -159,7 +161,7 @@ describe('positionRow: payouts decide whether there are figures (ADR 0020, as th
   })
 })
 
-describe('openRows, closedRows, portfolioTotals', () => {
+describe('openRows, portfolioTotals', () => {
   const today = '2026-12-15'
   const rows = [
     positionRow(
@@ -189,21 +191,15 @@ describe('openRows, closedRows, portfolioTotals', () => {
     expect(open[1]!.weight).toBeCloseTo(400_000 / 1_000_000)
   })
 
-  it('lists closed positions, the latest first', () => {
-    expect(closedRows(rows).map((row) => row.closedOn)).toEqual(['2026-06-01', '2024-06-03'])
-  })
-
-  it('sums the open positions and this year’s realized gains, closed ones included', () => {
-    const totals = portfolioTotals(rows, today)
+  it('sums the open positions only: closed ones are 已實現’s', () => {
+    const totals = portfolioTotals(rows)
     expect(totals.marketValue).toBe(1_000_000)
     expect(totals.cost).toBe(800_000)
     expect(totals.unrealized).toBe(rows[0]!.value!.unrealized + rows[1]!.value!.unrealized)
     expect(totals.return).toBeCloseTo(totals.unrealized / 800_000)
     expect(totals.day).toBe(20_000)
     expect(totals.dayOther).toBe(0)
-    // 2024's loss is another year.
-    expect(totals.realized).toBe(10_000)
-    expect(totals.yearPending).toBe(0)
+    expect([totals.priced, totals.unpriced]).toEqual([2, 0])
   })
 
   it('adds up the day of the latest session only, and counts the others', () => {
@@ -213,7 +209,7 @@ describe('openRows, closedRows, portfolioTotals', () => {
       input({ quote: quote('tse:2317', 105, 100, '2026-12-11') }),
     )
     expect(stale.day).toBe(5_000)
-    const totals = portfolioTotals([...rows, stale], today)
+    const totals = portfolioTotals([...rows, stale])
     expect(totals.session).toBe(today)
     expect(totals.day).toBe(20_000)
     expect(totals.dayOther).toBe(1)
@@ -226,7 +222,7 @@ describe('openRows, closedRows, portfolioTotals', () => {
       { id: 'tse:2317', trades: [buy('2026-01-05', 1000, 100)] },
       input({ quote: quote('tse:2317', 105, 100, '2026-12-11') }),
     )
-    const totals = portfolioTotals([friday, ...rows], today)
+    const totals = portfolioTotals([friday, ...rows])
     expect(totals.session).toBe(today)
     expect(totals.day).toBe(20_000)
   })
@@ -240,11 +236,10 @@ describe('openRows, closedRows, portfolioTotals', () => {
       { id: 'tse:1101', trades: [buy('2023-03-02', 1000, 20), sell('2023-05-02', 1000, 25)] },
       input({ payouts: undefined }),
     )
-    const totals = portfolioTotals([...rows, waiting, oldWaiting], today)
+    const totals = portfolioTotals([...rows, waiting, oldWaiting])
+    // The open one waits for its payouts; the closed one is not 庫存's at all.
     expect(totals.unpriced).toBe(1)
-    // The 2023 position cannot bring this year anything: not counted as missing.
-    expect(totals.yearPending).toBe(1)
-    expect(totals.realized).toBe(10_000)
+    expect(totals.marketValue).toBe(1_000_000)
   })
 })
 
@@ -330,8 +325,93 @@ describe('realizedSummary (the 已實現 page)', () => {
       from: '2026-01-01',
       to: '2026-11-30',
     })
-    expect([year.pending, year.missing]).toEqual([1, 1])
+    expect(year.pending).toBe(1)
+    expect(year.unavailable).toEqual(['tse:1101'])
+    expect(year.mismatched).toEqual([])
     expect(year.realized).toBe(5_000)
+  })
+
+  it('names the positions whose trades do not add up apart from those without payouts', () => {
+    const oversold = positionRow(
+      { id: 'tse:2603', trades: [buy('2026-03-02', 1000, 20), sell('2026-05-04', 2000, 21)] },
+      input({}),
+    )
+    expect(oversold.state).toBe('mismatch')
+    const year = realizedSummary([...rows, oversold], { from: '2026-01-01', to: '2026-12-31' })
+    expect(year.mismatched).toEqual(['tse:2603'])
+    expect(year.unavailable).toEqual([])
+    expect(year.realized).toBe(5_000)
+  })
+})
+
+describe('realizedEvents (a position’s lines on the 已實現 page)', () => {
+  const row = positionRow(
+    {
+      id: TSMC,
+      trades: [
+        buy('2026-01-05', 3000, 100),
+        sell('2026-03-02', 1000, 110),
+        sell('2026-08-01', 1000, 95),
+        sell('2026-11-02', 500, 120),
+      ],
+    },
+    // Paid on the day of the second sale: on one day the sale comes first.
+    input({ payouts: [cash('2026-07-01', '2026-08-01', 2)] }),
+  )
+
+  it('lists the period’s sales and dividends newest first, each sale with its trade’s price', () => {
+    const [part] = realizedSummary([row], { from: '2026-03-03', to: '2026-12-31' }).holdings
+    const events = realizedEvents(part!)
+    expect(events.map((event) => [event.kind, event.date])).toEqual([
+      ['sale', '2026-11-02'],
+      ['sale', '2026-08-01'],
+      ['dividend', '2026-08-01'],
+    ])
+    const prices = events.map((event) => (event.kind === 'sale' ? event.price : null))
+    expect(prices).toEqual([120, 95, null])
+    // The dividend on the 2,000 held the evening before its ex date.
+    const dividend = events[2]!
+    expect(dividend.kind === 'dividend' && dividend.receipt.income).toBe(4_000)
+  })
+})
+
+describe('realizedYears, and a dividend paid after today', () => {
+  const rows = [
+    positionRow(
+      { id: TSMC, trades: [buy('2024-01-05', 2000, 100), sell('2024-03-04', 1000, 110)] },
+      // Paid in January 2026 for an ex date in December 2025.
+      input({ payouts: [cash('2025-12-18', '2026-01-15', 2)] }),
+    ),
+    // Without payouts yet: its 2023 sale is not known to be anything until they come.
+    positionRow(
+      { id: ETF, trades: [buy('2023-01-05', 1000, 100), sell('2023-03-01', 1000, 110)] },
+      input({ payouts: undefined }),
+    ),
+  ]
+
+  it('offers the years with something realized, newest first, this year always', () => {
+    // 2024's sale, 2026's dividend (by its pay date, not 2025's ex date).
+    expect(realizedYears(rows, '2026-12-15')).toEqual(['2026', '2024'])
+    expect(realizedYears(rows, '2027-01-04')).toEqual(['2027', '2026', '2024'])
+    // Before its pay date's year: not a year to offer yet.
+    expect(realizedYears(rows, '2025-12-20')).toEqual(['2025', '2024'])
+  })
+
+  it('leaves a dividend paid after today out of every sum, 全部 and this year alike', () => {
+    // Today is the day before the pay date: nothing of it is realized yet.
+    const today = '2026-01-14'
+    for (const period of [{ kind: 'all' }, { kind: 'year', year: '2026' }] as const) {
+      const sums = realizedSummary(rows, periodRange(period, today))
+      expect(sums.dividendIncome).toBe(0)
+      expect(sums.holdings.some((holding) => holding.range.dividends.length > 0)).toBe(false)
+      // It is the 待發放 line's.
+      const upcoming = upcomingRange(period, today)!
+      expect(realizedSummary(rows, upcoming).dividendIncome).toBe(2_000)
+    }
+    // Paid: in the sums.
+    expect(realizedSummary(rows, periodRange({ kind: 'all' }, '2026-01-15')).dividendIncome).toBe(
+      2_000,
+    )
   })
 })
 

@@ -121,7 +121,7 @@
   - 批次變更經過 `batch-actions.ts`（不放進 `actions.ts`，那個檔在首頁的 chunk）：每個函式呼叫 store 的批次方法（`moveManyToTop`、`removeMany`、`transferMany`…），限制轉成警告 toast，並附「復原」。重排的復原一律是記下原本的 `items` 再 `reorder`；移出的復原是 `addMany` 加 `reorder`；複製、移到其他群組的復原只拿掉目標群組原本沒有的那幾檔。有單元測試（真的 store、fake storage）。
   - 頁面不取報價：名稱用 `queries/known-names.ts` 的 `useKnownNames`（讀一次已持久化的報價快取，再用證券清單補台股；只有證券清單會發請求）。貼上代號的美股查詢是 `queries/directory.ts` 的 `useUsTickers`（每個代號一個 query，和搜尋共用 `['search', 'us', 代號]` 的快取）。
   - 焦點：清單是 roving tabindex（只有一列可以 Tab 到）。Vue 移動 DOM 節點時 Chrome 會讓焦點掉到 body，所以移動後由頁面把焦點放回去（鍵盤操作跟著那一列，滑鼠操作留在原位）；`GroupItemsPage.test.ts` 在 happy-dom 裡模擬這個 blur，否則測試量不到。
-- **庫存**（[ADR 0020](../decisions/0020-holdings.md)，`features/holdings/`）：底部第四個區塊 `HoldingsPanel.vue`，加上三個推進頁 `HoldingPage`（單檔）、`TradeEditor`（記一筆、編輯）、`HoldingsSettingsPage`（手續費與現金股利），全部是延遲載入的 chunk（`features/holdings/index.ts`）。頁面是 `app/navigation.ts` 的 `holding`（`id`）、`trade-editor`（可帶 `id`、`index`、`side`；`index` 沒有 `id` 時丟掉）、`holdings-settings`。交易頁和提醒編輯頁一樣收起頂部搜尋列。
+- **帳務**（[ADR 0020](../decisions/0020-holdings.md)，`features/holdings/`）：底部第四個區塊 `HoldingsPanel.vue`（id 仍是 `holdings`），裡面用 reka Tabs 分〔庫存〕`PositionsView.vue` 與〔已實現〕`RealizedView.vue`（獨立 chunk），哪一頁記在 UI 狀態的 `holdingsPage`、已實現的期間記在 `realizedPeriod`（格式由 `realized-period.ts` 讀寫，讀不懂的值回到今年）；加上三個推進頁 `HoldingPage`（單檔）、`TradeEditor`（記一筆、編輯）、`HoldingsSettingsPage`（手續費與現金股利），全部是延遲載入的 chunk（`features/holdings/index.ts`）。頁面是 `app/navigation.ts` 的 `holding`（`id`）、`trade-editor`（可帶 `id`、`index`、`side`；`index` 沒有 `id` 時丟掉）、`holdings-settings`。交易頁和提醒編輯頁一樣收起頂部搜尋列。
   - 資料：使用者的紀錄是 `stores/holdings.ts` 的 `useHoldings()`（第一次用到才讀 sync），報價是 `useQuotes`，除權息是 `queries/company-history.ts` 的 `useDividendHistory`（單檔頁、交易頁）與 `useDividendHistories`（清單，一檔一個 query，和單檔用同一個 key）。features 不 import 任何來源；計算一律用 core 的 `compute/positions.ts` 與 `domain/tw-trading-costs.ts`。
   - **口徑和背景的持有報酬提醒一致**（`compute/alert-metrics.ts` 的 `holdingReturn`）：股利資料還沒到（`pending`，骨架）或沒取到（`unavailable`，警示加重試）時不算數字；交易紀錄對不上（賣出多於持有，`mismatch`）時也不算，並寫出是哪一筆。報價不是今天的（休市日）時，「今日損益」改成那個交易日的損益，標題寫出日期（`dayLabel`）；沒有時間的報價（`time` 是 0）當成今天。合計列的今日損益只加報價是同一天（各檔最新的那一天）的部位（`inDayTotal`），其他檔數放在 `dayOther`，清單的今日欄寫「—」。
   - **和背景不一致的一處**：報價今天還沒有成交（`price` 是 `null`）時，畫面用昨收估值、照樣顯示未實現與報酬率；背景的 `holdingReturn` 這時回傳 `null`，停損停利提醒不判斷，要等第一筆成交。畫面上看起來已經跌破門檻、提醒卻還沒響，是這個原因。
@@ -170,7 +170,7 @@
   - 這個問題出現過不只一次：詳情頁的區塊（`85fb7a8`）、自選與成分股清單的儲存格（`QuoteRows`、`WatchlistTable` 的 `relative`）各自局部修過；`main` 一直沒有定位，直到類股的強弱排行（2026-12-14）才在 `main` 修掉。現在由 `scroll-y` 統一保證，各元件不必再在儲存格上補 `relative`。
   - `pnpm smoke` 檢查兩件事：每個截圖的頁面整份文件都不溢出；在 `main` 底部塞一個 `sr-only` 也不會撐高文件（不依賴頁面上剛好有哪種清單）。拿掉 `scroll-y` 的 `position: relative` 時這項會失敗（2026-12-14 驗證）。
 - **推進頁的標題列黏在頂端**：`PageHeader` 是 `sticky top-0`，並把自己的高度寫成捲動區上的 `--page-header-height`（`ui/page/header-offset.ts`，跟著換行與尺寸更新，頁面離開時清掉，只清自己寫的）。頁內會黏住的清單表頭用 `top-[var(--page-header-height,0px)]`，黏在標題列下方；`main` 的 `scroll-pt-[var(--page-header-height,0px)]` 讓鍵盤移到的列不會被標題列蓋住。沒有標題列的區塊（自選、類股清單）變數不存在，表頭照舊黏在 0。新的黏性表頭也要用這個 `top`。`pnpm smoke` 的 `sector-scrolled` 捲到底檢查標題列與表頭都還在、上下相接。
-- **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。庫存的三個畫面（區塊、單檔、交易頁）用寫進 sync 的假紀錄截圖（400、320，區塊另有 640），並檢查單檔頁的數字、合計列與部位列的數字沒有被截斷。
+- **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。帳務的畫面（〔庫存〕、〔已實現〕含展開、全部與自訂、單檔、交易頁）用寫進 sync 的假紀錄截圖（400、320，區塊另有 640），並檢查單檔頁的數字、兩頁的合計列與各列的數字沒有被截斷。
 
 ## 元件測試
 

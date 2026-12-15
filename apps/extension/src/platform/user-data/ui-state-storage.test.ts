@@ -33,4 +33,22 @@ describe('saveUiState', () => {
     await saveUiState({ ...DEFAULT_UI_STATE, detailLayout })
     expect((await loadUiState()).detailLayout).toEqual(detailLayout)
   })
+
+  it('keeps 帳務’s page and 已實現’s period', async () => {
+    await saveUiState({
+      ...DEFAULT_UI_STATE,
+      holdingsPage: 'realized',
+      realizedPeriod: 'c:2026-01-01:2026-06-30',
+    })
+    const stored = await loadUiState()
+    expect(stored.holdingsPage).toBe('realized')
+    expect(stored.realizedPeriod).toBe('c:2026-01-01:2026-06-30')
+  })
+
+  it('loads a state saved before 帳務 had two pages, the rest intact', async () => {
+    await fakeBrowser.storage.local.set({ ui: { v: 1, section: 'holdings', chartPeriod: 'w' } })
+    const stored = await loadUiState()
+    expect(stored).toEqual({ ...DEFAULT_UI_STATE, section: 'holdings', chartPeriod: 'w' })
+    expect([stored.holdingsPage, stored.realizedPeriod]).toEqual([null, null])
+  })
 })
