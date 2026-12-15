@@ -22,6 +22,15 @@ export type Page =
   | { kind: 'alerts' }
   /** Edits `alertId`, or creates an alert (for `instrumentId` when given). */
   | { kind: 'alert-editor'; alertId?: string; instrumentId?: InstrumentId }
+  /** One holding: its position, trades, dividends and stop alerts (ADR 0020). */
+  | { kind: 'holding'; id: InstrumentId }
+  /**
+   * Records a trade (of `id`, or of an instrument picked on the page; starting as `side`), or
+   * edits the trade at `index` of `id`'s history.
+   */
+  | { kind: 'trade-editor'; id?: InstrumentId; index?: number; side?: 'buy' | 'sell' }
+  /** The commission schedule and how cash dividends count. */
+  | { kind: 'holdings-settings' }
 
 /**
  * Pages read back from storage (a popup ⇄ side panel handoff). Anything unrecognised is dropped;
@@ -37,7 +46,8 @@ export function parsePages(value: unknown): Page[] {
       item.kind === 'groups' ||
       item.kind === 'about' ||
       item.kind === 'settings' ||
-      item.kind === 'alerts'
+      item.kind === 'alerts' ||
+      item.kind === 'holdings-settings'
     ) {
       return [{ kind: item.kind }]
     }
@@ -48,6 +58,30 @@ export function parsePages(value: unknown): Page[] {
       const instrumentId =
         typeof instrument === 'string' && isInstrumentId(instrument) ? instrument : undefined
       return [{ kind: 'alert-editor', alertId, instrumentId }]
+    }
+    if (item.kind === 'holding' && 'id' in item && typeof item.id === 'string') {
+      return isInstrumentId(item.id) ? [{ kind: 'holding', id: item.id }] : []
+    }
+    if (item.kind === 'trade-editor') {
+      const stored = 'id' in item ? item.id : undefined
+      const id = typeof stored === 'string' && isInstrumentId(stored) ? stored : undefined
+      const rawIndex = 'index' in item ? item.index : undefined
+      const index =
+        typeof rawIndex === 'number' && Number.isInteger(rawIndex) && rawIndex >= 0
+          ? rawIndex
+          : undefined
+      // Editing a trade needs to know whose: an index alone is dropped (the page then records).
+      if (index !== undefined && !id) return []
+      const rawSide = 'side' in item ? item.side : undefined
+      const side = rawSide === 'buy' || rawSide === 'sell' ? rawSide : undefined
+      return [
+        {
+          kind: 'trade-editor',
+          ...(id ? { id } : {}),
+          ...(index !== undefined ? { index } : {}),
+          ...(side ? { side } : {}),
+        },
+      ]
     }
     if ((item.kind === 'group-items' || item.kind === 'group-import') && 'groupId' in item) {
       // Group ids are short generated strings; a group deleted since opens a page that says so.

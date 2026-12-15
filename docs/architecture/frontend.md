@@ -61,7 +61,7 @@
 - **清單列的選單**只建立一個實例（`RowMenu.vue`，第一次使用才載入），用 reka `DropdownMenuContent` 的 `reference` 錨定在 ⋯ 按鈕，或右鍵時錨定在游標位置的虛擬元素。不要每列各放一個選單元件。
 - **排序**用原生 HTML5 drag and drop（`WatchlistTable.vue`），不引入拖曳函式庫。
 - **跨區拖放**（`ui/instrument-drag.ts`）：自選列與置頂格可以互相拖放。各區仍用自己的索引排序，這個模組只放「同一頁正在拖的商品」（模組層級的 `shallowRef`，popup 與側欄是不同文件，各有一份），讓另一區在 `dragover`（還讀不到 `DataTransfer` 內容時）決定要不要接受、落點畫在哪。離開一區要用 `leftArea(event)` 判斷，不要用 `@dragleave.self`：從子元素離開時 `.self` 收不到，落點線會殘留。加入群組的回饋集中在 `features/watchlist/actions.ts` 的 `dropIntoGroup`。和 toast 一樣是 `ui/` 裡少數帶狀態的模組；要再加第三個可拖放的區域時沿用它。
-- **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
+- **Toast**（`ui/toast/`）：全 app 共用一個，新的取代舊的。`toast(message, { tone, action })`，`tone: 'warning'` 用於限制與失敗；有 `action`（例如「復原」）時顯示 6 秒，否則 3 秒。`ToastHost` 由 `App.vue` 放在主體底部；頁面有黏底的動作列時（提醒編輯、交易、貼上代號），動作列用 `ui/page/footer-offset.ts` 的 `usePageFooterOffset` 把高度寫成 `--page-footer-height`，toast 浮在它上方。新的黏底動作列也要呼叫它。元件直接呼叫 `toast()`，不再用 `error` 事件往上送。
 - **「目前群組」只有一個**（使用者裁決 2026-12-04）：就是自選頁選中的群組（`ui.activeGroupId`）。所有快速加入（市場清單的＋、搜尋列的＋與 Shift+Enter）都加到它；搜尋下拉底部的群組按鈕切換的也是它。右鍵（市場清單的列）與詳情頁星號開同一份選單（`MembershipItems.vue`：各群組勾選＋置頂），從選單加入某群組時，它就成為目前群組。
 - **盤後資料要標出它描述的交易日**（法人、資券、集保、主力、期貨與選擇權法人、Put/Call 比、選擇權未平倉）；同一張表裡某個值比其他值舊（個股外資持股晚於法人買賣出現），就在該值旁寫出它的日期：盤中最新的是前一個交易日，不能讓人以為是今天。區塊標題列右側用 `features/instrument-detail/chips/PostCloseHeading.vue` 顯示「12/4 資料」（單位寫在表格的第一個欄位標題）；個股法人、資券與大盤法人金額另外用 `chips/chips-format.ts` 的 `postCloseNote`，依 core 的 `publicationStatus` 加上「今日 18:00 後公布」，或在來源落後時加上 `warning` 圖示與「12/7 尚未公布」；其他區塊的來源還沒列進 `PUBLISHED_BY`，只標日期（roadmap M5）。
   - 上市、上櫃法人金額不帶日期查詢；萬一查不到（櫃買公布前的行為未驗證），改查前一個交易日（core 的 `services/institutional-totals.ts`）；選擇權未平倉結構不列已結算的到期日（`openExpiries`）。
@@ -119,6 +119,16 @@
   - 批次變更經過 `batch-actions.ts`（不放進 `actions.ts`，那個檔在首頁的 chunk）：每個函式呼叫 store 的批次方法（`moveManyToTop`、`removeMany`、`transferMany`…），限制轉成警告 toast，並附「復原」。重排的復原一律是記下原本的 `items` 再 `reorder`；移出的復原是 `addMany` 加 `reorder`；複製、移到其他群組的復原只拿掉目標群組原本沒有的那幾檔。有單元測試（真的 store、fake storage）。
   - 頁面不取報價：名稱用 `queries/known-names.ts` 的 `useKnownNames`（讀一次已持久化的報價快取，再用證券清單補台股；只有證券清單會發請求）。貼上代號的美股查詢是 `queries/directory.ts` 的 `useUsTickers`（每個代號一個 query，和搜尋共用 `['search', 'us', 代號]` 的快取）。
   - 焦點：清單是 roving tabindex（只有一列可以 Tab 到）。Vue 移動 DOM 節點時 Chrome 會讓焦點掉到 body，所以移動後由頁面把焦點放回去（鍵盤操作跟著那一列，滑鼠操作留在原位）；`GroupItemsPage.test.ts` 在 happy-dom 裡模擬這個 blur，否則測試量不到。
+- **庫存**（[ADR 0020](../decisions/0020-holdings.md)，`features/holdings/`）：底部第四個區塊 `HoldingsPanel.vue`，加上三個推進頁 `HoldingPage`（單檔）、`TradeEditor`（記一筆、編輯）、`HoldingsSettingsPage`（手續費與現金股利），全部是延遲載入的 chunk（`features/holdings/index.ts`）。頁面是 `app/navigation.ts` 的 `holding`（`id`）、`trade-editor`（可帶 `id`、`index`、`side`；`index` 沒有 `id` 時丟掉）、`holdings-settings`。交易頁和提醒編輯頁一樣收起頂部搜尋列。
+  - 資料：使用者的紀錄是 `stores/holdings.ts` 的 `useHoldings()`（第一次用到才讀 sync），報價是 `useQuotes`，除權息是 `queries/company-history.ts` 的 `useDividendHistory`（單檔頁、交易頁）與 `useDividendHistories`（清單，一檔一個 query，和單檔用同一個 key）。features 不 import 任何來源；計算一律用 core 的 `compute/positions.ts` 與 `domain/tw-trading-costs.ts`。
+  - **口徑和背景的持有報酬提醒一致**（`compute/alert-metrics.ts` 的 `holdingReturn`）：股利資料還沒到（`pending`，骨架）或沒取到（`unavailable`，警示加重試）時不算數字；交易紀錄對不上（賣出多於持有，`mismatch`）時也不算，並寫出是哪一筆。報價不是今天的（休市日）時，「今日損益」改成那個交易日的損益，標題寫出日期（`dayLabel`）；沒有時間的報價（`time` 是 0）當成今天。總計的今日損益只加報價是同一天（各檔最新的那一天）的部位（`inDayTotal`），其他檔數放在 `dayOther`，清單的今日欄寫「—」。
+  - **和背景不一致的一處**：報價今天還沒有成交（`price` 是 `null`）時，畫面用昨收估值、照樣顯示未實現與報酬率；背景的 `holdingReturn` 這時回傳 `null`，停損停利提醒不判斷，要等第一筆成交。畫面上看起來已經跌破門檻、提醒卻還沒響，是這個原因。
+  - 顯示規則是 `holdings-view.ts` 的純函式（有單元測試）：每一檔的列（`positionRow`）、持有中與已結清的排序與權重（`openRows`、`closedRows`）、總計與今年已實現、股利（`portfolioTotals`，還在載入或缺資料的檔數分開算）、要抓哪些檔的除權息（`payoutsNeeded`：持有中的、去年以來有交易的，已結清清單展開時才加上其他已結清的）、張與股的文字（`sharesText`）、損益兩平價與停損停利的價格（`priceForReturn`，用真的手續費、證交稅函式二分搜尋，再對齊 core 的升降單位：兩平與停利往上取第一個報酬達標的價位，停損往下取第一個虧損達標的價位，對齊後再驗一次，被手續費的取整推到另一邊就再挪一格）、現金股利的收入與攤低成本（`dividendSums`，和 `yearTotals` 同一個口徑）。
+  - 交易表單的規則是 `trade-form.ts`（有單元測試）：張與股換成股數（`sharesFrom`）、手續費與證交稅的預設（`defaultFee`、`defaultTax`，依交易日期的稅率）、賣出的手續費用 core 的 `sellCommission`（整股、零股分開下單，各有最低，和未實現估的一樣）、當天的買進（不含期初部位）扣掉當天較早的賣出之後還夠這筆賣出，才預設當沖（`defaultDayTrade`；同一天的交易依記錄的先後，新的一筆排在最後）、折數欄位（`discountFrom` 把 2.8 讀成 0.28）、存下的交易（`tradeOf`）。手續費、證交稅欄位是 `null` 時跟著預設走，使用者一改就固定成他打的數字（對帳單），可以「改回預設」；換類型時只重設會因類型改變的那一欄（用 `setKind`，不用 watcher：從存下的賣出填表時也會改類型，不能蓋掉存下的金額）。新交易的價格先帶入現價，並記住是帶入的（`filledPrice`）：切到期初部位（那一欄是每股成本）或換商品時，帶入的價格會清掉，再依新的商品、類型重新帶入；使用者打的價格不動。「目前持有」與「全部賣出」用 `today` 重播，還沒除權的配股不算（2881 先除息、後除權的情形）。
+  - 寫入的規則都在 store（`HoldingsError` 的訊息直接顯示）。交易頁在除權息資料到之前停用「記下」；資料沒取到時用 `[]` 送出，這只會讓「賣出配股」被誤擋（訊息會說明），不會讓錯的紀錄寫進去。編輯時記下打開時的那一筆，存檔前比對，被其他電腦改過就不覆蓋。
+  - 刪除與復原在 `holding-actions.ts`（有單元測試，真的 store）：刪除一筆的復原是把整檔放回原樣（同一天的交易保持原本的先後），而且只在那之後沒有其他變動時才做；刪除整檔的復原用 store 的 `restore`，之後又有新紀錄時 store 會拒絕，以警告 toast 顯示。
+  - 停損停利（`StopAlertsSection.vue`、`stop-alerts.ts`）是一般的提醒：一個按鈕建立「持有報酬 ≥」「持有虧損 ≥」兩個（各自通知一次），列出這一檔的持有報酬提醒並寫出依目前成本約在什麼價格，點一列進提醒編輯頁。停利或停損看條件的 `op`（`stopKindOf`），不看門檻的正負號。兩個提醒逐筆建立（`addStops`）：第二個被 store 拒絕時第一個已經存在，toast 寫出哪個建立、哪個沒有與原因（`stopsMessage`），只清空建好的欄位。部位沒有數字時，沒有表單的原因由 `stopsUnavailableReason` 依列的狀態寫出。
+  - `useDividendHistories` 用 `useQueries` 的 `combine` 把結果和 id 配對：`combine` 和它的結果來自同一份 queries，id 清單變了、queries 還沒跟上的那一刻，不會把一檔的配息配給另一檔；重試依 query key，不依清單位置。
 
 ## 樣式與設計 token
 
@@ -158,7 +168,7 @@
   - 這個問題出現過不只一次：詳情頁的區塊（`85fb7a8`）、自選與成分股清單的儲存格（`QuoteRows`、`WatchlistTable` 的 `relative`）各自局部修過；`main` 一直沒有定位，直到類股的強弱排行（2026-12-14）才在 `main` 修掉。現在由 `scroll-y` 統一保證，各元件不必再在儲存格上補 `relative`。
   - `pnpm smoke` 檢查兩件事：每個截圖的頁面整份文件都不溢出；在 `main` 底部塞一個 `sr-only` 也不會撐高文件（不依賴頁面上剛好有哪種清單）。拿掉 `scroll-y` 的 `position: relative` 時這項會失敗（2026-12-14 驗證）。
 - **推進頁的標題列黏在頂端**：`PageHeader` 是 `sticky top-0`，並把自己的高度寫成捲動區上的 `--page-header-height`（`ui/page/header-offset.ts`，跟著換行與尺寸更新，頁面離開時清掉，只清自己寫的）。頁內會黏住的清單表頭用 `top-[var(--page-header-height,0px)]`，黏在標題列下方；`main` 的 `scroll-pt-[var(--page-header-height,0px)]` 讓鍵盤移到的列不會被標題列蓋住。沒有標題列的區塊（自選、類股清單）變數不存在，表頭照舊黏在 0。新的黏性表頭也要用這個 `top`。`pnpm smoke` 的 `sector-scrolled` 捲到底檢查標題列與表頭都還在、上下相接。
-- **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。
+- **截圖檢查**：`pnpm smoke` 會截 popup（400 × 560）與 side panel 的 380、320、640 三種寬度。庫存的三個畫面（區塊、單檔、交易頁）用寫進 sync 的假紀錄截圖（400、320，區塊另有 640），並檢查總計與部位列的數字沒有被截斷。
 
 ## 元件測試
 

@@ -189,3 +189,39 @@ describe('parsePages', () => {
     expect(parsePages(null)).toEqual([])
   })
 })
+
+describe('parsePages: holdings (ADR 0020)', () => {
+  it('keeps a holding and its settings page, and drops a holding without a valid id', () => {
+    expect(
+      parsePages([
+        { kind: 'holding', id: 'tse:2330' },
+        { kind: 'holding', id: '2330' },
+        { kind: 'holding' },
+        { kind: 'holdings-settings', extra: true },
+      ]),
+    ).toEqual([{ kind: 'holding', id: 'tse:2330' }, { kind: 'holdings-settings' }])
+  })
+
+  it('keeps the trade editor’s instrument, index and side when they are valid', () => {
+    expect(
+      parsePages([
+        { kind: 'trade-editor' },
+        { kind: 'trade-editor', id: 'otc:6488', side: 'sell' },
+        { kind: 'trade-editor', id: 'tse:2330', index: 3 },
+        { kind: 'trade-editor', id: 'tse:2330', index: -1, side: 'short' },
+        { kind: 'trade-editor', id: 'tse:2330', index: 1.5 },
+      ]),
+    ).toEqual([
+      { kind: 'trade-editor' },
+      { kind: 'trade-editor', id: 'otc:6488', side: 'sell' },
+      { kind: 'trade-editor', id: 'tse:2330', index: 3 },
+      { kind: 'trade-editor', id: 'tse:2330' },
+      { kind: 'trade-editor', id: 'tse:2330' },
+    ])
+  })
+
+  it('drops an edit whose instrument is not known: the index alone means nothing', () => {
+    expect(parsePages([{ kind: 'trade-editor', index: 2 }])).toEqual([])
+    expect(parsePages([{ kind: 'trade-editor', id: 'nope', index: 2 }])).toEqual([])
+  })
+})

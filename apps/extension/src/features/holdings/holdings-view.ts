@@ -1,0 +1,381 @@
+import {
+  lotsOf,
+  replayPosition,
+  valuePosition,
+  yearTotals,
+  type PositionLedger,
+  type PositionValue,
+} from '@tickside/core/compute/positions'
+import type { DividendPayout } from '@tickside/core/domain/fundamentals'
+import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
+import { taipeiDate } from '@tickside/core/domain/market'
+import type { Quote } from '@tickside/core/domain/quote'
+import { roundToTick, tickSize } from '@tickside/core/domain/tick'
+
+import type { Holding, HoldingsSettings } from '@/domain/holdings'
+import { formatSigned } from '@/ui/format'
+
+/**
+ * What the holdings screens show (ADR 0020), as pure functions over core's position maths. The
+ * figures are the ones the holding alerts judge (`compute/alert-metrics.ts` `holdingReturn`):
+ * replayed with the company's payouts, valued at today's rules, and nothing when the trades do
+ * not add up, so a closed position never looks open.
+ */
+
+/**
+ * Payouts as the screen holds them: absent while the first answer is on its way, `null` when it
+ * failed. Either way the position has no figures: the background judges nothing then either
+ * (shares from a stock dividend, or cost lowered by cash dividends, would be missing).
+ */
+export type PayoutsState = readonly DividendPayout[] | null | undefined
+
+/**
+ * - `ok`: the figures stand.
+ * - `pending`: the payouts are still loading.
+ * - `unavailable`: they could not be fetched.
+ * - `mismatch`: the trades do not add up even with them (a sell of more than was held: the
+ *   dividend data lacks a stock dividend, or a trade is wrong); `ledger.oversold` says where.
+ */
+export type RowState = 'ok' | 'pending' | 'unavailable' | 'mismatch'
+
+export interface PositionRow {
+  id: InstrumentId
+  code: string
+  trades: Holding['trades']
+  /**
+   * Replayed with the payouts when they are in, else without them: then good only for the shape
+   * of the position (open or flat, how many shares as traded), never for its figures.
+   */
+  ledger: PositionLedger
+  state: RowState
+  /** The price valued at: the last trade, else the previous close (before the day's first). */
+  price: number | null
+  /** The quote's own move, for the price column. */
+  changeRatio: number | null
+  value: PositionValue | null
+  /** The move of the quote's own session (`valuePosition` against that day's trades). */
+  day: number | null
+  /** The quote's trading day; `dayLabel` says whether that is today. */
+  session: string | null
+  /** Share of the priced open positions' market value. */
+  weight: number | null
+  /** All the sales' gains; `null` unless `state` is `ok`. */
+  realized: number | null
+  /** The last trade's date, for a position that is flat. */
+  closedOn: string | null
+}
+
+export interface RowInput {
+  quote: Quote | undefined
+  payouts: PayoutsState
+  settings: HoldingsSettings
+  /** `YYYY-MM-DD`, Taipei. */
+  today: string
+}
+
+function stateOf(payouts: PayoutsState, ledger: PositionLedger): RowState {
+  if (payouts === undefined) return 'pending'
+  if (payouts === null) return 'unavailable'
+  return ledger.oversold ? 'mismatch' : 'ok'
+}
+
+export function positionRow(holding: Holding, input: RowInput): PositionRow {
+  const { id, trades } = holding
+  const { quote, payouts, settings, today } = input
+  const ledger = replayPosition(trades, {
+    payouts: payouts ?? [],
+    cashDividends: settings.cashDividends,
+    today,
+  })
+  const state = stateOf(payouts, ledger)
+  const price = quote ? (quote.price ?? quote.prevClose) : null
+  const changeRatio =
+    quote && quote.price !== null && quote.prevClose > 0
+      ? (quote.price - quote.prevClose) / quote.prevClose
+      : null
+  const base = {
+    id,
+    code: parseInstrumentId(id).code,
+    trades,
+    ledger,
+    state,
+    price,
+    changeRatio,
+    realized: state === 'ok' ? ledger.sales.reduce((sum, sale) => sum + sale.gain, 0) : null,
+    closedOn: ledger.shares === 0 && !ledger.oversold ? (trades.at(-1)?.date ?? null) : null,
+    weight: null,
+  }
+  if (state !== 'ok' || ledger.shares === 0 || !quote || price === null) {
+    return { ...base, value: null, day: null, session: null }
+  }
+  const quoted = { price, prevClose: quote.prevClose }
+  const value = valuePosition(id, ledger, trades, quoted, today, settings.fees)
+  // On a day the market is shut the quote is the last session's: its move belongs to that day's
+  // trades, not today's (the tax rule of today still prices what selling now costs).
+  // A quote without a time (`0`) is taken as today's, not 1970's.
+  const session = quote.time > 0 ? taipeiDate(new Date(quote.time)) : today
+  const day =
+    session === today
+      ? value.today
+      : valuePosition(id, ledger, trades, quoted, session, settings.fees).today
+  return { ...base, value, day, session }
+}
+
+/**
+ * A position's cash dividends, split as `yearTotals` counts them: `income` is what counts as
+ * dividends (the year rows add the same), `reducedCost` what lowered the cost instead (it shows
+ * in the gains). Both before the NHI premium and the bank fee.
+ */
+export function dividendSums(ledger: Pick<PositionLedger, 'dividends'>) {
+  let income = 0
+  let reducedCost = 0
+  for (const receipt of ledger.dividends) {
+    if (receipt.kind !== 'cash') continue
+    income += receipt.amount - receipt.reducedCost
+    reducedCost += receipt.reducedCost
+  }
+  return { income, reducedCost }
+}
+
+/** Whether a row belongs to the open list: shares held, or a history that does not add up. */
+export const isOpen = (row: PositionRow) => row.ledger.shares > 0 || row.ledger.oversold !== null
+
+/** Open first by market value (unpriced after, by cost); weights over the priced ones. */
+export function openRows(rows: readonly PositionRow[]): PositionRow[] {
+  const open = rows.filter(isOpen)
+  const total = open.reduce((sum, row) => sum + (row.value?.marketValue ?? 0), 0)
+  return open
+    .map((row) => ({
+      ...row,
+      weight: row.value && total > 0 ? row.value.marketValue / total : null,
+    }))
+    .toSorted(
+      (a, b) =>
+        (b.value?.marketValue ?? -1) - (a.value?.marketValue ?? -1) ||
+        b.ledger.cost - a.ledger.cost,
+    )
+}
+
+/** Flat positions, the most recently closed first. */
+export function closedRows(rows: readonly PositionRow[]): PositionRow[] {
+  return rows
+    .filter((row) => row.closedOn !== null)
+    .toSorted((a, b) => (b.closedOn ?? '').localeCompare(a.closedOn ?? ''))
+}
+
+export interface PortfolioTotals {
+  /** Open positions with a value (the totals cover only these). */
+  priced: number
+  /** Open positions without one yet (no quote, or trades that do not add up). */
+  unpriced: number
+  marketValue: number
+  cost: number
+  unrealized: number
+  /** unrealized ÷ cost of the priced positions. */
+  return: number | null
+  /** The move of `session`: only the priced positions whose quote is of that day. */
+  day: number
+  /** The latest session among the priced quotes. */
+  session: string | null
+  /**
+   * Priced positions whose quote is of an earlier day (a stock that has not traded yet today, or
+   * a stale quote): their move is of another day, so `day` leaves them out.
+   */
+  dayOther: number
+  year: string
+  /** This year's realized gains and income dividends, every position (closed ones too). */
+  realized: number
+  dividends: number
+  /**
+   * Positions that could count toward this year but have no figures: payouts still loading
+   * (`yearPending`), or failed or not adding up (`yearMissing`). The year's sums leave them out.
+   */
+  yearPending: number
+  yearMissing: number
+}
+
+/**
+ * Whether a priced row's day figure is of the totals' `session` (and so in its sum); a row whose
+ * quote is of an earlier day shows its own move apart.
+ */
+export const inDayTotal = (row: PositionRow, session: string | null) =>
+  row.session !== null && row.session === session
+
+/** The first day whose trades can still bring this year a gain or a dividend. */
+const yearRelevantSince = (today: string) => `${Number(today.slice(0, 4)) - 1}-01-01`
+
+/** Whether a position can count toward this year's realized gains or dividends. */
+function countsThisYear(trades: Holding['trades'], open: boolean, today: string) {
+  const since = yearRelevantSince(today)
+  return open || trades.some((trade) => trade.date >= since)
+}
+
+export function portfolioTotals(rows: readonly PositionRow[], today: string): PortfolioTotals {
+  const year = today.slice(0, 4)
+  let priced = 0
+  let unpriced = 0
+  let marketValue = 0
+  let cost = 0
+  let unrealized = 0
+  let session: string | null = null
+  for (const row of rows) {
+    if (isOpen(row) && row.value && row.session && (session === null || row.session > session)) {
+      session = row.session
+    }
+  }
+  let day = 0
+  let dayOther = 0
+  let realized = 0
+  let dividends = 0
+  let yearPending = 0
+  let yearMissing = 0
+  for (const row of rows) {
+    const open = isOpen(row)
+    if (open && row.value) {
+      priced++
+      marketValue += row.value.marketValue
+      cost += row.ledger.cost
+      unrealized += row.value.unrealized
+      if (inDayTotal(row, session)) day += row.day ?? 0
+      else dayOther++
+    } else if (open) {
+      unpriced++
+    }
+    if (row.state !== 'ok') {
+      if (countsThisYear(row.trades, open, today)) {
+        if (row.state === 'pending') yearPending++
+        else yearMissing++
+      }
+      continue
+    }
+    const totals = yearTotals(row.trades, row.ledger).find((entry) => entry.year === year)
+    if (totals) {
+      realized += totals.realized
+      dividends += totals.dividends
+    }
+  }
+  return {
+    priced,
+    unpriced,
+    marketValue,
+    cost,
+    unrealized,
+    return: cost > 0 ? unrealized / cost : null,
+    day,
+    session,
+    dayOther,
+    year,
+    realized,
+    dividends,
+    yearPending,
+    yearMissing,
+  }
+}
+
+/**
+ * Whose payouts the screen fetches: open positions (shares and cost depend on them), positions
+ * with a trade since the start of last year (a dividend paid this year can come from shares held
+ * then), and every closed one while the closed list is shown.
+ */
+export function payoutsNeeded(
+  holdings: readonly Holding[],
+  today: string,
+  closedShown: boolean,
+): InstrumentId[] {
+  return holdings
+    .filter((holding) => {
+      if (closedShown) return true
+      const ledger = replayPosition(holding.trades)
+      return countsThisYear(holding.trades, ledger.shares > 0 || ledger.oversold !== null, today)
+    })
+    .map((holding) => holding.id)
+}
+
+/** `1 張 500 股`, `2 張`, `500 股`. */
+export function sharesText(shares: number): string {
+  const { lots, odd } = lotsOf(shares)
+  if (lots === 0) return `${odd.toLocaleString('en-US')} 股`
+  return odd === 0
+    ? `${lots.toLocaleString('en-US')} 張`
+    : `${lots.toLocaleString('en-US')} 張 ${odd} 股`
+}
+
+const moneyFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 })
+/** NT$ to the dollar: `1,234,567`. */
+export const formatMoney = (value: number | null | undefined) =>
+  value == null ? '—' : moneyFormat.format(Math.round(value) || 0)
+/** Signed NT$ to the dollar (U+2212 minus): `+1,234`, `−56`, `0`. */
+export const formatSignedMoney = (value: number | null | undefined) =>
+  value == null ? '—' : formatSigned(Math.round(value) || 0, 0)
+
+/** `12/15` this year, `2025/12/15` otherwise. */
+export function shortDate(date: string, today: string): string {
+  const [year, month, day] = date.split('-')
+  const md = `${Number(month)}/${Number(day)}`
+  return year === today.slice(0, 4) ? md : `${year}/${md}`
+}
+
+/** A store message with its `YYYY-MM-DD` dates written as the screens write dates. */
+export function readableMessage(message: string, today: string): string {
+  return message.replaceAll(/\d{4}-\d{2}-\d{2}/g, (date) => shortDate(date, today))
+}
+
+/** The day figure's name: 今日 when the quote is today's, else the session's date. */
+export function dayLabel(session: string | null, today: string): string {
+  return session === null || session === today ? '今日' : shortDate(session, today)
+}
+
+/** Calendar days from `from` to `to` (both `YYYY-MM-DD`). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+}
+
+/** The next valid price above or below `price` (a valid one), across a change of tick size. */
+function stepTick(id: InstrumentId, price: number, direction: 'up' | 'down'): number {
+  if (direction === 'up') return roundToTick(id, price + tickSize(id, price), 'up')
+  // Just under 1,000 the tick is 1, not the 5 from 1,000 up.
+  return roundToTick(id, price - tickSize(id, price - 1e-6), 'down')
+}
+
+/**
+ * The price, on the exchange's ticks, at which the position's return (net of the estimated
+ * selling costs, as everywhere) reaches `target` (`0` is the break-even, `−0.1` a 10 % loss):
+ *
+ * - `'up'` (break-even, take-profit, where the return must be at least `target`): the lowest tick
+ *   whose return is `≥ target`.
+ * - `'down'` (stop-loss, where it must be at most `target`): the highest tick whose return is
+ *   `≤ target`.
+ *
+ * Searched on the real fee and tax functions, whose floors make the curve a staircase; the result
+ * is checked at its tick and moved a tick on if a floor put it on the wrong side. `null` when flat.
+ */
+export function priceForReturn(
+  id: InstrumentId,
+  ledger: Pick<PositionLedger, 'shares' | 'cost'>,
+  target: number,
+  settings: HoldingsSettings,
+  today: string,
+  direction: 'up' | 'down',
+): number | null {
+  if (ledger.shares <= 0 || ledger.cost <= 0) return null
+  const returnAt = (price: number) =>
+    valuePosition(id, ledger, [], { price, prevClose: price }, today, settings.fees).return ?? 0
+  let low = 0
+  let high = (ledger.cost / ledger.shares) * Math.max(2, 2 * (1 + target))
+  while (returnAt(high) < target) high *= 2
+  for (let i = 0; i < 60; i++) {
+    const mid = (low + high) / 2
+    if (returnAt(mid) >= target) high = mid
+    else low = mid
+  }
+  if (direction === 'up') {
+    let price = roundToTick(id, high, 'up')
+    for (let i = 0; i < 20 && returnAt(price) < target; i++) price = stepTick(id, price, 'up')
+    return price
+  }
+  let price = roundToTick(id, low, 'down')
+  for (let i = 0; i < 20 && price > 0 && returnAt(price) > target; i++) {
+    price = stepTick(id, price, 'down')
+  }
+  return price > 0 ? price : null
+}

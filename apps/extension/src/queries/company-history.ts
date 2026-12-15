@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/vue-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { fetchYahooEtfProfile, fetchYahooEtfsHolding } from '@tickside/core/data/sources/yahoo/etf'
@@ -9,6 +9,7 @@ import {
   fetchYahooPeRiver,
   fetchYahooQuarterlyResults,
 } from '@tickside/core/data/sources/yahoo/fundamentals'
+import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 
 import { COMPANY_STALE_MS, companyKeys, isTaiwanSecurity } from './company-keys'
@@ -61,6 +62,54 @@ export function useDividendHistory(
     (instrument, signal) => fetchYahooDividends(instrument, signal, toValue(today)),
     () => [toValue(today)],
   )
+}
+
+/**
+ * The payouts of several instruments at once (the holdings screen, ADR 0020): one Yahoo request
+ * each, on the same key as {@link useDividendHistory}, so the holding page and 基本〔股利〕 reuse
+ * them. Settled per instrument: `undefined` while the first answer is on its way, `null` when it
+ * failed (the position is then replayed without them, as the background does).
+ */
+export function useDividendHistories(
+  ids: MaybeRefOrGetter<readonly InstrumentId[]>,
+  today: MaybeRefOrGetter<string>,
+) {
+  const client = useQueryClient()
+  const shown = computed(() => toValue(ids).filter(isTaiwanSecurity))
+  const keyOf = (id: InstrumentId) => companyKeys.part('dividends', id, toValue(today))
+  const combined = useQueries({
+    queries: computed(() =>
+      shown.value.map((id) => ({
+        queryKey: keyOf(id),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          fetchYahooDividends(id, signal, toValue(today)),
+        staleTime: COMPANY_STALE_MS,
+      })),
+    ),
+    // Results come in the order of the queries they were made for: `combine` runs with those very
+    // queries (built from `shown` at that moment), so the i-th result is the i-th id. Pairing them
+    // outside, the ids can change a tick before the results catch up and give one instrument
+    // another's payouts.
+    combine: (results) => {
+      const byId = new Map<InstrumentId, DividendPayout[] | null>()
+      shown.value.forEach((id, i) => {
+        const result = results[i]
+        if (result?.data) byId.set(id, result.data.payouts)
+        else if (result?.isError) byId.set(id, null)
+      })
+      return byId
+    },
+  })
+  return {
+    byId: computed(() => combined.value),
+    /** Asks again for the ones that failed (by key, not by place in the list). */
+    retry: () =>
+      Promise.all(
+        [...combined.value]
+          .filter(([, payouts]) => payouts === null)
+          .map(([id]) => client.refetchQueries({ queryKey: keyOf(id), exact: true })),
+      ),
+  }
 }
 
 /** The latest 30 company events, newest first. */

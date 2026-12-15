@@ -24,6 +24,7 @@ import {
   SectorPage,
   SectorsPanel,
 } from '@/features/market'
+import { HoldingPage, HoldingsPanel, HoldingsSettingsPage, TradeEditor } from '@/features/holdings'
 import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
@@ -63,6 +64,7 @@ const SECTIONS = [
   { id: 'watchlist', label: '自選' },
   { id: 'sectors', label: '類股' },
   { id: 'rankings', label: '排行' },
+  { id: 'holdings', label: '庫存' },
 ] as const
 type SectionId = (typeof SECTIONS)[number]['id']
 
@@ -123,7 +125,10 @@ const search = ref<{ focus: () => void } | null>(null)
 // the alert editor (a form, not a place to search from); list pages keep search where it is.
 const searchFolded = computed(
   () =>
-    (top.value?.kind === 'instrument' || top.value?.kind === 'alert-editor') && !searchOpen.value,
+    (top.value?.kind === 'instrument' ||
+      top.value?.kind === 'alert-editor' ||
+      top.value?.kind === 'trade-editor') &&
+    !searchOpen.value,
 )
 const showSearch = computed(() => !searchFolded.value)
 function openSearch() {
@@ -266,6 +271,27 @@ const statusText = computed(() => {
           :instrument-id="top.instrumentId"
           @back="nav.back()"
         />
+        <HoldingPage
+          v-else-if="top?.kind === 'holding'"
+          :id="top.id"
+          :key="top.id"
+          @back="nav.back()"
+          @record="nav.push({ kind: 'trade-editor', id: top.id, side: $event })"
+          @edit="nav.push({ kind: 'trade-editor', id: top.id, index: $event })"
+          @edit-alert="editAlert($event)"
+          @open-instrument="openInstrument(top.id)"
+        />
+        <TradeEditor
+          v-else-if="top?.kind === 'trade-editor'"
+          :id="top.id"
+          :key="`${top.id ?? ''}|${top.index ?? ''}|${top.side ?? ''}`"
+          :index="top.index"
+          :side="top.side"
+          @back="nav.back()"
+          @saved="top.id ? nav.back() : nav.replace({ kind: 'holding', id: $event })"
+          @settings="nav.push({ kind: 'holdings-settings' })"
+        />
+        <HoldingsSettingsPage v-else-if="top?.kind === 'holdings-settings'" @back="nav.back()" />
         <template v-else>
           <PinnedStrip @open="openInstrument" />
           <WatchlistPanel
@@ -280,12 +306,22 @@ const statusText = computed(() => {
             @select-group="openGroup"
             @select-cmoney="nav.push({ kind: 'cmoney-group', id: $event.id, name: $event.name })"
           />
+          <HoldingsPanel
+            v-else-if="section === 'holdings'"
+            @open="nav.push({ kind: 'holding', id: $event })"
+            @record="nav.push({ kind: 'trade-editor' })"
+            @settings="nav.push({ kind: 'holdings-settings' })"
+          />
           <RankingsPanel v-else @open="openInstrument" />
         </template>
       </main>
       <ToastHost />
     </div>
-    <footer class="flex h-9 shrink-0 items-center gap-2 border-t px-1.5 text-2xs">
+    <!-- Four sections: in the narrowest panel (320 px) the buttons and gaps tighten so the time
+         keeps its room; the word 更新 is in the hover there. -->
+    <footer
+      class="@container/footer flex h-9 shrink-0 items-center gap-1 border-t px-1.5 text-2xs @[22rem]/footer:gap-2"
+    >
       <nav class="flex items-center gap-0.5" aria-label="區塊">
         <button
           v-for="s in SECTIONS"
@@ -294,7 +330,7 @@ const statusText = computed(() => {
           :aria-current="s.id === section && !top ? 'page' : undefined"
           :class="
             cn(
-              'h-6 rounded-md px-2.5 text-xs transition-colors',
+              'h-6 rounded-md px-1.5 text-xs transition-colors @[22rem]/footer:px-2.5',
               s.id === section
                 ? 'bg-accent font-medium text-foreground'
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -317,7 +353,13 @@ const statusText = computed(() => {
           class="size-3 shrink-0 text-warning"
           aria-hidden="true"
         />
-        <span class="truncate">{{ statusText }}</span>
+        <span class="truncate" :title="statusText">
+          <template v-if="status.failing || !status.updatedAt">{{ statusText }}</template>
+          <template v-else
+            >{{ timeFormat.format(status.updatedAt)
+            }}<span class="hidden @[22rem]/footer:inline"> 更新</span></template
+          >
+        </span>
       </span>
       <button
         type="button"

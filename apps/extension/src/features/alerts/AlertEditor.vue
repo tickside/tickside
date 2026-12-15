@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Plus, Trash2, TriangleAlert, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch, useTemplateRef } from 'vue'
 
 import {
   canCombine,
@@ -44,6 +44,7 @@ import { useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
 import { cn } from '@/ui/cn'
+import { usePageFooterOffset } from '@/ui/page/footer-offset'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import SelectField from '@/ui/select/SelectField.vue'
 import { toast } from '@/ui/toast/toast'
@@ -612,6 +613,9 @@ const segment = (active: boolean) =>
       ? 'bg-accent font-medium text-foreground'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
   )
+
+// The toast floats above the action bar rather than over its buttons.
+usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
 </script>
 
 <template>
@@ -869,7 +873,7 @@ const segment = (active: boolean) =>
         </template>
       </div>
 
-      <div class="sticky bottom-0 space-y-2 border-t bg-background px-3 py-2">
+      <div ref="actionBar" class="sticky bottom-0 space-y-2 border-t bg-background px-3 py-2">
         <p v-if="sentence" class="text-xs text-muted-foreground" aria-live="polite">
           {{ sentence }}
         </p>

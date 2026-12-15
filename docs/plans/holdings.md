@@ -24,8 +24,17 @@
 1. ✅ core：`domain/tw-trading-costs.ts`（手續費、稅率表）、`domain/position.ts`、`compute/positions.ts`（平均成本、已實現、未實現、今日損益、股利推算、年度彙總）。
 2. ✅ app：`domain/holdings.ts`（型別、上限、單筆驗證）、`compute/holdings.ts`（新增、修改、刪除，重算檢查超賣與容量）、`platform/user-data/holdings-storage.ts`、`stores/holdings.ts`（`useHoldings()`）、備份（備份檔沒有庫存時保留目前的庫存）。
 3. ✅ 提醒：`holding-return` 指標與「持有報酬／虧損」樣板（類別「庫存」），背景按需讀庫存並每天抓一次股利。
-4. 介面：庫存區塊、單檔的交易紀錄、交易輸入頁、停損停利入口、手續費設定。派 `tickside-extension-designer`。
+4. ✅ 介面（designer，2026-12-15）：底部「庫存」區塊、單檔頁（含停損停利、交易紀錄、股利、年度彙總）、交易輸入頁、手續費設定頁。設計見 DESIGN.md「庫存」。
+
+## 下一版候選
+
+- 自選清單與詳情頁顯示持股，以及「記一筆交易」的入口（L4）。
+- 部位清單的排序。
+- 交易很多時的歸檔（ADR 0020「後果」）。
+- 手動補記股利（`side: 'dividend'`）。
 
 ## 開放問題
+
+- **股票分割與減資**（ADR 0020「後果」）：要加一種手動的「分割／減資調整」紀錄，還是偵測公告自動處理。0050 在 2025-06 一拆四，分割前日期的交易目前會算錯。
 
 - **債券 ETF 證交稅停徵延長**：[未驗證] 是否已三讀、公布。2026-12-15 搜尋到的最新進度是立法院財政委員會初審通過。三讀後改 `domain/tw-trading-costs.ts` 的稅率表。

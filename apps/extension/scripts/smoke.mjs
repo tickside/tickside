@@ -233,6 +233,115 @@ for (const [width, height, label] of [
   await page.close()
 }
 
+// 庫存 (ADR 0020), seeded through sync storage the way the store writes it: the section, one
+// holding's page and the trade form, at the popup's size and the narrowest side panel. The
+// document must not scroll, and no figure in the totals or the position rows may be cut off.
+{
+  const page = await context.newPage()
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await page.evaluate(() =>
+    chrome.storage.sync.set({
+      holdings: { v: 1, feeDiscount: 0.28, minFee: 20, minFeeOddLot: 1, cashDividends: 'income' },
+      'holding.tse:2330': {
+        v: 1,
+        trades: [
+          {
+            date: '2026-03-02',
+            side: 'buy',
+            shares: 1000,
+            price: 900,
+            fee: 0,
+            tax: 0,
+            opening: true,
+          },
+          {
+            date: '2026-11-03',
+            side: 'buy',
+            shares: 500,
+            price: 1050,
+            fee: 209,
+            tax: 0,
+            note: '加碼',
+          },
+        ],
+      },
+      'holding.tse:0050': {
+        v: 1,
+        trades: [{ date: '2026-05-04', side: 'buy', shares: 2300, price: 180, fee: 164, tax: 0 }],
+      },
+      'holding.tse:2317': {
+        v: 1,
+        trades: [
+          { date: '2026-02-02', side: 'buy', shares: 3000, price: 150, fee: 179, tax: 0 },
+          { date: '2026-08-03', side: 'sell', shares: 3000, price: 190, fee: 227, tax: 1710 },
+        ],
+      },
+    }),
+  )
+  await page.close()
+}
+for (const [width, height, label] of [
+  [400, 560, 'holdings'],
+  [320, 800, 'holdings-narrow'],
+  [640, 800, 'holdings-wide'],
+]) {
+  const page = await context.newPage()
+  await page.setViewportSize({ width, height })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: '庫存', exact: true }).first().click()
+  await page.waitForSelector('[aria-label="持有中的部位"] li', { timeout: 15000 })
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(500)
+  // Quotes and payouts come from Yahoo, rate-limited across the run: wait for the figures, but a
+  // slow source is not a layout failure.
+  const settle = (selector) =>
+    page
+      .waitForFunction(
+        (s) => document.querySelectorAll(`${s} .animate-pulse`).length === 0,
+        selector,
+        {
+          timeout: 30000,
+        },
+      )
+      .catch(() => {})
+  const shoot = async (name) => {
+    errors.push(...(await documentOverflow(page)))
+    const clipped = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          '[aria-label="庫存總計"] dd, [aria-label="持有中的部位"] [role="cell"] > div',
+        ),
+      ]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent?.trim()),
+    )
+    for (const text of clipped) errors.push(`clipped figure on ${name}: ${text}`)
+    const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+    await page.screenshot({ path: file })
+    report.push({ page: name, loadMs: 0, screenshot: file, errors: [...errors] })
+    errors.length = 0
+  }
+  await settle('main')
+  await shoot(label)
+  if (width === 640) {
+    await page.close()
+    continue
+  }
+  await page.locator('[aria-label="持有中的部位"] li').first().click()
+  await page.waitForSelector('#holding-trades', { timeout: 15000 })
+  await settle('main')
+  await shoot(`${label}-holding`)
+  await page.getByRole('button', { name: '賣出', exact: true }).first().click()
+  await page.waitForSelector('input[aria-label="張數"]', { timeout: 15000 })
+  await page.locator('input[aria-label="張數"]').fill('1')
+  await page.waitForTimeout(300)
+  await shoot(`${label}-trade`)
+  await page.close()
+}
+
 await context.close()
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2))
 for (const { page, loadMs, screenshot, errors } of report) {

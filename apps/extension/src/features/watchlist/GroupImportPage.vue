@@ -8,6 +8,7 @@ import { MAX_ITEMS_PER_GROUP } from '@/domain/watchlist'
 import { useTaiwanDirectory, useUsTickers } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import { usePageFooterOffset } from '@/ui/page/footer-offset'
 
 import { addItems } from './batch-actions'
 import { exactUsMatch, importPreview, itemLabel, usCandidates, type UsLookup } from './group-items'
@@ -95,6 +96,9 @@ onMounted(() => field.value?.focus())
 
 const sectionTitle =
   'flex h-7 items-center justify-between gap-2 border-t px-3 text-2xs font-medium text-muted-foreground'
+
+// The toast floats above the action bar rather than over its buttons.
+usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
 </script>
 
 <template>
@@ -195,7 +199,7 @@ const sectionTitle =
       </section>
 
       <div class="flex-1" />
-      <div class="sticky bottom-0 space-y-2 border-t bg-background px-3 py-2">
+      <div ref="actionBar" class="sticky bottom-0 space-y-2 border-t bg-background px-3 py-2">
         <p class="flex items-start gap-1 text-xs text-muted-foreground" aria-live="polite">
           <TriangleAlert
             v-if="problem && listReady && preview.pending.length === 0"

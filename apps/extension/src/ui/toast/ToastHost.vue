@@ -12,10 +12,11 @@ function runAction() {
 </script>
 
 <template>
-  <!-- Floats over the bottom of the content, just above the status bar. -->
+  <!-- Floats over the bottom of the content, just above the status bar, or above a page's sticky
+       action bar (`ui/page/footer-offset.ts`). -->
   <div
     aria-live="polite"
-    class="pointer-events-none absolute inset-x-3 bottom-2 z-30 flex justify-center"
+    class="pointer-events-none absolute inset-x-3 bottom-[calc(var(--page-footer-height,0px)+0.5rem)] z-30 flex justify-center"
   >
     <div
       v-if="currentToast"
