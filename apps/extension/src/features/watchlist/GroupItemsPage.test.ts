@@ -169,6 +169,35 @@ describe('moving rows from the keyboard', () => {
   })
 })
 
+describe("a row's 上移 / 下移", () => {
+  it('clicked again moves the same row again (the button travels with its row)', async () => {
+    const down = row('台積電').get('button[aria-label="下移"]')
+    await down.trigger('click')
+    await down.trigger('click')
+    expect(items().indexOf('tse:2330')).toBe(2)
+    await row('台積電').get('button[aria-label="上移"]').trigger('click')
+    expect(items().indexOf('tse:2330')).toBe(1)
+    // A single row moves quietly; there is nothing to undo but the next click.
+    expect(currentToast.value).toBeNull()
+  })
+
+  it('on a selected row moves the whole selection one step, with undo', async () => {
+    await row('聯發科').trigger('click')
+    await row('中華電').trigger('click')
+    await row('中華電').get('button[aria-label="把選取的 2 檔上移"]').trigger('click')
+    expect(items()).toEqual([
+      'tse:2330',
+      'tse:2454',
+      'tse:2412',
+      'tse:2317',
+      'tse:0050',
+      'otc:6488',
+    ])
+    currentToast.value!.action!.run()
+    expect(items()).toEqual(ORDER)
+  })
+})
+
 describe('moving the selection in front of a row', () => {
   it('offers 移到這檔前面 on unselected rows and lands the block there in order', async () => {
     await row('台積電').trigger('click')

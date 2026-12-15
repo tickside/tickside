@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import {
+  ArrowDown,
   ArrowDownToLine,
   ArrowDownUp,
+  ArrowUp,
   ArrowUpToLine,
   BetweenHorizontalStart,
   Check,
@@ -78,7 +80,7 @@ import TransferItems from './TransferItems.vue'
 /**
  * One group's items, for arranging rather than watching: compact rows (code, name, market; no
  * quotes, no polling), multi-select, and every way to move rows — drag (scrolling at the edges),
- * Alt+↑↓ / Alt+Home / Alt+End, each row's 移到最上 / 移到最下, or select rows, scroll to a row
+ * Alt+↑↓ / Alt+Home / Alt+End, each row's 上移 / 下移, or select rows, scroll to a row
  * and 移到這檔前面. Anything that sends rows out of view, out of the group or into another group
  * toasts with 復原 (batch-actions.ts).
  *
@@ -256,16 +258,27 @@ function run(action: ItemAction, from: InstrumentId | null, byKey = false) {
   }
 }
 
-function onNudge(id: InstrumentId, step: -1 | 1) {
+function onNudge(id: InstrumentId, step: -1 | 1, byPointer = false) {
   const targets = targetsOf(selection.value, items.value, id)
   const order = nudge(items.value, new Set(targets), step)
-  moveQuietly(
+  const top = rowEls.get(id)?.getBoundingClientRect().top
+  const moved = moveQuietly(
     props.groupId,
     () => watchlist.reorder(order, props.groupId),
     targets,
     countLabel(targets, displayName),
   )
-  void focusRow(id)
+  if (!byPointer) return void focusRow(id)
+  // The row's 上移 / 下移 is clicked again and again to move it several places: scroll with the
+  // row so it stays under the pointer, as far as the list can scroll. Focus is left alone (the
+  // clicked button moved with its row).
+  if (moved && top !== undefined) void keepUnderPointer(id, top)
+}
+
+async function keepUnderPointer(id: InstrumentId, top: number) {
+  await nextTick()
+  const now = rowEls.get(id)?.getBoundingClientRect().top
+  if (now !== undefined) scroller()?.scrollBy({ top: now - top, behavior: 'instant' })
 }
 
 async function copyCodes(ids: readonly InstrumentId[]) {
@@ -798,21 +811,21 @@ const hints = computed(() => [
                 type="button"
                 tabindex="-1"
                 :class="rowButton"
-                :aria-label="`${menuTitleFor(id)}移到最上`"
-                :title="`${menuTitleFor(id)}移到最上（Alt+Home）`"
-                @click.stop="run({ kind: 'top' }, id)"
+                :aria-label="`${menuTitleFor(id)}上移`"
+                :title="`${menuTitleFor(id)}上移（Alt+↑）`"
+                @click.stop="onNudge(id, -1, true)"
               >
-                <ArrowUpToLine class="size-3.5" />
+                <ArrowUp class="size-3.5" />
               </button>
               <button
                 type="button"
                 tabindex="-1"
                 :class="rowButton"
-                :aria-label="`${menuTitleFor(id)}移到最下`"
-                :title="`${menuTitleFor(id)}移到最下（Alt+End）`"
-                @click.stop="run({ kind: 'bottom' }, id)"
+                :aria-label="`${menuTitleFor(id)}下移`"
+                :title="`${menuTitleFor(id)}下移（Alt+↓）`"
+                @click.stop="onNudge(id, 1, true)"
               >
-                <ArrowDownToLine class="size-3.5" />
+                <ArrowDown class="size-3.5" />
               </button>
             </template>
             <button
