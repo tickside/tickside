@@ -5,11 +5,15 @@ import {
   dataNeeded,
   hasExtendedHours,
   isPostClose,
+  needsHolding,
   sampleOf,
   type MetricData,
+  type PositionInput,
 } from '@/compute/alert-metrics'
 import { evaluateAlerts, evaluatePostClose, type Firing } from '@/compute/alerts'
 import { activeMembers, recordFirings, type Alert, type GroupMembers } from '@/domain/alerts'
+import type { HoldingsState } from '@/domain/holdings'
+import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import { isInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import {
   inPreOpenAuction,
@@ -30,7 +34,11 @@ import {
   targetLabel,
 } from '@/features/alerts/text'
 import type { Badge } from '@/platform/background-apis'
-import { EMPTY_ALERT_HISTORY, type AlertHistory } from '@/platform/user-data/alert-history-storage'
+import {
+  EMPTY_ALERT_HISTORY,
+  type AlertHistory,
+  type StoredDividends,
+} from '@/platform/user-data/alert-history-storage'
 import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import type { BackgroundState } from '@/platform/user-data/background-state'
 import type { PendingTarget } from '@/platform/user-data/navigation-storage'
@@ -40,9 +48,11 @@ import {
   chipsWanted,
   CHIPS_POLL_MS,
   refreshChips,
+  refreshDividends,
   refreshHistory,
   type ChipFetchers,
   type FetchCandles,
+  type FetchDividends,
 } from './history'
 
 export interface TickDeps {
@@ -69,6 +79,10 @@ export interface TickDeps {
   fetchCandles: FetchCandles
   /** Recent chip series, for post-close alert conditions only. */
   fetchChips: ChipFetchers
+  /** The user's holdings of these instruments, read only for holding conditions (ADR 0020). */
+  loadHoldings: (ids: readonly InstrumentId[]) => Promise<HoldingsState>
+  /** Companies' payouts, for holding conditions only (stock dividends add shares). */
+  fetchDividends: FetchDividends
   loadHistory: () => Promise<AlertHistory>
   saveHistory: (history: AlertHistory) => Promise<void>
   clearHistory: () => Promise<void>
@@ -215,6 +229,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
   }
   // K lines and samples are the regular session's: an extended check adds neither.
   const kLine = await store.candles(new Set(live), now)
+  const positions = await positionsFor(deps, store, alerts, members, new Set(live), now)
   const { firings, held } = evaluateAlerts({
     alerts,
     members,
@@ -226,6 +241,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     now: at,
     daily: dataOf(kLine.daily),
     intraday: dataOf(kLine.intraday),
+    positions,
   })
   if (firings.length > 0) await deliver(deps, firings, groups, at)
 
@@ -295,7 +311,7 @@ const hasHistory = (history: AlertHistory) =>
   Object.values(history).some((level) => Object.keys(level).length > 0)
 
 type Needs = Record<MetricData, InstrumentId[]>
-const LEVELS: readonly MetricData[] = ['daily', 'intraday', 'institutional', 'margin']
+const LEVELS: readonly MetricData[] = ['daily', 'intraday', 'institutional', 'margin', 'dividends']
 
 /** The instruments each history level is needed for, by the conditions of active alerts. */
 function alertNeeds(
@@ -307,6 +323,7 @@ function alertNeeds(
     intraday: new Set(),
     institutional: new Set(),
     margin: new Set(),
+    dividends: new Set(),
   }
   for (const alert of alerts) {
     for (const level of dataNeeded(alert.conditions)) {
@@ -318,7 +335,60 @@ function alertNeeds(
     intraday: [...sets.intraday],
     institutional: [...sets.institutional],
     margin: [...sets.margin],
+    dividends: [...sets.dividends],
   }
+}
+
+/** Core's payout shape from the stored parts (what `replayPosition` reads of it). */
+const payoutsOf = (stored: StoredDividends): DividendPayout[] =>
+  stored.map(({ cash, stock }) => ({
+    fiscalYear: '',
+    period: '',
+    upcoming: false,
+    cash: cash && { ...cash, recoveryDays: null, recoveryExpired: false },
+    stock,
+    previousClose: null,
+    cashYield: null,
+  }))
+
+/**
+ * The positions holding conditions judge, for instruments in session: the holdings read from
+ * sync, with the payouts fetched once a day. Nothing is read without such an alert.
+ */
+async function positionsFor(
+  deps: TickDeps,
+  store: ReturnType<typeof historyStore>,
+  alerts: readonly Alert[],
+  members: ReadonlyMap<string, readonly InstrumentId[]>,
+  live: ReadonlySet<InstrumentId>,
+  now: Date,
+): Promise<Partial<Record<InstrumentId, PositionInput | null>> | undefined> {
+  const ids = [
+    ...new Set(
+      alerts
+        .filter((alert) => needsHolding(alert.conditions))
+        .flatMap((alert) => members.get(alert.id) ?? [])
+        .filter((id) => live.has(id)),
+    ),
+  ]
+  if (ids.length === 0) return undefined
+  const [holdings, history] = await Promise.all([deps.loadHoldings(ids), store.dividends(now)])
+  const { fees, cashDividends } = holdings.settings
+  return Object.fromEntries(
+    ids.map((id) => {
+      const holding = holdings.holdings.find((h) => h.id === id)
+      const stored = history.dividends[id]?.data
+      const position: PositionInput | null = holding
+        ? {
+            trades: holding.trades,
+            fees,
+            cashDividends,
+            payouts: stored ? payoutsOf(stored) : null,
+          }
+        : null
+      return [id, position]
+    }),
+  )
 }
 
 /**
@@ -351,6 +421,13 @@ function historyStore(deps: TickDeps, state: BackgroundState, needs: Needs) {
         deps.fetchCandles,
       )
       return this.update(result)
+    },
+    /** Payouts for holding alerts, fetched once a day per instrument. */
+    async dividends(now: Date): Promise<AlertHistory> {
+      if (needs.dividends.length === 0) return EMPTY_ALERT_HISTORY
+      return this.update(
+        await refreshDividends(await load(), needs.dividends, now, deps.fetchDividends),
+      )
     },
     has: () => !none && (current ? hasHistory(current) : state.history),
     async finish() {

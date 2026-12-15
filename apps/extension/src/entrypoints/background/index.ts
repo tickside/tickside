@@ -3,6 +3,7 @@ import { defineBackground } from 'wxt/utils/define-background'
 import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
 import { fetchCandles } from '@tickside/core/services/candles'
 import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/services/chip-series'
+import { fetchFundamentals } from '@tickside/core/services/fundamentals'
 import { fetchQuoteBatch } from '@tickside/core/services/quotes'
 import {
   clearNotification,
@@ -24,10 +25,12 @@ import {
 import { appendAlertLog } from '@/platform/user-data/alert-log-storage'
 import { loadAlerts, saveAlerts } from '@/platform/user-data/alerts-storage'
 import { loadBackgroundState, saveBackgroundState } from '@/platform/user-data/background-state'
+import { loadHoldingsOf } from '@/platform/user-data/holdings-storage'
 import { setPendingTarget } from '@/platform/user-data/navigation-storage'
 import { loadSettings } from '@/platform/user-data/settings-storage'
 import { peekWatchlist } from '@/platform/user-data/watchlist-storage'
 
+import type { FetchDividends } from './history'
 import { runTick, targetOfNotification } from './tick'
 
 const TICK = 'tick'
@@ -35,6 +38,22 @@ const TICK = 'tick'
 const TICK_MINUTES = 0.5
 
 let running: Promise<void> | null = null
+
+/** Payouts for holding alerts: one Yahoo request per instrument, once a day (`refreshDividends`). */
+const fetchDividends: FetchDividends = async (ids) => {
+  const results = await Promise.all(
+    ids.map(async (id) => {
+      const part = (await fetchFundamentals(id, ['dividends'])).dividends
+      if (!part?.ok) return [id, undefined] as const
+      const payouts = part.value.payouts.map(({ cash, stock }) => ({
+        cash: cash && { amount: cash.amount, exDate: cash.exDate, payDate: cash.payDate },
+        stock,
+      }))
+      return [id, payouts] as const
+    }),
+  )
+  return Object.fromEntries(results.filter(([, payouts]) => payouts !== undefined))
+}
 
 /** One tick at a time: an alarm that fires while the previous tick still runs is skipped. */
 function tick() {
@@ -51,6 +70,8 @@ function tick() {
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
     fetchCandles: (ids, period) => fetchCandles(ids, period),
     fetchChips: { institutional: fetchInstitutionalSeries, margin: fetchMarginSeries },
+    loadHoldings: loadHoldingsOf,
+    fetchDividends,
     loadHistory: loadAlertHistory,
     saveHistory: saveAlertHistory,
     clearHistory: clearAlertHistory,

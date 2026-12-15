@@ -1,0 +1,123 @@
+import { z } from 'zod/mini'
+
+import {
+  DEFAULT_HOLDINGS_SETTINGS,
+  holdingKey,
+  holdingRecord,
+  type Holding,
+  type HoldingsSettings,
+  type HoldingsState,
+} from '@/domain/holdings'
+import { isInstrumentId } from '@tickside/core/domain/instrument'
+import type { PositionTrade } from '@tickside/core/domain/position'
+
+import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
+
+/**
+ * Layout in `chrome.storage.sync` (ADR 0020):
+ *
+ *   holdings              { v: 1, feeDiscount, minFee, minFeeOddLot, cashDividends }
+ *   holding.<InstrumentId> { v: 1, trades: PositionTrade[] }   one item per instrument
+ *
+ * Nothing is written until the user records something: no defaults are seeded.
+ */
+const SETTINGS_KEY = 'holdings'
+const PREFIX = 'holding.'
+/** Whether a sync key holds holdings (for the backup). */
+export const isHoldingsKey = (key: string) => key === SETTINGS_KEY || key.startsWith(PREFIX)
+
+const settingsSchema = z.object({
+  v: z.literal(1),
+  feeDiscount: z.number(),
+  minFee: z.number(),
+  minFeeOddLot: z.number(),
+  cashDividends: z.enum(['income', 'reduce-cost']),
+})
+
+const tradeSchema = z.object({
+  date: z.string(),
+  side: z.enum(['buy', 'sell']),
+  shares: z.number(),
+  price: z.number(),
+  fee: z.number(),
+  tax: z.number(),
+  opening: z.optional(z.literal(true)),
+  dayTrade: z.optional(z.literal(true)),
+  note: z.optional(z.string()),
+})
+const holdingSchema = z.object({ v: z.literal(1), trades: z.array(tradeSchema) })
+
+function parseSettings(value: unknown): HoldingsSettings {
+  const parsed = settingsSchema.safeParse(value)
+  if (!parsed.success) return DEFAULT_HOLDINGS_SETTINGS
+  const { feeDiscount, minFee, minFeeOddLot, cashDividends } = parsed.data
+  return { fees: { discount: feeDiscount, minFee, minFeeOddLot }, cashDividends }
+}
+
+/** Drops the optional fields zod leaves as `undefined`, so a re-save writes what was read. */
+function tidy(trade: z.infer<typeof tradeSchema>): PositionTrade {
+  const { opening, dayTrade, note, ...rest } = trade
+  return {
+    ...rest,
+    ...(opening ? { opening } : {}),
+    ...(dayTrade ? { dayTrade } : {}),
+    ...(note ? { note } : {}),
+  }
+}
+
+export function parseHoldings(stored: Record<string, unknown>): HoldingsState {
+  const holdings: Holding[] = []
+  for (const [key, value] of Object.entries(stored)) {
+    if (!key.startsWith(PREFIX)) continue
+    const id = key.slice(PREFIX.length)
+    const parsed = holdingSchema.safeParse(value)
+    if (!isInstrumentId(id) || !parsed.success) {
+      console.warn(`[tickside] skipping unreadable holding ${key}`)
+      continue
+    }
+    holdings.push({ id, trades: parsed.data.trades.map(tidy) })
+  }
+  return { settings: parseSettings(stored[SETTINGS_KEY]), holdings }
+}
+
+export async function loadHoldings(): Promise<HoldingsState> {
+  return parseHoldings(await readKeys('sync', null))
+}
+
+/** Only the given holdings and the settings (the background reads just what an alert needs). */
+export async function loadHoldingsOf(ids: readonly string[]): Promise<HoldingsState> {
+  return parseHoldings(await readKeys('sync', [SETTINGS_KEY, ...ids.map((id) => `${PREFIX}${id}`)]))
+}
+
+/** Writes the difference between `previous` (what storage holds) and `next` in one write. */
+export async function saveHoldings(next: HoldingsState, previous: HoldingsState): Promise<void> {
+  const writes: Record<string, unknown> = {}
+  if (next.settings !== previous.settings) {
+    const { fees, cashDividends } = next.settings
+    writes[SETTINGS_KEY] = {
+      v: 1,
+      feeDiscount: fees.discount,
+      minFee: fees.minFee,
+      minFeeOddLot: fees.minFeeOddLot,
+      cashDividends,
+    }
+  }
+  const before = new Map(previous.holdings.map((holding) => [holding.id, holding]))
+  for (const holding of next.holdings) {
+    if (before.get(holding.id) !== holding) writes[holdingKey(holding.id)] = holdingRecord(holding)
+  }
+  const kept = new Set(next.holdings.map((holding) => holding.id))
+  const removed = previous.holdings.filter((holding) => !kept.has(holding.id))
+  await writeKeys('sync', writes)
+  await removeKeys(
+    'sync',
+    removed.map((holding) => holdingKey(holding.id)),
+  )
+}
+
+/** Notifies when any holdings key changes (another page, or another device via sync). */
+export function onHoldingsChanged(listener: () => void): () => void {
+  return onKeysChanged('sync', (keys) => {
+    if (keys.some(isHoldingsKey)) listener()
+  })
+}

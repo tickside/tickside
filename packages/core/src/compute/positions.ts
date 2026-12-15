@@ -1,0 +1,300 @@
+import type { DividendPayout } from '../domain/fundamentals'
+import type { InstrumentId } from '../domain/instrument'
+import type { CashDividendMode, PositionTrade } from '../domain/position'
+import { BOARD_LOT, commission, transactionTax, type FeeSchedule } from '../domain/tw-trading-costs'
+
+/**
+ * A position replayed from its trades and the company's dividends (ADR 0020「計算口徑」):
+ * moving average cost with the buy commission in it, realized gains on each sell, dividends
+ * worked out from the shares held the evening before each ex date.
+ */
+
+/** One sell's outcome. */
+export interface RealizedSale {
+  /** Index of the sell in the trades given. */
+  index: number
+  date: string
+  shares: number
+  proceeds: number
+  fee: number
+  tax: number
+  /** The cost the shares sold carried (average cost × shares). */
+  basis: number
+  /** proceeds − fee − tax − basis. */
+  gain: number
+}
+
+/** A dividend worked out from the payouts and the shares held before its ex date. */
+export type DividendReceipt =
+  | {
+      kind: 'cash'
+      exDate: string
+      payDate: string | null
+      /** Shares held the evening before the ex date. */
+      sharesHeld: number
+      perShare: number
+      /** Before the NHI supplementary premium and the bank fee, which are not deducted. */
+      amount: number
+      /** The part that lowered the cost (`reduce-cost`); the rest is income. */
+      reducedCost: number
+    }
+  | {
+      kind: 'stock'
+      exDate: string
+      payDate: string | null
+      sharesHeld: number
+      /** NT$ of par value per share; 10 is one new share per share held. */
+      perShare: number
+      /** New shares, at zero cost. Fractions are dropped. */
+      shares: number
+    }
+
+/** The first sell that sells more than is held: the trades are not a valid history. */
+export interface OversoldTrade {
+  index: number
+  date: string
+  held: number
+  selling: number
+}
+
+export interface PositionLedger {
+  shares: number
+  /** Total cost of the shares held, buy commissions in. 0 when flat. */
+  cost: number
+  /** cost ÷ shares; `null` when flat. */
+  averageCost: number | null
+  /** First buy of the current run (since the position was last flat); `null` when flat. */
+  openedOn: string | null
+  sales: RealizedSale[]
+  dividends: DividendReceipt[]
+  /** Set when the history is invalid; replay stopped there. */
+  oversold: OversoldTrade | null
+}
+
+type Event =
+  | { kind: 'trade'; date: string; trade: PositionTrade; index: number }
+  | { kind: 'cash'; date: string; payout: DividendPayout; perShare: number }
+  | { kind: 'stock'; date: string; payout: DividendPayout; perShare: number }
+
+// See tw-trading-costs: rates times amounts land a hair under whole numbers.
+const EPSILON = 1e-6
+
+function eventsOf(
+  trades: readonly PositionTrade[],
+  payouts: readonly DividendPayout[],
+  today: string | undefined,
+): Event[] {
+  const events: Event[] = trades.map((trade, index) => ({
+    kind: 'trade',
+    date: trade.date,
+    trade,
+    index,
+  }))
+  // `upcoming` goes by a payout's first ex date: its stock part can still be ahead (2881 went ex
+  // the cash in July and the stock in September), so each part is checked against today too.
+  const due = (date: string) => today === undefined || date <= today
+  for (const payout of payouts) {
+    if (payout.upcoming) continue
+    if (payout.cash && payout.cash.amount > 0 && due(payout.cash.exDate)) {
+      events.push({ kind: 'cash', date: payout.cash.exDate, payout, perShare: payout.cash.amount })
+    }
+    if (payout.stock && payout.stock.amount > 0 && due(payout.stock.exDate)) {
+      events.push({
+        kind: 'stock',
+        date: payout.stock.exDate,
+        payout,
+        perShare: payout.stock.amount,
+      })
+    }
+  }
+  // A dividend belongs to the shares held before its ex date: on that date it comes before the
+  // day's trades. Trades keep their recorded order (stable sort).
+  const rank = (event: Event) => (event.kind === 'trade' ? 1 : 0)
+  return events.toSorted((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b))
+}
+
+export interface ReplayOptions {
+  /** The company's payouts (`fetchFundamentals`); none when not known (yet). */
+  payouts?: readonly DividendPayout[]
+  cashDividends?: CashDividendMode
+  /** `YYYY-MM-DD`, Taipei: ex dates after it are not counted yet. */
+  today?: string
+}
+
+/**
+ * Replays `trades` (any order; same-day trades keep their order) with the dividends of `payouts`.
+ * An opening trade counts no dividend before its date: its cost is already what it is.
+ */
+export function replayPosition(
+  trades: readonly PositionTrade[],
+  { payouts = [], cashDividends = 'income', today }: ReplayOptions = {},
+): PositionLedger {
+  let shares = 0
+  let cost = 0
+  let openedOn: string | null = null
+  const sales: RealizedSale[] = []
+  const dividends: DividendReceipt[] = []
+
+  for (const event of eventsOf(trades, payouts, today)) {
+    if (event.kind === 'cash') {
+      if (shares === 0) continue
+      const amount = Math.floor(shares * event.perShare + EPSILON)
+      const reducedCost = cashDividends === 'reduce-cost' ? Math.min(amount, cost) : 0
+      cost -= reducedCost
+      dividends.push({
+        kind: 'cash',
+        exDate: event.date,
+        payDate: event.payout.cash?.payDate ?? null,
+        sharesHeld: shares,
+        perShare: event.perShare,
+        amount,
+        reducedCost,
+      })
+      continue
+    }
+    if (event.kind === 'stock') {
+      if (shares === 0) continue
+      const added = Math.floor((shares * event.perShare) / 10 + EPSILON)
+      dividends.push({
+        kind: 'stock',
+        exDate: event.date,
+        payDate: event.payout.stock?.payDate ?? null,
+        sharesHeld: shares,
+        perShare: event.perShare,
+        shares: added,
+      })
+      shares += added
+      continue
+    }
+    const { trade, index } = event
+    if (trade.side === 'buy') {
+      if (shares === 0) openedOn = trade.date
+      shares += trade.shares
+      cost += trade.shares * trade.price + trade.fee
+      continue
+    }
+    if (trade.shares > shares) {
+      const oversold = { index, date: trade.date, held: shares, selling: trade.shares }
+      return { ...summary(shares, cost, openedOn), sales, dividends, oversold }
+    }
+    const basis = (cost * trade.shares) / shares
+    const proceeds = trade.shares * trade.price
+    sales.push({
+      index,
+      date: trade.date,
+      shares: trade.shares,
+      proceeds,
+      fee: trade.fee,
+      tax: trade.tax,
+      basis,
+      gain: proceeds - trade.fee - trade.tax - basis,
+    })
+    shares -= trade.shares
+    cost = shares === 0 ? 0 : cost - basis
+    if (shares === 0) openedOn = null
+  }
+  return { ...summary(shares, cost, openedOn), sales, dividends, oversold: null }
+}
+
+function summary(shares: number, cost: number, openedOn: string | null) {
+  return { shares, cost, averageCost: shares > 0 ? cost / shares : null, openedOn }
+}
+
+export interface PositionValue {
+  marketValue: number
+  /** What selling everything now would cost, by today's rules and the fee schedule. */
+  sellFee: number
+  sellTax: number
+  /** marketValue − sellFee − sellTax − cost. */
+  unrealized: number
+  /** unrealized ÷ cost; `null` at zero cost (e.g. dividends took it all). */
+  return: number | null
+  /**
+   * The change since the previous close of what the position is worth plus the cash its trades
+   * today brought in or took out: carried shares move from the previous close, today's buys
+   * from their price, today's sells count what they fetched net of fees and tax. A dividend
+   * going ex today is not in it (the previous close is then the ex reference).
+   */
+  today: number
+}
+
+/**
+ * Values a ledger at `price`. `today` (`YYYY-MM-DD`, Taipei) picks today's trades and the tax
+ * rule; `prevClose` is the quote's previous close (the ex reference on an ex date).
+ */
+export function valuePosition(
+  id: InstrumentId,
+  ledger: Pick<PositionLedger, 'shares' | 'cost'>,
+  trades: readonly PositionTrade[],
+  quote: { price: number; prevClose: number },
+  today: string,
+  fees: FeeSchedule,
+): PositionValue {
+  const marketValue = ledger.shares * quote.price
+  const sellFee = ledger.shares > 0 ? commission(marketValue, ledger.shares, fees) : 0
+  const sellTax = transactionTax(id, marketValue, today)
+  const unrealized = marketValue - sellFee - sellTax - ledger.cost
+  let carried = ledger.shares
+  let cashFlow = 0
+  for (const trade of trades) {
+    if (trade.date !== today) continue
+    const amount = trade.shares * trade.price
+    if (trade.side === 'buy') {
+      carried -= trade.shares
+      cashFlow -= amount + trade.fee
+    } else {
+      carried += trade.shares
+      cashFlow += amount - trade.fee - trade.tax
+    }
+  }
+  return {
+    marketValue,
+    sellFee,
+    sellTax,
+    unrealized,
+    return: ledger.cost > 0 ? unrealized / ledger.cost : null,
+    today: marketValue + cashFlow - carried * quote.prevClose,
+  }
+}
+
+/** Board lots and odd shares, for display: 1500 → { lots: 1, odd: 500 }. */
+export function lotsOf(shares: number): { lots: number; odd: number } {
+  return { lots: Math.floor(shares / BOARD_LOT), odd: shares % BOARD_LOT }
+}
+
+export interface YearTotals {
+  year: string
+  /** Sum of the year's sales' gains. */
+  realized: number
+  /** Cash dividends by pay date (ex date when the pay date is unknown), before deductions. */
+  dividends: number
+  fees: number
+  taxes: number
+}
+
+/** Realized gains, dividends and costs by calendar year, newest first. */
+export function yearTotals(
+  trades: readonly PositionTrade[],
+  ledger: Pick<PositionLedger, 'sales' | 'dividends'>,
+): YearTotals[] {
+  const years = new Map<string, YearTotals>()
+  const of = (date: string) => {
+    const year = date.slice(0, 4)
+    let entry = years.get(year)
+    if (!entry) {
+      entry = { year, realized: 0, dividends: 0, fees: 0, taxes: 0 }
+      years.set(year, entry)
+    }
+    return entry
+  }
+  for (const trade of trades) {
+    const entry = of(trade.date)
+    entry.fees += trade.fee
+    entry.taxes += trade.tax
+  }
+  for (const sale of ledger.sales) of(sale.date).realized += sale.gain
+  for (const receipt of ledger.dividends) {
+    if (receipt.kind === 'cash') of(receipt.payDate ?? receipt.exDate).dividends += receipt.amount
+  }
+  return [...years.values()].toSorted((a, b) => b.year.localeCompare(a.year))
+}

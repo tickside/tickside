@@ -167,8 +167,11 @@ const volumeUnit = computed(() => {
 })
 
 /** Only metrics compared with earlier checks: the editor cannot preview them. */
-const judgedByBackground = (condition: AlertCondition) =>
-  METRICS.get(condition.metric)?.needsHistory === true
+// Holding conditions read the user's position, which only the background puts together.
+const judgedByBackground = (condition: AlertCondition) => {
+  const metric = METRICS.get(condition.metric)
+  return metric?.needsHistory === true || metric?.holding === true
+}
 
 /** What each row shows: its menu (only what combines with the other rows), switch and field. */
 const views = computed(() =>
@@ -374,6 +377,8 @@ const historyOf = (id: InstrumentId) => ({
   intraday: history.intraday.value[id] ?? null,
   institutional: history.institutional.value[id] ?? null,
   margin: history.margin.value[id] ?? null,
+  // Only holding conditions use payouts, and the editor leaves those to the background.
+  dividends: null,
 })
 const postClose = computed(() => isPostClose(conditions.value))
 const checked = computed(() => members.value.filter((id) => !skipped.value.includes(id)))

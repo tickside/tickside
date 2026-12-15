@@ -172,7 +172,9 @@ describe('condition menu', () => {
     const listed = CONDITION_CHOICES.flatMap((c) => c.directions.map((d) => d.template.id))
     expect(listed.toSorted()).toEqual(TEMPLATES.map((t) => t.id).toSorted())
     expect(new Set(CONDITION_CHOICES.map((c) => c.id)).size).toBe(CONDITION_CHOICES.length)
-    expect(CONDITION_CHOICES.length).toBeLessThanOrEqual(24)
+    // 45 templates in 25 entries (持有報酬／虧損, ADR 0020, is the 25th): pairs stay merged.
+    expect(CONDITION_CHOICES.length).toBeLessThanOrEqual(25)
+    expect(directionIds('holding')).toEqual(['holding-gain', 'holding-loss'])
     // Categories keep their order, so the menu's groups read as before.
     const order = CONDITION_CHOICES.map((c) => TEMPLATE_CATEGORIES.indexOf(c.category))
     expect(order).toEqual(order.toSorted((a, b) => a - b))

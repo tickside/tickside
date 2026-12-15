@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import type { Alert } from '@/domain/alerts'
+import { DEFAULT_HOLDINGS_SETTINGS, type HoldingsState } from '@/domain/holdings'
 
 import { loadAlerts, saveAlerts } from './alerts-storage'
+import { loadHoldings, saveHoldings } from './holdings-storage'
 import { BackupError, exportBackup, parseBackup, restoreBackup, summarizeBackup } from './backup'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings-storage'
 import { loadWatchlist, saveWatchlist } from './watchlist-storage'
@@ -42,6 +44,11 @@ async function seed() {
 
 const roundTrip = async (text: string) => restoreBackup(parseBackup(text))
 
+const holding = (id: 'tse:2330' | 'tse:2317'): HoldingsState['holdings'][number] => ({
+  id,
+  trades: [{ date: '2026-03-02', side: 'buy', shares: 1000, price: 100, fee: 142, tax: 0 }],
+})
+
 beforeEach(() => fakeBrowser.reset())
 
 describe('backup', () => {
@@ -77,6 +84,26 @@ describe('backup', () => {
 
     expect((await loadWatchlist()).map((g) => g.id)).toEqual(['default', 'g2'])
     expect((await loadAlerts()).map((a) => a.id)).toEqual(['a1', 'a2'])
+  })
+
+  it('replaces holdings only when the file has some: an older file leaves them alone', async () => {
+    await seed()
+    const withoutHoldings = JSON.stringify(await exportBackup('0.2.0'))
+    const empty = { settings: DEFAULT_HOLDINGS_SETTINGS, holdings: [] }
+    await saveHoldings({ ...empty, holdings: [holding('tse:2330')] }, empty)
+    const withHoldings = JSON.stringify(await exportBackup('0.3.0'))
+    await saveHoldings(
+      { ...empty, holdings: [holding('tse:2330'), holding('tse:2317')] },
+      { ...empty, holdings: [holding('tse:2330')] },
+    )
+
+    await roundTrip(withoutHoldings)
+    expect((await loadHoldings()).holdings.map((h) => h.id).toSorted()).toEqual([
+      'tse:2317',
+      'tse:2330',
+    ])
+    await roundTrip(withHoldings)
+    expect((await loadHoldings()).holdings.map((h) => h.id)).toEqual(['tse:2330'])
   })
 
   it('changes nothing when the write is refused (e.g. over the sync quota)', async () => {
@@ -119,6 +146,7 @@ describe('backup', () => {
       settings: true,
       groups: 2,
       alerts: 2,
+      holdings: 0,
     })
   })
 

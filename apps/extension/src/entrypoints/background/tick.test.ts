@@ -5,7 +5,12 @@ import { TAIEX, type InstrumentId } from '@tickside/core/domain/instrument'
 import type { InstitutionalSeries } from '@tickside/core/compute/chip-series'
 import type { Candle } from '@tickside/core/domain/candle'
 import type { Quote } from '@tickside/core/domain/quote'
-import { EMPTY_ALERT_HISTORY, type AlertHistory } from '@/platform/user-data/alert-history-storage'
+import { DEFAULT_HOLDINGS_SETTINGS, type HoldingsState } from '@/domain/holdings'
+import {
+  EMPTY_ALERT_HISTORY,
+  type AlertHistory,
+  type StoredDividends,
+} from '@/platform/user-data/alert-history-storage'
 import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import { EMPTY_BACKGROUND_STATE, type BackgroundState } from '@/platform/user-data/background-state'
 
@@ -53,6 +58,8 @@ function harness(
   groups: GroupMembers[] = [],
   candles: (period: 'd' | '5m') => Partial<Record<InstrumentId, Candle[]>> = () => ({}),
   chips: () => Partial<Record<InstrumentId, InstitutionalSeries>> = () => ({}),
+  holdings: HoldingsState = { settings: DEFAULT_HOLDINGS_SETTINGS, holdings: [] },
+  dividends: Partial<Record<InstrumentId, StoredDividends>> = {},
 ) {
   let stored = alerts
   let history: AlertHistory = EMPTY_ALERT_HISTORY
@@ -91,6 +98,10 @@ function harness(
       }),
       margin: vi.fn<TickDeps['fetchChips']['margin']>(async () => ({})),
     },
+    loadHoldings: vi.fn<TickDeps['loadHoldings']>(async () => holdings),
+    fetchDividends: vi.fn<TickDeps['fetchDividends']>(async (ids) =>
+      Object.fromEntries(ids.flatMap((id) => (dividends[id] ? [[id, dividends[id]]] : []))),
+    ),
     loadHistory: vi.fn<TickDeps['loadHistory']>(async () => history),
     saveHistory: vi.fn<TickDeps['saveHistory']>(async (next) => {
       history = next
@@ -311,6 +322,115 @@ describe('runTick', () => {
     expect(h.deps.setBadge).toHaveBeenCalledWith(
       expect.objectContaining({ text: '-2.6', color: '#0a7e3a' }),
     )
+  })
+})
+
+const lossAlert = (threshold: number) =>
+  alert({ conditions: [{ metric: 'holding-return', op: 'lte', value: threshold }] })
+const at85 = () => ({ 'tse:2330': quote('tse:2330', 85), [TAIEX]: quote(TAIEX, 99) })
+
+describe('runTick with holding conditions (ADR 0020)', () => {
+  // 1000 shares at 100 (fee 142), then a 1 NT$ stock dividend: 1100 shares costing 100,142.
+  const holdings: HoldingsState = {
+    settings: DEFAULT_HOLDINGS_SETTINGS,
+    holdings: [
+      {
+        id: 'tse:2330',
+        trades: [{ date: '2026-11-02', side: 'buy', shares: 1000, price: 100, fee: 142, tax: 0 }],
+      },
+    ],
+  }
+  const dividends = {
+    'tse:2330': [{ cash: null, stock: { amount: 1, exDate: '2026-11-20', payDate: null } }],
+  }
+
+  it('judges the return with the stock dividend shares: −7.04 %, not −15.5 %', async () => {
+    // 93,500 − fee 133 − tax 280 − 100,142 = −7,055 on 100,142. Without the payout (1000
+    // shares) it would be −15.5 % and the −10 % stop would fire.
+    const quiet = harness(
+      [lossAlert(-0.1)],
+      () => IN_SESSION,
+      at85,
+      [],
+      undefined,
+      undefined,
+      holdings,
+      dividends,
+    )
+    await runTick(quiet.deps)
+    expect(quiet.deps.notify).not.toHaveBeenCalled()
+    expect(quiet.deps.fetchDividends).toHaveBeenCalledWith(['tse:2330'])
+
+    const h = harness(
+      [lossAlert(-0.05)],
+      () => IN_SESSION,
+      at85,
+      [],
+      undefined,
+      undefined,
+      holdings,
+      dividends,
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify).toHaveBeenCalledOnce()
+    expect(h.deps.notify.mock.calls[0]![2]).toContain('持有報酬 −7.04%')
+  })
+
+  it('fetches the payouts once a day, not every check', async () => {
+    const h = harness(
+      [lossAlert(-0.5)],
+      () => IN_SESSION,
+      at85,
+      [],
+      undefined,
+      undefined,
+      holdings,
+      dividends,
+    )
+    await runTick(h.deps)
+    await runTick(h.deps)
+    expect(h.deps.fetchDividends).toHaveBeenCalledOnce()
+    expect(h.history().dividends['tse:2330']?.data).toEqual(dividends['tse:2330'])
+  })
+
+  it('never fires on a position that is not held, or whose trades do not add up', async () => {
+    const none = harness([lossAlert(-0.05)], () => IN_SESSION, at85)
+    await runTick(none.deps)
+    expect(none.deps.notify).not.toHaveBeenCalled()
+
+    // Selling the dividend shares needs the payouts: without them the history looks oversold
+    // and the closed position must not look open.
+    const sold: HoldingsState = {
+      ...holdings,
+      holdings: [
+        {
+          id: 'tse:2330',
+          trades: [
+            ...holdings.holdings[0]!.trades,
+            { date: '2026-11-25', side: 'sell', shares: 1100, price: 90, fee: 141, tax: 297 },
+          ],
+        },
+      ],
+    }
+    const flat = harness(
+      [lossAlert(-0.05)],
+      () => IN_SESSION,
+      at85,
+      [],
+      undefined,
+      undefined,
+      sold,
+      {},
+    )
+    await runTick(flat.deps)
+    expect(flat.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it('reads no holdings and fetches no payouts without a holding alert', async () => {
+    const h = harness([alert()], () => IN_SESSION, at85)
+    await runTick(h.deps)
+    expect(h.deps.loadHoldings).not.toHaveBeenCalled()
+    expect(h.deps.fetchDividends).not.toHaveBeenCalled()
   })
 })
 

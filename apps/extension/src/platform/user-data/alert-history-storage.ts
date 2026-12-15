@@ -37,16 +37,24 @@ const institutionalSchema = z.object({
   trust: numbers,
 })
 const marginSchema = z.object({ date: z.array(z.string()), margin: numbers })
+// The parts of core's `DividendPayout` a holding needs (compute/positions.ts), for holding alerts.
+const payoutPart = z.nullable(
+  z.object({ amount: z.number(), exDate: z.string(), payDate: z.nullable(z.string()) }),
+)
+const dividendsSchema = z.array(z.object({ cash: payoutPart, stock: payoutPart }))
 export type StoredDaily = z.infer<typeof dailySchema>
 export type StoredIntraday = z.infer<typeof intradaySchema>
 export type StoredInstitutional = z.infer<typeof institutionalSchema>
 export type StoredMargin = z.infer<typeof marginSchema>
+export type StoredDividends = z.infer<typeof dividendsSchema>
 
 export interface AlertHistory {
   daily: Partial<Record<InstrumentId, HistoryEntry<StoredDaily>>>
   intraday: Partial<Record<InstrumentId, HistoryEntry<StoredIntraday>>>
   institutional: Partial<Record<InstrumentId, HistoryEntry<StoredInstitutional>>>
   margin: Partial<Record<InstrumentId, HistoryEntry<StoredMargin>>>
+  /** A company's payouts, for holding alerts; `day` is the Taipei date it was fetched on. */
+  dividends: Partial<Record<InstrumentId, HistoryEntry<StoredDividends>>>
 }
 
 export const EMPTY_ALERT_HISTORY: AlertHistory = {
@@ -54,6 +62,7 @@ export const EMPTY_ALERT_HISTORY: AlertHistory = {
   intraday: {},
   institutional: {},
   margin: {},
+  dividends: {},
 }
 
 const KEY = 'alert-history'
@@ -65,13 +74,14 @@ const schema = z.object({
   intraday: z.record(z.string(), entry(intradaySchema)),
   institutional: z.optional(z.record(z.string(), entry(institutionalSchema))),
   margin: z.optional(z.record(z.string(), entry(marginSchema))),
+  dividends: z.optional(z.record(z.string(), entry(dividendsSchema))),
 })
 
 export async function loadAlertHistory(): Promise<AlertHistory> {
   const parsed = schema.safeParse((await readKeys('local', [KEY]))[KEY])
   if (!parsed.success) return { ...EMPTY_ALERT_HISTORY }
-  const { daily, intraday, institutional = {}, margin = {} } = parsed.data
-  return { daily, intraday, institutional, margin }
+  const { daily, intraday, institutional = {}, margin = {}, dividends = {} } = parsed.data
+  return { daily, intraday, institutional, margin, dividends }
 }
 
 export async function saveAlertHistory(history: AlertHistory): Promise<void> {

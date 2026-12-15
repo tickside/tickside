@@ -18,6 +18,7 @@ export type TemplateCategory =
   | '成交量'
   | '漲跌停'
   | '籌碼'
+  | '庫存'
 export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   '價格',
   '漲跌',
@@ -27,6 +28,7 @@ export const TEMPLATE_CATEGORIES: readonly TemplateCategory[] = [
   '成交量',
   '漲跌停',
   '籌碼',
+  '庫存',
 ]
 
 /**
@@ -484,6 +486,25 @@ export const TEMPLATES: readonly AlertTemplate[] = [
     op: 'lte',
     input: { unit: 'volume', sign: -1, default: 1000 },
   },
+  // Stop-profit and stop-loss on the user's holding (ADR 0020): never hold without one.
+  {
+    id: 'holding-gain',
+    category: '庫存',
+    label: '持有報酬 ≥',
+    hint: '庫存的未實現報酬率，扣預估賣出手續費與證交稅（停利）',
+    metric: 'holding-return',
+    op: 'gte',
+    input: { unit: 'percent', sign: 1, suffix: '%', default: 10 },
+  },
+  {
+    id: 'holding-loss',
+    category: '庫存',
+    label: '持有虧損 ≥',
+    hint: '庫存的未實現報酬率，扣預估賣出手續費與證交稅（停損）',
+    metric: 'holding-return',
+    op: 'lte',
+    input: { unit: 'percent', sign: -1, suffix: '%', default: 10 },
+  },
 ]
 
 /**
@@ -533,6 +554,7 @@ const PAIRS: readonly Pair[] = [
   ['trust-net', '投信買超／賣超', ['trust-buy', '買超'], ['trust-sell', '賣超']],
   ['trust-streak', '投信連買／連賣', ['trust-buy-streak', '連買'], ['trust-sell-streak', '連賣']],
   ['margin', '融資增加／減少', ['margin-up', '增加'], ['margin-down', '減少']],
+  ['holding', '持有報酬／虧損', ['holding-gain', '報酬'], ['holding-loss', '虧損']],
 ]
 
 /** `≥` or `≤` at the end of a template's label (`跌幅 ≥`), shown before the number field. */
@@ -802,6 +824,8 @@ export function describeValue(
       return `漲停委買 ${format.volume(value)}`
     case 'ma-gap':
       return `距 ${condition.params?.days ?? 20} 日均線 ${signed(value, format)}`
+    case 'holding-return':
+      return `持有報酬 ${signed(value, format)}`
     case 'rsi':
       return `RSI ${Number(value.toFixed(1))}`
     case 'up-streak':

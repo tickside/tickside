@@ -81,8 +81,13 @@ async function read(event: Event) {
 }
 
 function describe(backup: Backup) {
-  const { settings, groups, alerts } = summarizeBackup(backup)
-  return [settings ? '設定' : null, `${groups} 個自選群組`, `${alerts} 個提醒`]
+  const { settings, groups, alerts, holdings } = summarizeBackup(backup)
+  return [
+    settings ? '設定' : null,
+    `${groups} 個自選群組`,
+    `${alerts} 個提醒`,
+    holdings > 0 ? `${holdings} 檔庫存` : null,
+  ]
     .filter(Boolean)
     .join('、')
 }

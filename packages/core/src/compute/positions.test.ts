@@ -1,0 +1,279 @@
+import { describe, expect, it } from 'vitest'
+
+import type { DividendPayout } from '../domain/fundamentals'
+import type { PositionTrade } from '../domain/position'
+import { DEFAULT_FEES } from '../domain/tw-trading-costs'
+
+import { lotsOf, replayPosition, valuePosition, yearTotals } from './positions'
+
+const buy = (date: string, shares: number, price: number, fee: number): PositionTrade => ({
+  date,
+  side: 'buy',
+  shares,
+  price,
+  fee,
+  tax: 0,
+})
+const sell = (date: string, shares: number, price: number, fee: number, tax: number) =>
+  ({ date, side: 'sell', shares, price, fee, tax }) satisfies PositionTrade
+
+function payout(
+  cash: { amount: number; exDate: string; payDate?: string } | null,
+  stock: { amount: number; exDate: string } | null = null,
+  upcoming = false,
+): DividendPayout {
+  return {
+    fiscalYear: '2025',
+    period: 'FY',
+    upcoming,
+    cash: cash && {
+      amount: cash.amount,
+      exDate: cash.exDate,
+      payDate: cash.payDate ?? null,
+      recoveryDays: null,
+      recoveryExpired: false,
+    },
+    stock: stock && { amount: stock.amount, exDate: stock.exDate, payDate: null },
+    previousClose: null,
+    cashYield: null,
+  }
+}
+
+describe('replayPosition: average cost', () => {
+  it('averages buys with their fees in, and a sell realizes against that average', () => {
+    const trades = [
+      buy('2026-03-02', 1000, 100, 142),
+      buy('2026-04-01', 1000, 110, 156),
+      sell('2026-05-04', 500, 120, 85, 180),
+    ]
+    const ledger = replayPosition(trades)
+    // Cost 100,142 + 110,156 = 210,298 for 2000 shares; the sell carries a quarter of it.
+    expect(ledger.sales).toEqual([
+      {
+        index: 2,
+        date: '2026-05-04',
+        shares: 500,
+        proceeds: 60_000,
+        fee: 85,
+        tax: 180,
+        basis: 52_574.5,
+        gain: 60_000 - 85 - 180 - 52_574.5,
+      },
+    ])
+    expect(ledger.shares).toBe(1500)
+    expect(ledger.cost).toBeCloseTo(157_723.5, 6)
+    expect(ledger.averageCost).toBeCloseTo(105.149, 6) // unchanged by the sell
+    expect(ledger.openedOn).toBe('2026-03-02')
+    expect(ledger.oversold).toBeNull()
+  })
+
+  it('starts a new run, cost and holding date after the position goes flat', () => {
+    const ledger = replayPosition([
+      buy('2026-03-02', 1000, 100, 142),
+      sell('2026-03-10', 1000, 90, 128, 270),
+      buy('2026-06-01', 2000, 50, 142),
+    ])
+    expect(ledger.sales[0]!.gain).toBe(90_000 - 128 - 270 - 100_142)
+    expect(ledger.shares).toBe(2000)
+    expect(ledger.cost).toBe(100_142)
+    expect(ledger.averageCost).toBe(50.071)
+    expect(ledger.openedOn).toBe('2026-06-01')
+  })
+
+  it('stops at the first sell of more than is held, and says where', () => {
+    const ledger = replayPosition([
+      buy('2026-03-02', 1000, 100, 142),
+      sell('2026-03-03', 1500, 101, 20, 450),
+      sell('2026-03-04', 100, 101, 20, 30),
+    ])
+    expect(ledger.oversold).toEqual({ index: 1, date: '2026-03-03', held: 1000, selling: 1500 })
+    expect(ledger.sales).toEqual([])
+    expect(ledger.shares).toBe(1000)
+  })
+
+  it('replays same-day trades in their recorded order, whatever order the days come in', () => {
+    const ledger = replayPosition([
+      buy('2026-03-03', 1000, 100, 20),
+      sell('2026-03-03', 1000, 102, 20, 153),
+      buy('2026-03-02', 1000, 99, 20),
+    ])
+    expect(ledger.oversold).toBeNull()
+    expect(ledger.sales).toHaveLength(1)
+    // Sold out of 2000 shares averaging (99,020 + 100,020) / 2000.
+    expect(ledger.sales[0]!.basis).toBe(99_520)
+    expect(ledger.shares).toBe(1000)
+  })
+})
+
+describe('replayPosition: dividends', () => {
+  it('pays on the shares held the evening before the ex date, not those bought on it', () => {
+    const ledger = replayPosition(
+      [buy('2026-06-11', 1000, 100, 142), buy('2026-06-12', 1000, 100, 142)],
+      { payouts: [payout({ amount: 5, exDate: '2026-06-12', payDate: '2026-07-10' })] },
+    )
+    expect(ledger.dividends).toEqual([
+      {
+        kind: 'cash',
+        exDate: '2026-06-12',
+        payDate: '2026-07-10',
+        sharesHeld: 1000,
+        perShare: 5,
+        amount: 5000,
+        reducedCost: 0,
+      },
+    ])
+    expect(ledger.cost).toBe(200_284) // income: cost untouched
+  })
+
+  it('lowers the cost instead when cash dividends reduce cost', () => {
+    const ledger = replayPosition([buy('2026-06-11', 1000, 100, 142)], {
+      payouts: [payout({ amount: 5, exDate: '2026-06-12' })],
+      cashDividends: 'reduce-cost',
+    })
+    expect(ledger.cost).toBe(95_142)
+    expect(ledger.dividends[0]).toMatchObject({ amount: 5000, reducedCost: 5000 })
+  })
+
+  it('adds stock dividend shares at no cost, dropping fractions', () => {
+    // 1 NT$ of par per share on 1505 shares: 150.5 new shares → 150.
+    const ledger = replayPosition([buy('2026-06-01', 1505, 100, 214)], {
+      payouts: [payout(null, { amount: 1, exDate: '2026-08-03' })],
+    })
+    expect(ledger.dividends).toEqual([
+      expect.objectContaining({ kind: 'stock', sharesHeld: 1505, shares: 150 }),
+    ])
+    expect(ledger.shares).toBe(1655)
+    expect(ledger.cost).toBe(150_714)
+  })
+
+  it('ignores payouts before an opening position, while flat, and still to come', () => {
+    const ledger = replayPosition(
+      [
+        { ...buy('2026-07-01', 1000, 80, 0), opening: true },
+        sell('2026-09-01', 1000, 90, 128, 270),
+      ],
+      {
+        payouts: [
+          payout({ amount: 3, exDate: '2026-06-15' }),
+          payout({ amount: 3, exDate: '2026-10-15' }),
+          payout({ amount: 3, exDate: '2026-12-20' }, null, true),
+        ],
+      },
+    )
+    expect(ledger.dividends).toEqual([])
+  })
+
+  it('counts a payout part only once its own ex date has come', () => {
+    // Cash went ex in July, the stock goes ex in September: not `upcoming`, yet half ahead.
+    const trades = [buy('2026-06-01', 1000, 30, 20)]
+    const payouts = [
+      payout({ amount: 1, exDate: '2026-07-01' }, { amount: 0.5, exDate: '2026-09-25' }),
+    ]
+    const before = replayPosition(trades, { payouts, today: '2026-08-15' })
+    expect(before.dividends.map((receipt) => receipt.kind)).toEqual(['cash'])
+    expect(before.shares).toBe(1000)
+    const after = replayPosition(trades, { payouts, today: '2026-09-25' })
+    expect(after.dividends.map((receipt) => receipt.kind)).toEqual(['cash', 'stock'])
+    expect(after.shares).toBe(1050)
+  })
+})
+
+describe('valuePosition', () => {
+  const held = replayPosition([buy('2026-12-01', 1000, 100, 142)])
+
+  it('nets the estimated selling costs out of the unrealized gain', () => {
+    const value = valuePosition(
+      'tse:2330',
+      held,
+      [buy('2026-12-01', 1000, 100, 142)],
+      { price: 110, prevClose: 108 },
+      '2026-12-15',
+      DEFAULT_FEES,
+    )
+    // 110,000 − fee 156 (156.75) − tax 330 − cost 100,142.
+    expect(value).toEqual({
+      marketValue: 110_000,
+      sellFee: 156,
+      sellTax: 330,
+      unrealized: 9372,
+      return: 9372 / 100_142,
+      today: 2000,
+    })
+  })
+
+  it("counts today's buys from their price and their fee", () => {
+    const trades = [buy('2026-12-01', 1000, 100, 142), buy('2026-12-15', 1000, 109, 155)]
+    const ledger = replayPosition(trades)
+    const value = valuePosition(
+      'tse:2330',
+      ledger,
+      trades,
+      { price: 110, prevClose: 108 },
+      '2026-12-15',
+      DEFAULT_FEES,
+    )
+    // Carried: (110 − 108) × 1000; bought: (110 − 109) × 1000 − 155.
+    expect(value.today).toBe(2000 + 845)
+  })
+
+  it("counts today's sells by what they fetched, net of fee and tax", () => {
+    const trades = [buy('2026-12-01', 1000, 100, 142), sell('2026-12-15', 500, 111, 79, 166)]
+    const ledger = replayPosition(trades)
+    const value = valuePosition(
+      'tse:2330',
+      ledger,
+      trades,
+      { price: 110, prevClose: 108 },
+      '2026-12-15',
+      DEFAULT_FEES,
+    )
+    // Kept: (110 − 108) × 500; sold: (111 − 108) × 500 − 79 − 166.
+    expect(value.today).toBe(1000 + 1255)
+  })
+
+  it('has no return without a cost, and nothing to sell when flat', () => {
+    const value = valuePosition(
+      'tse:2330',
+      { shares: 0, cost: 0 },
+      [],
+      { price: 110, prevClose: 108 },
+      '2026-12-15',
+      DEFAULT_FEES,
+    )
+    expect(value).toMatchObject({ marketValue: 0, sellFee: 0, sellTax: 0, return: null, today: 0 })
+  })
+})
+
+describe('yearTotals', () => {
+  it('sums gains by sale date, dividends by pay date, and fees and taxes by trade date', () => {
+    const trades = [
+      buy('2025-11-03', 2000, 100, 285),
+      sell('2025-12-01', 1000, 110, 156, 330),
+      sell('2026-01-05', 1000, 90, 128, 270),
+    ]
+    const ledger = replayPosition(trades, {
+      payouts: [payout({ amount: 2, exDate: '2025-12-10', payDate: '2026-01-08' })],
+    })
+    expect(yearTotals(trades, ledger)).toEqual([
+      {
+        year: '2026',
+        realized: 90_000 - 128 - 270 - 100_142.5,
+        dividends: 2000,
+        fees: 128,
+        taxes: 270,
+      },
+      {
+        year: '2025',
+        realized: 110_000 - 156 - 330 - 100_142.5,
+        dividends: 0,
+        fees: 441,
+        taxes: 330,
+      },
+    ])
+  })
+})
+
+it('lotsOf splits board lots and odd shares', () => {
+  expect(lotsOf(1500)).toEqual({ lots: 1, odd: 500 })
+  expect(lotsOf(999)).toEqual({ lots: 0, odd: 999 })
+})

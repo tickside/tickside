@@ -10,6 +10,7 @@ import {
   marketDate,
   marketOf,
   regularSessions,
+  taipeiDate,
   zonedClock,
   type HolidayCalendar,
 } from '@tickside/core/domain/market'
@@ -18,7 +19,11 @@ import {
   previousTaiwanTradingDate,
   PUBLISHED_BY,
 } from '@tickside/core/domain/publication'
-import type { AlertHistory, HistoryEntry } from '@/platform/user-data/alert-history-storage'
+import type {
+  AlertHistory,
+  HistoryEntry,
+  StoredDividends,
+} from '@/platform/user-data/alert-history-storage'
 
 /** A failed fetch is asked again after this long, not every tick. */
 export const HISTORY_RETRY_MS = 10 * 60_000
@@ -123,6 +128,43 @@ async function refreshLevel<T>(
     }
   }
   return [next, changed]
+}
+
+export type FetchDividends = (
+  ids: InstrumentId[],
+) => Promise<Partial<Record<InstrumentId, StoredDividends>>>
+
+/**
+ * The payouts of instruments holding alerts judge (ADR 0020), fetched once a Taipei day each; a
+ * failure is kept as `null` and retried after {@link HISTORY_RETRY_MS}. Instruments no alert
+ * needs are dropped.
+ */
+export async function refreshDividends(
+  previous: AlertHistory,
+  ids: readonly InstrumentId[],
+  now: Date,
+  fetch: FetchDividends,
+): Promise<{ history: AlertHistory; changed: boolean }> {
+  const day = taipeiDate(now)
+  const next: AlertHistory['dividends'] = {}
+  for (const id of ids) if (previous.dividends[id]) next[id] = previous.dividends[id]
+  let changed = Object.keys(previous.dividends).length !== Object.keys(next).length
+  const due = ids.filter((id) => {
+    const entry = next[id]
+    if (!entry || entry.day !== day) return true
+    return entry.data === null && now.getTime() - entry.at >= HISTORY_RETRY_MS
+  })
+  if (due.length > 0) {
+    changed = true
+    let fetched: Partial<Record<InstrumentId, StoredDividends>> = {}
+    try {
+      fetched = await fetch(due)
+    } catch (error) {
+      console.warn('[tickside] dividends for holding alerts failed', error)
+    }
+    for (const id of due) next[id] = { day, at: now.getTime(), data: fetched[id] ?? null }
+  }
+  return { history: { ...previous, dividends: next }, changed }
 }
 
 /** How often post-close chip data is checked (the tick runs every 30 seconds). */

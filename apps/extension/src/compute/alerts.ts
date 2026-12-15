@@ -16,6 +16,7 @@ import {
   postCloseDate,
   type MetricContext,
   type MetricValue,
+  type PositionInput,
   type Sample,
 } from './alert-metrics'
 
@@ -88,6 +89,8 @@ export interface EvaluationInput {
   /** Daily bars and intraday profiles by instrument, for K-line conditions (absent: none hold). */
   daily?: Partial<Record<InstrumentId, DailyBars | null>>
   intraday?: Partial<Record<InstrumentId, IntradayProfile | null>>
+  /** The user's positions, for holding conditions (absent or `null`: none hold). */
+  positions?: Partial<Record<InstrumentId, PositionInput | null>>
 }
 
 /**
@@ -130,6 +133,7 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
         now,
         daily: current ? (input.daily?.[id] ?? null) : null,
         intraday: current ? (input.intraday?.[id] ?? null) : null,
+        position: input.positions?.[id] ?? null,
       }
       const holds = alert.conditions.every((condition) => conditionHolds(condition, context))
       if (!holds) continue

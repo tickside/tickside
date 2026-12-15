@@ -21,10 +21,10 @@
 
 ## 分期
 
-1. core：`domain/tw-trading-costs.ts`（手續費、稅率表）與 `compute/positions.ts`（平均成本、已實現、未實現、今日損益、股利推算）。主 agent。
-2. app：`domain/holdings.ts`（交易的驗證與上限）、`platform/user-data/holdings-storage.ts`、`stores/holdings.ts`、備份。主 agent。
-3. 提醒：`holding.return` 指標與樣板，背景按需讀庫存。主 agent。
-4. 介面：庫存區塊、單檔的交易紀錄、交易輸入頁、停損停利入口。派 `tickside-extension-designer`。
+1. ✅ core：`domain/tw-trading-costs.ts`（手續費、稅率表）、`domain/position.ts`、`compute/positions.ts`（平均成本、已實現、未實現、今日損益、股利推算、年度彙總）。
+2. ✅ app：`domain/holdings.ts`（型別、上限、單筆驗證）、`compute/holdings.ts`（新增、修改、刪除，重算檢查超賣與容量）、`platform/user-data/holdings-storage.ts`、`stores/holdings.ts`（`useHoldings()`）、備份（備份檔沒有庫存時保留目前的庫存）。
+3. ✅ 提醒：`holding-return` 指標與「持有報酬／虧損」樣板（類別「庫存」），背景按需讀庫存並每天抓一次股利。
+4. 介面：庫存區塊、單檔的交易紀錄、交易輸入頁、停損停利入口、手續費設定。派 `tickside-extension-designer`。
 
 ## 開放問題
 

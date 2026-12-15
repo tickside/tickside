@@ -1,6 +1,6 @@
 import type { AlertCondition } from '@/domain/alerts'
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { marketDate, marketOf, zonedClock } from '@tickside/core/domain/market'
+import { marketDate, marketOf, taipeiDate, zonedClock } from '@tickside/core/domain/market'
 import { changeRatio, type Quote, type QuoteSample } from '@tickside/core/domain/quote'
 
 import {
@@ -27,6 +27,11 @@ import {
   type MarginSeries,
 } from '@tickside/core/compute/chip-series'
 import { amplitude } from '@tickside/core/compute/quote-metrics'
+import { replayPosition, valuePosition } from '@tickside/core/compute/positions'
+import type { DividendPayout } from '@tickside/core/domain/fundamentals'
+import type { CashDividendMode, PositionTrade } from '@tickside/core/domain/position'
+import type { FeeSchedule } from '@tickside/core/domain/tw-trading-costs'
+import { canHold } from '@/domain/holdings'
 
 /**
  * The metric registry behind alert conditions (docs/plans/alerts-v2.md). Every metric declares
@@ -52,6 +57,17 @@ export interface MetricContext {
   /** Recent institutional net buying and margin balances, for post-close chip metrics. */
   institutional?: InstitutionalSeries | null
   margin?: MarginSeries | null
+  /** The user's position in the instrument, for holding metrics; `null` when none is held. */
+  position?: PositionInput | null
+}
+
+/** A holding as the holding metrics judge it (ADR 0020「停損停利提醒」). */
+export interface PositionInput {
+  trades: readonly PositionTrade[]
+  fees: FeeSchedule
+  cashDividends: CashDividendMode
+  /** The company's payouts (stock dividends add shares); `null` while not fetched. */
+  payouts: readonly DividendPayout[] | null
 }
 
 /** A context with a quote: what quote, K-line and volume metrics are computed from. */
@@ -61,7 +77,7 @@ type QuoteContext = MetricContext & { quote: Quote }
  * History a metric needs beyond the quote, fetched once a day by whoever evaluates it. Chip data
  * comes out after the close and is judged then (`isPostClose`), not every check.
  */
-export type MetricData = 'daily' | 'intraday' | 'institutional' | 'margin'
+export type MetricData = 'daily' | 'intraday' | 'institutional' | 'margin' | 'dividends'
 const POST_CLOSE_DATA: ReadonlySet<MetricData> = new Set(['institutional', 'margin'])
 
 export type MetricValue = number | boolean | null
@@ -85,6 +101,8 @@ export interface MetricDef {
    */
   extendedHours?: true
   data?: MetricData
+  /** Judged on the user's holding ({@link MetricContext.position}), read only for these. */
+  holding?: true
 }
 
 export function atLimitUp(quote: Quote): boolean {
@@ -308,9 +326,49 @@ const metrics: MetricDef[] = [
   },
 ]
 
+/**
+ * The unrealized return of the position, net of the estimated selling costs: the figure the
+ * holdings screen shows. Unknown without a price, when flat, and when the trades do not add up
+ * (a sell of more than held, e.g. of stock-dividend shares before the payouts came): a closed
+ * position must never look open.
+ */
+export function holdingReturn(
+  id: InstrumentId,
+  position: PositionInput | null | undefined,
+  quote: Quote,
+  now: number,
+): number | null {
+  if (!position || quote.price === null) return null
+  const today = taipeiDate(new Date(now))
+  const ledger = replayPosition(position.trades, {
+    payouts: position.payouts ?? [],
+    cashDividends: position.cashDividends,
+    today,
+  })
+  if (ledger.oversold || ledger.shares === 0) return null
+  const quoted = { price: quote.price, prevClose: quote.prevClose }
+  return valuePosition(id, ledger, position.trades, quoted, today, position.fees).return
+}
+
+const holdingMetrics: MetricDef[] = [
+  {
+    id: 'holding-return',
+    type: 'number',
+    appliesTo: canHold,
+    data: 'dividends',
+    holding: true,
+    evaluate: ({ position, quote, now }) => holdingReturn(quote.id, position, quote, now),
+  },
+]
+
 export const METRICS: ReadonlyMap<string, MetricDef> = new Map(
-  [...metrics, ...dailyMetrics, ...chipMetrics].map((m) => [m.id, m]),
+  [...metrics, ...dailyMetrics, ...chipMetrics, ...holdingMetrics].map((m) => [m.id, m]),
 )
+
+/** Whether any of these conditions is judged on the user's holding. */
+export function needsHolding(conditions: readonly AlertCondition[]): boolean {
+  return conditions.some((condition) => METRICS.get(condition.metric)?.holding ?? false)
+}
 
 /** Whether these conditions are judged on post-close data, once per data date, not every check. */
 export function isPostClose(conditions: readonly AlertCondition[]): boolean {

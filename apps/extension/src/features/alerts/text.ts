@@ -191,6 +191,7 @@ export function previewValue(
     case 'change':
     case 'gap':
     case 'ma-gap':
+    case 'holding-return':
       return formatPercent(value)
     case 'volume':
     case 'limit-up-bid':

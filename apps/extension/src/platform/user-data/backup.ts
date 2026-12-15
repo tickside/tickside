@@ -2,11 +2,12 @@ import { z } from 'zod/mini'
 
 import { readKeys, removeKeys, writeKeys } from '../storage'
 import { isAlertKey, keyOfAlert } from './alerts-storage'
+import { isHoldingsKey } from './holdings-storage'
 import { isSettingsKey } from './settings-storage'
 import { isWatchlistKey } from './watchlist-storage'
 
 /**
- * A backup of the user's own data: settings, watchlists and alerts, i.e. everything tickside keeps
+ * A backup of the user's own data: settings, watchlists, alerts and holdings, i.e. everything tickside keeps
  * in `chrome.storage.sync` (ADR 0015). Caches and per-device state
  * in `local` are left out: they are fetched or rebuilt again.
  *
@@ -31,13 +32,16 @@ export interface BackupSummary {
   settings: boolean
   groups: number
   alerts: number
+  /** Instruments with trades (closed positions included). */
+  holdings: number
 }
 
 export class BackupError extends Error {
   override readonly name = 'BackupError'
 }
 
-const isUserKey = (key: string) => isSettingsKey(key) || isWatchlistKey(key) || isAlertKey(key)
+const isUserKey = (key: string) =>
+  isSettingsKey(key) || isWatchlistKey(key) || isAlertKey(key) || isHoldingsKey(key)
 
 const userItems = (stored: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(stored).filter(([key]) => isUserKey(key)))
@@ -58,6 +62,7 @@ export function summarizeBackup(backup: Pick<Backup, 'items'>): BackupSummary {
     settings: keys.some(isSettingsKey),
     groups: keys.filter((key) => key.startsWith('watchlist.group.')).length,
     alerts: keys.filter(isAlertKey).length,
+    holdings: keys.filter((key) => key.startsWith('holding.')).length,
   }
 }
 
@@ -102,15 +107,20 @@ export function parseBackup(text: string): Backup {
 }
 
 /**
- * Replaces the settings, watchlists and alerts with the backup's: the backup's items are written
+ * Replaces the settings, watchlists, alerts and holdings with the backup's: the backup's items are written
  * in one `set`, then the user items it does not have are removed. Written first so a refused
  * write (e.g. over the sync quota, which counts the current items too) leaves the current data
- * as it was. A refused removal leaves the backup's items merged with the current ones; restoring
+ * as it was. Holdings are replaced only when the backup has some. A refused removal leaves the backup's items merged with the current ones; restoring
  * again finishes it, so the error says so. Open pages and the background follow through their
  * storage listeners.
  */
 export async function restoreBackup(backup: Backup): Promise<void> {
-  const current = Object.keys(userItems(await readKeys('sync', null)))
+  // A backup without holdings (e.g. from before there were any) says nothing about them: the
+  // current ones stay rather than being wiped by an old file.
+  const keepHoldings = !Object.keys(backup.items).some(isHoldingsKey)
+  const current = Object.keys(userItems(await readKeys('sync', null))).filter(
+    (key) => !(keepHoldings && isHoldingsKey(key)),
+  )
   try {
     await writeKeys('sync', backup.items)
   } catch {
