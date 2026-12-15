@@ -179,6 +179,10 @@ describe("a row's 上移 / 下移", () => {
     expect(items().indexOf('tse:2330')).toBe(1)
     // A single row moves quietly; there is nothing to undo but the next click.
     expect(currentToast.value).toBeNull()
+
+    // The moved row is marked for a moment so the move is seen; its old neighbours are not.
+    expect(row('台積電').classes()).toContain('bg-accent-raised')
+    expect(row('鴻海').classes()).not.toContain('bg-accent-raised')
   })
 
   it('on a selected row moves the whole selection one step, with undo', async () => {

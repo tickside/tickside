@@ -261,7 +261,6 @@ function run(action: ItemAction, from: InstrumentId | null, byKey = false) {
 function onNudge(id: InstrumentId, step: -1 | 1, byPointer = false) {
   const targets = targetsOf(selection.value, items.value, id)
   const order = nudge(items.value, new Set(targets), step)
-  const top = rowEls.get(id)?.getBoundingClientRect().top
   const moved = moveQuietly(
     props.groupId,
     () => watchlist.reorder(order, props.groupId),
@@ -269,17 +268,24 @@ function onNudge(id: InstrumentId, step: -1 | 1, byPointer = false) {
     countLabel(targets, displayName),
   )
   if (!byPointer) return void focusRow(id)
-  // The row's 上移 / 下移 is clicked again and again to move it several places: scroll with the
-  // row so it stays under the pointer, as far as the list can scroll. Focus is left alone (the
-  // clicked button moved with its row).
-  if (moved && top !== undefined) void keepUnderPointer(id, top)
+  // From the row's 上移 / 下移 the rows move and the list stays put, so the move is seen; the
+  // moved rows are marked for a moment (the pointer is now over the neighbour, which shows the
+  // hover), and kept in view. Focus is left alone: the clicked button moved with its row.
+  if (moved) void markMoved(targets, id)
 }
 
-async function keepUnderPointer(id: InstrumentId, top: number) {
+/** Rows a pointer nudge just moved, marked until {@link MOVED_MARK_MS} after the last one. */
+const justMoved = shallowRef<ReadonlySet<InstrumentId>>(new Set())
+const MOVED_MARK_MS = 900
+let movedTimer: ReturnType<typeof setTimeout> | undefined
+async function markMoved(ids: readonly InstrumentId[], id: InstrumentId) {
+  justMoved.value = new Set(ids)
+  clearTimeout(movedTimer)
+  movedTimer = setTimeout(() => (justMoved.value = new Set()), MOVED_MARK_MS)
   await nextTick()
-  const now = rowEls.get(id)?.getBoundingClientRect().top
-  if (now !== undefined) scroller()?.scrollBy({ top: now - top, behavior: 'instant' })
+  rowEls.get(id)?.scrollIntoView?.({ block: 'nearest' })
 }
+onBeforeUnmount(() => clearTimeout(movedTimer))
 
 async function copyCodes(ids: readonly InstrumentId[]) {
   try {
@@ -737,6 +743,9 @@ const hints = computed(() => [
               selection.ids.has(id)
                 ? 'bg-selected'
                 : 'transition-colors hover:bg-accent focus-visible:bg-accent',
+              justMoved.has(id) &&
+                !selection.ids.has(id) &&
+                'bg-accent-raised shadow-[inset_2px_0_0_var(--ring)]',
               dragIds?.includes(id) && 'opacity-40',
               edgeOf(id, index) === 'top' && 'shadow-[inset_0_2px_0_var(--ring)]',
               edgeOf(id, index) === 'bottom' && 'shadow-[inset_0_-2px_0_var(--ring)]',
