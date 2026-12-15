@@ -313,11 +313,15 @@ for (const [width, height, label] of [
       )
       .catch(() => {})
   const shoot = async (name) => {
+    // The pointer stays where the last click was: off the page, so no row shows a hover.
+    await page.mouse.move(0, 0)
+    // Rows fade their hover (transition-colors): past it, or the shot catches it half gone.
+    await page.waitForTimeout(200)
     errors.push(...(await documentOverflow(page)))
     const clipped = await page.evaluate(() =>
       [
         ...document.querySelectorAll(
-          '[aria-label="庫存總計"] dd, [aria-label="持有中的部位"] [role="cell"] > div',
+          '[aria-label="庫存總計"] dd, [aria-label="部位"] dd, [aria-label="持有中的部位"] [role="cell"] > div',
         ),
       ]
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -331,14 +335,17 @@ for (const [width, height, label] of [
   }
   await settle('main')
   await shoot(label)
+  // The holding page: its first view, the stops opened, and each tab (ADR 0020).
+  await page.locator('[aria-label="持有中的部位"] li').first().click()
+  await page.waitForSelector('#holding-stops', { timeout: 15000 })
+  await settle('main')
+  await shoot(`${label}-holding`)
   if (width === 640) {
     await page.close()
     continue
   }
-  await page.locator('[aria-label="持有中的部位"] li').first().click()
-  await page.waitForSelector('#holding-trades', { timeout: 15000 })
-  await settle('main')
-  await shoot(`${label}-holding`)
+  await page.locator('section[aria-labelledby="holding-stops"] button[aria-expanded]').click()
+  await shoot(`${label}-holding-stops`)
   await page.getByRole('button', { name: '賣出', exact: true }).first().click()
   await page.waitForSelector('input[aria-label="張數"]', { timeout: 15000 })
   await page.locator('input[aria-label="張數"]').fill('1')
@@ -348,14 +355,121 @@ for (const [width, height, label] of [
   await page.getByRole('button', { name: '取消' }).click()
   await page.getByRole('button', { name: '返回' }).first().click()
   await page.locator('[aria-label="持有中的部位"] li', { hasText: '0050' }).click()
-  await page.waitForSelector('#holding-trades', { timeout: 15000 })
+  await page.waitForSelector('#holding-stops', { timeout: 15000 })
   await settle('main')
-  await page.locator('#holding-trades').scrollIntoViewIfNeeded()
   await shoot(`${label}-holding-split`)
+  // Past the tabs' colour transition.
+  await page.getByRole('tab', { name: /^股利/ }).click()
+  await settle('main')
+  await page.waitForTimeout(300)
+  await shoot(`${label}-holding-dividends`)
+  await page.getByRole('tab', { name: /^年度/ }).click()
+  await page.waitForTimeout(300)
+  await shoot(`${label}-holding-years`)
+  await page.getByRole('tab', { name: /^紀錄/ }).click()
   await page.getByRole('button', { name: /^編輯.*分割/ }).click()
   await page.waitForSelector('input[aria-label="每 1 股變成幾股"]', { timeout: 15000 })
   await settle('main')
   await shoot(`${label}-split`)
+  // A closed position's page: what it came to, no stops.
+  if (width === 400) {
+    await page.getByRole('button', { name: '返回' }).first().click()
+    await page.getByRole('button', { name: '返回' }).first().click()
+    await page.getByRole('button', { name: /^已結清/ }).click()
+    await page.locator('[aria-label="已結清的部位"] li').first().click()
+    await page.waitForSelector('[role="tablist"]', { timeout: 15000 })
+    await settle('main')
+    await shoot(`${label}-holding-closed`)
+  }
+  await page.close()
+}
+
+// The holding page's other states, at the popup's size, seeded after the runs above so their
+// screenshots stay as they were: a history that does not add up, payouts that failed (the
+// request is refused), a history long enough to scroll under the tab row, and stops already set.
+{
+  const trades = Array.from({ length: 16 }, (_, i) => ({
+    date: `2026-${String(1 + Math.floor(i / 2)).padStart(2, '0')}-${i % 2 ? '15' : '05'}`,
+    side: 'buy',
+    shares: 1000,
+    price: 60 + i,
+    fee: 25,
+    tax: 0,
+  }))
+  const seed = await context.newPage()
+  await seed.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await seed.evaluate(
+    (long) =>
+      chrome.storage.sync.set({
+        // A sale of more than was held (the store refuses it; storage written by hand).
+        'holding.tse:2454': {
+          v: 1,
+          trades: [
+            { date: '2026-03-02', side: 'buy', shares: 1000, price: 1200, fee: 0, tax: 0 },
+            { date: '2026-04-01', side: 'sell', shares: 2000, price: 1300, fee: 0, tax: 0 },
+          ],
+        },
+        'holding.tse:2603': {
+          v: 1,
+          trades: [{ date: '2026-03-02', side: 'buy', shares: 2000, price: 200, fee: 0, tax: 0 }],
+        },
+        'holding.tse:2882': { v: 1, trades: long },
+      }),
+    trades,
+  )
+  await seed.close()
+
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 400, height: 560 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.route(/dividendsByYear.*2603/, (route) => route.abort())
+  const shoot = async (name) => {
+    await page.mouse.move(0, 0)
+    // Rows fade their hover (transition-colors): past it, or the shot catches it half gone.
+    await page.waitForTimeout(200)
+    errors.push(...(await documentOverflow(page)))
+    const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+    await page.screenshot({ path: file })
+    report.push({ page: name, loadMs: 0, screenshot: file, errors: [...errors] })
+    errors.length = 0
+  }
+  const openHolding = async (code) => {
+    await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: '庫存', exact: true }).first().click()
+    await page.locator('[aria-label="持有中的部位"] li', { hasText: code }).click()
+    await page.waitForSelector('[role="tablist"]', { timeout: 15000 })
+  }
+
+  await openHolding('2454')
+  await page.waitForSelector('[role="alert"]', { timeout: 30000 })
+  await shoot('holdings-holding-mismatch')
+
+  await openHolding('2603')
+  await page.getByText('股利資料沒取到', { exact: false }).first().waitFor({ timeout: 60000 })
+  await shoot('holdings-holding-payouts-failed')
+
+  await openHolding('2882')
+  await page.waitForSelector('#holding-stops', { timeout: 30000 })
+  await page.locator('main').evaluate((main) => main.scrollBy(0, 400))
+  await page.waitForTimeout(300)
+  await shoot('holdings-holding-scrolled')
+
+  await openHolding('2330')
+  await page.waitForSelector('section[aria-labelledby="holding-stops"] button[aria-expanded]', {
+    timeout: 30000,
+  })
+  await page.locator('section[aria-labelledby="holding-stops"] button[aria-expanded]').click()
+  await page.locator('input[aria-label^="停利"]').fill('20')
+  await page.locator('input[aria-label^="停損"]').fill('10')
+  await page.getByRole('button', { name: '建立提醒' }).click()
+  await page.waitForTimeout(300)
+  await shoot('holdings-holding-stops-set')
+  // Folded again: the stops on the line.
+  await page.locator('section[aria-labelledby="holding-stops"] button[aria-expanded]').click()
+  await page.waitForTimeout(300)
+  await shoot('holdings-holding-stops-folded')
   await page.close()
 }
 

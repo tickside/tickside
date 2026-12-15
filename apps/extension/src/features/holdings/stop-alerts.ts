@@ -140,3 +140,30 @@ export function stopsUnavailableReason(state: RowState | null, held: boolean): s
       return held ? '' : '持有中的部位才能設停損停利。'
   }
 }
+
+/**
+ * The same reason in a few words, for the folded 停損停利 line (its hover has the sentence);
+ * `''` when there is none to give, or when the position is flat (the line is not shown then).
+ */
+export function stopsUnavailableLabel(state: RowState | null): string {
+  switch (state) {
+    case 'pending':
+      return '除權息資料載入中'
+    case 'unavailable':
+      return '除權息資料沒有取到'
+    case 'mismatch':
+      return '交易紀錄對不上'
+    default:
+      return ''
+  }
+}
+
+/**
+ * A stop's threshold as the holding page's 停損停利 line shows it: the return, signed and with
+ * no trailing zeros (`+20%`, `−12.5%`). The sign is the return's, so a `≥ −5%` recovery reads
+ * as one rather than as a 5 % gain.
+ */
+export function thresholdText(threshold: number): string {
+  const sign = threshold > 0 ? '+' : threshold < 0 ? '−' : ''
+  return `${sign}${Number((Math.abs(threshold) * 100).toFixed(2))}%`
+}

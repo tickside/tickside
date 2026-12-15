@@ -29,6 +29,7 @@ import {
   shortDate,
   type PositionRow,
 } from './holdings-view'
+import { totalCell, totalLabel, totalsGrid } from './styles'
 
 /**
  * 庫存 (ADR 0020): the totals as one flat strip, the open positions as quote rows, the closed
@@ -118,8 +119,6 @@ function rowTitle(row: PositionRow, name: string): string {
 }
 
 const cell = 'shrink-0 text-right'
-const totalCell = 'flex min-w-0 flex-col gap-0.5 bg-background px-3 py-1.5'
-const totalLabel = 'truncate text-2xs text-muted-foreground'
 </script>
 
 <template>
@@ -166,7 +165,7 @@ const totalLabel = 'truncate text-2xs text-muted-foreground'
   <template v-else>
     <!-- Totals: a flat strip of hairline cells, like the index strip. -->
     <section class="@container/totals" aria-label="庫存總計">
-      <dl class="grid grid-cols-2 gap-px border-y bg-border @[30rem]/totals:grid-cols-4">
+      <dl :class="totalsGrid">
         <div :class="totalCell">
           <dt :class="totalLabel">市值（元）</dt>
           <dd v-if="totalsLoading"><Skeleton class="my-0.5 h-4 w-20" /></dd>

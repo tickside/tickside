@@ -10,8 +10,10 @@ import {
   stopDrafts,
   stopKindOf,
   stopsMessage,
+  stopsUnavailableLabel,
   stopsUnavailableReason,
   thresholdOf,
+  thresholdText,
 } from './stop-alerts'
 
 const ID = 'tse:2330' as InstrumentId
@@ -98,6 +100,30 @@ describe('stopsUnavailableReason', () => {
     expect(stopsUnavailableReason('mismatch', true)).toContain('對不上')
     expect(stopsUnavailableReason('ok', false)).toBe('持有中的部位才能設停損停利。')
     expect(stopsUnavailableReason('ok', true)).toBe('')
+  })
+
+  it('has a short form for each reason, and none for a position with figures', () => {
+    expect(stopsUnavailableLabel('pending')).toBe('除權息資料載入中')
+    expect(stopsUnavailableLabel('unavailable')).toBe('除權息資料沒有取到')
+    expect(stopsUnavailableLabel('mismatch')).toBe('交易紀錄對不上')
+    expect(stopsUnavailableLabel('ok')).toBe('')
+    expect(stopsUnavailableLabel(null)).toBe('')
+  })
+})
+
+describe('thresholdText', () => {
+  it('signs the return and drops trailing zeros', () => {
+    expect(thresholdText(0.2)).toBe('+20%')
+    expect(thresholdText(-0.1)).toBe('−10%')
+    expect(thresholdText(-0.125)).toBe('−12.5%')
+    // Floating point: 0.07 × 100 is 7.000000000000001.
+    expect(thresholdText(0.07)).toBe('+7%')
+    expect(thresholdText(0.1234)).toBe('+12.34%')
+    expect(thresholdText(0)).toBe('0%')
+  })
+
+  it('keeps the sign of a recovery stop, which is a ≥ on a negative return', () => {
+    expect(thresholdText(-0.05)).toBe('−5%')
   })
 })
 

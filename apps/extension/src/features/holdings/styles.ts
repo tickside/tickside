@@ -1,13 +1,12 @@
 /**
- * Classes shared by the holding page's sections (`SectionHeading.vue`). A heading band is
- * `surface-sunken`, where `accent` (hover elsewhere) all but vanishes in both themes: its buttons
- * hover to `surface` in light, and to `accent-raised` in dark (where `surface` is darker than the
- * band and would read as pressed in).
+ * The totals strip, shared by 庫存 (the portfolio) and a holding's page (that position), so the
+ * two read as the same figures: flat hairline cells (the gap shows `border`, like the index strip),
+ * each an 11 px label with its unit, a 14 px 600 figure, and an 11 px second line.
  */
 
-/** A text button on a heading band (＋ 買進, ＋ 新增). */
-export const headingAction =
-  'inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-surface hover:text-foreground dark:hover:bg-accent-raised'
+/** The grid: 2 × 2, one row of four from 30rem (`@container/totals` on an ancestor). */
+export const totalsGrid = 'grid grid-cols-2 gap-px border-y bg-border @[30rem]/totals:grid-cols-4'
 
-/** A note on the right of a heading band (金額單位：元, 預估 · …). */
-export const headingNote = 'min-w-0 truncate pr-1.5 text-2xs text-subtle-foreground'
+export const totalCell = 'flex min-w-0 flex-col gap-0.5 bg-background px-3 py-1.5'
+
+export const totalLabel = 'truncate text-2xs text-muted-foreground'

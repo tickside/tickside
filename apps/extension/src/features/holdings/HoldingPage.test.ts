@@ -21,7 +21,7 @@ const dividends = {
   data: ref<{ payouts: DividendPayout[] } | undefined>({ payouts: [] }),
   isError: ref(false),
   error: ref(null),
-  refetch: () => {},
+  refetch: vi.fn<() => void>(),
 }
 vi.mock('@/queries/company-history', () => ({ useDividendHistory: () => dividends }))
 const quotes = ref<Record<string, unknown>>({})
@@ -54,18 +54,35 @@ async function open() {
   return wrapper
 }
 type Wrapper = Awaited<ReturnType<typeof open>>
-/** The figure next to a label in the position grid. */
+/** The figure next to a label among the figures under the totals. */
 const stat = (wrapper: Wrapper, label: string) =>
   wrapper
     .findAll('dl > div')
     .find((item) => item.find('dt').text() === label)
     ?.find('dd')
     .text()
+/** A cell of the totals strip, by its label (without the unit): its figure and second line. */
+const total = (wrapper: Wrapper, label: string) =>
+  wrapper
+    .findAll('dl > div')
+    .find((item) => item.find('dt').text() === `${label}（元）`)
+    ?.findAll('dd')
+    .map((dd) => dd.text())
+/** Selects a tab the way a click does (reka selects on mouse down). */
+async function showTab(wrapper: Wrapper, name: string) {
+  const trigger = wrapper.findAll('[role="tab"]').find((t) => t.text().startsWith(name))!
+  await trigger.trigger('mousedown', { button: 0, ctrlKey: false })
+  await flushPromises()
+}
+/** The shown tab's name and the text of its panel. */
+const panel = (wrapper: Wrapper) => wrapper.find('[role="tabpanel"][data-state="active"]')
+const selectedTab = (wrapper: Wrapper) => wrapper.find('[role="tab"][aria-selected="true"]').text()
 
 beforeAll(() => Promise.all([holdings.ready, alerts.ready]))
 beforeEach(() => {
   dividends.data.value = { payouts: [] }
   dividends.isError.value = false
+  dividends.refetch.mockClear()
   quotes.value = {}
   for (const alert of alerts.alerts.value) alerts.remove(alert.id)
   holdings.setSettings({
@@ -102,28 +119,95 @@ describe('HoldingPage: figures', () => {
     reset([opening])
     dividends.data.value = { payouts: [cashDividend('2026-06-11', 5)] }
     const wrapper = await open()
-    expect(stat(wrapper, '股利')).toBe('0預估')
-    expect(stat(wrapper, '攤低成本')).toBe('5,000預估')
+    expect(total(wrapper, '已實現')?.[1]).toBe('股利 0（預估）')
+    expect(stat(wrapper, '攤低成本（元）')).toBe('5,000預估')
   })
 
   it('lists no 攤低成本 when dividends are income', async () => {
     reset([opening])
     dividends.data.value = { payouts: [cashDividend('2026-06-11', 5)] }
     const wrapper = await open()
-    expect(stat(wrapper, '股利')).toBe('5,000預估')
-    expect(stat(wrapper, '攤低成本')).toBeUndefined()
+    expect(total(wrapper, '已實現')?.[1]).toBe('股利 5,000（預估）')
+    expect(stat(wrapper, '攤低成本（元）')).toBeUndefined()
+  })
+
+  it('heads the page with the totals of 庫存 for this position, the price under 今日', async () => {
+    reset([opening])
+    quotes.value = { [ID]: { id: ID, name: '台積電', price: 610, prevClose: 600, time: 0 } }
+    const wrapper = await open()
+    expect(total(wrapper, '市值')).toEqual(['610,000', '成本 600,000'])
+    // 610,000 less the selling fee (0.1425 % × 2.8 折 = 243) and the tax (0.3 % = 1,830), less
+    // the cost.
+    expect(total(wrapper, '未實現')?.[0]).toBe('+7,927')
+    expect(total(wrapper, '今日損益')).toEqual(['+10,000', '現價 610'])
+    expect(total(wrapper, '已實現')?.[0]).toBe('0')
+  })
+
+  it('shows what a closed position came to, with no figures of a held one', async () => {
+    reset([
+      opening,
+      { date: '2026-02-02', side: 'sell', shares: 1000, price: 650, fee: 259, tax: 1950 },
+    ])
+    const wrapper = await open()
+    expect(total(wrapper, '已實現')?.[0]).toBe('+47,791')
+    expect(total(wrapper, '市值')).toBeUndefined()
+    expect(stat(wrapper, '兩平價')).toBeUndefined()
+    // Nothing held and no stops left: no 停損停利 line, and no 賣出.
+    expect(wrapper.find('section[aria-labelledby="holding-stops"]').exists()).toBe(false)
+    expect(wrapper.findAll('button').some((b) => b.text() === '賣出')).toBe(false)
+  })
+})
+
+describe('HoldingPage: tabs', () => {
+  it('opens on 紀錄 with the trades, and mounts 股利 and 年度 only when shown', async () => {
+    reset([opening])
+    dividends.data.value = { payouts: [cashDividend('2026-06-11', 5)] }
+    const wrapper = await open()
+    expect(selectedTab(wrapper)).toBe('紀錄1')
+    expect(panel(wrapper).text()).toContain('期初 1 張')
+    expect(wrapper.text()).not.toContain('除息')
+
+    await showTab(wrapper, '股利')
+    expect(selectedTab(wrapper)).toBe('股利1')
+    expect(panel(wrapper).text()).toContain('每股 5 元 × 1,000 股')
+    expect(panel(wrapper).text()).toContain('5,000 元')
+    expect(panel(wrapper).text()).toContain('未扣二代健保補充保費與匯費')
+    expect(panel(wrapper).text()).not.toContain('期初 1 張')
+  })
+
+  it('says why 股利 and 年度 are empty while the payouts load', async () => {
+    reset([opening])
+    dividends.data.value = undefined
+    const wrapper = await open()
+    await showTab(wrapper, '股利')
+    expect(panel(wrapper).text()).toBe('除權息資料載入中…')
+    await showTab(wrapper, '年度')
+    expect(panel(wrapper).text()).toBe('除權息資料載入中…')
+  })
+
+  it('records a buy or a sell from the tab row, whichever tab is shown', async () => {
+    reset([opening])
+    const wrapper = await open()
+    await showTab(wrapper, '年度')
+    const button = (name: string) => wrapper.findAll('button').find((b) => b.text() === name)!
+    await button('買進').trigger('click')
+    await button('賣出').trigger('click')
+    expect(wrapper.emitted('record')).toEqual([['buy'], ['sell']])
   })
 })
 
 const section = (wrapper: Wrapper) => wrapper.find('section[aria-labelledby="holding-stops"]')
+/** The folded line's button; absent when there is nothing to open. */
+const stopsLine = (wrapper: Wrapper) => section(wrapper).find('button[aria-expanded]')
 
 describe('HoldingPage: 停損停利', () => {
-  it('says the payouts are loading, not that the position is flat', async () => {
+  it('says the payouts are loading, not that the position is flat, with nothing to open', async () => {
     reset([opening])
     dividends.data.value = undefined
     const wrapper = await open()
     expect(section(wrapper).text()).toContain('除權息資料載入中')
     expect(section(wrapper).text()).not.toContain('持有中的部位才能')
+    expect(stopsLine(wrapper).exists()).toBe(false)
   })
 
   it('says the payouts failed when they did', async () => {
@@ -132,6 +216,40 @@ describe('HoldingPage: 停損停利', () => {
     dividends.isError.value = true
     const wrapper = await open()
     expect(section(wrapper).text()).toContain('除權息資料沒有取到')
+  })
+
+  it('stays folded to one line: 未設定 when none, the stops set when some', async () => {
+    reset([opening])
+    const wrapper = await open()
+    expect(stopsLine(wrapper).attributes('aria-expanded')).toBe('false')
+    expect(stopsLine(wrapper).text()).toBe('停損停利未設定')
+    expect(wrapper.find('input[aria-label^="停利"]').exists()).toBe(false)
+
+    alerts.add({
+      target: { kind: 'instruments', ids: [ID] },
+      conditions: [{ metric: 'holding-return', op: 'lte', value: -0.1 }],
+      repeat: 'once',
+      cooldownMinutes: 10,
+    })
+    await flushPromises()
+    expect(stopsLine(wrapper).text()).toBe('停損停利停損 −10%')
+
+    await stopsLine(wrapper).trigger('click')
+    expect(stopsLine(wrapper).attributes('aria-expanded')).toBe('true')
+    expect(section(wrapper).text()).toContain('停損：持有虧損 ≥ 10%')
+  })
+
+  it('says a paused stop is not watching, on the folded line', async () => {
+    reset([opening])
+    const added = alerts.add({
+      target: { kind: 'instruments', ids: [ID] },
+      conditions: [{ metric: 'holding-return', op: 'gte', value: 0.2 }],
+      repeat: 'once',
+      cooldownMinutes: 10,
+    })
+    alerts.setEnabled(added, false)
+    const wrapper = await open()
+    expect(stopsLine(wrapper).text()).toBe('停損停利停利 +20% 已暫停')
   })
 
   it('keeps the field that failed and says which one, the other created', async () => {
@@ -144,6 +262,7 @@ describe('HoldingPage: 停損停利', () => {
       cooldownMinutes: 10,
     })
     const wrapper = await open()
+    await stopsLine(wrapper).trigger('click')
     const add = section(wrapper)
       .findAll('button')
       .find((b) => b.text() === '新增')!
@@ -165,6 +284,7 @@ describe('HoldingPage: 停損停利', () => {
   it('shows a stop-loss price on a tick at or below the threshold', async () => {
     reset([opening])
     const wrapper = await open()
+    await stopsLine(wrapper).trigger('click')
     await wrapper.find<HTMLInputElement>('input[aria-label^="停損"]').setValue('10')
     // An average of 600: −10 % net of the selling costs is reached at 541.84; the alert holds
     // from 541 down (at 542 the loss is 9.97 %).
@@ -172,8 +292,13 @@ describe('HoldingPage: 停損停利', () => {
   })
 })
 
-const records = (wrapper: Wrapper) =>
-  wrapper.findAll('section[aria-labelledby="holding-trades"] li').map((li) => li.text())
+/** The rows of 紀錄, the tab the page opens on. */
+const records = (wrapper: Wrapper) => {
+  expect(selectedTab(wrapper)).toMatch(/^紀錄/)
+  return panel(wrapper)
+    .findAll('li')
+    .map((li) => li.text())
+}
 
 describe('HoldingPage: splits (ADR 0020「分割與減資」)', () => {
   // 0050-like: 1 張 at 190 before a 1-for-4 split, now 50 a share.
@@ -195,8 +320,8 @@ describe('HoldingPage: splits (ADR 0020「分割與減資」)', () => {
   it('opens the split for editing like a trade', async () => {
     reset([ETF, split])
     const wrapper = await open()
-    const row = wrapper
-      .findAll('section[aria-labelledby="holding-trades"] li button')
+    const row = panel(wrapper)
+      .findAll('li button')
       .find((b) => b.text().includes('分割'))!
     // Read as shown, after the action: the effect is in its name, not cut off by an aria-label.
     expect(row.attributes('aria-label')).toBeUndefined()
@@ -242,11 +367,79 @@ describe('HoldingPage: 年度彙總', () => {
       ],
     }
     const wrapper = await open()
-    const rows = wrapper.findAll('[aria-labelledby="holding-years"] [role="row"]')
+    await showTab(wrapper, '年度')
+    const rows = panel(wrapper).findAll('[role="table"] [role="row"]')
     const next = rows.find((r) => r.text().startsWith(payDate.slice(0, 4)))
     expect(next?.text()).toContain('待發放')
     expect(next?.text()).toContain('7,000')
     const thisYear = rows.find((r) => r.text().startsWith(today.slice(0, 4)))
     expect(thisYear?.text()).not.toContain('待發放')
+  })
+})
+
+const button = (wrapper: Wrapper, name: string) =>
+  wrapper.findAll('button').find((b) => b.text() === name)
+
+describe('HoldingPage: ways out', () => {
+  it('explains a sale of more than was held, and offers to record a split', async () => {
+    // Recorded when the payouts had a stock dividend (2 元: 200 shares per 1,000) that they no
+    // longer have: the sale of 1,200 is more than the 1,000 held without it.
+    reset([opening])
+    const stock: DividendPayout = {
+      ...cashDividend('2026-01-20', 0),
+      cash: null,
+      stock: { amount: 2, exDate: '2026-01-20', payDate: null },
+    }
+    holdings.addTrade(
+      ID,
+      { date: '2026-02-02', side: 'sell', shares: 1200, price: 650, fee: 0, tax: 0 },
+      { today, payouts: [stock] },
+    )
+    const wrapper = await open()
+    const alert = wrapper.find('[role="alert"]')
+    expect(alert.text()).toContain('交易紀錄對不上')
+    expect(alert.text()).toContain('賣出 1,200 股，但當時只持有 1,000 股')
+    // No figures from a history that does not add up.
+    expect(total(wrapper, '市值')).toBeUndefined()
+    // The sale is marked in 紀錄, and the stops say why none can be set.
+    expect(records(wrapper).find((text) => text.includes('賣出'))).toContain('超過持有')
+    expect(section(wrapper).text()).toContain('交易紀錄對不上')
+    await alert
+      .findAll('button')
+      .find((b) => b.text() === '記一筆分割或減資')!
+      .trigger('click')
+    expect(wrapper.emitted('record')).toEqual([['adjust']])
+  })
+
+  it('retries the payouts when they failed', async () => {
+    reset([opening])
+    dividends.data.value = undefined
+    dividends.isError.value = true
+    const wrapper = await open()
+    expect(wrapper.find('[role="alert"]').text()).toContain('股利資料沒取到')
+    expect(dividends.refetch).not.toHaveBeenCalled()
+    await button(wrapper, '重試')!.trigger('click')
+    expect(dividends.refetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('deletes the whole holding, goes back, and the toast brings it back', async () => {
+    reset([opening])
+    const wrapper = await open()
+    await button(wrapper, '刪除這檔的全部紀錄')!.trigger('click')
+    expect(wrapper.emitted('back')).toHaveLength(1)
+    expect(holdings.holdingOf(ID)).toBeUndefined()
+    expect(currentToast.value?.message).toBe('已刪除台積電的全部紀錄')
+    currentToast.value!.action!.run()
+    expect(holdings.holdingOf(ID)?.trades).toEqual([opening])
+  })
+
+  it('opens the instrument from 詳情', async () => {
+    reset([opening])
+    const wrapper = await open()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().startsWith('詳情'))!
+      .trigger('click')
+    expect(wrapper.emitted('openInstrument')).toHaveLength(1)
   })
 })
