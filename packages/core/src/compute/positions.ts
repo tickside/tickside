@@ -1,6 +1,11 @@
 import type { DividendPayout } from '../domain/fundamentals'
 import type { InstrumentId } from '../domain/instrument'
-import type { CashDividendMode, PositionTrade } from '../domain/position'
+import type {
+  CashDividendMode,
+  PositionAdjustment,
+  PositionRecord,
+  PositionTrade,
+} from '../domain/position'
 import {
   BOARD_LOT,
   sellCommission,
@@ -54,6 +59,25 @@ export type DividendReceipt =
       shares: number
     }
 
+/** A split, par-value change or capital reduction as it applied to the position. */
+export interface AppliedAdjustment {
+  /** Index of the adjustment in the records given. */
+  index: number
+  date: string
+  ratio: number
+  cashPerShare: number
+  sharesBefore: number
+  /** sharesBefore × ratio, fractions dropped. */
+  sharesAfter: number
+  /** Cash returned (cash capital reduction), taken off the cost; never more than the cost. */
+  cashReturned: number
+  /**
+   * What the adjustment realized: cash returned beyond the cost (a gain), less the cost left
+   * when no whole share remains (a loss: the fractions are cashed out at a price not recorded).
+   */
+  gain: number
+}
+
 /** The first sell that sells more than is held: the trades are not a valid history. */
 export interface OversoldTrade {
   index: number
@@ -75,12 +99,15 @@ export interface PositionLedger {
   openedOn: string | null
   sales: RealizedSale[]
   dividends: DividendReceipt[]
+  /** Adjustments that applied (one made while nothing was held is skipped). */
+  adjustments: AppliedAdjustment[]
   /** Set when the history is invalid; replay stopped there. */
   oversold: OversoldTrade | null
 }
 
 type Event =
   | { kind: 'trade'; date: string; trade: PositionTrade; index: number }
+  | { kind: 'adjust'; date: string; adjustment: PositionAdjustment; index: number }
   | { kind: 'cash'; date: string; payout: DividendPayout; perShare: number }
   | { kind: 'stock'; date: string; payout: DividendPayout; perShare: number }
 
@@ -88,16 +115,15 @@ type Event =
 const EPSILON = 1e-6
 
 function eventsOf(
-  trades: readonly PositionTrade[],
+  records: readonly PositionRecord[],
   payouts: readonly DividendPayout[],
   today: string | undefined,
 ): Event[] {
-  const events: Event[] = trades.map((trade, index) => ({
-    kind: 'trade',
-    date: trade.date,
-    trade,
-    index,
-  }))
+  const events: Event[] = records.map((record, index) =>
+    record.side === 'adjust'
+      ? { kind: 'adjust', date: record.date, adjustment: record, index }
+      : { kind: 'trade', date: record.date, trade: record, index },
+  )
   // `upcoming` goes by a payout's first ex date: its stock part can still be ahead (2881 went ex
   // the cash in July and the stock in September), so each part is checked against today too.
   const due = (date: string) => today === undefined || date <= today
@@ -117,7 +143,8 @@ function eventsOf(
   }
   // A dividend belongs to the shares held before its ex date: on that date it comes before the
   // day's trades. Trades keep their recorded order (stable sort).
-  const rank = (event: Event) => (event.kind === 'trade' ? 1 : 0)
+  // An adjustment takes effect as the day opens, before its trades (which are in new shares).
+  const rank = (event: Event) => (event.kind === 'trade' ? 2 : event.kind === 'adjust' ? 1 : 0)
   return events.toSorted((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b))
 }
 
@@ -130,11 +157,12 @@ export interface ReplayOptions {
 }
 
 /**
- * Replays `trades` (any order; same-day trades keep their order) with the dividends of `payouts`.
- * An opening trade counts no dividend before its date: its cost is already what it is.
+ * Replays `records` (any order; same-day trades keep their order) with the dividends of
+ * `payouts`. On a date, dividends going ex come first, then adjustments, then trades. An opening
+ * trade counts no dividend before its date: its cost is already what it is.
  */
 export function replayPosition(
-  trades: readonly PositionTrade[],
+  records: readonly PositionRecord[],
   { payouts = [], cashDividends = 'income', today }: ReplayOptions = {},
 ): PositionLedger {
   let shares = 0
@@ -142,8 +170,32 @@ export function replayPosition(
   let openedOn: string | null = null
   const sales: RealizedSale[] = []
   const dividends: DividendReceipt[] = []
+  const adjustments: AppliedAdjustment[] = []
 
-  for (const event of eventsOf(trades, payouts, today)) {
+  for (const event of eventsOf(records, payouts, today)) {
+    if (event.kind === 'adjust') {
+      // Nothing held: the record says nothing about this position.
+      if (shares === 0) continue
+      const { ratio, cashPerShare = 0 } = event.adjustment
+      const after = Math.floor(shares * ratio + EPSILON)
+      const cash = Math.floor(shares * cashPerShare + EPSILON)
+      const returned = Math.min(cash, cost)
+      const writtenOff = after === 0 ? cost - returned : 0
+      adjustments.push({
+        index: event.index,
+        date: event.date,
+        ratio,
+        cashPerShare,
+        sharesBefore: shares,
+        sharesAfter: after,
+        cashReturned: returned,
+        gain: cash - returned - writtenOff,
+      })
+      shares = after
+      cost = shares === 0 ? 0 : cost - returned
+      if (shares === 0) openedOn = null
+      continue
+    }
     if (event.kind === 'cash') {
       if (shares === 0) continue
       const amount = Math.floor(shares * event.perShare + EPSILON)
@@ -183,7 +235,7 @@ export function replayPosition(
     }
     if (trade.shares > shares) {
       const oversold = { index, date: trade.date, held: shares, selling: trade.shares }
-      return { ...summary(shares, cost, openedOn), sales, dividends, oversold }
+      return { ...summary(shares, cost, openedOn), sales, dividends, adjustments, oversold }
     }
     const basis = (cost * trade.shares) / shares
     const proceeds = trade.shares * trade.price
@@ -201,7 +253,7 @@ export function replayPosition(
     cost = shares === 0 ? 0 : cost - basis
     if (shares === 0) openedOn = null
   }
-  return { ...summary(shares, cost, openedOn), sales, dividends, oversold: null }
+  return { ...summary(shares, cost, openedOn), sales, dividends, adjustments, oversold: null }
 }
 
 function summary(shares: number, cost: number, openedOn: string | null) {
@@ -234,7 +286,7 @@ export interface PositionValue {
 export function valuePosition(
   id: InstrumentId,
   ledger: Pick<PositionLedger, 'shares' | 'cost'>,
-  trades: readonly PositionTrade[],
+  records: readonly PositionRecord[],
   quote: { price: number; prevClose: number },
   today: string,
   fees: FeeSchedule,
@@ -245,7 +297,9 @@ export function valuePosition(
   const unrealized = marketValue - sellFee - sellTax - ledger.cost
   let carried = ledger.shares
   let cashFlow = 0
-  for (const trade of trades) {
+  for (const trade of records) {
+    // An adjustment changes no worth: on its day the previous close is the new shares' reference.
+    if (trade.side === 'adjust') continue
     // An opening position entered today was held before today: it moves from the previous close
     // like any carried shares (its price is a cost, not today's trade).
     if (trade.date !== today || trade.opening) continue
@@ -275,7 +329,7 @@ export function lotsOf(shares: number): { lots: number; odd: number } {
 
 export interface YearTotals {
   year: string
-  /** Sum of the year's sales' gains. */
+  /** Sum of the year's sales' gains, and of what adjustments realized (`AppliedAdjustment.gain`). */
   realized: number
   /**
    * Cash dividends taken as income, by pay date (ex date when the pay date is unknown), before
@@ -288,8 +342,8 @@ export interface YearTotals {
 
 /** Realized gains, dividends and costs by calendar year, newest first. */
 export function yearTotals(
-  trades: readonly PositionTrade[],
-  ledger: Pick<PositionLedger, 'sales' | 'dividends'>,
+  records: readonly PositionRecord[],
+  ledger: Pick<PositionLedger, 'sales' | 'dividends' | 'adjustments'>,
 ): YearTotals[] {
   const years = new Map<string, YearTotals>()
   const of = (date: string) => {
@@ -301,12 +355,16 @@ export function yearTotals(
     }
     return entry
   }
-  for (const trade of trades) {
+  for (const trade of records) {
+    if (trade.side === 'adjust') continue
     const entry = of(trade.date)
     entry.fees += trade.fee
     entry.taxes += trade.tax
   }
   for (const sale of ledger.sales) of(sale.date).realized += sale.gain
+  for (const adjustment of ledger.adjustments) {
+    if (adjustment.gain !== 0) of(adjustment.date).realized += adjustment.gain
+  }
   for (const receipt of ledger.dividends) {
     // What lowered the cost shows in the gains instead, so only the rest counts as income here.
     if (receipt.kind === 'cash') {

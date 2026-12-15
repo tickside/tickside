@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionRecord, PositionTrade } from '@tickside/core/domain/position'
 import { useAlerts } from '@/stores/alerts'
 import { useHoldings } from '@/stores/holdings'
 import { currentToast, dismissToast } from '@/ui/toast/toast'
@@ -43,7 +43,7 @@ const cashDividend = (exDate: string, perShare: number): DividendPayout => ({
   cashYield: null,
 })
 
-function reset(trades: PositionTrade[]) {
+function reset(trades: PositionRecord[]) {
   if (holdings.holdingOf(ID)) holdings.removeHolding(ID)
   for (const trade of trades) holdings.addTrade(ID, trade, { today, payouts: [] })
 }
@@ -169,5 +169,84 @@ describe('HoldingPage: 停損停利', () => {
     // An average of 600: −10 % net of the selling costs is reached at 541.84; the alert holds
     // from 541 down (at 542 the loss is 9.97 %).
     expect(section(wrapper).text()).toContain('約 541 元')
+  })
+})
+
+const records = (wrapper: Wrapper) =>
+  wrapper.findAll('section[aria-labelledby="holding-trades"] li').map((li) => li.text())
+
+describe('HoldingPage: splits (ADR 0020「分割與減資」)', () => {
+  // 0050-like: 1 張 at 190 before a 1-for-4 split, now 50 a share.
+  const ETF = { date: '2025-03-03', side: 'buy', shares: 1000, price: 190, fee: 0, tax: 0 } as const
+  const split: PositionRecord = { date: '2025-06-18', side: 'adjust', ratio: 4, note: '一拆四' }
+  const at50 = { [ID]: { id: ID, name: '台積電', price: 50, prevClose: 50, time: 0 } }
+
+  it('lists the split among the trades with what it did to the shares', async () => {
+    reset([ETF, split])
+    quotes.value = at50
+    const wrapper = await open()
+    const row = records(wrapper).find((text) => text.includes('分割'))
+    expect(row).toContain('每 1 股變成 4 股')
+    expect(row).toContain('1 張 → 4 張')
+    expect(row).toContain('一拆四')
+    expect(stat(wrapper, '平均成本')).toBe('47.50')
+  })
+
+  it('opens the split for editing like a trade', async () => {
+    reset([ETF, split])
+    const wrapper = await open()
+    const row = wrapper
+      .findAll('section[aria-labelledby="holding-trades"] li button')
+      .find((b) => b.text().includes('分割'))!
+    // Read as shown, after the action: the effect is in its name, not cut off by an aria-label.
+    expect(row.attributes('aria-label')).toBeUndefined()
+    expect(row.text()).toMatch(/^編輯\s*2025\/6\/18/)
+    await row.trigger('click')
+    expect(wrapper.emitted('edit')).toEqual([[1]])
+  })
+
+  it('says a split made while nothing was held changed nothing', async () => {
+    reset([split, { ...ETF, date: '2025-07-01' }])
+    const wrapper = await open()
+    expect(records(wrapper).find((text) => text.includes('分割'))).toContain('當時沒有持股')
+  })
+
+  it('asks about a split when the loss is over half, and offers to record one', async () => {
+    reset([ETF])
+    quotes.value = at50
+    const wrapper = await open()
+    const ask = wrapper.findAll('button').find((b) => b.text() === '記一筆分割或減資')
+    expect(ask).toBeDefined()
+    await ask!.trigger('click')
+    expect(wrapper.emitted('record')).toEqual([['adjust']])
+  })
+
+  it('does not ask once a split is recorded', async () => {
+    reset([ETF, split])
+    quotes.value = at50
+    const wrapper = await open()
+    expect(wrapper.text()).not.toContain('記一筆分割或減資')
+  })
+})
+
+describe('HoldingPage: 年度彙總', () => {
+  it('marks a year whose dividends are not paid yet', async () => {
+    reset([opening])
+    const payDate = `${Number(today.slice(0, 4)) + 1}-01-07`
+    dividends.data.value = {
+      payouts: [
+        {
+          ...cashDividend(today, 7),
+          cash: { amount: 7, exDate: today, payDate, recoveryDays: null, recoveryExpired: false },
+        },
+      ],
+    }
+    const wrapper = await open()
+    const rows = wrapper.findAll('[aria-labelledby="holding-years"] [role="row"]')
+    const next = rows.find((r) => r.text().startsWith(payDate.slice(0, 4)))
+    expect(next?.text()).toContain('待發放')
+    expect(next?.text()).toContain('7,000')
+    const thisYear = rows.find((r) => r.text().startsWith(today.slice(0, 4)))
+    expect(thisYear?.text()).not.toContain('待發放')
   })
 })

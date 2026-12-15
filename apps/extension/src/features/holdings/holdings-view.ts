@@ -8,6 +8,7 @@ import {
 } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
+import { isTrade } from '@tickside/core/domain/position'
 import { taipeiDate } from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
 import { roundToTick, tickSize } from '@tickside/core/domain/tick'
@@ -61,7 +62,7 @@ export interface PositionRow {
   weight: number | null
   /** All the sales' gains; `null` unless `state` is `ok`. */
   realized: number | null
-  /** The last trade's date, for a position that is flat. */
+  /** The last trade's date (not a split's), for a position that is flat. */
   closedOn: string | null
 }
 
@@ -102,7 +103,12 @@ export function positionRow(holding: Holding, input: RowInput): PositionRow {
     price,
     changeRatio,
     realized: state === 'ok' ? ledger.sales.reduce((sum, sale) => sum + sale.gain, 0) : null,
-    closedOn: ledger.shares === 0 && !ledger.oversold ? (trades.at(-1)?.date ?? null) : null,
+    // The last trade's: a split recorded after the sale changed nothing (nothing was held). A
+    // holding left with only a split still shows (and can be deleted), dated by it.
+    closedOn:
+      ledger.shares === 0 && !ledger.oversold
+        ? (trades.findLast(isTrade)?.date ?? trades.at(-1)?.date ?? null)
+        : null,
     weight: null,
   }
   if (state !== 'ok' || ledger.shares === 0 || !quote || price === null) {
@@ -135,6 +141,39 @@ export function dividendSums(ledger: Pick<PositionLedger, 'dividends'>) {
     reducedCost += receipt.reducedCost
   }
   return { income, reducedCost }
+}
+
+/**
+ * Income dividends not yet paid (a pay date after `today`), by the year `yearTotals` puts them in:
+ * an ex date in December often pays in January, so a year row can be all promise.
+ */
+export function unpaidDividends(
+  ledger: Pick<PositionLedger, 'dividends'>,
+  today: string,
+): Map<string, number> {
+  const unpaid = new Map<string, number>()
+  for (const receipt of ledger.dividends) {
+    if (receipt.kind !== 'cash' || receipt.payDate === null || receipt.payDate <= today) continue
+    const year = receipt.payDate.slice(0, 4)
+    const income = receipt.amount - receipt.reducedCost
+    if (income > 0) unpaid.set(year, (unpaid.get(year) ?? 0) + income)
+  }
+  return unpaid
+}
+
+/** How far down a position must be before the page asks whether a split went unrecorded. */
+export const SPLIT_HINT_RETURN = -0.5
+
+/**
+ * Whether to ask about an unrecorded split (ADR 0020「分割與減資」): nothing detects one, and a
+ * split left out values the shares bought before it at the new, lower price (a 1-for-4 split looks
+ * like a 75 % loss). So the page asks when the loss is that large, and only while no split or
+ * reduction is recorded for the holding: a real loss of half is possible, so it is a question.
+ */
+export function suggestsMissingSplit(row: PositionRow): boolean {
+  if (row.state !== 'ok' || row.ledger.shares === 0 || row.value?.return == null) return false
+  if (row.trades.some((record) => !isTrade(record))) return false
+  return row.value.return <= SPLIT_HINT_RETURN
 }
 
 /** Whether a row belongs to the open list: shares held, or a history that does not add up. */
@@ -207,7 +246,8 @@ const yearRelevantSince = (today: string) => `${Number(today.slice(0, 4)) - 1}-0
 /** Whether a position can count toward this year's realized gains or dividends. */
 function countsThisYear(trades: Holding['trades'], open: boolean, today: string) {
   const since = yearRelevantSince(today)
-  return open || trades.some((trade) => trade.date >= since)
+  // Only a trade can bring a gain or start a holding that earns a dividend; a split cannot.
+  return open || trades.some((trade) => isTrade(trade) && trade.date >= since)
 }
 
 export function portfolioTotals(rows: readonly PositionRow[], today: string): PortfolioTotals {

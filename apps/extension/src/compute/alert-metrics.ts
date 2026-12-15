@@ -29,7 +29,7 @@ import {
 import { amplitude } from '@tickside/core/compute/quote-metrics'
 import { replayPosition, valuePosition } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
-import type { CashDividendMode, PositionTrade } from '@tickside/core/domain/position'
+import type { CashDividendMode, PositionRecord } from '@tickside/core/domain/position'
 import type { FeeSchedule } from '@tickside/core/domain/tw-trading-costs'
 import { canHold } from '@/domain/holdings'
 
@@ -63,7 +63,7 @@ export interface MetricContext {
 
 /** A holding as the holding metrics judge it (ADR 0020「停損停利提醒」). */
 export interface PositionInput {
-  trades: readonly PositionTrade[]
+  trades: readonly PositionRecord[]
   fees: FeeSchedule
   cashDividends: CashDividendMode
   /** The company's payouts (stock dividends add shares); `null` while not fetched. */

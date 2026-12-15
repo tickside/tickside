@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DividendPayout } from '../domain/fundamentals'
-import type { PositionTrade } from '../domain/position'
+import type { PositionRecord, PositionTrade } from '../domain/position'
 import { DEFAULT_FEES } from '../domain/tw-trading-costs'
 
 import { lotsOf, replayPosition, valuePosition, yearTotals } from './positions'
@@ -175,6 +175,113 @@ describe('replayPosition: dividends', () => {
     const after = replayPosition(trades, { payouts, today: '2026-09-25' })
     expect(after.dividends.map((receipt) => receipt.kind)).toEqual(['cash', 'stock'])
     expect(after.shares).toBe(1050)
+  })
+})
+
+describe('replayPosition: splits and capital reductions', () => {
+  it('multiplies the shares on the split day, before its trades, keeping the cost', () => {
+    // 0050: bought at 180 before the 1-for-4 split; the dividend before it is per old share.
+    const records: PositionRecord[] = [
+      buy('2025-03-03', 1000, 180, 256),
+      { date: '2025-06-18', side: 'adjust', ratio: 4 },
+      sell('2025-06-18', 1000, 47.5, 67, 47),
+    ]
+    const ledger = replayPosition(records, {
+      payouts: [
+        payout({ amount: 2.7, exDate: '2025-01-17' }),
+        payout({ amount: 0.36, exDate: '2025-07-21' }),
+      ],
+    })
+    expect(ledger.adjustments).toEqual([
+      {
+        index: 1,
+        date: '2025-06-18',
+        ratio: 4,
+        cashPerShare: 0,
+        sharesBefore: 1000,
+        sharesAfter: 4000,
+        cashReturned: 0,
+        gain: 0,
+      },
+    ])
+    // The sell on the split day is in new shares: a quarter of the cost goes with it.
+    expect(ledger.sales[0]!.basis).toBe(180_256 / 4)
+    expect(ledger.shares).toBe(3000)
+    expect(ledger.averageCost).toBeCloseTo(180_256 / 4000, 9)
+    // The dividend after the split is per new share, on the new shares.
+    expect(ledger.dividends.map((d) => d.kind === 'cash' && [d.sharesHeld, d.amount])).toEqual([
+      [3000, 1080],
+    ])
+  })
+
+  it('reduces the shares and takes returned cash off the cost, dropping fractions', () => {
+    // A 15 % cash capital reduction returning 1.5 per old share on 1005 shares at 40.
+    const ledger = replayPosition([
+      buy('2026-01-05', 1005, 40, 57),
+      { date: '2026-09-01', side: 'adjust', ratio: 0.85, cashPerShare: 1.5 },
+    ])
+    expect(ledger.shares).toBe(854) // 854.25
+    expect(ledger.cost).toBe(40_257 - 1507) // 1507.5 returned, rounded down
+    expect(ledger.adjustments[0]).toMatchObject({
+      sharesBefore: 1005,
+      sharesAfter: 854,
+      cashReturned: 1507,
+    })
+  })
+
+  it('ignores an adjustment while nothing is held, and lets a sell use the new shares', () => {
+    const records: PositionRecord[] = [
+      { date: '2025-06-18', side: 'adjust', ratio: 4 },
+      buy('2025-07-01', 1000, 50, 71),
+    ]
+    expect(replayPosition(records).adjustments).toEqual([])
+    const split: PositionRecord[] = [
+      buy('2025-03-03', 1000, 180, 256),
+      { date: '2025-06-18', side: 'adjust', ratio: 4 },
+      sell('2025-07-01', 4000, 50, 285, 200),
+    ]
+    expect(replayPosition(split).oversold).toBeNull()
+    expect(replayPosition(split).shares).toBe(0)
+  })
+
+  it('realizes cash returned beyond the cost, and the cost left when no share remains', () => {
+    // 1000 shares at 1, 5 returned per share: 1000 lowers the cost to 0, 4000 is a gain.
+    const beyond: PositionRecord[] = [
+      buy('2026-01-05', 1000, 1, 0),
+      { date: '2026-09-01', side: 'adjust', ratio: 0.8, cashPerShare: 5 },
+    ]
+    const ledger = replayPosition(beyond)
+    expect(ledger.adjustments[0]).toMatchObject({ cashReturned: 1000, gain: 4000 })
+    expect(ledger.cost).toBe(0)
+    expect(yearTotals(beyond, ledger)[0]!.realized).toBe(4000)
+    // 5 shares cut to a tenth: none left, the cost written off.
+    const gone = replayPosition([
+      buy('2026-01-05', 5, 100, 1),
+      { date: '2026-09-01', side: 'adjust', ratio: 0.1 },
+    ])
+    expect(gone.shares).toBe(0)
+    expect(gone.adjustments[0]!.gain).toBe(-501)
+  })
+
+  it('leaves the adjustment out of today and of the year totals', () => {
+    const records: PositionRecord[] = [
+      buy('2026-12-01', 1000, 180, 256),
+      { date: '2026-12-15', side: 'adjust', ratio: 4 },
+    ]
+    const ledger = replayPosition(records)
+    // On the split day the previous close is the new shares' reference (45 for 180).
+    const value = valuePosition(
+      'tse:0050',
+      ledger,
+      records,
+      { price: 46, prevClose: 45 },
+      '2026-12-15',
+      DEFAULT_FEES,
+    )
+    expect(value.today).toBe(4000)
+    expect(yearTotals(records, ledger)).toEqual([
+      { year: '2026', realized: 0, dividends: 0, fees: 256, taxes: 0 },
+    ])
   })
 })
 

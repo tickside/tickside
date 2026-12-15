@@ -20,7 +20,7 @@ import {
   saveHoldings,
 } from '@/platform/user-data/holdings-storage'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionRecord } from '@tickside/core/domain/position'
 
 import { createPersistedState } from './persisted-state'
 
@@ -47,10 +47,10 @@ export function createHoldingsStore() {
     flush: state.flush,
 
     holdingOf,
-    addTrade(id: InstrumentId, trade: PositionTrade, context: TradeContext) {
+    addTrade(id: InstrumentId, trade: PositionRecord, context: TradeContext) {
       update((current) => addTrade(current, id, trade, context))
     },
-    updateTrade(id: InstrumentId, index: number, trade: PositionTrade, context: TradeContext) {
+    updateTrade(id: InstrumentId, index: number, trade: PositionRecord, context: TradeContext) {
       update((current) => updateTrade(current, id, index, trade, context))
     },
     removeTrade(id: InstrumentId, index: number, context: TradeContext) {

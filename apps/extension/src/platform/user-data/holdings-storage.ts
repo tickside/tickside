@@ -8,8 +8,8 @@ import {
   type HoldingsSettings,
   type HoldingsState,
 } from '@/domain/holdings'
-import { isInstrumentId } from '@tickside/core/domain/instrument'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { PositionRecord } from '@tickside/core/domain/position'
 
 import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
 
@@ -17,7 +17,8 @@ import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
  * Layout in `chrome.storage.sync` (ADR 0020):
  *
  *   holdings              { v: 1, feeDiscount, minFee, minFeeOddLot, cashDividends }
- *   holding.<InstrumentId> { v: 1, trades: PositionTrade[] }   one item per instrument
+ *   holding.<InstrumentId> { v: 1, trades: PositionRecord[] }  one item per instrument:
+ *                                                               trades and adjustments
  *
  * Nothing is written until the user records something: no defaults are seeded.
  */
@@ -45,7 +46,19 @@ const tradeSchema = z.object({
   dayTrade: z.optional(z.literal(true)),
   note: z.optional(z.string()),
 })
-const holdingSchema = z.object({ v: z.literal(1), trades: z.array(tradeSchema) })
+// Splits and capital reductions (ADR 0020「分割與減資」). A version without them skips a holding
+// that has one as unreadable (never rewriting it), rather than read half its history.
+const adjustmentSchema = z.object({
+  date: z.string(),
+  side: z.literal('adjust'),
+  ratio: z.number().check(z.positive()),
+  cashPerShare: z.optional(z.number()),
+  note: z.optional(z.string()),
+})
+const holdingSchema = z.object({
+  v: z.literal(1),
+  trades: z.array(z.union([tradeSchema, adjustmentSchema])),
+})
 
 function parseSettings(value: unknown): HoldingsSettings {
   const parsed = settingsSchema.safeParse(value)
@@ -55,8 +68,14 @@ function parseSettings(value: unknown): HoldingsSettings {
 }
 
 /** Drops the optional fields zod leaves as `undefined`, so a re-save writes what was read. */
-function tidy(trade: z.infer<typeof tradeSchema>): PositionTrade {
-  const { opening, dayTrade, note, ...rest } = trade
+function tidy(
+  record: z.infer<typeof tradeSchema> | z.infer<typeof adjustmentSchema>,
+): PositionRecord {
+  if (record.side === 'adjust') {
+    const { cashPerShare, note, ...rest } = record
+    return { ...rest, ...(cashPerShare ? { cashPerShare } : {}), ...(note ? { note } : {}) }
+  }
+  const { opening, dayTrade, note, ...rest } = record
   return {
     ...rest,
     ...(opening ? { opening } : {}),
@@ -67,17 +86,23 @@ function tidy(trade: z.infer<typeof tradeSchema>): PositionTrade {
 
 export function parseHoldings(stored: Record<string, unknown>): HoldingsState {
   const holdings: Holding[] = []
+  const unreadable: InstrumentId[] = []
   for (const [key, value] of Object.entries(stored)) {
     if (!key.startsWith(PREFIX)) continue
     const id = key.slice(PREFIX.length)
     const parsed = holdingSchema.safeParse(value)
     if (!isInstrumentId(id) || !parsed.success) {
       console.warn(`[tickside] skipping unreadable holding ${key}`)
+      if (isInstrumentId(id)) unreadable.push(id)
       continue
     }
     holdings.push({ id, trades: parsed.data.trades.map(tidy) })
   }
-  return { settings: parseSettings(stored[SETTINGS_KEY]), holdings }
+  return {
+    settings: parseSettings(stored[SETTINGS_KEY]),
+    holdings,
+    ...(unreadable.length > 0 ? { unreadable } : {}),
+  }
 }
 
 export async function loadHoldings(): Promise<HoldingsState> {

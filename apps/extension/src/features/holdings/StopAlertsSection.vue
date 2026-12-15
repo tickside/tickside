@@ -12,6 +12,8 @@ import { formatPriceOf } from '@/ui/format'
 import { toast } from '@/ui/toast/toast'
 
 import { priceForReturn } from './holdings-view'
+import SectionHeading from './SectionHeading.vue'
+import { headingAction } from './styles'
 import {
   GAIN,
   LOSS,
@@ -143,25 +145,23 @@ const field =
 </script>
 
 <template>
-  <section aria-labelledby="holding-stops" class="border-t">
-    <h2
+  <section aria-labelledby="holding-stops">
+    <SectionHeading
       id="holding-stops"
-      class="flex h-8 items-center gap-1 px-3 text-2xs font-medium text-muted-foreground"
+      title="停損停利"
+      hint="持有報酬：未實現損益 ÷ 成本，扣預估的賣出手續費與證交稅"
     >
-      <span class="flex-1" title="持有報酬：未實現損益 ÷ 成本，扣預估的賣出手續費與證交稅">
-        停損停利
-      </span>
       <button
         v-if="position && rows.length > 0 && !adding"
         type="button"
-        class="inline-flex h-6 items-center gap-1 rounded-md px-2 font-normal text-subtle-foreground hover:bg-accent hover:text-foreground"
+        :class="headingAction"
         @click="adding = true"
       >
         <Plus class="size-3.5" />新增
       </button>
-    </h2>
+    </SectionHeading>
 
-    <ul v-if="rows.length > 0" class="pb-1">
+    <ul v-if="rows.length > 0" class="py-1.5">
       <li v-for="row in rows" :key="row.alert.id" class="flex items-center gap-2 px-3 py-1">
         <component
           :is="row.active ? Bell : BellOff"
@@ -194,7 +194,11 @@ const field =
       </li>
     </ul>
 
-    <form v-if="showForm" class="space-y-2 px-3 pb-3" @submit.prevent="create">
+    <form
+      v-if="showForm"
+      :class="cn('space-y-2 px-3 pb-3', rows.length === 0 && 'pt-2.5')"
+      @submit.prevent="create"
+    >
       <div
         v-for="item in stops"
         :key="item.label"
@@ -246,7 +250,7 @@ const field =
         </span>
       </div>
     </form>
-    <p v-else-if="rows.length === 0" class="px-3 pb-3 text-xs text-muted-foreground">
+    <p v-else-if="rows.length === 0" class="px-3 pt-2.5 pb-3 text-xs text-muted-foreground">
       {{ unavailable || '持有中的部位才能設停損停利。' }}
     </p>
   </section>

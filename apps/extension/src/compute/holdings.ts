@@ -1,7 +1,7 @@
 import { replayPosition } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionRecord } from '@tickside/core/domain/position'
 
 import {
   canHold,
@@ -21,9 +21,17 @@ import {
  * `HoldingsError` otherwise, changing nothing.
  */
 
-/** Inserts by date, after the trades already on that date. */
-function insertByDate(trades: readonly PositionTrade[], trade: PositionTrade): PositionTrade[] {
-  const at = trades.findIndex((existing) => existing.date > trade.date)
+/**
+ * Inserts by date: a trade after the records already on its date; an adjustment after that date's
+ * adjustments but before its trades, the order replay applies them in (so the list reads as it
+ * counts: a sell recorded on a split day is in new shares).
+ */
+function insertByDate(trades: readonly PositionRecord[], trade: PositionRecord): PositionRecord[] {
+  const at = trades.findIndex(
+    (existing) =>
+      existing.date > trade.date ||
+      (trade.side === 'adjust' && existing.date === trade.date && existing.side !== 'adjust'),
+  )
   return at < 0 ? [...trades, trade] : [...trades.slice(0, at), trade, ...trades.slice(at)]
 }
 
@@ -40,9 +48,12 @@ function formatShares(shares: number) {
 function withTrades(
   state: HoldingsState,
   id: InstrumentId,
-  trades: PositionTrade[],
+  trades: PositionRecord[],
   context: TradeContext | null,
 ): HoldingsState {
+  if (state.unreadable?.includes(id)) {
+    throw new HoldingsError('這檔的紀錄來自較新版本的 tickside，請先更新再修改')
+  }
   const oversold = context
     ? replayPosition(trades, { payouts: context.payouts, today: context.today }).oversold
     : null
@@ -86,7 +97,7 @@ export interface TradeContext {
 export function addTrade(
   state: HoldingsState,
   id: InstrumentId,
-  trade: PositionTrade,
+  trade: PositionRecord,
   context: TradeContext,
 ): HoldingsState {
   if (!canHold(id)) throw new HoldingsError('庫存只記台股的股票與 ETF')
@@ -99,7 +110,7 @@ export function updateTrade(
   state: HoldingsState,
   id: InstrumentId,
   index: number,
-  trade: PositionTrade,
+  trade: PositionRecord,
   context: TradeContext,
 ): HoldingsState {
   const trades = tradesOf(state, id)

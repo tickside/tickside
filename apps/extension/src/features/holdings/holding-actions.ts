@@ -28,7 +28,7 @@ const sameTrades = (a: Holding['trades'] | undefined, b: Holding['trades'] | und
   JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
 /**
- * Removes the trade at `index`. The undo puts the whole history back as it was, the trade in its
+ * Removes the trade (or split / capital reduction) at `index`. The undo puts the whole history back as it was, the trade in its
  * place among same-day trades (their order is their sequence), and only while nothing else has
  * changed since: otherwise it would undo that change too, perhaps another device's.
  */
@@ -42,7 +42,8 @@ export function removeTradeWithUndo(
   if (!before) return false
   if (!attempt(() => store.removeTrade(id, index, context))) return false
   const expected = before.trades.filter((_, i) => i !== index)
-  toast(expected.length === 0 ? '已刪除這筆交易，這檔已沒有紀錄' : '已刪除這筆交易', {
+  const what = before.trades[index]?.side === 'adjust' ? '這筆分割／減資' : '這筆交易'
+  toast(expected.length === 0 ? `已刪除${what}，這檔已沒有紀錄` : `已刪除${what}`, {
     action: {
       label: '復原',
       run: () => {

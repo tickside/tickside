@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, Plus, Trash2, TriangleAlert } from '@lucide/vue'
+import { ChevronRight, Info, Plus, Trash2, TriangleAlert } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed } from 'vue'
 
@@ -17,6 +17,7 @@ import { formatPercent, formatPrice, formatPriceOf, trendClass } from '@/ui/form
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 
+import { adjustmentName, ratioText } from './adjustment-form'
 import { removeHoldingWithUndo } from './holding-actions'
 import {
   dayLabel,
@@ -28,20 +29,25 @@ import {
   priceForReturn,
   sharesText,
   shortDate,
+  suggestsMissingSplit,
+  unpaidDividends,
 } from './holdings-view'
+import SectionHeading from './SectionHeading.vue'
 import { stopsUnavailableReason } from './stop-alerts'
 import StopAlertsSection from './StopAlertsSection.vue'
+import { headingAction, headingNote } from './styles'
 import { cashOf, kindOf } from './trade-form'
 
 /**
- * One holding (ADR 0020): the position and its figures, the stop alerts, every trade (a row opens
- * it for editing), the dividends worked out from the payouts, and the year sums. Its quote polls
- * only while it is held and this page is open.
+ * One holding (ADR 0020): the position and its figures, the stop alerts, the year sums, every
+ * trade and split (a row opens it for editing), and the dividends worked out from the payouts.
+ * The summaries come first, the histories (which only grow) last. Its quote polls only while it
+ * is held and this page is open.
  */
 const props = defineProps<{ id: InstrumentId }>()
 const emit = defineEmits<{
   back: []
-  record: [side: 'buy' | 'sell']
+  record: [side: 'buy' | 'sell' | 'adjust']
   edit: [index: number]
   editAlert: [alertId: string]
   openInstrument: []
@@ -130,7 +136,9 @@ const stats = computed<Stat[]>(() => {
         ]
       : []),
   ]
-  if (!held.value) return [...common, { label: '交易', value: `${r.trades.length} 筆` }]
+  if (!held.value) {
+    return [...common, { label: '紀錄', value: `${r.trades.length} 筆` }]
+  }
   // The lowest price on a tick at which selling breaks even.
   const breakEven = priceForReturn(props.id, l, 0, settings.value, today.value, 'up')
   return [
@@ -179,32 +187,84 @@ const stats = computed<Stat[]>(() => {
   ]
 })
 
-/** Newest first; each keeps its index in the stored history (what the editor edits). */
-const trades = computed(() => {
+const KIND_LABEL = { buy: '買進', sell: '賣出', opening: '期初' } as const
+const joined = (parts: (string | undefined)[]) => parts.filter(Boolean).join(' · ')
+
+/**
+ * Newest first; each keeps its index in the stored history (what the editor edits). A split or
+ * capital reduction says what it did to the shares: `applied` only once the figures stand (the
+ * shares before it can include a stock dividend), `null` when nothing was held then.
+ */
+const records = computed(() => {
   const r = row.value
   if (!r) return []
+  const figures = r.state === 'ok'
   const gains = new Map(r.ledger.sales.map((sale) => [sale.index, sale.gain]))
+  const applied = new Map(r.ledger.adjustments.map((entry) => [entry.index, entry]))
   return r.trades
-    .map((trade, index) => ({
-      trade,
-      index,
-      kind: kindOf(trade),
-      gain: r.state === 'ok' ? gains.get(index) : undefined,
-      oversold: r.ledger.oversold?.index === index,
-    }))
+    .map((record, index) => {
+      if (record.side === 'adjust') {
+        const effect = figures ? (applied.get(index) ?? null) : undefined
+        const label = `${adjustmentName(record)} 每 1 股變成 ${ratioText(record.ratio)} 股`
+        const detail = [
+          record.cashPerShare ? `每股退還 ${record.cashPerShare} 元` : '股數調整，成本不變',
+          record.note,
+        ]
+        return { kind: 'adjust' as const, record, index, label, effect, detail: joined(detail) }
+      }
+      const tradeKind = kindOf(record) as 'buy' | 'sell' | 'opening'
+      const detail =
+        tradeKind === 'opening'
+          ? ['每股成本，含手續費', record.note]
+          : [
+              `手續費 ${formatMoney(record.fee)}`,
+              tradeKind === 'sell' ? `稅 ${formatMoney(record.tax)}` : undefined,
+              record.note,
+            ]
+      return {
+        kind: 'trade' as const,
+        trade: record,
+        index,
+        tradeKind,
+        // In full for the hover: a narrow panel truncates it.
+        label: `${KIND_LABEL[tradeKind]} ${sharesText(record.shares)} × ${formatPriceOf(props.id, record.price)}`,
+        detail: joined(detail),
+        gain: figures ? gains.get(index) : undefined,
+        oversold: r.ledger.oversold?.index === index,
+      }
+    })
     .toReversed()
 })
-const KIND_LABEL = { buy: '買進', sell: '賣出', opening: '期初' } as const
 
-const receipts = computed(() => (ok.value ? (ledger.value?.dividends ?? []).toReversed() : []))
-const years = computed(() =>
-  row.value && ok.value ? yearTotals(row.value.trades, row.value.ledger) : [],
+const receipts = computed(() =>
+  (ok.value ? (ledger.value?.dividends ?? []) : []).toReversed().map((receipt) => ({
+    ...receipt,
+    // In full for the hover: a narrow panel truncates the row.
+    text: joined([
+      `${shortDate(receipt.exDate, today.value)} ${receipt.kind === 'cash' ? '除息 現金' : '除權 股票'} 每股 ${receipt.perShare} 元 × ${receipt.sharesHeld.toLocaleString('en-US')} 股`,
+      receipt.payDate ? `${shortDate(receipt.payDate, today.value)} 發放` : '發放日未公布',
+      receipt.kind === 'cash' && receipt.reducedCost > 0
+        ? `攤低成本 ${formatMoney(receipt.reducedCost)}`
+        : undefined,
+    ]),
+  })),
 )
+const years = computed(() => {
+  const r = row.value
+  if (!r || !ok.value) return []
+  const unpaid = unpaidDividends(r.ledger, today.value)
+  return yearTotals(r.trades, r.ledger).map((year) => ({
+    ...year,
+    unpaid: unpaid.get(year.year) ?? 0,
+  }))
+})
+/** Whether to ask about a split left out (`suggestsMissingSplit`). */
+const askSplit = computed(() => (row.value ? suggestsMissingSplit(row.value) : false))
 
 const mismatchNote = computed(() => {
   const oversold = row.value?.state === 'mismatch' ? row.value.ledger.oversold : null
   if (!oversold) return null
-  return `${shortDate(oversold.date, today.value)} 賣出 ${oversold.selling.toLocaleString('en-US')} 股，但當時只持有 ${oversold.held.toLocaleString('en-US')} 股。可能是除權息資料缺了配股，或這筆交易的股數有誤。`
+  return `${shortDate(oversold.date, today.value)} 賣出 ${oversold.selling.toLocaleString('en-US')} 股，但當時只持有 ${oversold.held.toLocaleString('en-US')} 股。可能是之前的分割或減資沒有記、除權息資料缺了配股，或這筆交易的股數有誤。`
 })
 
 function removeAll() {
@@ -212,9 +272,13 @@ function removeAll() {
   emit('back')
 }
 
-const heading = 'flex h-8 items-center gap-1 px-3 text-2xs font-medium text-muted-foreground'
-const headingButton =
-  'inline-flex h-6 items-center gap-1 rounded-md px-2 font-normal text-subtle-foreground hover:bg-accent hover:text-foreground'
+/**
+ * The trade and dividend rows: a date column as wide as `2025/12/11` (a date of another year
+ * fits, and both lists line up), the content, and the amount.
+ */
+const ledgerList = 'divide-y'
+const ledgerRow = 'grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5'
+const linkButton = 'rounded-sm text-foreground underline underline-offset-2'
 </script>
 
 <template>
@@ -245,12 +309,11 @@ const headingButton =
 
     <template v-else>
       <!-- The position. -->
-      <section aria-labelledby="holding-position" class="@container border-t">
-        <h2 id="holding-position" :class="heading">
-          <span class="flex-1">部位</span>
-          <span class="font-normal text-subtle-foreground">金額單位：元</span>
-        </h2>
-        <div class="px-3 pb-3">
+      <section aria-labelledby="holding-position" class="@container">
+        <SectionHeading id="holding-position" title="部位">
+          <span :class="headingNote">金額單位：元</span>
+        </SectionHeading>
+        <div class="px-3 pt-2.5 pb-3">
           <div
             v-if="row?.state === 'pending'"
             class="grid grid-cols-2 gap-x-6 gap-y-2 @[30rem]:grid-cols-4"
@@ -268,44 +331,58 @@ const headingButton =
             </p>
             <p class="pl-4 text-2xs text-muted-foreground">
               {{ describeFailure(dividends.error.value) }}
-              <button
-                type="button"
-                class="ml-1 rounded-sm text-foreground underline underline-offset-2"
-                @click="dividends.refetch()"
-              >
+              <button type="button" :class="cn(linkButton, 'ml-1')" @click="dividends.refetch()">
                 重試
               </button>
             </p>
           </div>
-          <p v-else-if="mismatchNote" role="alert" class="flex items-start gap-1 text-xs">
-            <TriangleAlert class="mt-0.5 size-3 shrink-0 text-warning" aria-hidden="true" />
-            <span>交易紀錄對不上：{{ mismatchNote }}</span>
-          </p>
-          <dl
-            v-else
-            class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
-          >
-            <div
-              v-for="stat in stats"
-              :key="stat.label"
-              class="flex justify-between gap-2"
-              :title="stat.hint"
+          <div v-else-if="mismatchNote" role="alert" class="space-y-1 text-xs">
+            <p class="flex items-start gap-1">
+              <TriangleAlert class="mt-0.5 size-3 shrink-0 text-warning" aria-hidden="true" />
+              <span>交易紀錄對不上：{{ mismatchNote }}</span>
+            </p>
+            <p class="pl-4 text-2xs">
+              <button type="button" :class="linkButton" @click="emit('record', 'adjust')">
+                記一筆分割或減資
+              </button>
+            </p>
+          </div>
+          <template v-else>
+            <dl
+              class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
             >
-              <dt class="truncate text-muted-foreground">{{ stat.label }}</dt>
-              <dd :class="cn('shrink-0', stat.tone)">
-                <Skeleton
-                  v-if="stat.value === '—' && held && quotes.isLoading.value"
-                  class="h-3 w-12"
-                />
-                <template v-else>{{ stat.value }}</template>
-                <span
-                  v-if="stat.note"
-                  :class="cn('ml-1 text-2xs', stat.tone ?? 'text-subtle-foreground')"
-                  >{{ stat.note }}</span
-                >
-              </dd>
-            </div>
-          </dl>
+              <div
+                v-for="stat in stats"
+                :key="stat.label"
+                class="flex justify-between gap-2"
+                :title="stat.hint"
+              >
+                <dt class="truncate text-muted-foreground">{{ stat.label }}</dt>
+                <dd :class="cn('shrink-0', stat.tone)">
+                  <Skeleton
+                    v-if="stat.value === '—' && held && quotes.isLoading.value"
+                    class="h-3 w-12"
+                  />
+                  <template v-else>{{ stat.value }}</template>
+                  <span
+                    v-if="stat.note"
+                    :class="cn('ml-1 text-2xs', stat.tone ?? 'text-subtle-foreground')"
+                    >{{ stat.note }}</span
+                  >
+                </dd>
+              </div>
+            </dl>
+            <!-- A split left out reads as a loss of most of the value (0050 after 1 拆 4). -->
+            <p v-if="askSplit" class="mt-2.5 flex items-start gap-1 text-2xs text-muted-foreground">
+              <Info class="mt-px size-3 shrink-0 text-subtle-foreground" aria-hidden="true" />
+              <span>
+                帳上虧損超過一半。如果持有期間這檔分割過（例如一拆四），要記一筆分割，之前買的股數與成本才會換算。
+                <button type="button" :class="linkButton" @click="emit('record', 'adjust')">
+                  記一筆分割或減資
+                </button>
+              </span>
+            </p>
+          </template>
         </div>
       </section>
 
@@ -318,28 +395,130 @@ const headingButton =
         @edit="emit('editAlert', $event)"
       />
 
-      <!-- Trades, newest first. -->
-      <section aria-labelledby="holding-trades" class="border-t">
-        <h2 id="holding-trades" :class="heading">
-          <span class="flex-1">交易紀錄 {{ holding.trades.length }} 筆</span>
-          <button type="button" :class="headingButton" @click="emit('record', 'buy')">
+      <!-- Year sums: realized gains, dividends, and what trading cost. -->
+      <section v-if="years.length > 0" aria-labelledby="holding-years">
+        <SectionHeading id="holding-years" title="年度彙總">
+          <span :class="headingNote">金額單位：元</span>
+        </SectionHeading>
+        <div role="table" aria-labelledby="holding-years">
+          <div
+            role="row"
+            class="flex h-6 items-center gap-2 border-b px-3 text-2xs text-subtle-foreground"
+          >
+            <span role="columnheader" class="shrink-0 whitespace-nowrap">年度</span>
+            <span role="columnheader" class="min-w-0 flex-1 text-right">已實現</span>
+            <span
+              role="columnheader"
+              class="w-16 shrink-0 text-right"
+              title="現金股利，依發放日計入年度；預估"
+              >股利</span
+            >
+            <span role="columnheader" class="w-16 shrink-0 text-right">手續費與稅</span>
+          </div>
+          <div
+            v-for="year in years"
+            :key="year.year"
+            role="row"
+            class="flex h-7 items-center gap-2 border-b px-3 text-xs last:border-b-0"
+          >
+            <!-- The year keeps its 待發放 whole; 已實現 takes what is left (still a 7-digit sum
+                 at 320 px). -->
+            <span role="cell" class="shrink-0 whitespace-nowrap">
+              {{ year.year }}
+              <span
+                v-if="year.unpaid > 0"
+                class="ml-1 text-2xs text-subtle-foreground"
+                :title="`${formatMoney(year.unpaid)} 元的股利還沒發放，依發放日計入這一年`"
+                >{{ year.unpaid === year.dividends ? '待發放' : '含待發放' }}</span
+              >
+            </span>
+            <span role="cell" :class="cn('min-w-0 flex-1 text-right', trendClass(year.realized))">{{
+              formatSignedMoney(year.realized)
+            }}</span>
+            <span role="cell" class="w-16 shrink-0 text-right">{{
+              formatMoney(year.dividends)
+            }}</span>
+            <span
+              role="cell"
+              class="w-16 shrink-0 text-right"
+              :title="`手續費 ${formatMoney(year.fees)}、證交稅 ${formatMoney(year.taxes)}`"
+              >{{ formatMoney(year.fees + year.taxes) }}</span
+            >
+          </div>
+        </div>
+      </section>
+
+      <!-- Trades, splits and capital reductions, newest first. -->
+      <section aria-labelledby="holding-trades">
+        <SectionHeading id="holding-trades" title="交易紀錄" :count="`${holding.trades.length} 筆`">
+          <button type="button" :class="headingAction" @click="emit('record', 'buy')">
             <Plus class="size-3.5" />買進
           </button>
-          <button v-if="held" type="button" :class="headingButton" @click="emit('record', 'sell')">
+          <button v-if="held" type="button" :class="headingAction" @click="emit('record', 'sell')">
             <Plus class="size-3.5" />賣出
           </button>
-        </h2>
-        <ul class="divide-y border-t">
-          <li v-for="item in trades" :key="item.index">
+        </SectionHeading>
+        <ul :class="ledgerList">
+          <li v-for="item in records" :key="item.index">
             <button
+              v-if="item.kind === 'adjust'"
               type="button"
-              class="grid w-full grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
-              :aria-label="`編輯 ${shortDate(item.trade.date, today)} ${KIND_LABEL[item.kind]} ${sharesText(item.trade.shares)}`"
+              :class="
+                cn(
+                  ledgerRow,
+                  'relative w-full text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+                )
+              "
               @click="emit('edit', item.index)"
             >
+              <!-- The row reads as it shows (its warning and effect too), after the action. -->
+              <span class="sr-only">編輯</span>
+              <span class="text-xs">{{ shortDate(item.record.date, today) }}</span>
+              <span class="min-w-0 truncate text-xs" :title="item.label">
+                <span class="font-medium">{{ adjustmentName(item.record) }}</span>
+                <span class="text-muted-foreground">
+                  每 1 股變成 {{ ratioText(item.record.ratio) }} 股</span
+                >
+              </span>
+              <span class="text-right text-xs">
+                <template v-if="item.effect"
+                  >{{ sharesText(item.effect.sharesBefore) }} →
+                  {{ sharesText(item.effect.sharesAfter) }}</template
+                >
+                <template v-else-if="item.effect === null">—</template>
+              </span>
+
+              <span />
+              <span class="min-w-0 truncate text-2xs text-subtle-foreground" :title="item.detail">
+                <template v-if="item.record.cashPerShare"
+                  >每股退還 {{ item.record.cashPerShare }} 元</template
+                >
+                <template v-else>股數調整，成本不變</template>
+                <template v-if="item.record.note"> · {{ item.record.note }}</template>
+              </span>
+              <span class="text-right text-2xs text-subtle-foreground">
+                <template v-if="item.effect === null">當時沒有持股</template>
+                <template v-else-if="item.effect && item.effect.cashReturned > 0"
+                  >退還 {{ formatMoney(item.effect.cashReturned) }}</template
+                >
+                <template v-else-if="item.effect">持有股數</template>
+              </span>
+            </button>
+            <button
+              v-else
+              type="button"
+              :class="
+                cn(
+                  ledgerRow,
+                  'relative w-full text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+                )
+              "
+              @click="emit('edit', item.index)"
+            >
+              <span class="sr-only">編輯</span>
               <span class="text-xs">{{ shortDate(item.trade.date, today) }}</span>
-              <span class="min-w-0 truncate text-xs">
-                <span class="font-medium">{{ KIND_LABEL[item.kind] }}</span>
+              <span class="min-w-0 truncate text-xs" :title="item.label">
+                <span class="font-medium">{{ KIND_LABEL[item.tradeKind] }}</span>
                 {{ sharesText(item.trade.shares) }}
                 <span class="text-muted-foreground"
                   >× {{ formatPriceOf(id, item.trade.price) }}</span
@@ -350,11 +529,11 @@ const headingButton =
               <span class="text-2xs text-subtle-foreground">{{
                 item.trade.dayTrade ? '當沖' : ''
               }}</span>
-              <span class="min-w-0 truncate text-2xs text-subtle-foreground">
-                <template v-if="item.kind === 'opening'">每股成本，含手續費</template>
+              <span class="min-w-0 truncate text-2xs text-subtle-foreground" :title="item.detail">
+                <template v-if="item.tradeKind === 'opening'">每股成本，含手續費</template>
                 <template v-else>
                   手續費 {{ formatMoney(item.trade.fee)
-                  }}<template v-if="item.kind === 'sell'">
+                  }}<template v-if="item.tradeKind === 'sell'">
                     · 稅 {{ formatMoney(item.trade.tax) }}</template
                   >
                 </template>
@@ -375,7 +554,7 @@ const headingButton =
                   >已實現 {{ formatSignedMoney(item.gain) }}</template
                 >
                 <template v-else>{{
-                  item.kind === 'sell' ? '實收' : item.kind === 'buy' ? '付出' : '成本'
+                  item.tradeKind === 'sell' ? '實收' : item.tradeKind === 'buy' ? '付出' : '成本'
                 }}</template>
               </span>
             </button>
@@ -384,25 +563,20 @@ const headingButton =
       </section>
 
       <!-- Dividends worked out from the payouts and the shares held. -->
-      <section
-        v-if="ok && receipts.length > 0"
-        aria-labelledby="holding-dividends"
-        class="border-t"
-      >
-        <h2 id="holding-dividends" :class="heading">
-          <span class="flex-1">股利</span>
+      <section v-if="ok && receipts.length > 0" aria-labelledby="holding-dividends">
+        <SectionHeading id="holding-dividends" title="股利" :count="`${receipts.length} 次`">
           <span
-            class="font-normal text-subtle-foreground"
+            :class="headingNote"
             title="依除權息資料與除權息前一天的持股推算，未扣二代健保補充保費與匯費"
+            >預估 · 未扣補充保費與匯費</span
           >
-            預估 · 未扣補充保費與匯費
-          </span>
-        </h2>
-        <ul class="divide-y border-t">
+        </SectionHeading>
+        <ul :class="ledgerList">
           <li
             v-for="receipt in receipts"
             :key="`${receipt.kind}:${receipt.exDate}`"
-            class="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-3 py-1.5"
+            :class="ledgerRow"
+            :title="receipt.text"
           >
             <span class="text-xs">{{ shortDate(receipt.exDate, today) }}</span>
             <span class="min-w-0 truncate text-xs">
@@ -432,47 +606,6 @@ const headingButton =
             <span />
           </li>
         </ul>
-      </section>
-
-      <!-- Year sums: realized gains, dividends, and what trading cost. -->
-      <section v-if="years.length > 0" aria-labelledby="holding-years" class="border-t">
-        <h2 id="holding-years" :class="heading">年度彙總</h2>
-        <div role="table" aria-labelledby="holding-years">
-          <div
-            role="row"
-            class="flex h-6 items-center gap-2 border-y px-3 text-2xs text-subtle-foreground"
-          >
-            <span role="columnheader" class="min-w-0 flex-1">年度（元）</span>
-            <span role="columnheader" class="w-20 shrink-0 text-right">已實現</span>
-            <span
-              role="columnheader"
-              class="w-16 shrink-0 text-right"
-              title="現金股利，依發放日；預估"
-              >股利</span
-            >
-            <span role="columnheader" class="w-16 shrink-0 text-right">手續費與稅</span>
-          </div>
-          <div
-            v-for="year in years"
-            :key="year.year"
-            role="row"
-            class="flex h-7 items-center gap-2 border-b px-3 text-xs last:border-b-0"
-          >
-            <span role="cell" class="min-w-0 flex-1">{{ year.year }}</span>
-            <span role="cell" :class="cn('w-20 shrink-0 text-right', trendClass(year.realized))">{{
-              formatSignedMoney(year.realized)
-            }}</span>
-            <span role="cell" class="w-16 shrink-0 text-right">{{
-              formatMoney(year.dividends)
-            }}</span>
-            <span
-              role="cell"
-              class="w-16 shrink-0 text-right"
-              :title="`手續費 ${formatMoney(year.fees)}、證交稅 ${formatMoney(year.taxes)}`"
-              >{{ formatMoney(year.fees + year.taxes) }}</span
-            >
-          </div>
-        </div>
       </section>
 
       <div class="border-t px-3 py-3">

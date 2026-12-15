@@ -26,9 +26,10 @@ export type Page =
   | { kind: 'holding'; id: InstrumentId }
   /**
    * Records a trade (of `id`, or of an instrument picked on the page; starting as `side`), or
-   * edits the trade at `index` of `id`'s history.
+   * edits the trade at `index` of `id`'s history. `adjust` records a split or capital reduction,
+   * which only an instrument already held can have: it needs `id`.
    */
-  | { kind: 'trade-editor'; id?: InstrumentId; index?: number; side?: 'buy' | 'sell' }
+  | { kind: 'trade-editor'; id?: InstrumentId; index?: number; side?: 'buy' | 'sell' | 'adjust' }
   /** The commission schedule and how cash dividends count. */
   | { kind: 'holdings-settings' }
 
@@ -73,7 +74,10 @@ export function parsePages(value: unknown): Page[] {
       // Editing a trade needs to know whose: an index alone is dropped (the page then records).
       if (index !== undefined && !id) return []
       const rawSide = 'side' in item ? item.side : undefined
-      const side = rawSide === 'buy' || rawSide === 'sell' ? rawSide : undefined
+      const side =
+        rawSide === 'buy' || rawSide === 'sell' || (rawSide === 'adjust' && id)
+          ? rawSide
+          : undefined
       return [
         {
           kind: 'trade-editor',

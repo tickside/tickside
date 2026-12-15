@@ -1,5 +1,10 @@
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { CashDividendMode, PositionTrade } from '@tickside/core/domain/position'
+import type {
+  CashDividendMode,
+  PositionAdjustment,
+  PositionRecord,
+  PositionTrade,
+} from '@tickside/core/domain/position'
 import { DEFAULT_FEES, taxKind, type FeeSchedule } from '@tickside/core/domain/tw-trading-costs'
 
 /**
@@ -11,8 +16,11 @@ import { DEFAULT_FEES, taxKind, type FeeSchedule } from '@tickside/core/domain/t
 
 export interface Holding {
   id: InstrumentId
-  /** By date; same-day trades in the order they were entered. */
-  trades: readonly PositionTrade[]
+  /**
+   * Trades and adjustments (splits, capital reductions), by date; same-day records in the order
+   * they were entered. Named `trades` as stored (`holding.<id>`).
+   */
+  trades: readonly PositionRecord[]
 }
 
 export interface HoldingsSettings {
@@ -24,6 +32,12 @@ export interface HoldingsState {
   settings: HoldingsSettings
   /** In no particular order (screens sort them). */
   holdings: readonly Holding[]
+  /**
+   * Instruments whose stored item this version cannot read (written by a newer one, e.g. with a
+   * kind of record it does not know). They are not shown, and changing them is refused: a new
+   * trade would be written over the whole stored history.
+   */
+  unreadable?: readonly InstrumentId[]
 }
 
 export const DEFAULT_HOLDINGS_SETTINGS: HoldingsSettings = {
@@ -75,10 +89,52 @@ function isDate(value: string) {
  */
 export const canHold = (id: InstrumentId) => taxKind(id) !== null
 
-/** Checks one trade on its own; `today` is `YYYY-MM-DD`, Taipei. Returns it tidied. */
-export function checkTrade(trade: PositionTrade, today: string): PositionTrade {
-  if (!isDate(trade.date)) throw new HoldingsError('日期格式不對')
-  if (trade.date > today) throw new HoldingsError('日期不能晚於今天')
+function checkNote(note: string | undefined): string | undefined {
+  const trimmed = note?.trim()
+  if (trimmed && trimmed.length > MAX_NOTE_LENGTH) {
+    throw new HoldingsError(`備註最多 ${MAX_NOTE_LENGTH} 字`)
+  }
+  return trimmed || undefined
+}
+
+function checkDate(date: string, today: string) {
+  if (!isDate(date)) throw new HoldingsError('日期格式不對')
+  if (date > today) throw new HoldingsError('日期不能晚於今天')
+}
+
+/** Largest split ratio accepted (new shares per old share); anything larger is a typo. */
+export const MAX_SPLIT_RATIO = 1000
+/** Largest cash per old share a capital reduction can return, NT$. */
+export const MAX_RETURNED_PER_SHARE = 10_000
+
+/** Checks a split or capital reduction on its own (ADR 0020「分割與減資」). Returns it tidied. */
+function checkAdjustment(record: PositionAdjustment, today: string): PositionAdjustment {
+  checkDate(record.date, today)
+  const { ratio, cashPerShare = 0 } = record
+  if (!Number.isFinite(ratio) || ratio <= 0) throw new HoldingsError('股數比例要大於 0')
+  if (ratio > MAX_SPLIT_RATIO) throw new HoldingsError('股數比例太大')
+  if (!Number.isFinite(cashPerShare) || cashPerShare < 0) {
+    throw new HoldingsError('退還的現金不能是負數')
+  }
+  if (cashPerShare > MAX_RETURNED_PER_SHARE) throw new HoldingsError('退還的現金太大')
+  if (ratio === 1 && cashPerShare === 0) throw new HoldingsError('股數與現金都沒有變動')
+  const note = checkNote(record.note)
+  return {
+    date: record.date,
+    side: 'adjust',
+    ratio,
+    ...(cashPerShare > 0 ? { cashPerShare } : {}),
+    ...(note ? { note } : {}),
+  }
+}
+
+/** Checks one trade or adjustment on its own; `today` is `YYYY-MM-DD`, Taipei. Returns it tidied. */
+export function checkTrade(trade: PositionTrade, today: string): PositionTrade
+export function checkTrade(record: PositionRecord, today: string): PositionRecord
+export function checkTrade(record: PositionRecord, today: string): PositionRecord {
+  if (record.side === 'adjust') return checkAdjustment(record, today)
+  const trade = record
+  checkDate(trade.date, today)
   if (!Number.isInteger(trade.shares) || trade.shares <= 0) {
     throw new HoldingsError('股數要是正整數')
   }
@@ -89,10 +145,7 @@ export function checkTrade(trade: PositionTrade, today: string): PositionTrade {
   if (trade.side === 'buy' && trade.tax !== 0) throw new HoldingsError('買進沒有證交稅')
   if (trade.opening && trade.side !== 'buy') throw new HoldingsError('期初部位只能是買進')
   if (trade.dayTrade && trade.side !== 'sell') throw new HoldingsError('當沖只標在賣出')
-  const note = trade.note?.trim()
-  if (note && note.length > MAX_NOTE_LENGTH) {
-    throw new HoldingsError(`備註最多 ${MAX_NOTE_LENGTH} 字`)
-  }
+  const note = checkNote(trade.note)
   const { note: _, opening, dayTrade, ...rest } = trade
   return {
     ...rest,

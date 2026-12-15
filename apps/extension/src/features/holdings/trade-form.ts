@@ -1,5 +1,5 @@
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionRecord, PositionTrade } from '@tickside/core/domain/position'
 import {
   BOARD_LOT,
   commission,
@@ -19,7 +19,11 @@ import {
 /** 買進, 賣出, or 期初部位 (an opening buy: shares and cost per share, fees already in it). */
 export type TradeKind = 'buy' | 'sell' | 'opening'
 
-export const kindOf = (trade: PositionTrade): TradeKind => (trade.opening ? 'opening' : trade.side)
+/** A trade's kind, or 分割／減資 (`adjust`, ADR 0020「分割與減資」): what the form and the list show. */
+export type RecordKind = TradeKind | 'adjust'
+
+export const kindOf = (record: PositionRecord): RecordKind =>
+  record.side === 'adjust' ? 'adjust' : record.opening ? 'opening' : record.side
 
 /** A whole, non-negative count from a field; empty is 0, anything else `null`. */
 function countFrom(text: string): number | null {
@@ -78,7 +82,7 @@ export function taxRateLabel(id: InstrumentId, date: string, dayTrade: boolean):
  * user's to mark.
  */
 export function defaultDayTrade(
-  trades: readonly PositionTrade[],
+  trades: readonly PositionRecord[],
   date: string,
   shares: number,
   except?: number,
@@ -87,7 +91,8 @@ export function defaultDayTrade(
   let bought = 0
   let sold = 0
   trades.forEach((trade, index) => {
-    if (index === except || trade.date !== date) return
+    // A split that day took effect before the day's trades: they are all in new shares.
+    if (index === except || trade.date !== date || trade.side === 'adjust') return
     if (trade.side === 'buy' && !trade.opening) bought += trade.shares
     else if (trade.side === 'sell' && index < place) sold += trade.shares
   })
@@ -152,6 +157,6 @@ export function cashOf(trade: PositionTrade): number {
   return trade.side === 'buy' ? amount + trade.fee : amount - trade.fee - trade.tax
 }
 
-/** Two trades are the same record (the one being edited is still the one stored). */
-export const sameTrade = (a: PositionTrade | undefined, b: PositionTrade | undefined) =>
+/** Two records are the same (the one being edited is still the one stored). */
+export const sameTrade = (a: PositionRecord | undefined, b: PositionRecord | undefined) =>
   a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b)

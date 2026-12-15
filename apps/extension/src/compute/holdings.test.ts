@@ -139,7 +139,9 @@ describe('updateTrade and removeTrade', () => {
   it('moves a trade whose date changed among the others', () => {
     const state = build(buy('2026-03-01'), buy('2026-04-01'), buy('2026-05-01'))
     const moved = updateTrade(state, 'tse:2330', 0, buy('2026-04-15', 2000), context)
-    expect(tradesOf(moved)?.map((trade) => [trade.date, trade.shares])).toEqual([
+    expect(
+      tradesOf(moved)?.map((trade) => [trade.date, 'shares' in trade && trade.shares]),
+    ).toEqual([
       ['2026-04-01', 1000],
       ['2026-04-15', 2000],
       ['2026-05-01', 1000],
@@ -172,6 +174,64 @@ describe('updateTrade and removeTrade', () => {
       context,
     )
     expect(() => restoreHolding(again, removed)).toThrow('這檔之後又有新的紀錄，無法復原')
+  })
+})
+
+const adjust = (ratio: number, cashPerShare?: number) =>
+  checkTrade({ date: '2026-09-01', side: 'adjust', ratio, cashPerShare }, TODAY)
+
+describe('splits and capital reductions', () => {
+  it('lets the split shares be sold, and refuses the sale without the split', () => {
+    const state = build(buy('2025-03-03', 1000, 180))
+    expect(() => addTrade(state, 'tse:2330', sell('2025-07-01', 4000, 50), context)).toThrow(
+      '2025-07-01 賣出 4,000 股，但當時只持有 1,000 股',
+    )
+    const split = addTrade(
+      state,
+      'tse:2330',
+      { date: '2025-06-18', side: 'adjust', ratio: 4 },
+      context,
+    )
+    expect(
+      tradesOf(addTrade(split, 'tse:2330', sell('2025-07-01', 4000, 50), context)),
+    ).toHaveLength(3)
+  })
+
+  it('lists a split before the trades of its day, the order it applies in', () => {
+    const state = build(buy('2025-03-03', 1000, 180), sell('2025-06-18', 1000, 47.5))
+    const split = addTrade(
+      state,
+      'tse:2330',
+      { date: '2025-06-18', side: 'adjust', ratio: 4 },
+      context,
+    )
+    expect(tradesOf(split)?.map((record) => record.side)).toEqual(['buy', 'adjust', 'sell'])
+    // A trade added on that day still goes after everything on it.
+    const more = addTrade(split, 'tse:2330', sell('2025-06-18', 500, 47.5), context)
+    expect(tradesOf(more)?.map((record) => record.side)).toEqual(['buy', 'adjust', 'sell', 'sell'])
+  })
+
+  it('refuses to change a holding this version could not read, which it would overwrite', () => {
+    const state: HoldingsState = { ...EMPTY, unreadable: ['tse:0050'] }
+    expect(() => addTrade(state, 'tse:0050', buy('2026-03-01'), context)).toThrow(
+      '這檔的紀錄來自較新版本的 tickside，請先更新再修改',
+    )
+    expect(() => restoreHolding(state, { id: 'tse:0050', trades: [buy('2026-03-01')] })).toThrow(
+      HoldingsError,
+    )
+    expect(addTrade(state, 'tse:2330', buy('2026-03-01'), context).holdings).toHaveLength(1)
+  })
+
+  it('checks the ratio and the cash returned, and tidies the record', () => {
+    expect(() => adjust(0)).toThrow('股數比例要大於 0')
+    expect(() => adjust(1001)).toThrow('股數比例太大')
+    expect(() => adjust(0.9, -1)).toThrow('退還的現金不能是負數')
+    expect(() => adjust(1)).toThrow('股數與現金都沒有變動')
+    expect(adjust(1, 2)).toEqual({ date: '2026-09-01', side: 'adjust', ratio: 1, cashPerShare: 2 })
+    expect(adjust(4, 0)).toEqual({ date: '2026-09-01', side: 'adjust', ratio: 4 })
+    expect(() => checkTrade({ date: '2026-12-16', side: 'adjust', ratio: 4 }, TODAY)).toThrow(
+      '日期不能晚於今天',
+    )
   })
 })
 

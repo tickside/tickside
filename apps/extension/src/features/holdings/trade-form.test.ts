@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionRecord, PositionTrade } from '@tickside/core/domain/position'
 
 import {
   cashOf,
@@ -10,6 +10,7 @@ import {
   defaultTax,
   discountFrom,
   discountText,
+  kindOf,
   sharesFrom,
   taxRateLabel,
   tradeOf,
@@ -75,6 +76,26 @@ describe('defaults of a trade’s fee and tax', () => {
   })
 })
 
+describe('kindOf', () => {
+  it('tells a split apart from the trades', () => {
+    expect(kindOf({ date: '2025-06-18', side: 'adjust', ratio: 4 })).toBe('adjust')
+    expect(
+      kindOf({
+        date: '2025-06-18',
+        side: 'buy',
+        shares: 1,
+        price: 1,
+        fee: 0,
+        tax: 0,
+        opening: true,
+      }),
+    ).toBe('opening')
+    expect(kindOf({ date: '2025-06-18', side: 'sell', shares: 1, price: 1, fee: 0, tax: 0 })).toBe(
+      'sell',
+    )
+  })
+})
+
 describe('defaultDayTrade', () => {
   const trades: PositionTrade[] = [
     { date: '2026-12-10', side: 'buy', shares: 1000, price: 100, fee: 20, tax: 0, opening: true },
@@ -113,6 +134,17 @@ describe('defaultDayTrade', () => {
     // Editing the second: 1,000 − 600 = 400 left.
     expect(defaultDayTrade(day, '2026-12-15', 400, 3)).toBe(true)
     expect(defaultDayTrade(day, '2026-12-15', 500, 3)).toBe(false)
+  })
+
+  it('passes over a split that day: the day’s trades are all in new shares', () => {
+    const day: PositionRecord[] = [
+      trades[0]!,
+      { date: '2026-12-15', side: 'adjust', ratio: 4 },
+      trades[1]!,
+    ]
+    expect(defaultDayTrade(day, '2026-12-15', 1000)).toBe(true)
+    // Editing the buy after the split: no other buy that day.
+    expect(defaultDayTrade(day, '2026-12-15', 1000, 2)).toBe(false)
   })
 })
 

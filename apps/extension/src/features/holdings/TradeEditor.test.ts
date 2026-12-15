@@ -6,7 +6,7 @@ import { ref } from 'vue'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionRecord, PositionTrade } from '@tickside/core/domain/position'
 import { useHoldings } from '@/stores/holdings'
 
 import TradeEditor from './TradeEditor.vue'
@@ -46,7 +46,7 @@ const buyToday: PositionTrade = {
   tax: 0,
 }
 
-function reset(trades: PositionTrade[]) {
+function reset(trades: PositionRecord[]) {
   if (store.holdingOf(ID)) store.removeHolding(ID)
   for (const trade of trades) store.addTrade(ID, trade, { today, payouts: [] })
 }
@@ -273,6 +273,81 @@ describe('TradeEditor: saving', () => {
     await flushPromises()
     await wrapper.find('form').trigger('submit')
     expect(wrapper.find('[role="alert"]').text()).toContain('已在其他地方修改')
-    expect(store.holdingOf(ID)!.trades[0]!.price).toBe(590)
+    expect(store.holdingOf(ID)!.trades[0]).toMatchObject({ price: 590 })
+  })
+})
+
+const radios = (wrapper: Awaited<ReturnType<typeof open>>) =>
+  wrapper.findAll('[role="radio"]').map((r) => r.text())
+
+describe('TradeEditor: splits and capital reductions (ADR 0020「分割與減資」)', () => {
+  const bought: PositionTrade = { ...buyToday, date: '2025-03-03', price: 180, fee: 0 }
+
+  it('offers 分割／減資 for a held instrument only, not when picking one here', async () => {
+    reset([bought])
+    expect(radios(await open({ id: ID }))).toContain('分割／減資')
+    document.body.innerHTML = ''
+    expect(radios(await open({}))).not.toContain('分割／減資')
+  })
+
+  it('previews the shares and the average cost, and records the split', async () => {
+    reset([bought])
+    const wrapper = await open({ id: ID, side: 'adjust' })
+    await field(wrapper, '日期').setValue('2025-06-18')
+    await field(wrapper, '每 1 股變成幾股').setValue('4')
+    expect(footer(wrapper)).toContain('1 張 → 4 張，平均成本 180.00 → 45.00')
+    await wrapper.find('form').trigger('submit')
+    expect(store.holdingOf(ID)!.trades).toEqual([
+      bought,
+      { date: '2025-06-18', side: 'adjust', ratio: 4 },
+    ])
+    expect(wrapper.emitted('saved')).toEqual([[ID]])
+  })
+
+  it('previews the cash returned off the cost', async () => {
+    reset([bought])
+    const wrapper = await open({ id: ID, side: 'adjust' })
+    await field(wrapper, '日期').setValue('2025-06-18')
+    await field(wrapper, '每 1 股變成幾股').setValue('0.85')
+    await field(wrapper, '每股退還的現金').setValue('2')
+    // 180,000 − 2,000 over 850 shares.
+    expect(footer(wrapper)).toContain('1 張 → 850 股，平均成本 180.00 → 209.41，退還 2,000 元')
+  })
+
+  it('says why it cannot be saved yet', async () => {
+    reset([bought])
+    const wrapper = await open({ id: ID, side: 'adjust' })
+    expect(footer(wrapper)).toContain('還沒有填每 1 股變成幾股')
+    await field(wrapper, '每 1 股變成幾股').setValue('1')
+    expect(footer(wrapper)).toContain('股數與現金都沒有變動')
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('opens a stored split with its fields, as a split only, and saves the edit', async () => {
+    reset([bought, { date: '2025-06-18', side: 'adjust', ratio: 4, note: '一拆四' }])
+    const wrapper = await open({ id: ID, index: 1 })
+    expect(wrapper.find('h1').text()).toBe('編輯分割／減資')
+    expect(radios(wrapper)).toEqual([])
+    expect(field(wrapper, '每 1 股變成幾股').element.value).toBe('4')
+    expect(field(wrapper, '備註').element.value).toBe('一拆四')
+    await field(wrapper, '每 1 股變成幾股').setValue('5')
+    await wrapper.find('form').trigger('submit')
+    expect(store.holdingOf(ID)!.trades[1]).toEqual({
+      date: '2025-06-18',
+      side: 'adjust',
+      ratio: 5,
+      note: '一拆四',
+    })
+  })
+
+  it('sells in new shares after a split: 目前持有 and 全部賣出 count them', async () => {
+    reset([bought, { date: '2025-06-18', side: 'adjust', ratio: 4 }])
+    const wrapper = await open({ id: ID, side: 'sell' })
+    expect(wrapper.text()).toContain('目前持有 4 張')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '全部賣出')!
+      .trigger('click')
+    expect(field(wrapper, '張數').element.value).toBe('4')
   })
 })

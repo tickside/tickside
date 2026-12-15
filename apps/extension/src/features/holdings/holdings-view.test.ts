@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { valuePosition, yearTotals } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { PositionTrade } from '@tickside/core/domain/position'
+import type { PositionAdjustment, PositionTrade } from '@tickside/core/domain/position'
 import type { Quote } from '@tickside/core/domain/quote'
 
 import { DEFAULT_HOLDINGS_SETTINGS, type Holding } from '@/domain/holdings'
@@ -22,6 +22,8 @@ import {
   readableMessage,
   sharesText,
   shortDate,
+  suggestsMissingSplit,
+  unpaidDividends,
   type RowInput,
 } from './holdings-view'
 
@@ -375,5 +377,90 @@ describe('display text', () => {
   it('counts calendar days across a month', () => {
     expect(daysBetween('2026-11-30', '2026-12-15')).toBe(15)
     expect(daysBetween('2026-12-15', '2026-12-15')).toBe(0)
+  })
+})
+
+const split = (date: string, ratio: number): PositionAdjustment => ({ date, side: 'adjust', ratio })
+
+describe('splits and capital reductions (ADR 0020「分割與減資」)', () => {
+  it('dates a closed position by its last trade, not a split recorded after it', () => {
+    const holding: Holding = {
+      id: ETF,
+      trades: [buy('2025-03-03', 1000, 190), sell('2025-05-02', 1000, 200), split('2025-06-18', 4)],
+    }
+    expect(positionRow(holding, input({})).closedOn).toBe('2025-05-02')
+  })
+
+  it('still lists a holding left with only a split, so it can be found and deleted', () => {
+    const holding: Holding = { id: ETF, trades: [split('2025-06-18', 4)] }
+    expect(positionRow(holding, input({})).closedOn).toBe('2025-06-18')
+  })
+
+  it('does not fetch payouts for an old closed position because of a recent split', () => {
+    const holdings: Holding[] = [
+      { id: ETF, trades: [buy('2023-03-03', 1000, 100), sell('2023-04-03', 1000, 110)] },
+    ]
+    expect(payoutsNeeded(holdings, '2026-12-15', false)).toEqual([])
+    const withSplit = [
+      { ...holdings[0]!, trades: [...holdings[0]!.trades, split('2026-06-18', 4)] },
+    ]
+    expect(payoutsNeeded(withSplit, '2026-12-15', false)).toEqual([])
+  })
+
+  describe('suggestsMissingSplit', () => {
+    // 0050 bought at 190 before its 1-for-4 split, now 50: a 74 % "loss" when the split is left out.
+    const before: Holding = { id: ETF, trades: [buy('2025-03-03', 1000, 190)] }
+    const now = quote(ETF, 50, 50, '2026-12-15')
+
+    it('asks when the loss is half or more and no split is recorded', () => {
+      expect(suggestsMissingSplit(positionRow(before, input({ quote: now })))).toBe(true)
+    })
+
+    it('does not ask once a split is recorded, or for a smaller loss', () => {
+      // A reduction recorded and still down over half: the record is the user's answer.
+      const recorded: Holding = { ...before, trades: [...before.trades, split('2025-06-18', 0.9)] }
+      const row = positionRow(recorded, input({ quote: now }))
+      expect(row.state === 'ok' && (row.value?.return ?? 0) < -0.5).toBe(true)
+      expect(suggestsMissingSplit(row)).toBe(false)
+      const smaller = quote(ETF, 120, 120, '2026-12-15')
+      expect(suggestsMissingSplit(positionRow(before, input({ quote: smaller })))).toBe(false)
+    })
+
+    it('does not ask without figures (no quote, payouts loading)', () => {
+      expect(suggestsMissingSplit(positionRow(before, input({})))).toBe(false)
+      expect(
+        suggestsMissingSplit(positionRow(before, input({ quote: now, payouts: undefined }))),
+      ).toBe(false)
+    })
+  })
+})
+
+const paidOn = (exDate: string, payDate: string, perShare: number): DividendPayout => ({
+  ...cashDividend(exDate, perShare),
+  cash: { amount: perShare, exDate, payDate, recoveryDays: null, recoveryExpired: false },
+})
+
+describe('unpaidDividends', () => {
+  const holding: Holding = { id: TSMC, trades: [buy('2026-01-05', 1000, 500)] }
+
+  it('sums the income not yet paid by the year it is paid in', () => {
+    const payouts = [
+      paidOn('2026-06-11', '2026-07-09', 5),
+      // Ex in December, paid in January: next year's row is all promise.
+      paidOn('2026-12-10', '2027-01-07', 7),
+    ]
+    const { ledger } = positionRow(holding, input({ payouts, today: '2026-12-15' }))
+    expect(unpaidDividends(ledger, '2026-12-15')).toEqual(new Map([['2027', 7000]]))
+    // Once paid, nothing is pending.
+    expect(unpaidDividends(ledger, '2027-01-07').size).toBe(0)
+  })
+
+  it('leaves out what lowered the cost: it is not in the year’s dividends either', () => {
+    const payouts = [paidOn('2026-12-10', '2027-01-07', 7)]
+    const { ledger } = positionRow(
+      holding,
+      input({ payouts, settings: { ...settings, cashDividends: 'reduce-cost' } }),
+    )
+    expect(unpaidDividends(ledger, '2026-12-15').size).toBe(0)
   })
 })

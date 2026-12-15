@@ -65,6 +65,26 @@ describe('holdings storage', () => {
     expect(stored).not.toHaveProperty('holdings')
   })
 
+  it('does not read a split with a ratio that is not positive', async () => {
+    await fakeBrowser.storage.sync.set({
+      'holding.tse:0050': {
+        v: 1,
+        trades: [trade, { date: '2026-06-18', side: 'adjust', ratio: -4 }],
+      },
+    })
+    const loaded = await loadHoldings()
+    expect(loaded.holdings).toEqual([])
+    expect(loaded.unreadable).toEqual(['tse:0050'])
+  })
+
+  it('reads back a split among the trades, without empty optional fields', async () => {
+    const records = [trade, { date: '2026-06-18', side: 'adjust' as const, ratio: 4 }]
+    await saveHoldings({ ...EMPTY, holdings: [{ id: 'tse:0050', trades: records }] }, EMPTY)
+    const loaded = await loadHoldings()
+    expect(loaded.holdings).toEqual([{ id: 'tse:0050', trades: records }])
+    expect(Object.keys(loaded.holdings[0]!.trades[1]!)).not.toContain('cashPerShare')
+  })
+
   it('skips an unreadable item and defaults the settings', async () => {
     await fakeBrowser.storage.sync.set({
       'holding.tse:2330': { v: 1, trades: [trade] },
@@ -74,6 +94,8 @@ describe('holdings storage', () => {
     const loaded = await loadHoldings()
     expect(loaded.settings).toEqual(DEFAULT_HOLDINGS_SETTINGS)
     expect(loaded.holdings.map((holding) => holding.id)).toEqual(['tse:2330'])
+    // Its id is kept, so nothing gets written over it (`compute/holdings` refuses changes).
+    expect(loaded.unreadable).toEqual(['tse:2317'])
     expect((await loadHoldingsOf(['tse:2317', 'tse:2330'])).holdings).toHaveLength(1)
   })
 

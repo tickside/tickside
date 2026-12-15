@@ -265,9 +265,14 @@ for (const [width, height, label] of [
           },
         ],
       },
+      // Bought before its 2025 1-for-4 split, recorded as an adjustment (ADR 0020「分割與減資」).
       'holding.tse:0050': {
         v: 1,
-        trades: [{ date: '2026-05-04', side: 'buy', shares: 2300, price: 180, fee: 164, tax: 0 }],
+        trades: [
+          { date: '2025-03-03', side: 'buy', shares: 1000, price: 190, fee: 76, tax: 0 },
+          { date: '2025-06-18', side: 'adjust', ratio: 4, note: '一拆四' },
+          { date: '2026-05-04', side: 'buy', shares: 2300, price: 45, fee: 41, tax: 0 },
+        ],
       },
       'holding.tse:2317': {
         v: 1,
@@ -339,6 +344,18 @@ for (const [width, height, label] of [
   await page.locator('input[aria-label="張數"]').fill('1')
   await page.waitForTimeout(300)
   await shoot(`${label}-trade`)
+  // The split: its row on the holding page, and its form with the preview.
+  await page.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('button', { name: '返回' }).first().click()
+  await page.locator('[aria-label="持有中的部位"] li', { hasText: '0050' }).click()
+  await page.waitForSelector('#holding-trades', { timeout: 15000 })
+  await settle('main')
+  await page.locator('#holding-trades').scrollIntoViewIfNeeded()
+  await shoot(`${label}-holding-split`)
+  await page.getByRole('button', { name: /^編輯.*分割/ }).click()
+  await page.waitForSelector('input[aria-label="每 1 股變成幾股"]', { timeout: 15000 })
+  await settle('main')
+  await shoot(`${label}-split`)
   await page.close()
 }
 

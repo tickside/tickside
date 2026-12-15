@@ -210,6 +210,9 @@ describe('parsePages: holdings (ADR 0020)', () => {
         { kind: 'trade-editor', id: 'tse:2330', index: 3 },
         { kind: 'trade-editor', id: 'tse:2330', index: -1, side: 'short' },
         { kind: 'trade-editor', id: 'tse:2330', index: 1.5 },
+        { kind: 'trade-editor', id: 'tse:0050', side: 'adjust' },
+        // A split belongs to a holding: without one the page records a trade instead.
+        { kind: 'trade-editor', side: 'adjust' },
       ]),
     ).toEqual([
       { kind: 'trade-editor' },
@@ -217,6 +220,8 @@ describe('parsePages: holdings (ADR 0020)', () => {
       { kind: 'trade-editor', id: 'tse:2330', index: 3 },
       { kind: 'trade-editor', id: 'tse:2330' },
       { kind: 'trade-editor', id: 'tse:2330' },
+      { kind: 'trade-editor', id: 'tse:0050', side: 'adjust' },
+      { kind: 'trade-editor' },
     ])
   })
 
