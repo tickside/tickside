@@ -344,8 +344,9 @@ describe('runTick with holding conditions (ADR 0020)', () => {
     'tse:2330': [{ cash: null, stock: { amount: 1, exDate: '2026-11-20', payDate: null } }],
   }
 
-  it('judges the return with the stock dividend shares: −7.04 %, not −15.5 %', async () => {
-    // 93,500 − fee 133 − tax 280 − 100,142 = −7,055 on 100,142. Without the payout (1000
+  it('judges the return with the stock dividend shares: −7.05 %, not −15.5 %', async () => {
+    // 93,500 − fee 141 (121 on the lot, the odd-lot minimum 20 on 100 shares) − tax 280 −
+    // 100,142 = −7,063 on 100,142. Without the payout (1000
     // shares) it would be −15.5 % and the −10 % stop would fire.
     const quiet = harness(
       [lossAlert(-0.1)],
@@ -373,7 +374,45 @@ describe('runTick with holding conditions (ADR 0020)', () => {
     )
     await runTick(h.deps)
     expect(h.deps.notify).toHaveBeenCalledOnce()
-    expect(h.deps.notify.mock.calls[0]![2]).toContain('持有報酬 −7.04%')
+    expect(h.deps.notify.mock.calls[0]![2]).toContain('持有報酬 −7.05%')
+  })
+
+  it('does not judge while the payouts are missing: they could only understate the return', async () => {
+    // Without the stock dividend the return reads −15.5 %; the −5 % stop must not fire on it.
+    const h = harness(
+      [lossAlert(-0.05)],
+      () => IN_SESSION,
+      at85,
+      [],
+      undefined,
+      undefined,
+      holdings,
+      {},
+    )
+    await runTick(h.deps)
+    expect(h.deps.fetchDividends).toHaveBeenCalledOnce()
+    expect(h.deps.notify).not.toHaveBeenCalled()
+  })
+
+  it("fetches payouts only for a group alert's members that are held", async () => {
+    const h = harness(
+      [
+        alert({
+          target: { kind: 'group', groupId: 'g' },
+          conditions: [{ metric: 'holding-return', op: 'lte', value: -0.5 }],
+        }),
+      ],
+      () => IN_SESSION,
+      () => ({ ...at85(), 'tse:2317': quote('tse:2317', 100) }),
+      [{ id: 'g', name: '持股', items: ['tse:2330', 'tse:2317'] }],
+      undefined,
+      undefined,
+      holdings,
+      dividends,
+    )
+    await runTick(h.deps)
+    expect(h.deps.loadHoldings).toHaveBeenCalledWith(['tse:2330', 'tse:2317'])
+    expect(h.deps.fetchDividends).toHaveBeenCalledWith(['tse:2330'])
   })
 
   it('fetches the payouts once a day, not every check', async () => {

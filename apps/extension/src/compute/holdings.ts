@@ -33,17 +33,19 @@ function formatShares(shares: number) {
 
 /**
  * Puts `trades` in place of `id`'s, after checking the history still holds: no sell of more than
- * was held (stock dividends count when `payouts` are given), and the sizes stay within sync's
- * limits. An empty list removes the holding.
+ * was held (stock dividends included, as of `context.today`), and the sizes stay within sync's
+ * limits. Without a context (an undo) the history is taken as it was. An empty list removes the
+ * holding.
  */
 function withTrades(
   state: HoldingsState,
   id: InstrumentId,
   trades: PositionTrade[],
-  payouts: readonly DividendPayout[] | undefined,
-  checkHistory = true,
+  context: TradeContext | null,
 ): HoldingsState {
-  const oversold = checkHistory ? replayPosition(trades, { payouts }).oversold : null
+  const oversold = context
+    ? replayPosition(trades, { payouts: context.payouts, today: context.today }).oversold
+    : null
   if (oversold) {
     throw new HoldingsError(
       `${oversold.date} 賣出 ${formatShares(oversold.selling)} 股，但當時只持有 ${formatShares(oversold.held)} 股`,
@@ -73,18 +75,23 @@ const tradesOf = (state: HoldingsState, id: InstrumentId) =>
 export interface TradeContext {
   /** `YYYY-MM-DD`, Taipei. */
   today: string
-  /** The company's payouts, so shares from stock dividends can be sold. */
-  payouts?: readonly DividendPayout[]
+  /**
+   * The company's payouts, so shares from stock dividends can be sold. Required: a screen that
+   * has not got them yet would refuse every change to a history selling such shares. Pass `[]`
+   * only when the company is known to have paid none.
+   */
+  payouts: readonly DividendPayout[]
 }
 
 export function addTrade(
   state: HoldingsState,
   id: InstrumentId,
   trade: PositionTrade,
-  { today, payouts }: TradeContext,
+  context: TradeContext,
 ): HoldingsState {
-  if (!canHold(id)) throw new HoldingsError('庫存只記台股的上市、上櫃證券')
-  return withTrades(state, id, insertByDate(tradesOf(state, id), checkTrade(trade, today)), payouts)
+  if (!canHold(id)) throw new HoldingsError('庫存只記台股的股票與 ETF')
+  const trades = insertByDate(tradesOf(state, id), checkTrade(trade, context.today))
+  return withTrades(state, id, trades, context)
 }
 
 /** Replaces the trade at `index`; a changed date moves it among the other trades. */
@@ -93,17 +100,17 @@ export function updateTrade(
   id: InstrumentId,
   index: number,
   trade: PositionTrade,
-  { today, payouts }: TradeContext,
+  context: TradeContext,
 ): HoldingsState {
   const trades = tradesOf(state, id)
   if (index < 0 || index >= trades.length) throw new HoldingsError('找不到這筆交易')
-  const checked = checkTrade(trade, today)
+  const checked = checkTrade(trade, context.today)
   const rest = trades.filter((_, i) => i !== index)
   const next =
     checked.date === trades[index]!.date
       ? trades.map((existing, i) => (i === index ? checked : existing))
       : insertByDate(rest, checked)
-  return withTrades(state, id, next, payouts)
+  return withTrades(state, id, next, context)
 }
 
 /** Removes the trade at `index`; removing the last one removes the holding. */
@@ -111,7 +118,7 @@ export function removeTrade(
   state: HoldingsState,
   id: InstrumentId,
   index: number,
-  payouts?: readonly DividendPayout[],
+  context: TradeContext,
 ): HoldingsState {
   const trades = tradesOf(state, id)
   if (index < 0 || index >= trades.length) throw new HoldingsError('找不到這筆交易')
@@ -119,7 +126,7 @@ export function removeTrade(
     state,
     id,
     trades.filter((_, i) => i !== index),
-    payouts,
+    context,
   )
 }
 
@@ -130,8 +137,12 @@ export function removeHolding(state: HoldingsState, id: InstrumentId): HoldingsS
 
 /**
  * Puts back a removed holding as it was (undo). Its history held when it was removed (stock
- * dividend shares included), so only the limits are checked again.
+ * dividend shares included), so only the limits are checked again. Refused once the instrument
+ * has trades again (recorded since, here or on another device): they would be overwritten.
  */
 export function restoreHolding(state: HoldingsState, holding: Holding): HoldingsState {
-  return withTrades(state, holding.id, [...holding.trades], undefined, false)
+  if (state.holdings.some((existing) => existing.id === holding.id)) {
+    throw new HoldingsError('這檔之後又有新的紀錄，無法復原')
+  }
+  return withTrades(state, holding.id, [...holding.trades], null)
 }

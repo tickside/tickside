@@ -41,18 +41,33 @@ export function commission(amount: number, shares: number, fees: FeeSchedule): n
   return Math.max(minimum, Math.floor(amount * COMMISSION_RATE * fees.discount + EPSILON))
 }
 
-/** What the transaction tax rate depends on. `null`: not a Taiwan security. */
+/**
+ * What the transaction tax rate depends on. `null`: a security these rules do not cover (ADR
+ * 0020「範圍」): indices, non-Taiwan ids, and the other Taiwan securities taxed as "other
+ * securities" at 0.1 % (ETNs 020xxx, REITs 01xxxT, TDRs 91xx, warrants), left out for now.
+ */
 export type TaxKind = 'stock' | 'etf' | 'bond-etf'
 
 /**
- * ETFs are the `00` codes (as `isEtf`); bond ETFs end in `B` (00679B). [Inference] The suffix is
- * how TWSE and TPEx name them; nothing in the code checks it against the issuer's prospectus.
+ * Stocks are four digits not starting `0` or `91` (TDRs), with an optional letter (preferred
+ * shares, 2881A); ETFs are the `00` codes (as `isEtf`); bond ETFs end in `B` (00679B). [Inference]
+ * These are how TWSE and TPEx assign codes; nothing checks them against each listing.
  */
 export function taxKind(id: InstrumentId): TaxKind | null {
   const { venue, code } = parseInstrumentId(id)
   if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) return null
-  if (!code.startsWith('00')) return 'stock'
-  return code.endsWith('B') ? 'bond-etf' : 'etf'
+  if (code.startsWith('00')) return code.endsWith('B') ? 'bond-etf' : 'etf'
+  return /^[1-9]\d{3}[A-Z]?$/.test(code) && !code.startsWith('91') ? 'stock' : null
+}
+
+/**
+ * The commission of selling `shares` at `price` in the orders it takes: board lots and the odd
+ * shares are separate orders (separate sessions), each with its own minimum.
+ */
+export function sellCommission(shares: number, price: number, fees: FeeSchedule): number {
+  const odd = shares % BOARD_LOT
+  const lots = shares - odd
+  return commission(lots * price, lots, fees) + commission(odd * price, odd, fees)
 }
 
 /** A rate that applies from `from` through `to` (inclusive, `YYYY-MM-DD`); open ends unbounded. */

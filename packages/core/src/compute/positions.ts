@@ -1,7 +1,12 @@
 import type { DividendPayout } from '../domain/fundamentals'
 import type { InstrumentId } from '../domain/instrument'
 import type { CashDividendMode, PositionTrade } from '../domain/position'
-import { BOARD_LOT, commission, transactionTax, type FeeSchedule } from '../domain/tw-trading-costs'
+import {
+  BOARD_LOT,
+  sellCommission,
+  transactionTax,
+  type FeeSchedule,
+} from '../domain/tw-trading-costs'
 
 /**
  * A position replayed from its trades and the company's dividends (ADR 0020「計算口徑」):
@@ -63,7 +68,10 @@ export interface PositionLedger {
   cost: number
   /** cost ÷ shares; `null` when flat. */
   averageCost: number | null
-  /** First buy of the current run (since the position was last flat); `null` when flat. */
+  /**
+   * First buy of the current run (since the position was last flat); `null` when flat. For an
+   * opening position this is the date it was entered with, so holding days count from then.
+   */
   openedOn: string | null
   sales: RealizedSale[]
   dividends: DividendReceipt[]
@@ -212,8 +220,9 @@ export interface PositionValue {
   /**
    * The change since the previous close of what the position is worth plus the cash its trades
    * today brought in or took out: carried shares move from the previous close, today's buys
-   * from their price, today's sells count what they fetched net of fees and tax. A dividend
-   * going ex today is not in it (the previous close is then the ex reference).
+   * from their price, today's sells count what they fetched net of fees and tax. An opening
+   * position counts as carried even when entered today. A dividend going ex today is not in it
+   * (the previous close is then the ex reference).
    */
   today: number
 }
@@ -231,13 +240,15 @@ export function valuePosition(
   fees: FeeSchedule,
 ): PositionValue {
   const marketValue = ledger.shares * quote.price
-  const sellFee = ledger.shares > 0 ? commission(marketValue, ledger.shares, fees) : 0
+  const sellFee = sellCommission(ledger.shares, quote.price, fees)
   const sellTax = transactionTax(id, marketValue, today)
   const unrealized = marketValue - sellFee - sellTax - ledger.cost
   let carried = ledger.shares
   let cashFlow = 0
   for (const trade of trades) {
-    if (trade.date !== today) continue
+    // An opening position entered today was held before today: it moves from the previous close
+    // like any carried shares (its price is a cost, not today's trade).
+    if (trade.date !== today || trade.opening) continue
     const amount = trade.shares * trade.price
     if (trade.side === 'buy') {
       carried -= trade.shares
@@ -266,7 +277,10 @@ export interface YearTotals {
   year: string
   /** Sum of the year's sales' gains. */
   realized: number
-  /** Cash dividends by pay date (ex date when the pay date is unknown), before deductions. */
+  /**
+   * Cash dividends taken as income, by pay date (ex date when the pay date is unknown), before
+   * deductions. The part that lowered the cost (`reduce-cost`) is not here: it is in the gains.
+   */
   dividends: number
   fees: number
   taxes: number
@@ -294,7 +308,10 @@ export function yearTotals(
   }
   for (const sale of ledger.sales) of(sale.date).realized += sale.gain
   for (const receipt of ledger.dividends) {
-    if (receipt.kind === 'cash') of(receipt.payDate ?? receipt.exDate).dividends += receipt.amount
+    // What lowered the cost shows in the gains instead, so only the rest counts as income here.
+    if (receipt.kind === 'cash') {
+      of(receipt.payDate ?? receipt.exDate).dividends += receipt.amount - receipt.reducedCost
+    }
   }
   return [...years.values()].toSorted((a, b) => b.year.localeCompare(a.year))
 }

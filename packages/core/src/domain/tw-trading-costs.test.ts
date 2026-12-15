@@ -36,6 +36,13 @@ describe('transaction tax', () => {
     expect(taxKind('tse:0050')).toBe('etf')
     expect(taxKind('tse:00981A')).toBe('etf')
     expect(taxKind('otc:00679B')).toBe('bond-etf')
+    expect(taxKind('tse:2881A')).toBe('stock') // preferred shares are stock
+    // Taxed as other securities (0.1 %), outside these rules: ETN, REIT, TDR, warrant.
+    expect(taxKind('tse:020020')).toBeNull()
+    expect(taxKind('tse:01001T')).toBeNull()
+    expect(taxKind('tse:9105')).toBeNull()
+    expect(taxKind('tse:910861')).toBeNull()
+    expect(taxKind('tse:030001')).toBeNull()
     expect(taxKind(TAIEX)).toBeNull()
     expect(taxKind('us:AAPL')).toBeNull()
     expect(taxKind('fut:WTX&')).toBeNull()

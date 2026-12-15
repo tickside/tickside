@@ -231,6 +231,34 @@ describe('valuePosition', () => {
     expect(value.today).toBe(1000 + 1255)
   })
 
+  it('counts an opening position entered today from the previous close, not from its cost', () => {
+    // Bought long ago at 500, brought in today: today is (1000 − 990) × 1000, not 500,000.
+    const trades: PositionTrade[] = [{ ...buy('2026-12-15', 1000, 500, 0), opening: true }]
+    const value = valuePosition(
+      'tse:2330',
+      replayPosition(trades),
+      trades,
+      { price: 1000, prevClose: 990 },
+      '2026-12-15',
+      DEFAULT_FEES,
+    )
+    expect(value.today).toBe(10_000)
+  })
+
+  it('estimates the sell fee as a board-lot order and an odd-lot order, each with its minimum', () => {
+    const ledger = replayPosition([buy('2026-12-01', 1010, 10, 20)])
+    const value = valuePosition(
+      'tse:2330',
+      ledger,
+      [],
+      { price: 10, prevClose: 10 },
+      '2026-12-15',
+      { discount: 1, minFee: 20, minFeeOddLot: 1 },
+    )
+    // 10,000 → 20 (14.25 under the minimum); 100 → 1 (0.14 under the odd-lot minimum).
+    expect(value.sellFee).toBe(21)
+  })
+
   it('has no return without a cost, and nothing to sell when flat', () => {
     const value = valuePosition(
       'tse:2330',
@@ -245,6 +273,18 @@ describe('valuePosition', () => {
 })
 
 describe('yearTotals', () => {
+  it('does not count a dividend that lowered the cost as income too', () => {
+    // 5 NT$ lowers the cost to 95,000; selling at 100 then gains the 5,000 — once.
+    const trades = [buy('2026-03-02', 1000, 100, 0), sell('2026-09-01', 1000, 100, 0, 0)]
+    const ledger = replayPosition(trades, {
+      payouts: [payout({ amount: 5, exDate: '2026-06-12', payDate: '2026-07-10' })],
+      cashDividends: 'reduce-cost',
+    })
+    expect(yearTotals(trades, ledger)).toEqual([
+      { year: '2026', realized: 5000, dividends: 0, fees: 0, taxes: 0 },
+    ])
+  })
+
   it('sums gains by sale date, dividends by pay date, and fees and taxes by trade date', () => {
     const trades = [
       buy('2025-11-03', 2000, 100, 285),

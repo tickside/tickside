@@ -25,6 +25,12 @@ export interface Backup {
   exportedAt: string
   /** Extension version that wrote it, for a bug report. */
   version: string
+  /**
+   * Written by versions that back up holdings (ADR 0020), with or without any: its holdings,
+   * none included, replace the current ones. A file without it predates holdings and leaves
+   * them alone.
+   */
+  holdings?: true
   items: Record<string, unknown>
 }
 
@@ -52,6 +58,7 @@ export async function exportBackup(version: string, now: Date = new Date()): Pro
     format: BACKUP_FORMAT,
     exportedAt: now.toISOString(),
     version,
+    holdings: true,
     items: userItems(await readKeys('sync', null)),
   }
 }
@@ -71,6 +78,7 @@ const envelopeSchema = z.object({
   format: z.number(),
   exportedAt: z.string(),
   version: z.string(),
+  holdings: z.optional(z.literal(true)),
   items: z.record(z.string(), z.unknown()),
 })
 // Every stored item is an object carrying its layout version.
@@ -110,14 +118,15 @@ export function parseBackup(text: string): Backup {
  * Replaces the settings, watchlists, alerts and holdings with the backup's: the backup's items are written
  * in one `set`, then the user items it does not have are removed. Written first so a refused
  * write (e.g. over the sync quota, which counts the current items too) leaves the current data
- * as it was. Holdings are replaced only when the backup has some. A refused removal leaves the backup's items merged with the current ones; restoring
+ * as it was. Holdings are replaced only by a file that backs them up (`holdings`). A refused
+ * removal leaves the backup's items merged with the current ones; restoring
  * again finishes it, so the error says so. Open pages and the background follow through their
  * storage listeners.
  */
 export async function restoreBackup(backup: Backup): Promise<void> {
-  // A backup without holdings (e.g. from before there were any) says nothing about them: the
-  // current ones stay rather than being wiped by an old file.
-  const keepHoldings = !Object.keys(backup.items).some(isHoldingsKey)
+  // A file from before holdings says nothing about them: the current ones stay rather than being
+  // wiped by an old file.
+  const keepHoldings = backup.holdings !== true
   const current = Object.keys(userItems(await readKeys('sync', null))).filter(
     (key) => !(keepHoldings && isHoldingsKey(key)),
   )

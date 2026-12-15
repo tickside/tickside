@@ -49,6 +49,8 @@ const holding = (id: 'tse:2330' | 'tse:2317'): HoldingsState['holdings'][number]
   trades: [{ date: '2026-03-02', side: 'buy', shares: 1000, price: 100, fee: 142, tax: 0 }],
 })
 
+const holdingIds = async () => (await loadHoldings()).holdings.map((h) => h.id).toSorted()
+
 beforeEach(() => fakeBrowser.reset())
 
 describe('backup', () => {
@@ -86,24 +88,37 @@ describe('backup', () => {
     expect((await loadAlerts()).map((a) => a.id)).toEqual(['a1', 'a2'])
   })
 
-  it('replaces holdings only when the file has some: an older file leaves them alone', async () => {
+  it('replaces holdings only from a file that backs them up, even an empty one', async () => {
     await seed()
-    const withoutHoldings = JSON.stringify(await exportBackup('0.2.0'))
     const empty = { settings: DEFAULT_HOLDINGS_SETTINGS, holdings: [] }
-    await saveHoldings({ ...empty, holdings: [holding('tse:2330')] }, empty)
-    const withHoldings = JSON.stringify(await exportBackup('0.3.0'))
+    // Written before holdings existed: no `holdings` mark.
+    const { holdings: _, ...older } = await exportBackup('0.2.0')
+    // Written now with no trades recorded (cleared, or only the fee settings changed).
+    const none = JSON.stringify(await exportBackup('0.3.0'))
     await saveHoldings(
-      { ...empty, holdings: [holding('tse:2330'), holding('tse:2317')] },
-      { ...empty, holdings: [holding('tse:2330')] },
+      { settings: { ...DEFAULT_HOLDINGS_SETTINGS, cashDividends: 'reduce-cost' }, holdings: [] },
+      empty,
     )
+    const settingsOnly = JSON.stringify(await exportBackup('0.3.0'))
+    await saveHoldings({ ...empty, holdings: [holding('tse:2330')] }, empty)
+    const one = JSON.stringify(await exportBackup('0.3.0'))
+    const two = { ...empty, holdings: [holding('tse:2330'), holding('tse:2317')] }
 
-    await roundTrip(withoutHoldings)
-    expect((await loadHoldings()).holdings.map((h) => h.id).toSorted()).toEqual([
-      'tse:2317',
-      'tse:2330',
-    ])
-    await roundTrip(withHoldings)
-    expect((await loadHoldings()).holdings.map((h) => h.id)).toEqual(['tse:2330'])
+    await saveHoldings(two, empty)
+    await roundTrip(JSON.stringify(older))
+    expect(await holdingIds()).toEqual(['tse:2317', 'tse:2330'])
+
+    await roundTrip(one)
+    expect(await holdingIds()).toEqual(['tse:2330'])
+
+    await saveHoldings(two, empty)
+    await roundTrip(none)
+    expect(await holdingIds()).toEqual([])
+
+    await saveHoldings(two, empty)
+    await roundTrip(settingsOnly)
+    expect(await holdingIds()).toEqual([])
+    expect((await loadHoldings()).settings.cashDividends).toBe('reduce-cost')
   })
 
   it('changes nothing when the write is refused (e.g. over the sync quota)', async () => {

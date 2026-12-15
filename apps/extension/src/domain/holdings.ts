@@ -1,6 +1,6 @@
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { CashDividendMode, PositionTrade } from '@tickside/core/domain/position'
-import { DEFAULT_FEES, type FeeSchedule } from '@tickside/core/domain/tw-trading-costs'
+import { DEFAULT_FEES, taxKind, type FeeSchedule } from '@tickside/core/domain/tw-trading-costs'
 
 /**
  * Holdings (ADR 0020): each position is its trades, one `chrome.storage.sync` item per
@@ -62,14 +62,18 @@ export function holdingBytes(holding: Holding): number {
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const isDate = (value: string) =>
-  DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
-
-/** Only Taiwan-listed securities (no indices); ADR 0020「範圍」. */
-export const canHold = (id: InstrumentId) => {
-  const venue = venueOf(id)
-  return (venue === 'tse' || venue === 'otc') && !isIndex(id)
+function isDate(value: string) {
+  if (!DATE.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  // 2026-13-01 is no date at all; 2026-02-30 is one, but another (March 2).
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
 }
+
+/**
+ * Taiwan stocks and ETFs only (ADR 0020「範圍」): the securities whose tax rules are known
+ * (`taxKind`). ETNs, REITs, TDRs and warrants are not recorded yet.
+ */
+export const canHold = (id: InstrumentId) => taxKind(id) !== null
 
 /** Checks one trade on its own; `today` is `YYYY-MM-DD`, Taipei. Returns it tidied. */
 export function checkTrade(trade: PositionTrade, today: string): PositionTrade {

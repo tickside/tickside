@@ -328,7 +328,7 @@ const metrics: MetricDef[] = [
 
 /**
  * The unrealized return of the position, net of the estimated selling costs: the figure the
- * holdings screen shows. Unknown without a price, when flat, and when the trades do not add up
+ * holdings screen shows. Unknown without a price or the payouts, when flat, and when the trades do not add up
  * (a sell of more than held, e.g. of stock-dividend shares before the payouts came): a closed
  * position must never look open.
  */
@@ -338,10 +338,12 @@ export function holdingReturn(
   quote: Quote,
   now: number,
 ): number | null {
-  if (!position || quote.price === null) return null
+  // Without the payouts a stock dividend's shares or a cost-lowering dividend would be missing,
+  // understating the return: a stop-loss must not fire on that.
+  if (!position || position.payouts === null || quote.price === null) return null
   const today = taipeiDate(new Date(now))
   const ledger = replayPosition(position.trades, {
-    payouts: position.payouts ?? [],
+    payouts: position.payouts,
     cashDividends: position.cashDividends,
     today,
   })

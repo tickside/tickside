@@ -89,10 +89,15 @@ export async function loadHoldingsOf(ids: readonly string[]): Promise<HoldingsSt
   return parseHoldings(await readKeys('sync', [SETTINGS_KEY, ...ids.map((id) => `${PREFIX}${id}`)]))
 }
 
-/** Writes the difference between `previous` (what storage holds) and `next` in one write. */
+/**
+ * Writes the difference between `previous` (what storage holds) and `next` in one write. Compared
+ * by content, not reference: after a reload (this page's own write comes back as a change) the
+ * stored copy is new objects with the same content, and rewriting every holding would put back
+ * another device's older version of one this page never touched.
+ */
 export async function saveHoldings(next: HoldingsState, previous: HoldingsState): Promise<void> {
   const writes: Record<string, unknown> = {}
-  if (next.settings !== previous.settings) {
+  if (JSON.stringify(next.settings) !== JSON.stringify(previous.settings)) {
     const { fees, cashDividends } = next.settings
     writes[SETTINGS_KEY] = {
       v: 1,
@@ -102,9 +107,13 @@ export async function saveHoldings(next: HoldingsState, previous: HoldingsState)
       cashDividends,
     }
   }
-  const before = new Map(previous.holdings.map((holding) => [holding.id, holding]))
+  const before = new Map(
+    previous.holdings.map((holding) => [holding.id, JSON.stringify(holding.trades)]),
+  )
   for (const holding of next.holdings) {
-    if (before.get(holding.id) !== holding) writes[holdingKey(holding.id)] = holdingRecord(holding)
+    if (before.get(holding.id) !== JSON.stringify(holding.trades)) {
+      writes[holdingKey(holding.id)] = holdingRecord(holding)
+    }
   }
   const kept = new Set(next.holdings.map((holding) => holding.id))
   const removed = previous.holdings.filter((holding) => !kept.has(holding.id))

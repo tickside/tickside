@@ -372,7 +372,10 @@ async function positionsFor(
     ),
   ]
   if (ids.length === 0) return undefined
-  const [holdings, history] = await Promise.all([deps.loadHoldings(ids), store.dividends(now)])
+  const holdings = await deps.loadHoldings(ids)
+  // Payouts only for what is actually held: a group alert's other members cost nothing.
+  const held = holdings.holdings.filter((h) => ids.includes(h.id)).map((h) => h.id)
+  const history = await store.dividends(held, now)
   const { fees, cashDividends } = holdings.settings
   return Object.fromEntries(
     ids.map((id) => {
@@ -422,12 +425,13 @@ function historyStore(deps: TickDeps, state: BackgroundState, needs: Needs) {
       )
       return this.update(result)
     },
-    /** Payouts for holding alerts, fetched once a day per instrument. */
-    async dividends(now: Date): Promise<AlertHistory> {
+    /**
+     * Payouts for holding alerts, fetched once a day per instrument held; entries of others are
+     * dropped.
+     */
+    async dividends(held: readonly InstrumentId[], now: Date): Promise<AlertHistory> {
       if (needs.dividends.length === 0) return EMPTY_ALERT_HISTORY
-      return this.update(
-        await refreshDividends(await load(), needs.dividends, now, deps.fetchDividends),
-      )
+      return this.update(await refreshDividends(await load(), held, now, deps.fetchDividends))
     },
     has: () => !none && (current ? hasHistory(current) : state.history),
     async finish() {

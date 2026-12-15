@@ -19,7 +19,6 @@ import {
   onHoldingsChanged,
   saveHoldings,
 } from '@/platform/user-data/holdings-storage'
-import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { PositionTrade } from '@tickside/core/domain/position'
 
@@ -54,8 +53,8 @@ export function createHoldingsStore() {
     updateTrade(id: InstrumentId, index: number, trade: PositionTrade, context: TradeContext) {
       update((current) => updateTrade(current, id, index, trade, context))
     },
-    removeTrade(id: InstrumentId, index: number, payouts?: readonly DividendPayout[]) {
-      update((current) => removeTrade(current, id, index, payouts))
+    removeTrade(id: InstrumentId, index: number, context: TradeContext) {
+      update((current) => removeTrade(current, id, index, context))
     },
     /** Removes a holding; returns it for an undo (`restore`), `undefined` when there was none. */
     removeHolding(id: InstrumentId): Holding | undefined {
