@@ -53,6 +53,8 @@ function parseGroups(stored: Record<string, unknown>): WatchlistGroup[] | null {
   })
 }
 
+const content = (group: WatchlistGroup) => JSON.stringify([group.name, group.items])
+
 /**
  * Persists the difference between `previous` (what storage holds) and `next` in one write: changed
  * groups, the order if it changed, and removal of deleted groups.
@@ -61,11 +63,15 @@ export async function saveWatchlist(
   next: readonly WatchlistGroup[],
   previous: readonly WatchlistGroup[],
 ): Promise<void> {
-  const before = new Map(previous.map((group) => [group.id, group]))
+  // By content, not reference: after a reload (this page's own write comes back as a change) the
+  // stored copy is new objects, and rewriting every group would put back another device's older
+  // version of a group this page never touched.
+  const before = new Map(previous.map((group) => [group.id, content(group)]))
   const writes: Record<string, unknown> = {}
   for (const group of next) {
-    const old = before.get(group.id)
-    if (old !== group) writes[groupKey(group.id)] = { v: 1, name: group.name, items: group.items }
+    if (before.get(group.id) !== content(group)) {
+      writes[groupKey(group.id)] = { v: 1, name: group.name, items: group.items }
+    }
   }
   const order = next.map((group) => group.id)
   if (order.join('\n') !== previous.map((group) => group.id).join('\n')) {

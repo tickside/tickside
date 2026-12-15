@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { DEFAULT_GROUPS } from '@/domain/watchlist'
@@ -28,6 +28,27 @@ describe('first run', () => {
 })
 
 describe('mutations', () => {
+  it('writes only the changed group, also after its own write came back as a change', async () => {
+    const store = createWatchlistStore()
+    await store.ready
+    const second = store.createGroup('美股')
+    await store.flush()
+    await settle()
+    const set = vi.spyOn(fakeBrowser.storage.sync, 'set')
+
+    store.add('us:AAPL', second)
+    await store.flush()
+    await settle() // reloaded from this page's own write
+    store.add('us:MSFT', second)
+    await store.flush()
+
+    // Rewriting the default group would put this page's copy over another device's newer one.
+    expect(set.mock.calls.map(([items]) => Object.keys(items))).toEqual([
+      [`watchlist.group.${second}`],
+      [`watchlist.group.${second}`],
+    ])
+  })
+
   it('updates memory immediately and writes only the changed group on flush', async () => {
     const store = createWatchlistStore()
     await store.ready
