@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "跨市場看盤瀏覽器側邊欄（台股、台指期、美股）、MCP server 與共用市場資料核心",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @tickside/extension dev",

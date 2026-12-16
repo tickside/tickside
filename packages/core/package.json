@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "台股、台指期、美股的免費公開資料來源與客觀計算（ADR 0012）",
+  "license": "MIT",
   "type": "module",
   "exports": {
     "./domain/*": "./src/domain/*.ts",
