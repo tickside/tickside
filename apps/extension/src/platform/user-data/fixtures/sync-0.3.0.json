@@ -1,0 +1,89 @@
+{
+  "watchlist.index": { "v": 1, "order": ["default", "e5f6a7b8"] },
+  "watchlist.group.default": {
+    "v": 1,
+    "name": "自選",
+    "items": ["tse:2330", "otc:6488", "fut:WTX&", "us:NVDA"]
+  },
+  "watchlist.group.e5f6a7b8": { "v": 1, "name": "ETF", "items": ["tse:0050", "otc:00679B"] },
+  "settings": {
+    "v": 1,
+    "theme": "dark",
+    "trend": "red-up",
+    "watchlistView": "custom",
+    "watchlistColumns": ["price", "change", "volume"],
+    "chartOverlays": ["ma5", "ma20"],
+    "chartPanes": [
+      { "id": "volume", "weight": 1 },
+      { "id": "kd", "weight": 1.5 }
+    ],
+    "chartMainWeight": 3,
+    "pinned": ["tse:t00", "fut:WTX&"]
+  },
+  "alert.f00d0001": {
+    "v": 2,
+    "id": "f00d0001",
+    "target": { "kind": "instruments", "ids": ["tse:2330", "us:NVDA"] },
+    "conditions": [{ "metric": "price", "op": "gte", "value": 1100 }],
+    "repeat": "once",
+    "cooldownMinutes": 30,
+    "extendedHours": true,
+    "enabled": true,
+    "muted": [],
+    "fired": { "tse:2330": 1765850000000 },
+    "createdAt": 1765800000000
+  },
+  "alert.f00d0002": {
+    "v": 2,
+    "id": "f00d0002",
+    "target": { "kind": "group", "groupId": "default" },
+    "conditions": [
+      { "metric": "move", "op": "gte", "value": 0.01, "params": { "minutes": 5 } },
+      { "metric": "new-high", "op": "true" }
+    ],
+    "repeat": "rearm",
+    "cooldownMinutes": 60,
+    "enabled": false,
+    "muted": ["otc:6488"],
+    "fired": {},
+    "createdAt": 1765800100000
+  },
+  "holdings": {
+    "v": 1,
+    "feeDiscount": 0.28,
+    "minFee": 20,
+    "minFeeOddLot": 1,
+    "cashDividends": "income"
+  },
+  "holding.tse:2330": {
+    "v": 1,
+    "trades": [
+      {
+        "date": "2026-03-02",
+        "side": "buy",
+        "shares": 1000,
+        "price": 580.5,
+        "fee": 827,
+        "tax": 0,
+        "opening": true,
+        "note": "期初"
+      },
+      {
+        "date": "2026-06-10",
+        "side": "sell",
+        "shares": 500,
+        "price": 1000,
+        "fee": 200,
+        "tax": 1500,
+        "dayTrade": true
+      }
+    ]
+  },
+  "holding.tse:2317": {
+    "v": 1,
+    "trades": [
+      { "date": "2026-01-05", "side": "buy", "shares": 2000, "price": 150, "fee": 120, "tax": 0 },
+      { "date": "2026-04-01", "side": "adjust", "ratio": 0.85, "cashPerShare": 1.5 }
+    ]
+  }
+}

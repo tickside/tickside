@@ -5,7 +5,7 @@
 ## 目前狀態與下一步
 
 - **最新試用版**：0.3.0（2026-12-15，打包與安裝見 [distribution.md](distribution.md)）。
-- **上架準備**：名稱定為「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16），商店文案、README 與產品內說明已改為寫給使用者看（[store-listing.md](store-listing.md)）。
+- **上架準備**：名稱定為「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16），商店文案、README 與產品內說明已改為寫給使用者看（[store-listing.md](store-listing.md)）。使用者資料的相容承諾與防護已完成（[ADR 0021](decisions/0021-user-data-compatibility.md)），可以 1.0.0 公開；上架步驟（第一次上傳不帶 `key`、試用者匯出匯入）見 store-listing.md。
 - **下一步主線**：回到 [market-wide-frontier.md](research/market-wide-frontier.md) §5.3 第 3 項 **全市場收盤資料**（上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求）。
   - 動手前先寫儲存架構 ADR（`chrome.storage.local` 目前僅用 ~0.61 MB／10 MB，但 240 日全市場收盤達 3–13 MB，提議改放 IndexedDB）。
   - 使用者回饋（2026-12-15）：目前的單日站上均線家數單純只是一個數字、幾乎沒用，等全市場收盤資料補齊完整歷史後再做更有用的廣度分析。

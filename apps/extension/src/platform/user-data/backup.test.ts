@@ -28,7 +28,7 @@ const groups = [
 ]
 
 async function seed() {
-  await saveSettings({ ...DEFAULT_SETTINGS, theme: 'dark', pinned: ['tse:t00'] })
+  await saveSettings({ ...DEFAULT_SETTINGS, theme: 'dark', pinned: ['tse:t00'] }, DEFAULT_SETTINGS)
   await saveWatchlist(groups, [])
   await saveAlerts(
     [

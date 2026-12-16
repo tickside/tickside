@@ -21,8 +21,8 @@
 |---|---|---|
 | sync | `watchlist.index` | `{ v: 1, order: string[] }`：群組顯示順序 |
 | sync | `watchlist.group.<id>` | `{ v: 1, name, items: InstrumentId[] }`：**一個群組一個 item** |
-| sync | `settings` | `{ v: 1, theme, trend, watchlistView, watchlistColumns, chartOverlays, chartPane }`：檢視模式、自訂欄位與圖表指標跨電腦同步 |
-| sync | `alert.<id>` | `{ v: 2, ...Alert }`：一個提醒一個 item，最多 100 個（[ADR 0011](0011-alerts-v2.md)；v1 的 `alerts` 會自動轉換） |
+| sync | `settings` | `{ v: 1, theme, trend, watchlistView, watchlistColumns, chartOverlays, chartPanes, chartMainWeight, pinned }`：檢視模式、自訂欄位、圖表指標與置頂區跨電腦同步 |
+| sync | `alert.<id>` | `{ v: 2, ...Alert }`：一個提醒一個 item，最多 100 個（[ADR 0011](0011-alerts-v2.md)） |
 | sync | `holdings`、`holding.<InstrumentId>` | 庫存的設定，與一檔一個 item 的交易紀錄（[ADR 0020](0020-holdings.md)） |
 | local | `background` | `{ v: 1, samples, held, holidays, badge }`：背景的暫存狀態（提醒用的近期樣本與成立狀態、休市日快取、最後的 badge） |
 | local | `alerts.log` | `{ v: 1, entries }`：提醒的觸發紀錄，只有背景寫入（ADR 0011） |
@@ -32,7 +32,8 @@
 | local | （之後）集保等參考資料 | 可以很大，不同步 |
 
 - **上限**：每群組最多 200 檔（約 2.4 KB，遠低於 8 KB）、最多 20 個群組、群組名稱最多 12 字。限制寫在 `domain/watchlist.ts`。
-- **每筆資料都帶版本號 `v`**，讀取時用 zod 驗證。無法解析的群組會被略過，不會讓整個清單失敗；欄位可選，新版本寫入的資料舊版也讀得懂。
+- **每筆資料都帶版本號 `v`**，讀取時用 zod 驗證。無法解析的群組會被略過，不會讓整個清單失敗。
+- 新舊版本同時讀寫同一份同步資料時的規則（保留不認得的欄位、不覆寫較新版本、自選順序的重建），見 [ADR 0021](0021-user-data-compatibility.md)。
 - **只寫差異**：只寫有變動的群組；順序有變才寫 index；刪除的群組才移除。一次 `set` 只算一次寫入。
 - 之後的持股、提醒、筆記沿用同樣模式：
   - 持股與提醒放 sync，一個群組或一類一個 item。

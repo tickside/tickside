@@ -39,6 +39,12 @@
 - 規格（[已查證 2026-12-16](https://developer.chrome.com/docs/webstore/images)）：截圖 1280×800 或 640×400，至少 1 張、最多 5 張；小型宣傳圖 440×280；商店圖示 128×128（即 `public/icon/128.png`）。大型宣傳圖 1400×560 選填。官方文件對小型宣傳圖是否必填說法不一，以後台為準。
 - `pnpm store-images` 把 `docs/assets/` 的 README 截圖排成 `docs/assets/store/screenshot-*.png` 與 `promo-small.png`。每張圖的標題與說明寫在 `apps/extension/scripts/store-images.mjs`；換掉 `docs/assets/` 的截圖後重跑即可。
 
+## 上架步驟
+
+- **第一次上傳不能帶 `key`。** manifest 帶著 `key` 建立新項目會被拒絕，商店會另外配一個 ID（[Chromium Extensions 討論](https://groups.google.com/a/chromium.org/g/chromium-extensions/c/x_NBS6_-NKs)；[manifest `key` 文件](https://developer.chrome.com/docs/extensions/reference/manifest/key)）。上傳用的 zip 要先拿掉 `wxt.config.ts` 的 `key`。
+- **上架後把 `key` 換成商店的公鑰**（後台 Package 分頁），開發版才會和商店版同一個 ID。之後的更新是否可以帶著 `key` 上傳，說法不一，第一次更新時確認。
+- **試用者的資料要手動搬。** 同步資料依擴充功能 ID 分開存，試用版（`jklldbnjjfhjepicopcghnpogejpdikc`）的資料不會出現在商店版：先在試用版匯出備份，裝好商店版後匯入，再移除試用版。
+
 ## 權限用途說明（供商店審核表單填寫）
 
 ### Single Purpose（單一用途）

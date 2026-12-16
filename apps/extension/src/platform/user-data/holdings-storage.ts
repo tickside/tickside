@@ -11,7 +11,8 @@ import {
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import type { PositionRecord } from '@tickside/core/domain/position'
 
-import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
+import { onKeysChanged, readKeys, removeKeys } from '../storage'
+import { readFields, writeChangedFields, writeKeepingUnknown } from './compat'
 
 /**
  * Layout in `chrome.storage.sync` (ADR 0020):
@@ -35,7 +36,9 @@ const settingsSchema = z.object({
   cashDividends: z.enum(['income', 'reduce-cost']),
 })
 
-const tradeSchema = z.object({
+// Strict, like the adjustments: a record with a field this version does not know (a newer one's)
+// makes the holding unreadable, so it is never rewritten without that field (ADR 0021).
+const tradeSchema = z.strictObject({
   date: z.string(),
   side: z.enum(['buy', 'sell']),
   shares: z.number(),
@@ -48,7 +51,7 @@ const tradeSchema = z.object({
 })
 // Splits and capital reductions (ADR 0020「分割與減資」). A version without them skips a holding
 // that has one as unreadable (never rewriting it), rather than read half its history.
-const adjustmentSchema = z.object({
+const adjustmentSchema = z.strictObject({
   date: z.string(),
   side: z.literal('adjust'),
   ratio: z.number().check(z.positive()),
@@ -60,10 +63,25 @@ const holdingSchema = z.object({
   trades: z.array(z.union([tradeSchema, adjustmentSchema])),
 })
 
+/** The settings as stored: flat, so each field is read and written on its own (ADR 0021). */
+const storedSettings = ({ fees, cashDividends }: HoldingsSettings) => ({
+  feeDiscount: fees.discount,
+  minFee: fees.minFee,
+  minFeeOddLot: fees.minFeeOddLot,
+  cashDividends,
+})
+
+/** Field by field: one this version cannot read shows its default and stays in storage. */
 function parseSettings(value: unknown): HoldingsSettings {
-  const parsed = settingsSchema.safeParse(value)
-  if (!parsed.success) return DEFAULT_HOLDINGS_SETTINGS
-  const { feeDiscount, minFee, minFeeOddLot, cashDividends } = parsed.data
+  const read: Partial<ReturnType<typeof storedSettings>> = readFields(
+    value,
+    1,
+    settingsSchema.shape,
+  )
+  const { feeDiscount, minFee, minFeeOddLot, cashDividends } = {
+    ...storedSettings(DEFAULT_HOLDINGS_SETTINGS),
+    ...read,
+  }
   return { fees: { discount: feeDiscount, minFee, minFeeOddLot }, cashDividends }
 }
 
@@ -121,17 +139,7 @@ export async function loadHoldingsOf(ids: readonly string[]): Promise<HoldingsSt
  * another device's older version of one this page never touched.
  */
 export async function saveHoldings(next: HoldingsState, previous: HoldingsState): Promise<void> {
-  const writes: Record<string, unknown> = {}
-  if (JSON.stringify(next.settings) !== JSON.stringify(previous.settings)) {
-    const { fees, cashDividends } = next.settings
-    writes[SETTINGS_KEY] = {
-      v: 1,
-      feeDiscount: fees.discount,
-      minFee: fees.minFee,
-      minFeeOddLot: fees.minFeeOddLot,
-      cashDividends,
-    }
-  }
+  const writes: Record<string, { v: number } & Record<string, unknown>> = {}
   const before = new Map(
     previous.holdings.map((holding) => [holding.id, JSON.stringify(holding.trades)]),
   )
@@ -142,7 +150,13 @@ export async function saveHoldings(next: HoldingsState, previous: HoldingsState)
   }
   const kept = new Set(next.holdings.map((holding) => holding.id))
   const removed = previous.holdings.filter((holding) => !kept.has(holding.id))
-  await writeKeys('sync', writes)
+  await writeKeepingUnknown(writes, () => Object.keys(holdingSchema.shape))
+  await writeChangedFields(
+    SETTINGS_KEY,
+    1,
+    storedSettings(next.settings),
+    storedSettings(previous.settings),
+  )
   await removeKeys(
     'sync',
     removed.map((holding) => holdingKey(holding.id)),

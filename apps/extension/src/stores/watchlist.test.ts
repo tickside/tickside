@@ -7,6 +7,8 @@ import { createWatchlistStore } from './watchlist'
 
 /** Lets storage change events (dispatched asynchronously by the fake) reach listeners. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+/** The seeded group's id: random, so it never lands on another computer's group (ADR 0021). */
+const seededId = (store: ReturnType<typeof createWatchlistStore>) => store.groups.value![0]!.id
 
 beforeEach(() => {
   fakeBrowser.reset()
@@ -17,10 +19,12 @@ describe('first run', () => {
     const store = createWatchlistStore()
     await store.ready
     expect(store.groups.value?.map((g) => g.name)).toEqual(DEFAULT_GROUPS.map((g) => g.name))
-    expect(store.activeGroup.value?.id).toBe('default')
+    const id = seededId(store)
+    expect(id).not.toBe('default')
+    expect(store.activeGroup.value?.id).toBe(id)
     const stored = await fakeBrowser.storage.sync.get(null)
-    expect(stored['watchlist.index']).toEqual({ v: 1, order: ['default'] })
-    expect(stored['watchlist.group.default']).toMatchObject({
+    expect(stored['watchlist.index']).toEqual({ v: 1, order: [id] })
+    expect(stored[`watchlist.group.${id}`]).toMatchObject({
       v: 1,
       items: DEFAULT_GROUPS[0]!.items,
     })
@@ -58,7 +62,7 @@ describe('mutations', () => {
     await store.flush()
 
     const stored = await fakeBrowser.storage.sync.get(null)
-    expect(stored['watchlist.index']).toEqual({ v: 1, order: ['default', second] })
+    expect(stored['watchlist.index']).toEqual({ v: 1, order: [seededId(store), second] })
     expect(stored[`watchlist.group.${second}`]).toEqual({ v: 1, name: '美股', items: ['us:AAPL'] })
     expect((await fakeBrowser.storage.local.get('ui')).ui).toMatchObject({
       v: 1,
@@ -71,11 +75,11 @@ describe('mutations', () => {
     const store = createWatchlistStore()
     await store.ready
     const second = store.createGroup('半導體')
-    store.setActiveGroup('default')
+    store.setActiveGroup(seededId(store))
     store.transfer('tse:2454', second, { move: true })
     await store.flush()
     const stored = await fakeBrowser.storage.sync.get(null)
-    expect(stored['watchlist.group.default']).toMatchObject({
+    expect(stored[`watchlist.group.${seededId(store)}`]).toMatchObject({
       items: DEFAULT_GROUPS[0]!.items.filter((id) => id !== 'tse:2454'),
     })
     expect(stored[`watchlist.group.${second}`]).toMatchObject({ items: ['tse:2454'] })
@@ -89,10 +93,10 @@ describe('mutations', () => {
     store.deleteGroup(second)
     await store.flush()
     expect(Object.keys(await fakeBrowser.storage.sync.get(null)).toSorted()).toEqual([
-      'watchlist.group.default',
+      `watchlist.group.${seededId(store)}`,
       'watchlist.index',
     ])
-    expect(() => store.deleteGroup('default')).toThrow('至少要保留一個群組')
+    expect(() => store.deleteGroup(seededId(store))).toThrow('至少要保留一個群組')
   })
 
   it('reloads with the same data in a fresh page', async () => {
@@ -112,7 +116,7 @@ describe('changes from other pages or devices', () => {
     const store = createWatchlistStore()
     await store.ready
     await fakeBrowser.storage.sync.set({
-      'watchlist.group.default': { v: 1, name: '自選', items: ['otc:6488'] },
+      [`watchlist.group.${seededId(store)}`]: { v: 1, name: '自選', items: ['otc:6488'] },
     })
     await settle()
     await settle()
@@ -124,7 +128,7 @@ describe('changes from other pages or devices', () => {
     await store.ready
     store.add('us:AAPL') // pending, not yet flushed
     await fakeBrowser.storage.sync.set({
-      'watchlist.group.default': { v: 1, name: '自選', items: ['otc:6488'] },
+      [`watchlist.group.${seededId(store)}`]: { v: 1, name: '自選', items: ['otc:6488'] },
     })
     await settle()
     expect(store.activeGroup.value?.items).toContain('us:AAPL')

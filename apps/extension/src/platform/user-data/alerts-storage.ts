@@ -3,7 +3,8 @@ import { z } from 'zod/mini'
 import type { Alert, AlertTarget } from '@/domain/alerts'
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 
-import { onKeysChanged, readKeys, removeKeys, writeKeys } from '../storage'
+import { onKeysChanged, readKeys, removeKeys } from '../storage'
+import { writeKeepingUnknown } from './compat'
 
 /**
  * Layout in `chrome.storage.sync` (docs/plans/alerts-v2.md, ADR 0007's one-item-per-thing rule):
@@ -22,7 +23,9 @@ export const isAlertKey = (key: string) => key.startsWith(PREFIX)
 
 const instrumentIds = z.array(z.string())
 
-const conditionSchema = z.object({
+// Nested objects are strict: an alert with a field this version does not know inside them (a newer
+// version's) is skipped as unreadable and never rewritten, rather than rewritten without it (ADR 0021).
+const conditionSchema = z.strictObject({
   metric: z.string(),
   op: z.enum(['gte', 'lte', 'true']),
   value: z.optional(z.number()),
@@ -30,8 +33,8 @@ const conditionSchema = z.object({
 })
 
 const targetSchema = z.union([
-  z.object({ kind: z.literal('instruments'), ids: instrumentIds }),
-  z.object({ kind: z.literal('group'), groupId: z.string() }),
+  z.strictObject({ kind: z.literal('instruments'), ids: instrumentIds }),
+  z.strictObject({ kind: z.literal('group'), groupId: z.string() }),
 ])
 
 const alertSchema = z.object({
@@ -67,8 +70,9 @@ function parseAlert(value: unknown): Alert | null {
 const record = (alert: Alert) => ({ v: 2, ...alert })
 
 /**
- * Reads every alert, oldest first. Unreadable items are skipped. Fields this version does not know
- * (from a newer one) are dropped, and lost if this version writes the alert back.
+ * Reads every alert, oldest first. Unreadable items are skipped, and stay in storage untouched.
+ * Top-level fields this version does not know (from a newer one) are kept when it writes the alert
+ * back (ADR 0021).
  */
 export async function loadAlerts(): Promise<Alert[]> {
   const stored = await readKeys('sync', null)
@@ -88,14 +92,14 @@ export async function saveAlerts(
   previous: readonly Alert[],
 ): Promise<void> {
   const before = new Map(previous.map((alert) => [alert.id, alert]))
-  const writes: Record<string, unknown> = {}
+  const writes: Record<string, { v: number } & Record<string, unknown>> = {}
   for (const alert of next) {
     const old = before.get(alert.id)
     if (!old || JSON.stringify(old) !== JSON.stringify(alert))
       writes[keyOf(alert.id)] = record(alert)
   }
   const kept = new Set(next.map((alert) => alert.id))
-  await writeKeys('sync', writes)
+  await writeKeepingUnknown(writes, () => Object.keys(alertSchema.shape))
   await removeKeys(
     'sync',
     previous.filter((alert) => !kept.has(alert.id)).map((alert) => keyOf(alert.id)),

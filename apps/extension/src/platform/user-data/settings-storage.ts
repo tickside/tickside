@@ -1,6 +1,7 @@
 import { z } from 'zod/mini'
 
-import { onKeysChanged, readKeys, writeKeys } from '../storage'
+import { onKeysChanged, readKeys } from '../storage'
+import { readFields, writeChangedFields } from './compat'
 
 /** User preferences that follow the account (`chrome.storage.sync`, key `settings`). */
 export interface Settings {
@@ -44,7 +45,9 @@ const KEY = 'settings'
 /** Whether a sync key holds the settings (for the backup). */
 export const isSettingsKey = (key: string) => key === KEY
 
-// Fields are individually optional so a value written by a newer version still loads.
+// Read field by field (ADR 0021): a field this version cannot read, such as an enum value or a
+// nested field a newer version added, shows its default and stays in storage. Nested objects are
+// strict so such a field makes its own field unreadable rather than being dropped.
 const settingsSchema = z.object({
   v: z.literal(1),
   theme: z.optional(z.enum(['system', 'light', 'dark'])),
@@ -53,29 +56,24 @@ const settingsSchema = z.object({
   watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
   chartOverlays: z.optional(z.nullable(z.array(z.string()))),
   chartPanes: z.optional(
-    z.nullable(z.array(z.object({ id: z.string(), weight: z.number().check(z.positive()) }))),
+    z.nullable(z.array(z.strictObject({ id: z.string(), weight: z.number().check(z.positive()) }))),
   ),
   chartMainWeight: z.optional(z.nullable(z.number().check(z.positive()))),
   pinned: z.optional(z.nullable(z.array(z.string()))),
 })
 
 export async function loadSettings(): Promise<Settings> {
-  const parsed = settingsSchema.safeParse((await readKeys('sync', [KEY]))[KEY])
-  if (!parsed.success) return { ...DEFAULT_SETTINGS }
-  return {
-    theme: parsed.data.theme ?? DEFAULT_SETTINGS.theme,
-    trend: parsed.data.trend ?? DEFAULT_SETTINGS.trend,
-    watchlistView: parsed.data.watchlistView ?? null,
-    watchlistColumns: parsed.data.watchlistColumns ?? null,
-    chartOverlays: parsed.data.chartOverlays ?? null,
-    chartPanes: parsed.data.chartPanes ?? null,
-    chartMainWeight: parsed.data.chartMainWeight ?? null,
-    pinned: parsed.data.pinned ?? null,
-  }
+  const fields: Partial<Settings> = readFields(
+    (await readKeys('sync', [KEY]))[KEY],
+    1,
+    settingsSchema.shape,
+  )
+  return { ...DEFAULT_SETTINGS, ...fields }
 }
 
-export async function saveSettings(settings: Settings): Promise<void> {
-  await writeKeys('sync', { [KEY]: { v: 1, ...settings } })
+/** Writes only the fields that changed from `previous`, onto what storage holds (ADR 0021). */
+export async function saveSettings(next: Settings, previous: Settings): Promise<void> {
+  await writeChangedFields(KEY, 1, { ...next }, { ...previous })
 }
 
 export function onSettingsChanged(listener: () => void): () => void {
