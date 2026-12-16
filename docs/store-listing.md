@@ -39,10 +39,6 @@
 - 規格（[已查證 2026-12-16](https://developer.chrome.com/docs/webstore/images)）：截圖 1280×800 或 640×400，至少 1 張、最多 5 張；小型宣傳圖 440×280；商店圖示 128×128（即 `public/icon/128.png`）。大型宣傳圖 1400×560 選填。官方文件對小型宣傳圖是否必填說法不一，以後台為準。
 - `pnpm store-images` 把 `docs/assets/` 的 README 截圖排成 `docs/assets/store/screenshot-*.png` 與 `promo-small.png`。每張圖的標題與說明寫在 `apps/extension/scripts/store-images.mjs`；換掉 `docs/assets/` 的截圖後重跑即可。
 
-## 開放問題：上架與開源前尚未備妥
-
-- **git 歷史裡的競品筆記**：競品拆解筆記已從目前版本移除（功能併入 feature-gaps.md），但仍留在 git 歷史中。公開 repo 前要決定：改寫歷史，或以不含歷史的新 repo 公開。
-
 ## 權限用途說明（供商店審核表單填寫）
 
 ### Single Purpose（單一用途）

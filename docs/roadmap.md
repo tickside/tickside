@@ -79,7 +79,6 @@
 | 事項 | 類型 | 所在文件 |
 |---|---|---|
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
-| 公開前如何處理 git 歷史 | 產品決策 | [store-listing.md](store-listing.md) |
 | 全市場收盤資料改放 IndexedDB（待寫 ADR） | 技術 | [market-wide-frontier.md](research/market-wide-frontier.md) |
 | 債券 ETF 證交稅停徵延長是否三讀 | 外部規則（未驗證） | [ADR 0020](decisions/0020-holdings.md) |
 | `USDTWD=X`、`ES=F` 所屬 venue | 技術 | [data-sources.md](research/data-sources.md) §8.1.1 |
