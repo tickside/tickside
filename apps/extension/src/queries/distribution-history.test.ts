@@ -68,10 +68,17 @@ function serial<T>(signal: AbortSignal | undefined, task: () => T): Promise<T> {
 vi.mock('@tickside/core/data/sources/tdcc/query', () => ({
   createTdccQuerySession: () => ({
     dates: async () => LISTED,
-    query: (code: string, date: string, signal?: AbortSignal) =>
+    // Each reset is a new session.
+    query: (
+      code: string,
+      date: string,
+      signal?: AbortSignal,
+      onAnswered?: (generation: number) => void,
+    ) =>
       serial(signal, () => {
         tdcc.answered.push(mondayOf(date))
         tdcc.onAsk(code, date)
+        onAnswered?.(tdcc.resets)
         const alive = tdcc.lives-- > 0
         // 7000 is another code, with nothing at TDCC.
         return alive && code !== '7000' && tdcc.dates.has(date) ? distribution(date) : null
@@ -157,6 +164,31 @@ describe('useDistributionHistory at the end of TDCC’s range', () => {
       '2026-10-23',
     ])
     expect(view().rows.every((r) => r.state === 'ready')).toBe(true)
+  })
+
+  it('asks the empty weeks again when another session answers the known week', async () => {
+    for (const date of ['2026-11-06', '2026-10-30', '2026-10-23']) tdcc.dates.add(date)
+    // Dead after the three found weeks, so 11/2 and 10/26 come back empty; then, before the end
+    // is checked, the side panel takes TDCC over and the popup starts a new session (alive).
+    tdcc.lives = 3
+    let emptyAnswers = 0
+    tdcc.onAsk = () => {
+      if (tdcc.resets === 0 && tdcc.lives <= 0 && ++emptyAnswers > 10) {
+        tdcc.resets++
+        tdcc.lives = Infinity
+      }
+    }
+    const view = await load(6)
+    // The new session answering 11/13 says nothing about the dead one's empty weeks.
+    expect(view().atStart).toBe(false)
+    expect(view().rows.map((r) => r.date)).toEqual([
+      '2026-11-27',
+      '2026-11-20',
+      '2026-11-13',
+      '2026-11-06',
+      '2026-10-30',
+      '2026-10-23',
+    ])
   })
 })
 

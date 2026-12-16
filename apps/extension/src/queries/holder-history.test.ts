@@ -242,7 +242,12 @@ describe('distributionWeekOptions', () => {
   it('asks TDCC for the listed day once and keeps the answer for the next visit', async () => {
     tdcc.answer.mockResolvedValue(week('2026-11-27'))
     expect((await run())?.date).toBe('2026-11-27')
-    expect(tdcc.answer).toHaveBeenCalledWith('2330', '2026-11-27', expect.anything())
+    expect(tdcc.answer).toHaveBeenCalledWith(
+      '2330',
+      '2026-11-27',
+      expect.anything(),
+      expect.any(Function),
+    )
     await flushWeeks()
     resetWeeks()
     expect((await run())?.date).toBe('2026-11-27')

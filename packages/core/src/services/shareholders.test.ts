@@ -28,8 +28,10 @@ function fakeSession(listed: string[], has: string[], { expiredUntilReset = fals
   let resets = 0
   const session: TdccQuerySession = {
     dates: () => Promise.resolve(listed),
-    query: (_code, date) => {
+    // Each reset is a new session.
+    query: (_code, date, _signal, onAnswered) => {
       asked.push(date)
+      onAnswered?.(resets)
       return Promise.resolve(!expired && has.includes(date) ? week(date) : null)
     },
     reset: () => {
@@ -90,6 +92,29 @@ describe('fetchDistributionWeek and recheckEmptyWeeks', () => {
     expect(found?.date).toBe('2024-02-07')
     expect(asked).toEqual(['2024-02-09', '2024-02-08', '2024-02-07'])
   })
+  it('reports an empty week by the session that answered its first day', async () => {
+    let generation = 1
+    const session: TdccQuerySession = {
+      dates: () => Promise.resolve(['2026-01-16']),
+      reset: () => {},
+      query: (_code, _date, _signal, onAnswered) => {
+        onAnswered?.(generation++)
+        return Promise.resolve(null)
+      },
+    }
+    const reported: number[] = []
+    const found = await fetchDistributionWeek(
+      'tse:2330',
+      session,
+      ['2026-01-16'],
+      '2025-12-22',
+      undefined,
+      (g) => reported.push(g),
+    )
+    expect(found).toBeNull()
+    // Five days asked, each by a newer session: the first day's vouches for the least.
+    expect(reported).toEqual([1])
+  })
   it('keeps the weeks empty after one request when the session answers a known day', async () => {
     const { session, asked, resets } = fakeSession(['2026-01-16'], ['2026-01-16'])
     const answers = await recheckEmptyWeeks('tse:2330', session, ['2026-01-16'], {
@@ -98,6 +123,18 @@ describe('fetchDistributionWeek and recheckEmptyWeeks', () => {
     })
     expect(answers).toEqual([null, null])
     expect(asked).toEqual(['2026-01-16'])
+    expect(resets()).toBe(0)
+  })
+  it('asks again only the weeks an earlier session answered, when the known day answers', async () => {
+    const { session, asked, resets } = fakeSession(['2026-01-16'], ['2026-01-16', '2025-12-26'])
+    const answers = await recheckEmptyWeeks('tse:2330', session, ['2026-01-16'], {
+      known: '2026-01-16',
+      mondays: ['2025-12-29', '2025-12-22'],
+      // 12-29 was answered in this session; 12-22 in one since replaced (handed over, expired).
+      answeredIn: [0, -1],
+    })
+    expect(answers.map((a) => a?.date ?? null)).toEqual([null, '2025-12-26'])
+    expect(asked).toEqual(['2026-01-16', '2025-12-26'])
     expect(resets()).toBe(0)
   })
   it('asks the weeks again in a new session when the known day fails', async () => {
@@ -169,6 +206,33 @@ describe('fetchDistributionHistory', () => {
     expect(resets()).toBe(1)
     expect(page.weeks.map((w) => w.date)).toEqual(['2025-12-12', '2025-12-05'])
     expect(page.missing).toEqual([])
+    expect(page.next).not.toBeNull()
+  })
+
+  it('asks the empty run again when another session answers the known week', async () => {
+    // The session dies after its first answer (12-12) and answers 12-08 and 12-01 empty; before
+    // the end is checked another call replaces it (MCP tools run side by side), and the new one
+    // has data for both weeks.
+    const has = ['2025-12-12', '2025-12-05', '2025-11-28']
+    let generation = 0
+    let asked = 0
+    const session: TdccQuerySession = {
+      dates: () => Promise.resolve(['2026-01-16']),
+      reset: () => {},
+      query: (_code, date, _signal, onAnswered) => {
+        asked++
+        if (asked === 12) generation = 1
+        onAnswered?.(generation)
+        const alive = generation === 1 || asked === 1
+        return Promise.resolve(alive && has.includes(date) ? week(date) : null)
+      },
+    }
+    const page = await fetchDistributionHistory('tse:2330', session, {
+      latest: '2025-12-14',
+      count: 3,
+      maxRequests: Infinity,
+    })
+    expect(page.weeks.map((w) => w.date)).toEqual(['2025-12-12', '2025-12-05', '2025-11-28'])
     expect(page.next).not.toBeNull()
   })
 

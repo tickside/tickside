@@ -77,12 +77,19 @@ export async function fetchDistributionWeek(
   listed: readonly string[],
   monday: string,
   signal?: AbortSignal,
+  /**
+   * Called when the week comes back empty, with the session that answered its first day (a
+   * session reopened midway does not vouch for the days before it).
+   */
+  onEmpty?: (generation: number) => void,
 ): Promise<ShareholderDistribution | null> {
   const code = listedCode(id)
+  let first: number | undefined
   for (const date of distributionCandidates(listed, monday)) {
-    const found = await session.query(code, date, signal)
+    const found = await session.query(code, date, signal, (g) => (first ??= g))
     if (found) return found
   }
+  if (first !== undefined) onEmpty?.(first)
   return null
 }
 
@@ -119,20 +126,46 @@ export function distributionEndAt(
 
 /**
  * TDCC's answers for `mondays`, weeks that came back empty: an expired session answers nothing,
- * like the end of the range. So `known`, a day TDCC has data for, is asked first; if it answers,
- * the session is alive and every week stays empty (one request). If not, every week is asked
- * again in a new session: the weeks a dead session answered are the run's older ones, listed or
- * not. That is one request per listed week and up to five per week past the list (at most two),
- * so a recently listed stock's long run of listed empty weeks costs as many requests again; it
- * takes a session TDCC dropped within minutes of answering, which is rare (data-sources §7.2).
+ * like the end of the range. So `known`, a day TDCC has data for, is asked first.
+ * - It answers: that session is alive, and the weeks it answered itself stay empty (one request).
+ *   A week another session answered (`answeredIn`, from `fetchDistributionWeek`'s `onEmpty`:
+ *   the session expired, was reset or handed over since) is asked again in this one.
+ * - It does not: every week is asked again in a new session, the weeks a dead session answered
+ *   being the run's older ones, listed or not.
+ * Asking a week again is one request per listed week and up to five per week past the list (at
+ * most two), so a recently listed stock's long run of listed empty weeks costs as many requests
+ * again. It takes a session TDCC dropped, or one replaced while the run was asked (a page left
+ * open past ten minutes, the popup and side panel taking turns): the price of not ending the
+ * history early on a dead session's word (data-sources §7.2).
  */
 export async function recheckEmptyWeeks(
   id: InstrumentId,
   session: TdccQuerySession,
   listed: readonly string[],
-  { known, mondays, signal }: { known: string; mondays: readonly string[]; signal?: AbortSignal },
+  {
+    known,
+    mondays,
+    answeredIn,
+    signal,
+  }: {
+    known: string
+    mondays: readonly string[]
+    /** The session each of `mondays` was answered in (`onEmpty`); omitted, all are trusted. */
+    answeredIn?: readonly number[]
+    signal?: AbortSignal
+  },
 ): Promise<(ShareholderDistribution | null)[]> {
-  if (await session.query(listedCode(id), known, signal)) return mondays.map(() => null)
+  let alive: number | undefined
+  if (await session.query(listedCode(id), known, signal, (g) => (alive = g))) {
+    const answers: (ShareholderDistribution | null)[] = []
+    for (const [i, monday] of mondays.entries()) {
+      const trusted = answeredIn === undefined || answeredIn[i] === alive
+      answers.push(
+        trusted ? null : await fetchDistributionWeek(id, session, listed, monday, signal),
+      )
+    }
+    return answers
+  }
   session.reset()
   const answers: (ShareholderDistribution | null)[] = []
   for (const monday of mondays) {
@@ -152,7 +185,8 @@ export const DISTRIBUTION_PAGE_REQUESTS = 15
  * (default: the newest TDCC lists), newest first, within {@link DISTRIBUTION_PAGE_REQUESTS}
  * requests ({@link fetchDistributionWeek} gives each week's cost). The end of TDCC's range is
  * {@link distributionEndAt}, confirmed once by {@link recheckEmptyWeeks}; only when that finds
- * the session dead does the page go over budget, by the weeks it asks again.
+ * the session dead, or weeks answered in an earlier session, does the page go over budget, by the
+ * weeks it asks again.
  */
 export async function fetchDistributionHistory(
   id: InstrumentId,
@@ -177,7 +211,7 @@ export async function fetchDistributionHistory(
   const listed = await session.dates(signal)
   const first = mondayOf(latest ?? listed[0]!)
   // Every week asked, newest first; the page is read off it.
-  const asked: { monday: string; week: ShareholderDistribution | null }[] = []
+  const asked: { monday: string; week: ShareholderDistribution | null; answeredIn?: number }[] = []
   let rechecked = false
 
   const page = (next: string | null, upTo = asked.length): DistributionHistoryPage => ({
@@ -203,7 +237,11 @@ export async function fetchDistributionHistory(
     const candidates = distributionCandidates(listed, monday)
     if (candidates.length === 0) continue
     if (spent + candidates.length > maxRequests) return stop(monday)
-    asked.push({ monday, week: await fetchDistributionWeek(id, counted, listed, monday, signal) })
+    let answeredIn: number | undefined
+    const answer = await fetchDistributionWeek(id, counted, listed, monday, signal, (g) => {
+      answeredIn = g
+    })
+    asked.push({ monday, week: answer, answeredIn })
     const end = endAt()
     if (end === null) continue
     if (rechecked) return page(null, end)
@@ -214,6 +252,7 @@ export async function fetchDistributionHistory(
     const answers = await recheckEmptyWeeks(id, counted, listed, {
       known,
       mondays: run.map((a) => a.monday),
+      answeredIn: run.map((a) => a.answeredIn ?? -1),
       signal,
     })
     answers.forEach((week, i) => (asked[end + i]!.week = week))

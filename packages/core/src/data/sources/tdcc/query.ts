@@ -123,7 +123,18 @@ export interface TdccQuerySession {
    * The distribution of `code` (`2330`, `0050`) for TDCC's data date `date`, the last business
    * day of a week; `null` when TDCC has nothing for that day.
    */
-  query(code: string, date: string, signal?: AbortSignal): Promise<ShareholderDistribution | null>
+  query(
+    code: string,
+    date: string,
+    signal?: AbortSignal,
+    /**
+     * Called with the answering session's number (how many sessions this one has opened), as the
+     * answer arrives and before another request can open a new session: an empty answer is
+     * evidence about that session only. A session TDCC replaces on its side (a spent cookie,
+     * renewed with the empty answer) keeps its number.
+     */
+    onAnswered?: (generation: number) => void,
+  ): Promise<ShareholderDistribution | null>
   /** Start a new session with the next request, to confirm an empty answer is real. */
   reset(): void
 }
@@ -164,9 +175,11 @@ export function createTdccQuerySession({
 }: { now?: () => number } = {}): TdccQuerySession {
   let state: SessionState | undefined
   let queue: Promise<unknown> = Promise.resolve()
+  let sessions = 0
 
   async function open(signal?: AbortSignal): Promise<SessionState> {
     state = undefined
+    sessions++
     const { text, headers } = await requestPage(PAGE, options(signal))
     state = {
       ...parseQueryPage(text),
@@ -219,7 +232,7 @@ export function createTdccQuerySession({
     reset: () => {
       state = undefined
     },
-    query: (code, date, signal) =>
+    query: (code, date, signal, onAnswered) =>
       serial(async () => {
         const reused = state !== undefined && now() - state.openedAt < SESSION_MAX_AGE_MS
         let session = await current(signal)
@@ -232,6 +245,7 @@ export function createTdccQuerySession({
         }
         // Data proves the session; so does an empty answer from a session just opened for it.
         if (answer || opened) session.proven = true
+        onAnswered?.(sessions)
         // An answer for another week is not this week's.
         return answer?.date === date ? answer : null
       }),

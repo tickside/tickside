@@ -117,13 +117,17 @@ describe('createTdccQuerySession', () => {
     const calls = stubTdcc([none, none, found])
     const session = createTdccQuerySession()
     // Opened for this query: its empty answer is real, so no retry.
-    expect(await session.query('2330', '2026-11-27')).toBeNull()
+    const answeredBy: number[] = []
+    const record = (g: number) => answeredBy.push(g)
+    expect(await session.query('2330', '2026-11-27', undefined, record)).toBeNull()
     expect(calls.map((c) => c.method)).toEqual(['GET', 'POST'])
     session.reset()
     await session.dates()
     // Reused but unproven: an empty answer gets one more try with the new session's token.
-    const result = await session.query('2330', '2026-11-27')
+    const result = await session.query('2330', '2026-11-27', undefined, record)
     expect(result?.date).toBe('2026-11-27')
+    // Each answer names the session that gave it: the first, then the third (the retry's).
+    expect(answeredBy).toEqual([1, 3])
     expect(calls.slice(2).map((c) => [c.method, c.token])).toEqual([
       ['GET', null],
       ['POST', 'page-2'],

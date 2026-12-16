@@ -206,6 +206,11 @@ export class TdccAccessError extends Error {
 // previous answer handed out.
 let session: TdccQuerySession | undefined
 const tdccSession = () => (session ??= createTdccQuerySession())
+/**
+ * The session generation each empty week was answered in, by `code:monday`: the end of the range
+ * trusts an empty week only when the session that confirms it is the one that answered it.
+ */
+const emptyIn = new Map<string, number>()
 
 // Weeks are asked one at a time, newest first, as the rows are listed. The session queues single
 // requests, so without this an older week's Friday would go before a newer week's Thursday, and
@@ -362,7 +367,9 @@ export function distributionWeekOptions({
       }
       if (!(await hasHostAccess(TDCC_QUERY_ORIGINS))) throw new TdccAccessError()
       const found = await oneWeekAtATime(signal, () =>
-        fetchDistributionWeek(id, tdccSession(), listed, week.monday, signal),
+        fetchDistributionWeek(id, tdccSession(), listed, week.monday, signal, (generation) =>
+          emptyIn.set(`${code}:${week.monday}`, generation),
+        ),
       )
       if (found) await saveWeek(code, week.monday, found)
       return found
@@ -495,7 +502,14 @@ export function useDistributionHistory(options: {
     let answers: (ShareholderDistribution | null)[]
     try {
       answers = await oneWeekAtATime(signal, () =>
-        recheckEmptyWeeks(id, tdccSession(), list, { known, mondays: run, signal }),
+        recheckEmptyWeeks(id, tdccSession(), list, {
+          known,
+          mondays: run,
+          // Every empty week was answered on this page (`emptyIn` outlives the cached weeks);
+          // one somehow without a record is asked again rather than trusted.
+          answeredIn: run.map((monday) => emptyIn.get(`${code}:${monday}`) ?? -1),
+          signal,
+        }),
       )
     } catch (error) {
       // Not confirmed, so the run's empty answers may be a dead session's: asked again when

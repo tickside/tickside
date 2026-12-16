@@ -269,13 +269,8 @@ const newest = computed(() => rows.value.find((r) => r.state === 'ready') ?? nul
             <template v-if="row.state === 'pending'">
               <Skeleton v-for="n in summary.length + 1" :key="n" class="ml-auto h-3 w-9" />
             </template>
-            <span
-              v-else-if="row.state === 'empty'"
-              class="text-right text-2xs text-subtle-foreground"
-              :style="{ gridColumn: figureSpan }"
-            >
-              集保查無這週的資料
-            </span>
+            <!-- An empty week may be a spent session rather than TDCC's: asking again is the way
+                 to tell, as for a failed one. -->
             <button
               v-else
               type="button"
@@ -283,7 +278,7 @@ const newest = computed(() => rows.value.find((r) => r.state === 'ready') ?? nul
               :style="{ gridColumn: figureSpan }"
               @click="retry(row.monday)"
             >
-              無法取得 · 重試
+              {{ row.state === 'empty' ? '集保查無這週 · 重試' : '無法取得 · 重試' }}
             </button>
           </div>
           <div v-if="open === row.monday && row.distribution" class="bg-accent/50 pb-1">
