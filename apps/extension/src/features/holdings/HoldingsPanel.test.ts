@@ -5,6 +5,7 @@ import { computed, ref, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
+import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { PositionRecord } from '@tickside/core/domain/position'
 import { useHoldings } from '@/stores/holdings'
 import { useUi } from '@/stores/ui'
@@ -30,13 +31,18 @@ vi.mock('@/queries/company-history', () => ({
       asked.value.push(list)
       return new Map(
         payoutsArrived.value
-          ? list.map((id) => [id, payoutsFailed.value.includes(id) ? null : []])
+          ? list.map((id) => [
+              id,
+              payoutsFailed.value.includes(id) ? null : (payoutsOf.value[id] ?? []),
+            ])
           : [],
       )
     }),
     retry: vi.fn<() => void>(),
   }),
 }))
+/** Payouts by id; any other id has none. */
+const payoutsOf = ref<Record<string, DividendPayout[]>>({})
 const quotes = ref<Record<string, unknown>>({})
 vi.mock('@/queries/quotes', () => ({
   useQuotes: () => ({ data: quotes, isLoading: ref(false) }),
@@ -48,6 +54,8 @@ const year = today.slice(0, 4)
 const A = 'tse:2330' as InstrumentId
 const B = 'tse:2317' as InstrumentId
 const C = 'tse:2454' as InstrumentId
+const D = 'tse:2603' as InstrumentId
+const E = 'tse:2882' as InstrumentId
 const holdings = useHoldings()
 
 const buy = (shares: number, price: number): PositionRecord => ({
@@ -112,8 +120,11 @@ beforeEach(() => {
   payoutsArrived.value = true
   payoutsFailed.value = []
   asked.value = []
+  payoutsOf.value = {}
   useUi().set('holdingsPage', null)
   useUi().set('realizedPeriod', null)
+  useUi().set('positionsSort', null)
+  useUi().set('realizedSort', null)
 })
 afterEach(() => {
   // Unmounted, or a page left open recomputes for the next test's records.
@@ -133,9 +144,8 @@ describe('HoldingsPanel: 合計', () => {
     const cells = row.findAll('[role="cell"]').map((cell) => cell.text())
     // Unrealized: A 610,000 − 243 − 1,830 − 600,000 = 7,927; B 198,000 − 79 − 594 − 200,000 =
     // −2,673. The day: A +10,000, B −2,000.
-    expect(cells[0]).toBe('+5,254+0.66%')
-    expect(cells[1]).toBe('+8,000')
-    expect(cells[2]).toBe('808,000')
+    // Under their headers: the price column has no total, an empty cell keeps the columns.
+    expect(cells).toEqual(['', '+5,254+0.66%', '+8,000', '808,000'])
     // The second line names the denominators (one variant per width: CSS shows one).
     expect(row.find('[role="rowheader"]').text()).toContain('市值 808,000 · 成本 800,000')
     expect(wrapper.find('section[aria-label="庫存總計"]').exists()).toBe(false)
@@ -159,6 +169,77 @@ describe('HoldingsPanel: 合計', () => {
     quotes.value = { [A]: quote(A, 610, 600) }
     const wrapper = await open()
     expect(totalRow(wrapper)).toBeUndefined()
+  })
+})
+
+/** The positions' codes top to bottom, the 合計 row as `合計`. */
+const order = (wrapper: Wrapper) =>
+  wrapper
+    .findAll('[role="row"]')
+    .filter((row) => !row.find('[role="columnheader"]').exists())
+    .map((row) =>
+      row.find('[role="rowheader"]').exists() ? '合計' : row.text().match(/\d{4}/)![0],
+    )
+const header = (wrapper: Wrapper, name: string) => wrapper.find(`button[aria-label^="依${name}"]`)
+
+describe('HoldingsPanel: 庫存 sorts by its headers', () => {
+  it('cycles a figure biggest first, smallest first, then back to market value; 合計 stays on top', async () => {
+    reset([
+      [A, [buy(1000, 600)]],
+      [B, [buy(2000, 100)]],
+      [C, [buy(1000, 500)]],
+    ])
+    // Market value A 610,000, C 520,000, B 198,000; unrealized C ≈ +18,000, A +7,927, B −2,673.
+    quotes.value = { [A]: quote(A, 610, 600), [B]: quote(B, 99, 100), [C]: quote(C, 520, 500) }
+    const wrapper = await open()
+    expect(order(wrapper)).toEqual(['合計', '2330', '2454', '2317'])
+    await header(wrapper, '未實現').trigger('click')
+    expect(order(wrapper)).toEqual(['合計', '2454', '2330', '2317'])
+    expect(header(wrapper, '未實現').attributes('aria-label')).toBe('依未實現排序，目前由大到小')
+    await header(wrapper, '未實現').trigger('click')
+    expect(order(wrapper)).toEqual(['合計', '2317', '2330', '2454'])
+    await header(wrapper, '未實現').trigger('click')
+    expect(order(wrapper)).toEqual(['合計', '2330', '2454', '2317'])
+    expect(useUi().state.value.positionsSort).toBeNull()
+  })
+
+  it('sorts by code from the name header, and the next visit finds the order kept', async () => {
+    reset([
+      [A, [buy(1000, 600)]],
+      [B, [buy(2000, 100)]],
+      [C, [buy(1000, 500)]],
+    ])
+    quotes.value = { [A]: quote(A, 610, 600), [B]: quote(B, 99, 100), [C]: quote(C, 520, 500) }
+    const wrapper = await open()
+    await header(wrapper, '名稱').trigger('click')
+    expect(order(wrapper)).toEqual(['合計', '2317', '2330', '2454'])
+    expect(useUi().state.value.positionsSort).toEqual({ column: 'code', direction: 'asc' })
+    wrapper.unmount()
+    expect(order(await open())).toEqual(['合計', '2317', '2330', '2454'])
+  })
+
+  it('puts a position without the figure last either way: no quote, or a quote of an earlier day', async () => {
+    reset([
+      [A, [buy(1000, 600)]],
+      [B, [buy(2000, 100)]],
+      [C, [buy(1000, 500)]],
+      [D, [buy(1000, 250)]],
+    ])
+    // D's quote is of two days ago: its +100,000 is that day's, shown as — and never today's.
+    quotes.value = {
+      [A]: quote(A, 610, 600),
+      [C]: quote(C, 495, 500),
+      [D]: { ...quote(D, 300, 200), time: Date.now() - 2 * 86_400_000 },
+    }
+    const wrapper = await open()
+    // By market value: A 610,000, C 495,000, D 300,000, then B unpriced.
+    expect(order(wrapper).slice(1)).toEqual(['2330', '2454', '2603', '2317'])
+    // The day's column is named for the quotes' day (今日, or the last trading day's date).
+    const day = () => wrapper.findAll('[role="columnheader"]')[3]!.find('button')
+    await day().trigger('click')
+    expect(order(wrapper).slice(1)).toEqual(['2330', '2454', '2603', '2317'])
+    await day().trigger('click')
+    expect(order(wrapper).slice(1)).toEqual(['2454', '2330', '2603', '2317'])
   })
 })
 
@@ -208,6 +289,58 @@ describe('HoldingsPanel: 已實現', () => {
     expect(holdingRows[0]!.text()).toContain('結清')
     expect(holdingRows[1]!.text()).toContain('+10,000')
     expect(wrapper.text()).not.toContain('−2,000')
+  })
+
+  it('sorts its positions by the headers, the 合計 row first whatever the order', async () => {
+    reset([
+      [A, [buy(2000, 500), sell(`${year}-02-02`, 1000, 511, 100, 900)]], // +10,000
+      [C, [buy(1000, 500), sell(`${year}-03-02`, 1000, 550)]], // +50,000
+      [D, [buy(1000, 100), sell(`${year}-04-01`, 1000, 97)]], // −3,000
+      [E, [buy(1000, 50)]], // a dividend only: 已實現 —
+    ])
+    payoutsOf.value = {
+      [E]: [
+        {
+          fiscalYear: lastYear,
+          period: 'FY',
+          upcoming: false,
+          cash: {
+            amount: 2,
+            exDate: `${year}-01-20`,
+            payDate: `${year}-01-20`,
+            recoveryDays: null,
+            recoveryExpired: false,
+          },
+          stock: null,
+          previousClose: null,
+          cashYield: null,
+        },
+      ],
+    }
+    const wrapper = await open()
+    await showRealized(wrapper)
+    const codes = () =>
+      realizedRows(wrapper)
+        .slice(1)
+        .map((row) => row.text().match(/\d{4}/)![0])
+    const button = (name: string) => wrapper.find(`button[aria-label^="依${name}"]`)
+    expect(realizedRows(wrapper)[0]!.text()).toContain('合計')
+    // The most recent first.
+    expect(codes()).toEqual(['2603', '2454', '2330', '2882'])
+    await button('已實現').trigger('click')
+    expect(codes()).toEqual(['2454', '2330', '2603', '2882'])
+    await button('已實現').trigger('click')
+    expect(codes()).toEqual(['2603', '2330', '2454', '2882'])
+    expect(button('已實現').attributes('aria-label')).toBe('依已實現排序，目前由小到大')
+    expect(useUi().state.value.realizedSort).toEqual({ column: 'realized', direction: 'asc' })
+    // Only 2882 has a dividend; the others keep the list's order after it, both ways.
+    await button('股利').trigger('click')
+    expect(codes()).toEqual(['2882', '2603', '2454', '2330'])
+    await button('名稱').trigger('click')
+    expect(codes()).toEqual(['2330', '2454', '2603', '2882'])
+    await button('名稱').trigger('click')
+    expect(codes()).toEqual(['2882', '2603', '2454', '2330'])
+    expect(realizedRows(wrapper)[0]!.text()).toContain('合計')
   })
 
   it('opens a position to its sales, each with price, cost and return', async () => {

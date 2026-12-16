@@ -45,10 +45,22 @@ describe('saveUiState', () => {
     expect(stored.realizedPeriod).toBe('c:2026-01-01:2026-06-30')
   })
 
+  it('keeps the sorts of 庫存 and 已實現', async () => {
+    await saveUiState({
+      ...DEFAULT_UI_STATE,
+      positionsSort: { column: 'day', direction: 'asc' },
+      realizedSort: { column: 'code', direction: 'desc' },
+    })
+    const stored = await loadUiState()
+    expect(stored.positionsSort).toEqual({ column: 'day', direction: 'asc' })
+    expect(stored.realizedSort).toEqual({ column: 'code', direction: 'desc' })
+  })
+
   it('loads a state saved before 帳務 had two pages, the rest intact', async () => {
     await fakeBrowser.storage.local.set({ ui: { v: 1, section: 'holdings', chartPeriod: 'w' } })
     const stored = await loadUiState()
     expect(stored).toEqual({ ...DEFAULT_UI_STATE, section: 'holdings', chartPeriod: 'w' })
     expect([stored.holdingsPage, stored.realizedPeriod]).toEqual([null, null])
+    expect([stored.positionsSort, stored.realizedSort]).toEqual([null, null])
   })
 })

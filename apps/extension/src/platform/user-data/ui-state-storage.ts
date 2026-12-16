@@ -65,6 +65,10 @@ export interface UiState {
   holdingsPage: string | null
   /** 已實現's period, as `features/holdings/realized-period.ts` writes it; `null` is this year. */
   realizedPeriod: string | null
+  /** View-only ordering of 帳務〔庫存〕; `null` is by market value. Column validated by the feature. */
+  positionsSort: WatchlistSort | null
+  /** View-only ordering of 帳務〔已實現〕; `null` is the most recent first. */
+  realizedSort: WatchlistSort | null
 }
 
 export const DEFAULT_UI_STATE: UiState = {
@@ -85,6 +89,8 @@ export const DEFAULT_UI_STATE: UiState = {
   nasdaqPromptDismissed: false,
   holdingsPage: null,
   realizedPeriod: null,
+  positionsSort: null,
+  realizedSort: null,
 }
 
 const KEY = 'ui'
@@ -117,6 +123,8 @@ const uiSchema = z.object({
   nasdaqPromptDismissed: z.optional(z.boolean()),
   holdingsPage: text,
   realizedPeriod: text,
+  positionsSort: sortSchema,
+  realizedSort: sortSchema,
 })
 
 export async function loadUiState(): Promise<UiState> {
@@ -141,6 +149,8 @@ export async function loadUiState(): Promise<UiState> {
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
     holdingsPage: stored.holdingsPage ?? null,
     realizedPeriod: stored.realizedPeriod ?? null,
+    positionsSort: stored.positionsSort ?? null,
+    realizedSort: stored.realizedSort ?? null,
   }
 }
 

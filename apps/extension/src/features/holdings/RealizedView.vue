@@ -26,6 +26,8 @@ import { formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import { wheelToHorizontal } from '@/ui/scroll'
 
+import SortHeader from './SortHeader.vue'
+
 import { adjustmentName } from './adjustment-form'
 import {
   formatMoney,
@@ -40,6 +42,7 @@ import {
   type RealizedEvent,
   type RealizedHolding,
 } from './holdings-view'
+import { CODE_COLUMN, holdingsSortOf, sortRows, type HoldingsSort } from './holdings-sort'
 import {
   customFrom,
   isDate,
@@ -100,6 +103,17 @@ const unpaid = computed(() => {
   return upcoming ? realizedSummary(rows.value, upcoming).dividendIncome : 0
 })
 const loading = computed(() => (summary.value?.pending ?? 0) > 0)
+
+const sort = computed(() => holdingsSortOf(ui.state.value.realizedSort, ['realized', 'dividend']))
+const setSort = (next: HoldingsSort | null) => ui.set('realizedSort', next)
+/** A position's figure in a sorted column, as its row shows it: `null` where it shows —. */
+function sortValue({ range }: RealizedHolding, column: string): number | null {
+  if (column === 'dividend') return range.dividendIncome > 0 ? range.dividendIncome : null
+  return range.sales.length > 0 || range.adjustments.length > 0 ? range.realized : null
+}
+const sortedHoldings = computed(() =>
+  sortRows(summary.value?.holdings ?? [], sort.value, (holding) => holding.row.code, sortValue),
+)
 
 /** The years with something realized, this year's always, and the one chosen (it may be empty). */
 const years = computed(() => {
@@ -449,15 +463,37 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
 
       <template v-else>
         <div class="@container/list">
-          <!-- Column names for the eye; each row's button reads its own labels. -->
+          <!-- Column names and their sorts; each row's button reads its own labels. -->
           <div
-            aria-hidden="true"
-            class="sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+            class="group/header sticky top-0 z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
           >
-            <div class="min-w-0 flex-1 truncate">名稱（金額：元）</div>
-            <div :class="cn(cell, 'w-20')" title="賣出損益，扣手續費與證交稅">已實現</div>
-            <div :class="cn(cell, 'w-16')" title="期間內發放的現金股利，不算進已實現">股利</div>
-            <div :class="cn(cell, 'hidden w-20 @[30rem]/list:block')">賣出成本</div>
+            <div class="min-w-0 flex-1 truncate">
+              <SortHeader :column="CODE_COLUMN" label="名稱" :sort="sort" @sort="setSort" /><span
+                aria-hidden="true"
+                >（金額：元）</span
+              >
+            </div>
+            <div :class="cn(cell, 'w-20')">
+              <SortHeader
+                column="realized"
+                label="已實現"
+                hint="賣出損益，扣手續費與證交稅"
+                :sort="sort"
+                @sort="setSort"
+              />
+            </div>
+            <div :class="cn(cell, 'w-16')">
+              <SortHeader
+                column="dividend"
+                label="股利"
+                hint="期間內發放的現金股利，不算進已實現"
+                :sort="sort"
+                @sort="setSort"
+              />
+            </div>
+            <div :class="cn(cell, 'hidden w-20 @[30rem]/list:block')" aria-hidden="true">
+              賣出成本
+            </div>
             <div class="w-3.5 shrink-0" />
           </div>
           <ul class="divide-y" aria-label="已實現損益">
@@ -549,7 +585,7 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
               </ul>
             </li>
 
-            <li v-for="holding in summary.holdings" :key="holding.row.id">
+            <li v-for="holding in sortedHoldings" :key="holding.row.id">
               <button
                 type="button"
                 :class="rowButton"
