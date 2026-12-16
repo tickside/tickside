@@ -19,6 +19,7 @@
     "check:bundle": "pnpm --filter @tickside/extension check:bundle",
     "smoke": "pnpm --filter @tickside/extension smoke",
     "smoke:dark": "pnpm --filter @tickside/extension smoke:dark",
+    "store-images": "pnpm --filter @tickside/extension store-images",
     "analyze": "pnpm --filter @tickside/extension analyze",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm check:bundle",
     "mcp": "pnpm --filter @tickside/mcp build && node apps/mcp/dist/server.js"

@@ -14,6 +14,7 @@
     "check:bundle": "node scripts/check-bundle.mjs",
     "smoke": "node scripts/smoke.mjs",
     "smoke:dark": "node scripts/smoke.mjs --dark",
+    "store-images": "node scripts/store-images.mjs",
     "analyze": "ANALYZE=1 wxt build && source-map-explorer '../../.output/chrome-mv3/chunks/*.js' --no-border-checks --html ../../.output/analyze.html && echo 'report: .output/analyze.html'"
   },
   "dependencies": {

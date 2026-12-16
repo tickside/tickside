@@ -110,6 +110,7 @@ domain → data / compute → services → platform → queries / stores → ui 
 | `pnpm mcp` | build 後以 stdio 啟動 MCP server；註冊到 Claude 的方式見 `docs/architecture/mcp.md` |
 | `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖）。每次執行的檔名都不同，因為讀圖工具可能依路徑快取，**不要重複讀同一路徑的舊截圖** |
 | `pnpm analyze` | 分析 bundle 組成 |
+| `pnpm store-images` | 用 `docs/assets/` 的截圖產生 Chrome Web Store 的截圖與宣傳圖（見 `docs/store-listing.md`） |
 | `pnpm format` | 用 oxfmt 格式化 |
 
 環境：Node 24（`mise.toml`）、pnpm 12。pnpm 預設要求套件發佈滿一天才安裝，所以最新版偶爾會晚一天才裝得到。
