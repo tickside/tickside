@@ -230,6 +230,8 @@ describe('WatchlistPanel US extended hours', () => {
   })
 })
 
+const focused = () => document.activeElement?.getAttribute('data-id')
+
 describe('WatchlistPanel: moving rows from the keyboard', () => {
   // Chrome blurs a node Vue moves (insertBefore removes it first); happy-dom keeps the focus.
   // Without this, focus would follow a moved row for free.
@@ -253,7 +255,6 @@ describe('WatchlistPanel: moving rows from the keyboard', () => {
   })
 
   const ORDER: InstrumentId[] = ['tse:2330', 'tse:2317', 'tse:2454']
-  const focused = () => document.activeElement?.getAttribute('data-id')
   async function mountRows() {
     const watchlist = useWatchlist()
     const settings = useSettings()
@@ -275,11 +276,11 @@ describe('WatchlistPanel: moving rows from the keyboard', () => {
       await flushPromises()
     }
     const items = () => watchlist.activeGroup.value!.items
-    return { wrapper, watchlist, press, items, focused }
+    return { wrapper, watchlist, press, items }
   }
 
   it('Alt+↓ moves the focused row one step, focus going with it; ↓ alone only moves focus', async () => {
-    const { wrapper, press, items, focused } = await mountRows()
+    const { wrapper, press, items } = await mountRows()
     await press('tse:2330', 'ArrowDown', { altKey: true })
     expect(items()).toEqual(['tse:2317', 'tse:2330', 'tse:2454'])
     expect(focused()).toBe('tse:2330')
@@ -290,7 +291,7 @@ describe('WatchlistPanel: moving rows from the keyboard', () => {
   })
 
   it('Alt+Home and Alt+End move the row to either end', async () => {
-    const { wrapper, press, items, focused } = await mountRows()
+    const { wrapper, press, items } = await mountRows()
     await press('tse:2454', 'Home', { altKey: true })
     expect(items()).toEqual(['tse:2454', 'tse:2330', 'tse:2317'])
     expect(focused()).toBe('tse:2454')
