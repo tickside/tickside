@@ -14,6 +14,7 @@ import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { useMarketCalendars } from '@/queries/calendars'
 import { describeFailure } from '@/queries/errors'
 import { useQuoteExtras } from '@/queries/fundamentals'
+import { useKnownNames } from '@/queries/known-names'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
 import { useTradingFlags } from '@/queries/trading-notices'
@@ -116,7 +117,14 @@ const quotes = useQuotes(
   { extended: true },
 )
 const quote = computed(() => quotes.data.value[props.instrumentId])
-const label = computed(() => displayLabel(props.instrumentId, quote.value?.name))
+// Until the quote arrives, the name comes from what is on hand: the last quotes, else (a Taiwan
+// stock) the securities list. Futures and indices know theirs; the list has no US stocks.
+const known = useKnownNames(
+  () => !quote.value?.name && ['tse', 'otc'].includes(venueOf(props.instrumentId)),
+)
+const label = computed(() =>
+  displayLabel(props.instrumentId, quote.value?.name ?? known.nameOf(props.instrumentId)),
+)
 const market = computed(() => marketOf(props.instrumentId))
 const phaseOf = useMarketPhases()
 const extras = useQuoteExtras(() => props.instrumentId)
