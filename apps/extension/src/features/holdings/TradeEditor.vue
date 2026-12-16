@@ -25,6 +25,7 @@ import { usePageFooterOffset } from '@/ui/page/footer-offset'
 import { formatPrice, formatPriceOf } from '@/ui/format'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import PickerSearch from '@/ui/search/PickerSearch.vue'
+import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 
 import {
   adjustmentEffect,
@@ -434,13 +435,6 @@ const input =
 const unit = 'text-xs text-muted-foreground'
 const linkButton =
   'rounded-sm text-2xs text-muted-foreground underline underline-offset-2 hover:text-foreground'
-const segment = (active: boolean) =>
-  cn(
-    'h-6 rounded-md px-2.5 text-xs transition-colors',
-    active
-      ? 'bg-accent font-medium text-foreground'
-      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-  )
 
 // The toast floats above the action bar rather than over its buttons.
 usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
@@ -493,19 +487,13 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
         <template v-if="kinds.length > 1">
           <span :class="label">類型</span>
           <div class="min-w-0 space-y-1.5">
-            <div class="flex flex-wrap gap-1 pt-1" role="radiogroup" aria-label="類型">
-              <button
-                v-for="k in kinds"
-                :key="k.id"
-                type="button"
-                role="radio"
-                :aria-checked="kind === k.id"
-                :class="segment(kind === k.id)"
-                @click="setKind(k.id)"
-              >
-                {{ k.label }}
-              </button>
-            </div>
+            <SegmentedControl
+              :model-value="kind"
+              :options="kinds.map((k) => ({ value: k.id, label: k.label }))"
+              label="類型"
+              class="pt-1"
+              @update:model-value="setKind"
+            />
             <p v-if="kind === 'opening'" :class="hint">
               已經持有的股票：輸入股數與券商的成本均價（含買進手續費），不必補記過去的每一筆。之前的除權息不再計入。
             </p>

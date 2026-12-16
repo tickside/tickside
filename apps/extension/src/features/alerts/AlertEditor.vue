@@ -43,9 +43,9 @@ import { useAlertHistory } from '@/queries/alert-history'
 import { useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
-import { cn } from '@/ui/cn'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
 import { toast } from '@/ui/toast/toast'
 
@@ -606,13 +606,6 @@ const label = 'flex h-8 items-center text-xs text-muted-foreground'
 const hint = 'text-2xs text-subtle-foreground'
 const field =
   'flex h-8 items-center gap-1 rounded-md border border-transparent bg-surface-sunken px-2.5 focus-within:border-ring focus-within:bg-surface'
-const segment = (active: boolean) =>
-  cn(
-    'h-6 rounded-md px-2.5 text-xs transition-colors',
-    active
-      ? 'bg-accent font-medium text-foreground'
-      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-  )
 
 // The toast floats above the action bar rather than over its buttons.
 usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
@@ -665,24 +658,24 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
                       class="min-w-28 flex-[1_1_auto]"
                       @update:model-value="pickChoice(index, $event)"
                     />
-                    <div
+                    <SegmentedControl
                       v-if="view.choice.directions.length > 1"
-                      class="flex shrink-0 gap-1"
-                      role="radiogroup"
-                      :aria-label="rows.length > 1 ? `第 ${index + 1} 個條件的方向` : '方向'"
-                    >
-                      <button
-                        v-for="d in view.choice.directions"
-                        :key="d.template.id"
-                        type="button"
-                        role="radio"
-                        :aria-checked="d.template.id === view.template.id"
-                        :class="segment(d.template.id === view.template.id)"
-                        @click="pickDirection(index, d.template)"
-                      >
-                        {{ d.label }}
-                      </button>
-                    </div>
+                      :model-value="view.template.id"
+                      :options="
+                        view.choice.directions.map((d) => ({
+                          value: d.template.id,
+                          label: d.label,
+                        }))
+                      "
+                      :label="rows.length > 1 ? `第 ${index + 1} 個條件的方向` : '方向'"
+                      class="shrink-0 flex-nowrap"
+                      @update:model-value="
+                        pickDirection(
+                          index,
+                          view.choice.directions.find((d) => d.template.id === $event)!.template,
+                        )
+                      "
+                    />
                   </div>
                   <div
                     v-if="view.template.param || view.template.input"
@@ -824,19 +817,11 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
 
         <span :class="label" class="h-6">頻率</span>
         <div class="min-w-0 space-y-1.5">
-          <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="頻率">
-            <button
-              v-for="r in REPEATS"
-              :key="r"
-              type="button"
-              role="radio"
-              :aria-checked="repeat === r"
-              :class="segment(repeat === r)"
-              @click="repeat = r"
-            >
-              {{ REPEAT_SHORT[r] }}
-            </button>
-          </div>
+          <SegmentedControl
+            v-model="repeat"
+            :options="REPEATS.map((r) => ({ value: r, label: REPEAT_SHORT[r] }))"
+            label="頻率"
+          />
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <p :class="hint">{{ repeatHint(repeat, postClose) }}</p>
             <!-- Post-close alerts count data days, so an interval in minutes means nothing. -->
@@ -854,27 +839,15 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
         <template v-if="usStocks">
           <span :class="label" class="h-6">時段</span>
           <div class="min-w-0 space-y-1.5">
-            <div class="flex flex-wrap gap-1" role="radiogroup" aria-label="時段">
-              <button
-                type="button"
-                role="radio"
-                :aria-checked="!extendedOn"
-                :class="segment(!extendedOn)"
-                @click="setExtended(false)"
-              >
-                正規時段
-              </button>
-              <button
-                type="button"
-                role="radio"
-                :aria-checked="extendedOn"
-                :disabled="!extendable"
-                :class="cn(segment(extendedOn), 'disabled:opacity-50')"
-                @click="setExtended(true)"
-              >
-                含盤前、盤後與夜間
-              </button>
-            </div>
+            <SegmentedControl
+              :model-value="extendedOn ? 'extended' : 'regular'"
+              :options="[
+                { value: 'regular', label: '正規時段' },
+                { value: 'extended', label: '含盤前、盤後與夜間', disabled: !extendable },
+              ]"
+              label="時段"
+              @update:model-value="setExtended($event === 'extended')"
+            />
             <p :class="hint">{{ sessionHint }}</p>
           </div>
         </template>

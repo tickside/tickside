@@ -8,8 +8,8 @@ import { mergeSearchResults, normalizeQuery } from '@tickside/core/domain/direct
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useLocalDirectory, useUsSearch } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
-import { cn } from '@/ui/cn'
 import PickerSearch from '@/ui/search/PickerSearch.vue'
+import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
 
 /**
@@ -89,37 +89,20 @@ function onEscape(event: KeyboardEvent) {
 }
 
 // Same as the group tabs and the rankings' segments.
-const segment = (active: boolean) =>
-  cn(
-    'h-6 rounded-md px-2.5 text-xs transition-colors',
-    active
-      ? 'bg-accent font-medium text-foreground'
-      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-  )
+const KINDS = [
+  { value: 'instruments', label: '指定商品' },
+  { value: 'group', label: '自選群組' },
+] as const
 </script>
 
 <template>
   <div class="min-w-0 space-y-2">
-    <div class="flex gap-1" role="radiogroup" aria-label="對象種類">
-      <button
-        type="button"
-        role="radio"
-        :aria-checked="kind === 'instruments'"
-        :class="segment(kind === 'instruments')"
-        @click="setKind('instruments')"
-      >
-        指定商品
-      </button>
-      <button
-        type="button"
-        role="radio"
-        :aria-checked="kind === 'group'"
-        :class="segment(kind === 'group')"
-        @click="setKind('group')"
-      >
-        自選群組
-      </button>
-    </div>
+    <SegmentedControl
+      :model-value="kind"
+      :options="KINDS"
+      label="對象種類"
+      @update:model-value="setKind"
+    />
 
     <template v-if="kind === 'instruments'">
       <ul v-if="ids.length > 0" class="flex flex-wrap gap-1" aria-label="已選的商品">

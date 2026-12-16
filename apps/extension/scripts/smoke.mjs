@@ -252,6 +252,42 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.close()
 }
 
+// A segmented choice (ui/segmented/SegmentedControl.vue) is one Tab stop and its arrow keys move
+// the choice, wrapping at the end: checked here because happy-dom does not drive reka's roving
+// focus. The alert editor's 頻率, nothing saved.
+{
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 380, height: 800 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await page.waitForLoadState('networkidle')
+  await page.locator('[title="提醒"]').first().click()
+  await page.getByRole('button', { name: /新增/ }).first().click()
+  const group = page.getByRole('radiogroup', { name: '頻率' })
+  await group.waitFor({ timeout: 15000 })
+  const checked = () =>
+    group.evaluate(
+      (g) => g.querySelector('[role="radio"][aria-checked="true"]')?.textContent?.trim() ?? null,
+    )
+  await page.getByRole('radio', { name: '一次', exact: true }).focus()
+  const seen = []
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(50)
+    seen.push(await checked())
+  }
+  if (seen.join() !== '每天一次,每次成立,一次')
+    errors.push(`→ in 頻率 checked ${seen.join(' → ')}, expected 每天一次 → 每次成立 → 一次`)
+  await page.keyboard.press('Tab')
+  const left = await page.evaluate(() => document.activeElement?.getAttribute('role') !== 'radio')
+  if (!left) errors.push('Tab stayed inside the 頻率 choice')
+  const file = join(OUT, `alert-editor${dark ? '-dark' : ''}-${RUN}.png`)
+  await page.screenshot({ path: file })
+  report.push({ page: 'alert-editor', loadMs: 0, screenshot: file, errors })
+  await page.close()
+}
+
 // Group management's item page, reached the way the watchlist reaches it (the current group's
 // tab → right-click → 管理這個群組…), at the popup's size and the narrowest side panel: the document must not scroll, and
 // the toolbar must sit right under the page header (both are sticky).

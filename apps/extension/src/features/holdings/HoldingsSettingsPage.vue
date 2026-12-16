@@ -6,8 +6,8 @@ import type { CashDividendMode } from '@tickside/core/domain/position'
 import { commission } from '@tickside/core/domain/tw-trading-costs'
 import { DEFAULT_HOLDINGS_SETTINGS, HoldingsError, type HoldingsSettings } from '@/domain/holdings'
 import { useHoldings } from '@/stores/holdings'
-import { cn } from '@/ui/cn'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 
 import { formatMoney } from './holdings-view'
 import { amountFrom, discountFrom, discountText } from './trade-form'
@@ -97,13 +97,6 @@ const field =
   'flex h-8 w-28 items-center gap-1 rounded-md border border-transparent bg-surface-sunken px-2.5 focus-within:border-ring focus-within:bg-surface'
 const input =
   'h-full min-w-0 flex-1 bg-transparent text-right text-sm outline-none placeholder:text-subtle-foreground'
-const segment = (active: boolean) =>
-  cn(
-    'h-6 rounded-md px-2.5 text-xs transition-colors',
-    active
-      ? 'bg-accent font-medium text-foreground'
-      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-  )
 </script>
 
 <template>
@@ -218,19 +211,12 @@ const segment = (active: boolean) =>
     <section aria-labelledby="holdings-dividends" class="border-t">
       <h2 id="holdings-dividends" :class="heading">現金股利</h2>
       <div class="space-y-1.5 px-3 pb-3">
-        <div class="flex flex-wrap gap-1" role="radiogroup" aria-labelledby="holdings-dividends">
-          <button
-            v-for="mode in MODES"
-            :key="mode.id"
-            type="button"
-            role="radio"
-            :aria-checked="current.cashDividends === mode.id"
-            :class="segment(current.cashDividends === mode.id)"
-            @click="apply({ cashDividends: mode.id })"
-          >
-            {{ mode.label }}
-          </button>
-        </div>
+        <SegmentedControl
+          :model-value="current.cashDividends"
+          :options="MODES.map((mode) => ({ value: mode.id, label: mode.label }))"
+          labelledby="holdings-dividends"
+          @update:model-value="apply({ cashDividends: $event })"
+        />
         <p class="text-2xs text-subtle-foreground">
           {{
             MODES.find((mode) => mode.id === current.cashDividends)?.hint
