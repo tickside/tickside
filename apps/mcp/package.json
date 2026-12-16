@@ -2,7 +2,7 @@
   "name": "@tickside/mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "tickside 的 MCP server：台股、台指期、美股的報價、K 線、指標、排行（ADR 0012）",
+  "description": "tickside MCP server：台股、台指期、美股的即時報價、K 線指標、籌碼、基本面、族群與大盤工具（ADR 0012）",
   "type": "module",
   "scripts": {
     "build": "vite build",

@@ -625,7 +625,7 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
       <template #subtitle>{{
         postClose
           ? '收盤後資料公布時檢查，成立時發出桌面通知'
-          : '盤中每 30 秒檢查一次，成立時發出桌面通知'
+          : '盤中每 30 秒檢查，Chrome 開著時才會通知'
       }}</template>
     </PageHeader>
 
@@ -740,7 +740,7 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
               </p>
 
               <p v-if="view.background" :class="hint">
-                這個條件要和前幾次檢查比較，只能在盤中由背景判斷。
+                這個條件要和前幾次檢查的結果比較，所以這裡看不到目前的數值，盤中檢查時才會判斷。
               </p>
               <ul
                 v-else-if="!many && evaluated.length > 0"

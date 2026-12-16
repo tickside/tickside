@@ -2,7 +2,7 @@
   "name": "@tickside/extension",
   "version": "0.3.0",
   "private": true,
-  "description": "台股看盤瀏覽器擴充功能",
+  "description": "跨市場看盤瀏覽器擴充功能（台股、台指期夜盤、美股）",
   "type": "module",
   "scripts": {
     "dev": "wxt",

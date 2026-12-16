@@ -5,24 +5,32 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 const emit = defineEmits<{ back: [] }>()
 
 const SOURCES = [
-  '臺灣證券交易所（基本市況報導、OpenAPI）',
-  '證券櫃檯買賣中心（OpenAPI）',
-  '臺灣期貨交易所（行情、OpenAPI、資料下載）',
+  '臺灣證券交易所',
+  '證券櫃檯買賣中心',
+  '臺灣期貨交易所',
   'Yahoo 奇摩股市',
-  '臺灣集中保管結算所（開放資料；股權分散表查詢頁要另外授權才使用）',
-  'CMoney 股市爆料同學會（類股的族群；要另外授權才使用，只在 tickside 裡顯示，不轉載）',
+  '臺灣集中保管結算所',
+]
+
+/** Used only after the user allows each one (ADR 0014); the host is what Chrome's dialog shows. */
+const OPTIONAL_SOURCES = [
+  '集保的股權分散表查詢（www.tdcc.com.tw）',
+  'Nasdaq：美股盤前、盤後與夜間成交（api.nasdaq.com）',
+  'CMoney 股市爆料同學會：類股的族群，只在 tickside 裡顯示，不轉載（www.cmoney.tw）',
 ]
 
 /**
  * What tickside does with data, stated as it is (vision.md「上架與來源的使用條款」): no server,
  * no analytics, storage in the user's own browser and Google account, requests straight to the
- * sources. Change a line only when the behaviour changes.
+ * sources. Plain words for users; the storage areas behind each line are listed in README
+ * 「隱私」. Change a line only when the behaviour changes.
  */
 const STATEMENTS = [
   '完全免費，沒有廣告，也沒有付費功能。',
-  'tickside 沒有伺服器，也沒有任何分析或遙測程式，不蒐集你的使用資料。',
-  '設定、自選與提醒存在 Chrome 的同步儲存空間（chrome.storage.sync）：登入 Chrome 並開啟同步時，存在你自己的 Google 帳號，由 Chrome 在你的裝置之間同步；沒有開啟同步時只留在這台電腦。其他快取，例如上次的報價與查過的籌碼歷史，只存在這台電腦的瀏覽器裡（chrome.storage.local；控制請求頻率的時間記錄在 localStorage）。',
-  '行情與籌碼的查詢由你的瀏覽器直接送到各資料來源（證交所、櫃買、期交所、集保、Yahoo，以及你另外授權的 Nasdaq、CMoney）；這些網站看得到你的 IP，就像你自己打開它們的網頁一樣；向集保查詢時也會帶上瀏覽器存著的集保 cookie。',
+  'tickside 沒有伺服器，也不追蹤你怎麼使用它，開發者看不到你的任何資料。',
+  '你的設定、自選、提醒和帳務都存在瀏覽器裡。登入 Chrome 並開啟同步時，會透過你自己的 Google 帳號同步到其他電腦；沒開同步就只留在這台電腦。',
+  '上次的報價、查過的籌碼這類暫存資料，只留在這台電腦，讓下次打開更快。',
+  '行情由你的瀏覽器直接向各資料來源查詢，就像你自己打開它們的網站一樣，對方看得到你的 IP。查詢集保時，會一併帶上你瀏覽器裡集保網站的 cookie。',
 ]
 </script>
 
@@ -51,6 +59,10 @@ const STATEMENTS = [
       </h2>
       <ul class="space-y-1 px-3 pb-2 text-xs">
         <li v-for="source in SOURCES" :key="source">{{ source }}</li>
+      </ul>
+      <p class="px-3 pb-1 text-2xs text-muted-foreground">要你另外允許才會使用：</p>
+      <ul class="space-y-1 px-3 pb-2 text-xs">
+        <li v-for="source in OPTIONAL_SOURCES" :key="source">{{ source }}</li>
       </ul>
       <p class="px-3 pb-3 text-2xs text-subtle-foreground">
         行情與資料僅供參考，可能延遲或有誤，不構成投資建議。

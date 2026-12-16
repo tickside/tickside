@@ -165,7 +165,7 @@ const iconButton =
       </li>
     </ul>
     <p v-else class="px-3 pb-3 text-xs text-muted-foreground">
-      盤中每 30 秒檢查一次，條件成立時發出桌面通知。
+      盤中 Chrome 開著時每 30 秒檢查一次，條件成立時發出桌面通知。
     </p>
   </section>
 </template>

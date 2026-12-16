@@ -7,8 +7,10 @@ import { describeFailure } from './errors'
 describe('describeFailure', () => {
   it('names the source and the kind of failure', () => {
     expect(describeFailure(new SourceError('timeout', 'yahoo', 'x'))).toBe('Yahoo 股市沒有回應')
-    expect(describeFailure(new SourceError('schema', 'twse', 'x'))).toBe('證交所的資料格式變了')
-    expect(describeFailure(new SourceError('http', 'mis', 'x'))).toBe('證交所即時報價回應錯誤')
+    expect(describeFailure(new SourceError('schema', 'twse', 'x'))).toBe(
+      '證交所的資料暫時讀不到（對方網站可能改版了）',
+    )
+    expect(describeFailure(new SourceError('http', 'mis', 'x'))).toBe('證交所即時報價暫時有問題')
     expect(describeFailure(new Error('boom'))).toBe('連線失敗')
   })
 

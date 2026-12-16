@@ -48,7 +48,7 @@ if (!extensionId) {
   await page.goto('chrome://extensions')
   extensionId = await page.evaluate(async () => {
     const items = await chrome.management.getAll()
-    return items.find((item) => item.name === 'tickside')?.id
+    return items.find((item) => item.name.startsWith('tickside'))?.id
   })
   await page.close()
 }

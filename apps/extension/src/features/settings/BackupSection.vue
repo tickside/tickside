@@ -111,7 +111,7 @@ async function confirm() {
       資料備份
     </h2>
     <p class="px-3 text-xs">
-      把設定、自選與提醒存成一個檔案；換電腦、重新安裝或更新試用版之前先匯出，之後再匯入。
+      把設定、自選、提醒與帳務紀錄存成一個檔案；換電腦、重新安裝或更新版本之前先匯出，之後再匯入。
     </p>
     <div v-if="!pending" class="flex gap-2 px-3 pt-2 pb-3">
       <Button variant="outline" size="sm" @click="download">匯出</Button>
@@ -130,7 +130,7 @@ async function confirm() {
       <p>
         以 {{ describeTime(pending.exportedAt) }} 的備份（{{
           describe(pending)
-        }}）取代目前的設定、自選與提醒？
+        }}）取代目前的設定、自選、提醒與帳務紀錄？
       </p>
       <div class="flex gap-2 pt-2">
         <Button size="sm" :disabled="busy" @click="confirm">取代</Button>

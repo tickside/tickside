@@ -29,8 +29,8 @@ export function describeFailure(error: unknown, lastSuccessAt?: number): string 
       error.kind === 'network' || error.kind === 'timeout'
         ? `${name}沒有回應`
         : error.kind === 'schema' || error.kind === 'parse'
-          ? `${name}的資料格式變了`
-          : `${name}回應錯誤`
+          ? `${name}的資料暫時讀不到（對方網站可能改版了）`
+          : `${name}暫時有問題`
   }
   return lastSuccessAt ? `${what} · 畫面是 ${timeFormat.format(lastSuccessAt)} 的資料` : what
 }
