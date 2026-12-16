@@ -374,7 +374,7 @@ const results = computed(() =>
   searching.value
     ? searchDirectory(directory.data.value ?? [], term.value, 30)
         .filter((entry) => canHold(entry.id))
-        .slice(0, 6)
+        .slice(0, 20)
     : [],
 )
 const status = computed(() =>

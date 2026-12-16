@@ -5,10 +5,11 @@ import {
   ComboboxContent,
   ComboboxInput,
   ComboboxItem,
+  ComboboxPortal,
   ComboboxRoot,
   ComboboxViewport,
 } from 'reka-ui'
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
@@ -16,9 +17,10 @@ import { MARKETS } from '@tickside/core/domain/market'
 
 /**
  * A search box that picks one instrument for a form (an alert's targets, a trade): the results
- * list right under it, in the page, not floating. ↑↓ move the highlight, Enter picks it (the
- * first row until moved), Esc clears the box and, once empty, is left to the caller. The caller
- * owns the search: it passes the results and the line to show when there are none.
+ * float over the form under the box, like the top search, so the fields below stay put; the
+ * list shows while the box has focus. ↑↓ move the highlight, Enter picks it (the first row until
+ * moved), Esc clears the box and, once empty, is left to the caller. The caller owns the search:
+ * it passes the results and the line to show when there are none.
  */
 const term = defineModel<string>({ required: true })
 const props = defineProps<{
@@ -31,6 +33,9 @@ const props = defineProps<{
   /** Rows not yet added get a ＋; omit for a plain pick. */
   added?: (id: InstrumentId) => boolean
 }>()
+const focused = ref(false)
+const open = computed(() => focused.value && (props.results.length > 0 || props.status !== null))
+
 const emit = defineEmits<{
   pick: [id: InstrumentId]
   /** Esc in an empty box. */
@@ -64,7 +69,7 @@ defineExpose({
 <template>
   <ComboboxRoot
     ref="root"
-    :open="results.length > 0"
+    :open="open"
     :model-value="undefined"
     :ignore-filter="true"
     :reset-search-term-on-blur="false"
@@ -82,33 +87,46 @@ defineExpose({
         :placeholder="placeholder"
         :aria-label="label"
         @keydown.esc="onEscape"
-        @blur="emit('blur')"
+        @focus="focused = true"
+        @blur="((focused = false), emit('blur'))"
       />
     </ComboboxAnchor>
-    <p v-if="status" class="px-1 pt-1.5 text-2xs text-subtle-foreground" role="status">
-      {{ status }}
-    </p>
-    <ComboboxContent position="inline" class="mt-1 rounded-md border p-1">
-      <!-- mousedown kept from moving focus: a blurred box may close (an alert's ＋ 加入). -->
-      <ComboboxViewport @mousedown.prevent>
-        <ComboboxItem
-          v-for="entry in results"
-          :key="entry.id"
-          :value="entry.id"
-          class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none data-highlighted:bg-accent-raised"
+    <ComboboxPortal>
+      <ComboboxContent
+        position="popper"
+        :side-offset="4"
+        :collision-padding="8"
+        class="z-20 w-(--reka-combobox-trigger-width) overflow-hidden rounded-lg border bg-surface-raised shadow-lg"
+      >
+        <p v-if="status" class="px-3 py-2 text-xs text-muted-foreground" role="status">
+          {{ status }}
+        </p>
+        <!-- mousedown kept from moving focus: a blurred box closes the list (and, for an alert's
+             ＋ 加入, the box itself). -->
+        <ComboboxViewport
+          class="scroll-y max-h-[min(18rem,var(--reka-combobox-content-available-height))]"
+          :class="results.length > 0 && 'p-1'"
+          @mousedown.prevent
         >
-          <span class="w-14 shrink-0 font-medium">{{ entry.code }}</span>
-          <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-          <span class="text-2xs text-subtle-foreground">{{
-            MARKETS[venueOf(entry.id)].label
-          }}</span>
-          <Plus
-            v-if="added && !added(entry.id)"
-            class="size-3.5 text-subtle-foreground"
-            aria-hidden="true"
-          />
-        </ComboboxItem>
-      </ComboboxViewport>
-    </ComboboxContent>
+          <ComboboxItem
+            v-for="entry in results"
+            :key="entry.id"
+            :value="entry.id"
+            class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none data-highlighted:bg-accent-raised"
+          >
+            <span class="w-14 shrink-0 font-medium">{{ entry.code }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
+            <span class="text-2xs text-subtle-foreground">{{
+              MARKETS[venueOf(entry.id)].label
+            }}</span>
+            <Plus
+              v-if="added && !added(entry.id)"
+              class="size-3.5 text-subtle-foreground"
+              aria-hidden="true"
+            />
+          </ComboboxItem>
+        </ComboboxViewport>
+      </ComboboxContent>
+    </ComboboxPortal>
   </ComboboxRoot>
 </template>

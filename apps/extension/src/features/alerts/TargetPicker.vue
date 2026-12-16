@@ -48,7 +48,7 @@ const directory = useLocalDirectory(searching)
 const us = useUsSearch(debounced)
 const results = computed(() =>
   searching.value
-    ? mergeSearchResults(directory.data.value ?? [], us.data.value ?? [], term.value).slice(0, 6)
+    ? mergeSearchResults(directory.data.value ?? [], us.data.value ?? [], term.value)
     : [],
 )
 

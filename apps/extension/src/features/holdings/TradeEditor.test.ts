@@ -148,11 +148,12 @@ describe('TradeEditor: the price filled in from the quote', () => {
     }
     const wrapper = await open({})
     const pickCode = async (code: string) => {
+      field(wrapper, '選擇商品').element.focus()
       await field(wrapper, '選擇商品').setValue(code)
-      await wrapper
-        .findAll('[role="option"]')
-        .find((b) => b.text().startsWith(code))!
-        .trigger('click')
+      await flushPromises()
+      ;[...document.querySelectorAll<HTMLElement>('[role="option"]')]
+        .find((option) => option.textContent?.trim().startsWith(code))!
+        .click()
       await flushPromises()
     }
     await pickCode('2330')

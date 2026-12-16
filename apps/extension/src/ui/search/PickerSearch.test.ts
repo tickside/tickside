@@ -19,7 +19,10 @@ const settle = async () => {
 }
 
 /** A caller as the forms use it: the term bound, results shown once something is typed. */
-function mountPicker(results = ref<DirectoryEntry[]>([TSMC, HONHAI, MEDIATEK])) {
+function mountPicker(
+  results = ref<DirectoryEntry[]>([TSMC, HONHAI, MEDIATEK]),
+  status = ref<string | null>(null),
+) {
   const term = ref('')
   const picked: string[] = []
   const escaped: KeyboardEvent[] = []
@@ -29,7 +32,7 @@ function mountPicker(results = ref<DirectoryEntry[]>([TSMC, HONHAI, MEDIATEK])) 
         modelValue: term.value,
         'onUpdate:modelValue': (value: string) => (term.value = value),
         results: term.value ? results.value : [],
-        status: null,
+        status: status.value,
         label: '選擇商品',
         placeholder: '',
         onPick: (id: string) => picked.push(id),
@@ -37,7 +40,9 @@ function mountPicker(results = ref<DirectoryEntry[]>([TSMC, HONHAI, MEDIATEK])) 
       }),
   )
   const wrapper = mount(Host, { attachTo: document.body })
-  return { wrapper, input: wrapper.find('input'), term, picked, escaped, results }
+  const input = wrapper.find('input')
+  input.element.focus()
+  return { wrapper, input, term, picked, escaped, results }
 }
 
 const highlighted = () => document.querySelector('[data-highlighted]')?.textContent
@@ -96,4 +101,31 @@ it('clears the box on Esc, and leaves the next Esc to the caller', async () => {
   expect(document.querySelector('[role="option"]')).toBeNull()
   await input.trigger('keydown', { key: 'Escape' })
   expect(escaped).toHaveLength(1)
+})
+
+it('floats the results outside the form, so the fields below it do not move', async () => {
+  const { wrapper, input } = mountPicker()
+  await input.setValue('2')
+  await settle()
+  expect(document.querySelectorAll('[role="option"]')).toHaveLength(3)
+  expect(wrapper.element.querySelector('[role="option"]')).toBeNull()
+})
+
+it('closes the list when the box loses focus and opens it again on focus', async () => {
+  const { input } = mountPicker()
+  await input.setValue('2')
+  await settle()
+  input.element.blur()
+  await settle()
+  expect(document.querySelector('[role="option"]')).toBeNull()
+  input.element.focus()
+  await settle()
+  expect(document.querySelectorAll('[role="option"]')).toHaveLength(3)
+})
+
+it('shows the status line in the list when nothing matches', async () => {
+  const { input } = mountPicker(ref([]), ref('找不到「9999」'))
+  await input.setValue('9999')
+  await settle()
+  expect(document.querySelector('[role="status"]')?.textContent).toContain('找不到「9999」')
 })
