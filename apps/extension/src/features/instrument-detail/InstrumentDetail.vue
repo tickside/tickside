@@ -282,8 +282,12 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           </span>
         </template>
         <template #subtitle>
-          <span>{{ label.code }}</span>
-          <span :title="extras.data.value?.sector ?? undefined">{{ market.label }}</span>
+          <!-- Beside a wide price (a limit move, an extended-hours line) the status gives way
+               first, truncated with its hover; the code and the market keep their width. -->
+          <span class="shrink-0">{{ label.code }}</span>
+          <span class="shrink-0" :title="extras.data.value?.sector ?? undefined">{{
+            market.label
+          }}</span>
           <!-- The sector gives way in a narrow header (the market's hover keeps it) and
                truncates where it shows. -->
           <span
@@ -292,7 +296,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
             :title="extras.data.value.sector"
             >{{ extras.data.value.sector }}</span
           >
-          <span>{{ phase.label }}</span>
+          <span class="min-w-0 truncate" :title="phase.label">{{ phase.label }}</span>
         </template>
         <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
           <div class="text-xl font-semibold">{{ formatPriceOf(instrumentId, quote.price) }}</div>

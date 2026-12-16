@@ -747,18 +747,24 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
                 :class="['space-y-0.5 text-xs', rows.length === 1 && 'pt-1']"
                 :aria-label="rows.length > 1 ? `第 ${index + 1} 個條件目前的數值` : '目前的數值'"
               >
+                <!-- The value keeps its one line; the name gives way, its hover whole. -->
                 <li v-for="target in evaluated" :key="target.id" class="flex items-center gap-2">
-                  <span class="min-w-0 flex-1 truncate text-muted-foreground">{{
-                    target.name
-                  }}</span>
+                  <span
+                    class="min-w-0 flex-1 truncate text-muted-foreground"
+                    :title="target.name"
+                    >{{ target.name }}</span
+                  >
                   <span
                     v-if="target.each[index]?.value != null"
-                    :class="target.each[index]?.holds && 'font-medium'"
+                    :class="[
+                      'shrink-0 whitespace-nowrap',
+                      target.each[index]?.holds && 'font-medium',
+                    ]"
                   >
                     <span class="text-2xs text-subtle-foreground">目前</span>
                     {{ target.each[index]?.value }}
                   </span>
-                  <span v-if="target.each[index]?.holds" :class="hint">已符合</span>
+                  <span v-if="target.each[index]?.holds" :class="[hint, 'shrink-0']">已符合</span>
                 </li>
               </ul>
               <p v-else-if="rowSummary(index)" class="text-xs text-muted-foreground">

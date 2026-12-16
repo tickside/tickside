@@ -147,16 +147,23 @@ function toggle(key: string) {
 
 const salesText = (count: number) => (count > 0 ? `賣出 ${count} 筆` : '沒有賣出')
 
-/** A position's second line: what it did in the period, and when it closed if it did. */
-function holdingLine(holding: RealizedHolding): string {
-  // Narrow, the end is cut: the closing day before the count (the count is in the lines below).
-  const parts = [holding.row.code]
-  if (holding.row.closedOn) parts.push(`${shortDate(holding.row.closedOn, today.value)} 結清`)
+/**
+ * A position's second line: what it did in the period, and when it closed if it did. Beside a
+ * closing day the count (`more`) shows from 22rem only: a 320 px panel has room for one of them,
+ * and the lines below, opened, list what it counts.
+ */
+function holdingLine(holding: RealizedHolding): { text: string; more: string | null } {
   const { sales, dividends: receipts, adjustments } = holding.range
-  if (sales.length > 0) parts.push(`賣出 ${sales.length} 筆`)
-  else if (adjustments.length > 0) parts.push(adjustmentName(adjustments[0]!))
-  else parts.push(`股利 ${receipts.length} 次`)
-  return parts.join(' · ')
+  const count =
+    sales.length > 0
+      ? `賣出 ${sales.length} 筆`
+      : adjustments.length > 0
+        ? adjustmentName(adjustments[0]!)
+        : `股利 ${receipts.length} 次`
+  const { code, closedOn } = holding.row
+  return closedOn
+    ? { text: `${code} · ${shortDate(closedOn, today.value)} 結清`, more: count }
+    : { text: `${code} · ${count}`, more: null }
 }
 
 const returnOf = (gain: number, basis: number) => (basis > 0 ? gain / basis : null)
@@ -240,6 +247,8 @@ function holdingTitle(holding: RealizedHolding): string {
   const { range, row } = holding
   return [
     `${nameOf(row.id, row.code)} ${row.code}`,
+    // The count a narrow row leaves out.
+    holdingLine(holding).more ?? undefined,
     `已實現 ${formatSignedMoney(range.realized)}${range.salesBasis > 0 ? `（${range.realized !== range.salesGain ? '賣出的報酬率，不含分割減資 ' : ''}${formatPercent(returnOf(range.salesGain, range.salesBasis))}）` : ''}`,
     `股利 ${formatMoney(range.dividendIncome)}`,
     range.salesBasis > 0 ? `賣出成本 ${formatCost(range.salesBasis)}` : undefined,
@@ -552,9 +561,15 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
                   <span class="block truncate text-sm font-medium">{{
                     nameOf(holding.row.id, holding.row.code)
                   }}</span>
-                  <span class="block truncate text-2xs text-subtle-foreground">{{
-                    holdingLine(holding)
-                  }}</span>
+                  <span class="block truncate text-2xs text-subtle-foreground"
+                    >{{ holdingLine(holding).text
+                    }}<span
+                      v-if="holdingLine(holding).more"
+                      class="sr-only @[22rem]/list:not-sr-only"
+                    >
+                      · {{ holdingLine(holding).more }}</span
+                    ></span
+                  >
                 </span>
                 <span :class="cn(cell, 'w-20')">
                   <span class="sr-only">已實現</span>

@@ -46,7 +46,7 @@ usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
       </h1>
       <p
         v-if="$slots.subtitle"
-        class="flex gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground"
+        class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
       >
         <slot name="subtitle" />
       </p>

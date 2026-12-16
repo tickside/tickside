@@ -104,7 +104,8 @@ const held = computed(() => (ledger.value?.shares ?? 0) > 0)
 
 /**
  * The title row's second line; `days` shows from 30rem (the figure beside it takes the room), and
- * the hover has it all.
+ * the hover has it all. A held position's shares are with its figures (beside the average cost),
+ * not here: in a 320 px panel this line has room for the code only.
  */
 const subtitle = computed(() => {
   if (!ledger.value) return { text: code, days: null }
@@ -117,7 +118,7 @@ const subtitle = computed(() => {
   }
   const days = ledger.value.openedOn ? daysBetween(ledger.value.openedOn, today.value) : null
   return {
-    text: `${code} · ${sharesText(ledger.value.shares)}`,
+    text: held.value ? code : `${code} · ${sharesText(ledger.value.shares)}`,
     days: days !== null ? `持有 ${days} 天` : null,
   }
 })
@@ -501,6 +502,10 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
               </div>
             </dl>
             <dl :class="figureLine">
+              <div :class="figure">
+                <dt :class="figureLabel">股數</dt>
+                <dd>{{ sharesText(row.ledger.shares) }}</dd>
+              </div>
               <div :class="figure" title="移動平均，含買進手續費">
                 <dt :class="figureLabel">平均成本</dt>
                 <dd>{{ formatPrice(row.ledger.averageCost) }}</dd>
