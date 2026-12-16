@@ -73,7 +73,10 @@ export function normalizeTwseDispositions(response: TwseAnnouncementResponse): D
   }
   return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
     id: idFor('tse', cell('code'), fail),
-    announced: rocDate(cell('announced')) ?? fail(`date ${cell('announced')}`),
+    // Some rows mark the date with a leading ＊ (`*115/12/16`, 2026-12-16, on a row announced
+    // that day; TWSE does not say what it marks). The date after it is the row's.
+    announced:
+      rocDate(cell('announced').replace(/^\s*[*＊]/, '')) ?? fail(`date ${cell('announced')}`),
     ...(rocPeriod(cell('period')) ?? fail(`period ${cell('period')}`)),
     measure: cell('measure'),
     reason: plainText(cell('reason')),

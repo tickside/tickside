@@ -7,6 +7,7 @@ import twseNotice from '../../../tests/fixtures/twse/notice-20261208-09.json'
 import twseUnpublished from '../../../tests/fixtures/twse/notice-unpublished.json'
 import twseNotetrans from '../../../tests/fixtures/twse/notetrans-20261210.json'
 import twsePunish from '../../../tests/fixtures/twse/punish-20261210.json'
+import twsePunishMarked from '../../../tests/fixtures/twse/punish-20261216-marked.json'
 import { matchEveryMinutes, rocPeriod, smallNumber } from './announcement-table'
 import {
   normalizeTpexAttention,
@@ -55,6 +56,22 @@ describe('TWSE announcement pages (recorded 2026-12-10 16:56, after the close)',
       measure: '第一次處置',
       reason: '連續三次',
       matchEveryMinutes: 2,
+    })
+  })
+
+  it('reads a TWSE disposition whose date is marked with a leading ＊', () => {
+    // 2026-12-16: one row's 公布日期 came as `*115/12/16`; failing it lost the whole market's
+    // attention and disposition lists (聯茂, under disposition that day, showed no tag).
+    const dispositions = normalizeTwseDispositions(twseAnnouncementSchema.parse(twsePunishMarked))
+    expect(dispositions).toHaveLength(5)
+    expect(dispositions.find((d) => d.id === 'tse:911868')).toMatchObject({
+      announced: '2026-12-16',
+      from: '2026-12-17',
+      to: '2026-12-23',
+    })
+    expect(dispositions.find((d) => d.id === 'tse:6213')).toMatchObject({
+      announced: '2026-12-07',
+      to: '2026-12-16',
     })
   })
 
