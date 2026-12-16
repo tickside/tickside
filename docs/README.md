@@ -48,6 +48,7 @@
 | [0018](decisions/0018-taiwan-quotes-from-yahoo.md) | 台股報價改以 Yahoo 為主，MIS 降為備援 | provisional |
 | [0019](decisions/0019-company-history-from-yahoo.md) | 公司歷史（營收、EPS、股利、行事曆、河流）只用 Yahoo | provisional |
 | [0020](decisions/0020-holdings.md) | 庫存：交易制、一檔一個 sync item、平均成本含買進手續費 | accepted（owner）＋ provisional |
+| [0021](decisions/0021-user-data-compatibility.md) | 公開版的資料承諾：使用者資料不會因更新而不見 | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 
