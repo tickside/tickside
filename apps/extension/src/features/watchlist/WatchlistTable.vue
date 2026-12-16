@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp, ArrowUpDown, Bell, Ellipsis } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, shallowRef, watch } from 'vue'
 
 import type { TechnicalSnapshot } from '@tickside/core/compute/technical'
 import type { Candle } from '@tickside/core/domain/candle'
@@ -16,6 +16,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { extendedView } from '@/ui/extended-hours'
 import { FlagTag } from '@/ui/flag-tag'
+import { toast } from '@/ui/toast/toast'
 import {
   endInstrumentDrag,
   instrumentDrag,
@@ -132,8 +133,40 @@ function openMenuAt(event: MouseEvent, row: { id: InstrumentId; name: string }) 
  * The menu key or Shift+F10 on a focused row opens under its ⋯ (keyboard-triggered events carry
  * no meaningful pointer position); focus returns to the row.
  */
-function onRowKeydown(event: KeyboardEvent, row: { id: InstrumentId; name: string }) {
+/**
+ * Alt+↑ / Alt+↓ move the focused row one step, Alt+Home / Alt+End to the top or bottom (as on the
+ * group's management page); focus goes with it. Not while a header sort orders the rows.
+ */
+function moveByKey(event: KeyboardEvent, id: InstrumentId, index: number): boolean {
+  const steps: Record<string, number> = {
+    ArrowUp: index - 1,
+    ArrowDown: index + 1,
+    Home: 0,
+    End: props.items.length - 1,
+  }
+  const to = event.altKey ? steps[event.key] : undefined
+  if (to === undefined) return false
+  event.preventDefault()
+  if (props.sort !== null) {
+    toast('正依欄位排序，無法調整順序；點欄位名稱直到箭頭消失即可取消')
+    return true
+  }
+  if (to < 0 || to >= props.items.length || to === index) return true
+  watchlist.move(index, to)
+  // Chrome drops the focus of a node Vue moves.
+  void nextTick(() =>
+    table.value?.querySelector<HTMLElement>(`li[data-id="${CSS.escape(id)}"]`)?.focus(),
+  )
+  return true
+}
+
+function onRowKeydown(
+  event: KeyboardEvent,
+  row: { id: InstrumentId; name: string },
+  index: number,
+) {
   if (event.target !== event.currentTarget) return
+  if (moveByKey(event, row.id, index)) return
   if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
   event.preventDefault()
   const rowElement = event.currentTarget as HTMLElement
@@ -209,6 +242,7 @@ function onDragEnd() {
 // the page around it never scrolls sideways. The header scrolls with the rows but sticks to the
 // top on its own, so it sits outside the rows' scroller (a scroller would also catch its `top`).
 // Each follows the other: Tab onto a sort button out of view scrolls the header.
+const table = ref<HTMLElement>()
 const header = ref<HTMLElement>()
 const body = ref<HTMLElement>()
 const scrolled = ref(false)
@@ -246,7 +280,7 @@ const indicator = computed(() => {
 </script>
 
 <template>
-  <div role="table" aria-label="自選清單" class="@container">
+  <div ref="table" role="table" aria-label="自選清單" class="@container">
     <div
       ref="header"
       class="sticky top-[var(--page-header-height,0px)] z-[1] overflow-x-hidden"
@@ -304,6 +338,7 @@ const indicator = computed(() => {
         <li
           v-for="(row, index) in rows"
           :key="row.id"
+          :data-id="row.id"
           role="row"
           draggable="true"
           tabindex="0"
@@ -326,9 +361,9 @@ const indicator = computed(() => {
           @dragend="onDragEnd"
           @click="emit('open', row.id)"
           @keydown.enter.self="emit('open', row.id)"
-          @keydown.up.self.prevent="focusSibling($event, -1)"
-          @keydown.down.self.prevent="focusSibling($event, 1)"
-          @keydown="onRowKeydown($event, row)"
+          @keydown.up.self.exact.prevent="focusSibling($event, -1)"
+          @keydown.down.self.exact.prevent="focusSibling($event, 1)"
+          @keydown="onRowKeydown($event, row, index)"
           @contextmenu.prevent="openMenuAt($event, row)"
         >
           <!-- The ⋯ overlays the end of the name cell on hover or focus: it takes no width at rest

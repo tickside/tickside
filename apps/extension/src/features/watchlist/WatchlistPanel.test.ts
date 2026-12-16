@@ -229,3 +229,82 @@ describe('WatchlistPanel US extended hours', () => {
     taiwan.unmount()
   })
 })
+
+describe('WatchlistPanel: moving rows from the keyboard', () => {
+  // Chrome blurs a node Vue moves (insertBefore removes it first); happy-dom keeps the focus.
+  // Without this, focus would follow a moved row for free.
+  const insertBefore = Object.getOwnPropertyDescriptor(Node.prototype, 'insertBefore')!
+  const original: unknown = insertBefore.value
+  beforeEach(() => {
+    fakeBrowser.reset()
+    Object.defineProperty(Node.prototype, 'insertBefore', {
+      ...insertBefore,
+      value(this: Node, node: Node, child: Node | null): unknown {
+        const active = document.activeElement
+        if (active instanceof HTMLElement && node.contains(active)) active.blur()
+        if (typeof original !== 'function') throw new Error('no insertBefore')
+        return Reflect.apply(original, this, [node, child])
+      },
+    })
+  })
+  afterEach(() => {
+    Object.defineProperty(Node.prototype, 'insertBefore', insertBefore)
+    document.body.innerHTML = ''
+  })
+
+  const ORDER: InstrumentId[] = ['tse:2330', 'tse:2317', 'tse:2454']
+  const focused = () => document.activeElement?.getAttribute('data-id')
+  async function mountRows() {
+    const watchlist = useWatchlist()
+    const settings = useSettings()
+    await Promise.all([settings.ready, watchlist.ready])
+    const group = watchlist.activeGroup.value!
+    for (const id of group.items) watchlist.remove(id)
+    for (const id of ORDER) watchlist.add(id)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = mount(WatchlistPanel, {
+      attachTo: document.body,
+      global: { plugins: [[VueQueryPlugin, { queryClient: client }]] },
+    })
+    await flushPromises()
+    const rowOf = (id: InstrumentId) => wrapper.get(`li[data-id="${id}"]`)
+    const press = async (id: InstrumentId, key: string, init: KeyboardEventInit = {}) => {
+      const row = rowOf(id).element
+      if (row instanceof HTMLElement) row.focus()
+      row.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }))
+      await flushPromises()
+    }
+    const items = () => watchlist.activeGroup.value!.items
+    return { wrapper, watchlist, press, items, focused }
+  }
+
+  it('Alt+↓ moves the focused row one step, focus going with it; ↓ alone only moves focus', async () => {
+    const { wrapper, press, items, focused } = await mountRows()
+    await press('tse:2330', 'ArrowDown', { altKey: true })
+    expect(items()).toEqual(['tse:2317', 'tse:2330', 'tse:2454'])
+    expect(focused()).toBe('tse:2330')
+    await press('tse:2330', 'ArrowDown')
+    expect(items()).toEqual(['tse:2317', 'tse:2330', 'tse:2454'])
+    expect(focused()).toBe('tse:2454')
+    wrapper.unmount()
+  })
+
+  it('Alt+Home and Alt+End move the row to either end', async () => {
+    const { wrapper, press, items, focused } = await mountRows()
+    await press('tse:2454', 'Home', { altKey: true })
+    expect(items()).toEqual(['tse:2454', 'tse:2330', 'tse:2317'])
+    expect(focused()).toBe('tse:2454')
+    await press('tse:2454', 'End', { altKey: true })
+    expect(items()).toEqual(['tse:2330', 'tse:2317', 'tse:2454'])
+    wrapper.unmount()
+  })
+
+  it('does not move rows while a header sort orders them', async () => {
+    const { wrapper, watchlist, press, items } = await mountRows()
+    watchlist.setSort({ column: 'change', direction: 'desc' })
+    await flushPromises()
+    await press('tse:2330', 'ArrowDown', { altKey: true })
+    expect(items()).toEqual(ORDER)
+    wrapper.unmount()
+  })
+})
