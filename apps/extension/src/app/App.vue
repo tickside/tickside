@@ -189,7 +189,8 @@ const statusText = computed(() => {
     class="flex flex-col bg-background"
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
-    <header v-if="showSearch" class="shrink-0 px-3 pt-3 pb-2">
+    <!-- Above the page: the results float over it, and a page's sticky header (z-10) comes later. -->
+    <header v-if="showSearch" class="relative z-20 shrink-0 px-3 pt-3 pb-2">
       <InstrumentSearch
         ref="search"
         @open="openInstrument"
