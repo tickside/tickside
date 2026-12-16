@@ -33,7 +33,7 @@
   - Vite 加 CRXJS：社群規模與維護活躍度都不如 WXT。
   - Plasmo：以 React 為主。
   - 手寫 Vite 多入口：MV3 manifest、HMR、zip 打包都要自己處理。
-  - WXT 對 Vue 有官方 module，盯盤也用 WXT，代表它可以做出同類產品。
+  - WXT 對 Vue 有官方 module，已有同類的台股插件用 WXT 上架。
 - **只用 oxlint、不用 ESLint**：oxlint 目前無法檢查 Vue `<template>`，例如 `v-for` 缺 key、prop 命名。所以保留一層只處理 `.vue` 的 ESLint。
 
 ## 後果

@@ -9,7 +9,7 @@
 - `chrome.storage.sync` 的限制：
   - 單一 item 8 KB、總量 100 KB、最多 512 個 item
   - **每分鐘 120 次寫入、每小時 1,800 次**
-- 盯盤把所有自選與持股放在同一個 sync key，股票一多就可能寫入失敗（research/dingpan-teardown.md）。
+- 所有自選與持股放在同一個 sync key 時，股票一多就可能超過單一 key 8 KB 的上限而寫入失敗。
 - popup 與 side panel 可能同時開著；另一台電腦的修改也會同步過來。
 - 架構要求 `domain/` 純粹、瀏覽器 API 只在 `platform/`。
 
@@ -52,7 +52,7 @@
 
 ## 替代方案
 
-- **全部放在一個 sync key**：很快就會碰到 8 KB 上限（盯盤的問題）。
+- **全部放在一個 sync key**：很快就會碰到 8 KB 上限。
 - **WXT `storage.defineItem`**：有版本與遷移功能，但每個群組的 key 是動態的，不好套用。目前自己寫的 `v` 加 zod 已經夠用。
 - **用 TanStack Query 管理 storage 狀態**（queryFn 讀取、mutation 寫入）：樂觀更新、延遲寫入、外部變更合併都要繞過它的模型，反而比較複雜。
 - **Pinia**：多一個依賴與概念，沒有帶來必要的能力。之後需要 devtools 或複雜的跨 store 互動時再考慮。

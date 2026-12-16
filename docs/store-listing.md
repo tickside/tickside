@@ -38,7 +38,7 @@
 
 - **商店截圖**：Chrome Web Store 要 1280×800 或 640×400（未查證官方文件，依過往經驗）；`docs/assets/` 是 README 用的 420×700 直式圖，不能直接使用。
 - **LICENSE**：開源前要選定授權（使用者決定）。
-- **`docs/research/` 的競品拆解**：`ystock-teardown.md`、`dingpan-teardown.md` 引用了競品的檔案與行號；repo 公開時是否保留，由使用者決定。
+- **git 歷史裡的競品筆記**：競品拆解筆記已從目前版本移除（功能併入 feature-gaps.md），但仍留在 git 歷史中。公開 repo 前要決定：改寫歷史，或以不含歷史的新 repo 公開。
 
 ## 權限用途說明（供商店審核表單填寫）
 

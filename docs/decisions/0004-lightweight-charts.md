@@ -21,7 +21,7 @@
 
 | 方案 | 不選的原因 |
 |---|---|
-| ECharts（yStock 使用） | 完整引入很大，需要按需組裝；K 線互動不如金融專用庫順手 |
+| ECharts | 完整引入很大，需要按需組裝；K 線互動不如金融專用庫順手 |
 | Highcharts Stock | 商用授權 |
 | 自己用 canvas 繪製 | 縮放、十字線、座標軸等細節成本高 |
 | uPlot | 很快也很小，但沒有內建 K 棒，金融互動要自己補 |
@@ -29,7 +29,7 @@
 ## 後果
 
 - 套件約 55 KB gzip（實測 v5.3，含 Candlestick、Histogram、Line），**必須延遲載入**，不能進首次載入的 bundle。
-- 授權是 Apache-2.0，需要保留 attribution。預設圖上會有 TradingView 的 logo 連結，盯盤用 `attributionLogo: false` 關掉；關掉時要在其他地方註明來源，接上畫面時處理。
+- 授權是 Apache-2.0，需要保留 attribution。預設圖上會有 TradingView 的 logo 連結，可以用 `attributionLogo: false` 關掉；關掉時要在其他地方註明來源，接上畫面時處理。
 
 ## 何時重新檢討
 

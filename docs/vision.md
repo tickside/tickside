@@ -54,14 +54,14 @@
 
 - 使用者平常用三竹（手機、Windows）看盤，瀏覽器端目前用 yStock。
 - 上班時不會一直盯著手機，也不會一直切到看盤軟體；瀏覽器是一整天都開著的地方。
-- 現有台股插件都只是「輕量報價」等級，見 [research/competitors.md](research/competitors.md)。
+- 現有台股插件都只是「輕量報價」等級（2026-12-03 依 Chrome Web Store 商品頁比較）。
 
 ## 目標
 
 1. **單純的插件**：工具列 popup 隨點隨看，side panel 常駐；不做成網頁應用。
 2. **市場**：台股（上市、上櫃、ETF、指數）、台指期（含夜盤）、美股。三者從 M1 起一起支援，見 [ADR 0006](decisions/0006-multi-market-from-m1.md)。
 3. **桌面跨平台**：Chrome 與 Edge，在 Windows 與 macOS 上使用，設定可跨電腦同步。手機不在範圍內。
-4. **只用免費資料**：yStock、盯盤拿得到的資料這裡都拿得到，還會組合更多公開來源，見 [research/data-sources.md](research/data-sources.md)。
+4. **只用免費資料**：其他台股插件拿得到的資料這裡都拿得到，還會組合更多公開來源，見 [research/data-sources.md](research/data-sources.md)。
 5. **無伺服器**：所有請求都從使用者的瀏覽器直接發出，資料也存在瀏覽器裡。
 6. **不卡**：popup 每次打開都要快。效能預算見 [architecture/performance.md](architecture/performance.md)。
 
@@ -117,7 +117,7 @@
 以下是當時的背景：
 
 - Yahoo 台灣服務條款禁止未經允許、以自動化方式存取或收集服務中的資料，也禁止用其資料建立「與本服務競爭或構成實質替代」的小工具或彙整資料來源；與營利與否無關（原文摘錄見 data-sources「來源的使用政策」）。
-- tickside 有多項功能只有 Yahoo 這個來源（美股與期貨報價、走勢、個股籌碼、主力分點、搜尋）。個人使用與公開散布的風險不同；yStock 與盯盤也用 Yahoo（research/ystock-teardown.md、dingpan-teardown.md），只說明實務上被容忍，不代表被允許。
+- tickside 有多項功能只有 Yahoo 這個來源（美股與期貨報價、走勢、個股籌碼、主力分點、搜尋）。個人使用與公開散布的風險不同；其他台股插件也用 Yahoo，只說明實務上被容忍，不代表被允許。
 - 合規盤點不是上架的前提（見上面的裁決）；被要求下架時，再依「哪些功能依賴哪個來源」找替代。
 - 擴充功能的權限：見 [ADR 0014](decisions/0014-optional-host-permissions.md)。
 

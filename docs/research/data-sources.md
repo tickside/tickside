@@ -5,7 +5,6 @@
 - 大部分是**非官方、沒有文件**的介面，格式可能改變，也可能被限流。
 - 擴充功能只要在 `host_permissions` 列出主機，就能跨網域請求，不受 CORS 限制。
 - 驗證方式：從 macOS 用 `curl` 直接打端點（不帶 cookie）。這只能證明端點「可以」被呼叫，不代表在插件裡的長期穩定性。
-- 「誰在用」欄位依原始碼拆解結果：Y = yStock、D = 盯盤。
 
 ## 1. 即時報價
 
@@ -15,16 +14,16 @@
 GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_6488.tw|tse_t00.tw&json=1&delay=0&_=<timestamp>
 ```
 
-- **誰在用**：D（盯盤的報價主來源，每 5 秒一次）；tickside 只在 Yahoo 失敗時用它報台股（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
+- **tickside 的用法**：只在 Yahoo 失敗時用它報台股（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
 - **驗證**：[已驗證 2026-12-03] 上市、上櫃個股、加權指數 `tse_t00.tw`、櫃買指數 `otc_o00.tw`、寶島指數 `tse_FRMSA.tw` 都有回應。多檔股票用 `|` 串在同一個請求。
 - **代號格式**：`{tse|otc}_{代號}.tw`。
-- **回應**：`msgArray[]`，每檔一個物件。常用欄位如下（含意依盯盤的解析程式與實際回應比對）：
+- **回應**：`msgArray[]`，每檔一個物件。常用欄位如下（含意依實際回應比對）：
 
 | 欄位 | 意義 | 備註 |
 |---|---|---|
 | `c` / `n` / `nf` | 代號 / 簡稱 / 全名 | |
-| `ex` / `ch` | 市場（tse/otc）/ 頻道（`2330.tw`） | 盯盤用 `${ex}_${ch}` 當 key |
-| `z` | 最新成交價 | [已驗證 2026-12-10 盤中] **盤中大多是 `-`**，只有剛好在快照時刻成交的那幾檔才有值（此時 `trade.t` 等於快照時間）。core 的取法是 `z → trade.z → pz`，都沒有就視為今日尚無成交；盯盤還會再退到第一檔買價與昨收 |
+| `ex` / `ch` | 市場（tse/otc）/ 頻道（`2330.tw`） | `${ex}_${ch}` 可當每檔的 key |
+| `z` | 最新成交價 | [已驗證 2026-12-10 盤中] **盤中大多是 `-`**，只有剛好在快照時刻成交的那幾檔才有值（此時 `trade.t` 等於快照時間）。core 的取法是 `z → trade.z → pz`，都沒有就視為今日尚無成交 |
 | `y` | 昨收（參考價） | |
 | `o` / `h` / `l` | 開 / 高 / 低 | |
 | `v` | 累積成交量（張） | |
@@ -32,7 +31,7 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 | `u` / `w` | 漲停 / 跌停價 | |
 | `a` / `f` | 五檔賣價 / 賣量，用 `_` 分隔 | [推論] 鎖跌停時的市價委賣與 `b` 相同，以 `0.0000` 排在第一檔，未實測 |
 | `b` / `g` | 五檔買價 / 買量，用 `_` 分隔 | [已驗證 2026-12-07 盤中] 市價委買以價格 `0.0000` 排在第一檔，常見於鎖漲停：3051 `b=0.0000_21.0500_…`、`g=1668_188_…`（市價 1668 張、漲停價 188 張）；沒有市價單時第一檔就是漲停價（2314）。tickside 解析成 `price: 'market'` 的一檔，錄製回應見 `packages/core/tests/fixtures/mis/stock-info-limit-up.json` |
-| `t` / `tlong` | 成交時間字串 / 毫秒時間戳 | 盯盤用 `tlong` 防止新資料被舊資料覆蓋 |
+| `t` / `tlong` | 成交時間字串 / 毫秒時間戳 | 可用 `tlong` 防止舊快照覆蓋較新的資料 |
 | `trade{}` | `z` 價、`t` 時間、`v` 量、`ft` | [已驗證 2026-12-10 盤中，22 檔熱門股] **不是最後一筆成交**，可能舊好幾分鐘：2454 的 `trade` 停在 10:33:16 的 3,785，到 10:42 五檔已是 3,765／3,770、Yahoo 3,765；3008 落後 17 分鐘、差 50 元；同一輪有 8–9 檔落後超過 60 秒。`v` 大多是 1–4 張。2026-12-04 記成「真正的最後成交價」是錯的。確切語意不明。tickside 因此改以 Yahoo 為台股報價主來源（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)） |
 | `pz`、`ps` | 試撮的價與量 | [已驗證 2026-12-10 11:12 盤中，處置股，單日觀測] 處置股在兩次撮合之間 `ts` 是 `1`，`pz` 是試撮價，和最後一筆成交（`trade`）不同（華通 `pz` 225.5、`trade` 225），撮合後 `z` 等於 `trade`。一般股盤中都是 `-`。[推論] 開盤前（08:30–09:00）還沒有成交時只有 `pz`：2026-12-10 08:30 的 00632R 提醒以 10.31（−9.40%）觸發，當時 core 的取價是 `z → trade.z → pz`。**`pz` 不是成交價**，core 已不拿它當價格（報價與盤中零股都是） |
 | `ts` | 試算中 | [推論，同上的觀測] `1` 時 `pz`／`ps` 有試撮的值；處置股兩次撮合之間、一般股盤中為 `0` |
@@ -42,8 +41,7 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 
 - **快照落後且會倒退**：[已驗證 2026-12-10 10:37–10:44 盤中，單日觀測] 快照時間（`%`、`tlong`）比牆上時間落後約 10 秒到 2 分鐘（10:37:43 讀到 10:35:56）；連續請求時會倒退，例如 2330 的 `v` 從 11,129 變回 11,118 張、快照從 10:42:36 退回 10:42:05。同一時間 Yahoo `stockList` 只落後 2–6 秒，成交量一路遞增。[推論] MIS 背後有多台伺服器，各自延遲不同。沒有跨日觀測，不知道是不是常態。
 - **偶發空回應**：[已驗證 2026-12-04] 連續請求時偶爾回傳空 body，會被當成 `parse` 錯誤，下一次輪詢就會恢復。
-- **限流**：所有 MIS 請求排成單一佇列並自我限流。證交所實際的封鎖門檻未知。
-- **時段**：盯盤只在台北時間週一至週五 09:00–13:35 輪詢（第 84–89 行）。
+- **限流**：證交所實際的封鎖門檻未知。core 保守地自我限制為「任意 5 秒內最多 4 次」，所有 MIS 請求排成單一佇列（`data/sources/mis/client.ts`）。
 
 - **盤中零股 `getOddInfo.jsp`**：[已驗證 2026-12-08] 同樣的 `ex_ch` 格式、同樣的欄位，不需要 cookie；但 `v` 與五檔的量單位是**股**（2330 當日累計 1,980,708 股、最後成交 2,140、第一檔買 2,135 × 2,024 股）。`y` 是盤中零股的參考價（昨收）。上市、上櫃、ETF 都有。core：`data/sources/mis/odd-lot.ts`、`services/odd-lot.ts`。[已驗證 2026-12-09，2330] 13:30:00 之後不再變動（最後 `z` 2,115、`v` 1,596,302 股），一直到 14:45 都是同樣的值。
 
@@ -53,7 +51,7 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 GET https://mis.twse.com.tw/stock/data/all_etf.txt?_=<timestamp>
 ```
 
-- **誰在用**：D（每 30 秒，自選有 `00` 開頭代號時才抓）；tickside 的 `data/sources/mis/etf-nav.ts`。
+- **tickside 的用法**：`data/sources/mis/etf-nav.ts`。
 - **回應**：`a1[]` 每個發行商一組，`a1[].msgArray[]` 每檔一列，約 65 KB、374 檔（2026-12-08）。不需 cookie。
 - **欄位**：[已驗證 2026-12-08，和 MIS 成交價與自算折溢價核對]
 
@@ -77,10 +75,8 @@ GET https://mis.twse.com.tw/stock/data/all_etf.txt?_=<timestamp>
 GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fields=avgPrice%2Corderbook;symbols=2330.TW
 ```
 
-- **誰在用**：
-  - Y：台股、期貨報價的主來源，大盤 tooltip 也用它。
-  - D：個股詳情頁的內外盤、均價、成交值、產業，每 10 秒。
-  - **tickside**：台股、期貨與美股報價的主來源（`packages/core/src/data/sources/yahoo/stock-list.ts`，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
+- **tickside 的用法**：
+  - 台股、期貨與美股報價的主來源（`packages/core/src/data/sources/yahoo/stock-list.ts`，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
   - [已驗證 2026-12-10 盤中，審查時實測 3 檔] 今天還沒成交的台股，`price`、`regularMarketTime`、`limitUpPrice`、`limitDownPrice` 都是 `"-"`（MIS 同時有漲跌停價），所以 tickside 在第一筆成交前沒有漲跌停價。`regularMarketTime` 是最後一筆成交的時間，冷門股會比現在早很多（9941A 在 10:53 時是 09:20:38），不能當成「現在」用。
   - [已驗證 2026-12-10 13:23–13:44，6 檔，單日觀測] **收盤集合競價**：
     - 13:25–13:30 的試撮期間，`price` 停在連續交易的最後一筆（2330 13:24:58 的 2,120），不跟試撮價；同時 MIS 的 `z` 是最後成交、`pz` 是試撮價（2,105），`ts=1`。
@@ -95,7 +91,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
   - 美股指數 `^GSPC`、`^IXIC`、`^DJI`、`^SOX` 都查得到。
 - **驗證**：[已驗證 2026-12-03]
   - 可查：台股 `2330.TW`、上櫃 `.TWO`、指數 `^TWII` / `^TWOII`、期貨 `WTX&`（15:00 後有夜盤報價）、美股 `AAPL`。
-  - yStock 查美股時是去爬 HTML，但這個 JSON 端點其實直接支援美股。
+  - 這個 JSON 端點直接支援美股，不必爬報價頁的 HTML。
 - **回應欄位**：
   - 價格：`price`、`change`、`changePercent`、`bid` / `ask`、`regularMarketOpen` / `DayHigh` / `DayLow` / `PreviousClose`
   - 漲跌停：`limitUp` / `limitDown`（布林）、`limitUpPrice` / `limitDownPrice`
@@ -106,9 +102,9 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
     - `inMarket` / `outMarket` 的單位是「原始成交量單位的千分之一」：台股是張（與 `volumeK` 相同），期貨是千口（`57.305` = 57,305 口）。內盤 + 外盤 ≈ `totalMarketVolK`，略小於總量。
       - [已驗證 2026-12-09 盤中，單日觀測] 台股的差額整天固定：2330 從 09:00 到 10:20 的四次記錄，`volumeK` − (`inMarket` + `outMarket`) 都是 1,722–1,723 張。[推論] 差額就是 09:00 開盤集合競價的成交量（不能判定內外盤）；沒有另外查到這筆競價量來核對。
       - [已驗證 2026-12-09 盤中，單日觀測] 期貨 `WTX&` 的差額不固定：09:00 是 0.29 千口，10:20 增加到 0.54 千口。[推論] 盤中還有其他無法判定內外盤的成交（例如組合單），原因沒查。
-    - [已驗證 2026-12-08，單次觀測] 收盤後晚間的值和三竹不同：2330 在 23:16 是內盤 8,983、外盤 24,363（合計 33,346，總量 36,557）；同一天 21:14 擴充功能顯示約 1.9 萬／1.7 萬，三竹 21:46 是 18,823／17,734（合計正好等於總量）。
+    - [已驗證 2026-12-08，單次觀測] 收盤後晚間的值和另一套看盤軟體（券商 App）不同：2330 在 23:16 是內盤 8,983、外盤 24,363（合計 33,346，總量 36,557）；同一天 21:14 擴充功能顯示約 1.9 萬／1.7 萬，該軟體 21:46 是 18,823／17,734（合計正好等於總量）。
     - [已驗證 2026-12-09，每 10 分鐘一次，單日觀測] **2330 的內外盤在 13:30 收盤那一刻跳一次，之後到 23:58 都不再變**：13:20 是 6,354／8,212，13:30 變成 7,187／15,665，也就是 13:20–13:30 增加的 8,286 張（含 13:25–13:30 收盤集合競價）有 7,453 張算進外盤。14:40 起 `volumeK` 多了 31 張（盤後定價交易），內外盤不變。晚間沒有再改，12/8「晚間某個時刻改變」沒有重現。
-      - [推論] Yahoo 把收盤集合競價大多算成外盤，三竹則把全部成交量分進內外盤（合計等於總量），兩邊口徑不同；12/8 21:14 擴充功能看到的 1.9 萬／1.7 萬接近三竹，原因沒查清楚（可能是當天收盤後 Yahoo 晚一點才併入收盤競價）。沒有 12/9 的三竹數字可以核對。
+      - [推論] Yahoo 把收盤集合競價大多算成外盤，該軟體則把全部成交量分進內外盤（合計等於總量），兩邊口徑不同；12/8 21:14 擴充功能看到的 1.9 萬／1.7 萬接近該軟體，原因沒查清楚（可能是當天收盤後 Yahoo 晚一點才併入收盤競價）。沒有 12/9 該軟體的數字可以核對。
       - 影響：收盤後的內外盤比會明顯偏向外盤（12/9：外盤 68.5%，盤中 13:20 是 56.4%）。
       - 沒有客觀標準：內外盤依每筆成交的主動方歸類，集合競價（開盤、收盤，處置股的分盤撮合）一次撮合、沒有主動方，證交所也不公布內外盤（MIS 沒有這個欄位），所以各家看盤軟體自訂。使用者裁決（2026-12-10）：照用 Yahoo 的數字，只在 hover 說明（`PressureBar.vue`、自選「外盤比」）；收盤後很少看，處置股也不必另外處理。
     - 期貨有 `openInterest`（未平倉，口，字串）。
@@ -120,7 +116,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
     - [已驗證 2026-12-11 11:33 盤中，3 檔跌停股] **鎖跌停時的市價委賣不是標 `市價`，而是 `ask: "-"` 帶量**，排在第一檔：2465 第一檔 `-`／366 張、再來 95.4／121 張，同一分鐘 MIS 是 `a=0.0000_95.4000_…`、`f=370_120_…`；3189 `-`／598 張（MIS 599）。沒有市價單時第一檔就是跌停價（4722）。空的檔位也是 `-`，但量是 0。core 把第一檔的 `-` 帶量也解析成 `price: 'market'`；錄製回應見 `stock-list-limit-down.json`。在這之前（ADR 0018 改用 Yahoo 以後）跌停股的市價委賣都被略過。
   - 其他：`sectorName`、`marketStatus`、`exchange`（TAI / TWO / TFE / NMS…）、`holdingType`、`openInterest`（期貨）
   - **指數專屬 `indexMeta`**（`^TWII`、`^TWOII`，不用另外指定 fields 也會回傳）：見 §8.1，含漲跌家數。
-- **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。yStock 一檔一個請求是它自己的做法，不是端點限制。[已驗證 2026-12-08] 上限依檔數而定、不是 URL 長度：70 檔正常、75 檔以上 HTTP 400（64 檔長代號也正常）。core 保守地每 50 檔切一個請求（`STOCK_LIST_BATCH`）。
+- **批次**：[已驗證 2026-12-03] `symbols=` 用逗號分隔可一次查多檔，例如 `symbols=^TCMI,^TWII,2330.TW` 回傳 3 筆。[已驗證 2026-12-08] 上限依檔數而定、不是 URL 長度：70 檔正常、75 檔以上 HTTP 400（64 檔長代號也正常）。core 保守地每 50 檔切一個請求（`STOCK_LIST_BATCH`）。
 
 ### 1.4 Nasdaq：`api.nasdaq.com/api/quote/watchlist`（美股延長時段）
 
@@ -156,10 +152,7 @@ GET https://api.nasdaq.com/api/quote/watchlist?symbol=aapl%7cstocks&symbol=spy%7
 GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLibraCharts;period=d;symbols=%5B%222330.TW%22%5D
 ```
 
-- **誰在用**：
-  - Y：用 `type=tick` 抓當日分時。
-  - D：自選列表的迷你走勢用 `period=1m`，每 60 秒；詳情頁各區間用 1m / 5m / 30m / d / w / m；另用 `d` 計算 52 週高低。
-- **`symbols` 參數**：JSON 陣列，可一次查多檔。盯盤把整個自選清單放進同一個請求。
+- **`symbols` 參數**：JSON 陣列，可一次查多檔，整個自選清單可以放進同一個請求。
 - **回應**：`[{ symbol, chart: { meta, timestamp[], indicators.quote[0]{open,high,low,close,volume} } }]`。
 - **[已驗證 2026-12-03] 各 period 實測**（2330.TW）：
 
@@ -199,7 +192,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
 - **觀察**：
   - 台股日、週、月 K 都固定回傳 361 筆，美股日 K 則是 501 筆。[推論] 伺服器依市場設定了不同的筆數上限。
   - 15、30、60 分 K 有原生 period，不必從 1 分 K 聚合；1 分 K 只有當日，自行聚合只適合做 3 分、10 分這類非標準週期。
-  - 有完整 OHLC，可以畫 K 棒、算技術指標；盯盤只用 `close` 畫折線。
+  - 有完整 OHLC，可以畫 K 棒、算技術指標。
   - 日線最長只有約 1.5 年，長週期指標（例如 240 日均線）的資料仍夠用；要更長的日線得另找來源。
 
 - [已驗證 2026-12-04 16:07，週五夜盤] **期貨夜盤的分 K 時間戳記被標成「下一個交易日的前一個日曆日」**：週五 15:01 的 `WTX&` 1 分 K 回傳成 12/6（週日）15:01；`meta.tradingPeriods` 也從週日 15:00 開始。
@@ -221,17 +214,17 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
 GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=<關鍵字>
 ```
 
-- **誰在用**：Y（把代號或名稱轉成 Yahoo symbol）。
+- **用途**：把代號或名稱轉成 Yahoo symbol。
 - **回應**：`ResultSet.Result[]`，每筆有 `symbol`、`name`。
-- **驗證**：[未驗證] 只讀過程式碼。
+- **驗證**：[未驗證]
 
 ## 3. 新聞
 
-| 端點 | 誰在用 | 說明 |
-|---|---|---|
-| `https://tw.stock.yahoo.com/rss?s=2330.TW` | D | RSS XML，用正規表示式解析 `<item>`，快取 10 分鐘 |
-| `https://tw.stock.yahoo.com/quote/{sym}/news` | Y | 爬 HTML 中的 `root.App.main` JSON，取 `StreamStore`。比較脆弱 |
-| `https://tw.stock.yahoo.com/_td-stock/api/resource/ApacStreamService;...` | Y | 期貨新聞。參數要先從期貨頁 HTML 的 `YDC-Stream` 設定組出來 |
+| 端點 | 說明 |
+|---|---|
+| `https://tw.stock.yahoo.com/rss?s=2330.TW` | RSS XML，用正規表示式解析 `<item>`，快取 10 分鐘 |
+| `https://tw.stock.yahoo.com/quote/{sym}/news` | 爬 HTML 中的 `root.App.main` JSON，取 `StreamStore`。比較脆弱 |
+| `https://tw.stock.yahoo.com/_td-stock/api/resource/ApacStreamService;...` | 期貨新聞。參數要先從期貨頁 HTML 的 `YDC-Stream` 設定組出來 |
 
 - [已驗證 2026-12-04] RSS `rss?s=` 收 `2330`、`2330.TW`、`6488.TWO`、`0050` 都回傳 20 則；`NVDA`、`WTX&` 回傳 0 則（feed 本身仍是合法的 RSS）。
   - 標題與摘要包在 CDATA 裡；標題常用全形空白（U+3000）當分隔，解析時不能把它併成半形空白。
@@ -243,14 +236,14 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=
 
 主機：`https://openapi.twse.com.tw/v1/`
 
-| 路徑 | 內容 | 誰在用 | 驗證 |
-|---|---|---|---|
-| `exchangeReport/STOCK_DAY_ALL` | 上市個股日成交（盯盤拿來當股票清單） | D | 未驗證 |
-| `exchangeReport/BWIBBU_ALL` | 本益比、殖利率、淨值比 | D | [已驗證 2026-12-04] 約 1,087 列、110 KB；`Date` 是民國年 `1151203`，為前一交易日收盤計算；無值為空字串；欄位 `PEratio`、`DividendYield`（%）、`PBratio`；ETF 不在其中 |
-| `opendata/t187ap03_L` | 上市公司基本資料（含發行股數） | D | 未驗證 |
-| `exchangeReport/TWT48U_ALL` | 除權除息預告 | D | [已驗證 2026-12-04] 約 64 列，涵蓋前後數週（含剛過去的日期）；`Exdividend` 為 息／權／權息；`CashDividend`（元／股，未定時為空）、`StockDividendRatio`（股／股）、`SubscriptionRatio` 與 `SubscriptionPricePerShare`（現金增資）|
-| `exchangeReport/MI_MARGN` | 融資融券 | — | [已驗證 2026-12-03] 200，約 470 KB |
-| `fund/T86_ALL` | 三大法人 | — | [已驗證 2026-12-03] **已失效**，302 轉到 404 頁 |
+| 路徑 | 內容 | 驗證 |
+|---|---|---|
+| `exchangeReport/STOCK_DAY_ALL` | 上市個股日成交（可當股票清單） | 未驗證 |
+| `exchangeReport/BWIBBU_ALL` | 本益比、殖利率、淨值比 | [已驗證 2026-12-04] 約 1,087 列、110 KB；`Date` 是民國年 `1151203`，為前一交易日收盤計算；無值為空字串；欄位 `PEratio`、`DividendYield`（%）、`PBratio`；ETF 不在其中 |
+| `opendata/t187ap03_L` | 上市公司基本資料（含發行股數） | 未驗證 |
+| `exchangeReport/TWT48U_ALL` | 除權除息預告 | [已驗證 2026-12-04] 約 64 列，涵蓋前後數週（含剛過去的日期）；`Exdividend` 為 息／權／權息；`CashDividend`（元／股，未定時為空）、`StockDividendRatio`（股／股）、`SubscriptionRatio` 與 `SubscriptionPricePerShare`（現金增資）|
+| `exchangeReport/MI_MARGN` | 融資融券 | [已驗證 2026-12-03] 200，約 470 KB |
+| `fund/T86_ALL` | 三大法人 | [已驗證 2026-12-03] **已失效**，302 轉到 404 頁 |
 
 ### 4.1 證交所網站 RWD JSON（OpenAPI 沒有的資料）
 
@@ -322,13 +315,13 @@ GET https://www.twse.com.tw/rwd/zh/holidaySchedule/holidaySchedule?date=20260101
 
 主機：`https://www.tpex.org.tw/openapi/v1/`
 
-| 路徑 | 內容 | 誰在用 | 驗證 |
-|---|---|---|---|
-| `tpex_mainboard_quotes` | 上櫃個股行情（盯盤拿來當股票清單） | D | 未驗證 |
-| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | D | [已驗證 2026-12-04] 約 897 列、150 KB；無值為 `N/A`；欄位 `PriceEarningRatio`、`YieldRatio`（%）、`PriceBookRatio`、`DividendPerShare`；[已驗證 2026-12-11] 不含 ETF（沒有 `00` 開頭的代號），同證交所 `BWIBBU_ALL` |
-| `mopsfin_t187ap03_O` | 上櫃公司基本資料 | D | 未驗證 |
-| `tpex_exright_prepost` | 除權除息 | D | [已驗證 2026-12-04] 約 67 列；`ExRrightsExDividend` 為 除息／除權；沒有的數值填 `0.00000000`；「除權」也包含現金增資（`SubscriptionRatioToNewSharesIssued`，認購價可能是「註4」這類文字）|
-| `tpex_3insti_daily_trading` | 三大法人 | — | [已驗證 2026-12-03] 200，約 830 KB |
+| 路徑 | 內容 | 驗證 |
+|---|---|---|
+| `tpex_mainboard_quotes` | 上櫃個股行情（可當股票清單） | 未驗證 |
+| `tpex_mainboard_peratio_analysis` | 本益比、殖利率、淨值比 | [已驗證 2026-12-04] 約 897 列、150 KB；無值為 `N/A`；欄位 `PriceEarningRatio`、`YieldRatio`（%）、`PriceBookRatio`、`DividendPerShare`；[已驗證 2026-12-11] 不含 ETF（沒有 `00` 開頭的代號），同證交所 `BWIBBU_ALL` |
+| `mopsfin_t187ap03_O` | 上櫃公司基本資料 | 未驗證 |
+| `tpex_exright_prepost` | 除權除息 | [已驗證 2026-12-04] 約 67 列；`ExRrightsExDividend` 為 除息／除權；沒有的數值填 `0.00000000`；「除權」也包含現金增資（`SubscriptionRatioToNewSharesIssued`，認購價可能是「註4」這類文字）|
+| `tpex_3insti_daily_trading` | 三大法人 | [已驗證 2026-12-03] 200，約 830 KB |
 
 ## 6. 期交所 MIS
 
@@ -821,7 +814,7 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 |---|---|---|
 | 非官方端點改格式或下線（例如 T86_ALL 已失效） | 必然會發生 | 資料層依來源拆開；解析失敗時保留最後一次的有效資料並標示時間 |
 | MIS 限流、封 IP | 中 | 單一佇列加自我限流；只在盤中輪詢；所有自選合併成一個請求 |
-| 爬 HTML（yStock 的美股、新聞） | 高 | 優先使用 JSON 端點，例如 `stockList` 可直接查美股 |
+| 爬 HTML（例如報價頁、新聞頁） | 高 | 優先使用 JSON 端點，例如 `stockList` 可直接查美股 |
 | Yahoo 日線只有約 1.5 年 | 低 | 長週期改用週、月線；需要時再找其他日線來源 |
 | 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
