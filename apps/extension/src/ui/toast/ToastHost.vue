@@ -43,6 +43,7 @@ function runAction() {
       <button
         type="button"
         aria-label="關閉"
+        title="關閉"
         class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent-raised hover:text-foreground"
         @click="dismissToast"
       >

@@ -727,6 +727,7 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
                   v-if="rows.length > 1"
                   type="button"
                   :aria-label="`移除第 ${index + 1} 個條件`"
+                  :title="`移除第 ${index + 1} 個條件`"
                   class="grid size-8 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
                   @click="removeCondition(index)"
                 >

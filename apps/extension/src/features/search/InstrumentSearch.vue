@@ -215,6 +215,7 @@ function onEscape(event: KeyboardEvent) {
         v-if="term"
         type="button"
         aria-label="清除"
+        title="清除"
         class="text-muted-foreground hover:text-foreground"
         @click="term = ''"
       >

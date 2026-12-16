@@ -132,6 +132,7 @@ const segment = (active: boolean) =>
           <button
             type="button"
             :aria-label="`移除${nameOf(id)}`"
+            :title="`移除${nameOf(id)}`"
             class="grid size-5 place-items-center rounded text-subtle-foreground hover:bg-background hover:text-foreground"
             @click="remove(id)"
           >

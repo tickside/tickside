@@ -416,6 +416,7 @@ const indicator = computed(() => {
               type="button"
               tabindex="-1"
               :aria-label="`${row.name} 的選項`"
+              :title="`${row.name} 的選項`"
               aria-haspopup="menu"
               :class="
                 cn(
