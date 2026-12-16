@@ -36,6 +36,7 @@
 - **popup ⇄ 側欄交接**：切換前同步寫入 local `navigation.handoff`（不 `await`，`sidePanel.open` 須在 user gesture 內），帶寄件方 `from` 避免自己吃回。
 - **標題列與搜尋列**：推進頁共用 `ui/page/PageHeader.vue`（`sticky top-0`，寫入 `--page-header-height`）；頁內黏性表頭用 `top-[var(--page-header-height,0px)]`，`main` 設對應 `scroll-pt`。詳情頁與編輯頁收起頂部搜尋列，透過 `PAGE_SEARCH`（`/` 可展開）；搜尋結果須擋 `mousedown` 避免失焦先卸載清單。
 - **捲動區一律用 `scroll-y`**：`styles/main.css` 定義的 `position: relative`＋`overflow-y: auto`，不要直接寫 `overflow-y-auto`。否則 `sr-only` 或絕對定位子元素會跳出裁切容器撐高外層文件，出現雙捲軸（`pnpm smoke` 會驗此項）。
+- **欄位放不下時只捲表格**：自選表格的欄位總寬超過面板時，表格自己左右捲動，名稱欄固定在左側（至少 5rem），頁面不橫捲。表頭在捲動容器外面才能吸頂，所以表頭與列各自捲動、互相同步（`WatchlistTable.vue`；`pnpm smoke` 的 `watchlist-all-columns` 驗此項）。
 - **選單與焦點陷阱**：
   - 清單列選單全列表只建單一實例（`RowMenu.vue` 延遲載入），以 `reference` 錨定按鈕或右鍵座標，不要每列各放一個。
   - 相鄰子選單入口使用 `ui/menu/submenu-intent.ts` 避免 reka 指標移動緩衝區蓋住相鄰項。

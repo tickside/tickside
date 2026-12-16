@@ -205,6 +205,33 @@ function onDragEnd() {
   endInstrumentDrag()
 }
 
+// Columns that do not fit scroll sideways inside the table, under a name column that stays put;
+// the page around it never scrolls sideways. The header scrolls with the rows but sticks to the
+// top on its own, so it sits outside the rows' scroller (a scroller would also catch its `top`).
+// Each follows the other: Tab onto a sort button out of view scrolls the header.
+const header = ref<HTMLElement>()
+const body = ref<HTMLElement>()
+const scrolled = ref(false)
+function syncScroll(event: Event) {
+  const left = (event.currentTarget as HTMLElement).scrollLeft
+  for (const scroller of [header.value, body.value])
+    if (scroller && scroller.scrollLeft !== left) scroller.scrollLeft = left
+  scrolled.value = left > 0
+}
+
+/**
+ * The name cell, in the header and in every row: it reaches over the row's left padding so it
+ * covers the columns sliding under it, and keeps 5rem for the name when the columns do not fit
+ * (every preset view still fits 320 px beside a classic 15 px scrollbar).
+ * Its edge shows only while the columns are scrolled.
+ */
+const nameCell = computed(() =>
+  cn(
+    'sticky left-0 z-[1] -ml-3 flex min-w-23 flex-1 items-center self-stretch bg-background pl-3 transition-colors',
+    scrolled.value && 'after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border',
+  ),
+)
+
 const indicator = computed(() => {
   const before = insertBefore.value
   if (before !== null && props.sort === null) {
@@ -221,175 +248,202 @@ const indicator = computed(() => {
 <template>
   <div role="table" aria-label="自選清單" class="@container">
     <div
-      role="row"
-      class="group/header sticky top-[var(--page-header-height,0px)] z-[1] flex h-6 items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
+      ref="header"
+      class="sticky top-[var(--page-header-height,0px)] z-[1] overflow-x-hidden"
+      @scroll.passive="syncScroll"
     >
-      <div role="columnheader" class="min-w-0 flex-1">名稱</div>
       <div
-        v-for="column in columns"
-        :key="column.id"
-        role="columnheader"
-        :aria-sort="
-          sort?.column === column.id
-            ? sort.direction === 'asc'
-              ? 'ascending'
-              : 'descending'
-            : undefined
-        "
-        :class="cn('shrink-0 text-right', column.width)"
+        role="row"
+        class="group/header flex h-6 min-w-max items-center gap-2 border-y bg-background px-3 text-2xs text-subtle-foreground"
       >
-        <button
-          v-if="column.sortValue"
-          type="button"
-          :title="column.hint ? `${column.hint}（點一下排序）` : `依${column.label}排序`"
-          :class="
-            cn(
-              'inline-flex items-center gap-0.5 rounded-sm align-top hover:text-foreground',
-              sort?.column === column.id && 'font-medium text-foreground',
-            )
+        <div role="columnheader" :class="nameCell">名稱</div>
+        <div
+          v-for="column in columns"
+          :key="column.id"
+          role="columnheader"
+          :aria-sort="
+            sort?.column === column.id
+              ? sort.direction === 'asc'
+                ? 'ascending'
+                : 'descending'
+              : undefined
           "
-          @click="watchlist.setSort(nextSort(sort, column.id))"
+          :class="cn('shrink-0 text-right', column.width)"
         >
-          <ArrowDown
-            v-if="sort?.column === column.id && sort.direction === 'desc'"
-            class="size-3"
-          />
-          <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
-          <!-- Unsorted: the header row's hover shows every sortable column at once (DESIGN.md 提示與可發現性). -->
-          <ArrowUpDown v-else aria-hidden="true" class="hidden size-3 group-hover/header:block" />
-          {{ column.label }}
-        </button>
-        <template v-else>{{ column.label }}</template>
+          <button
+            v-if="column.sortValue"
+            type="button"
+            :title="column.hint ? `${column.hint}（點一下排序）` : `依${column.label}排序`"
+            :class="
+              cn(
+                'inline-flex items-center gap-0.5 rounded-sm align-top hover:text-foreground',
+                sort?.column === column.id && 'font-medium text-foreground',
+              )
+            "
+            @click="watchlist.setSort(nextSort(sort, column.id))"
+          >
+            <ArrowDown
+              v-if="sort?.column === column.id && sort.direction === 'desc'"
+              class="size-3"
+            />
+            <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
+            <!-- Unsorted: the header row's hover shows every sortable column at once (DESIGN.md 提示與可發現性). -->
+            <ArrowUpDown v-else aria-hidden="true" class="hidden size-3 group-hover/header:block" />
+            {{ column.label }}
+          </button>
+          <template v-else>{{ column.label }}</template>
+        </div>
       </div>
     </div>
-    <ul class="divide-y" @dragleave="leftArea($event) && (dropAt = insertBefore = null)">
-      <li
-        v-for="(row, index) in rows"
-        :key="row.id"
-        role="row"
-        draggable="true"
-        tabindex="0"
-        :aria-label="row.name"
-        :class="
-          cn(
-            'group flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
-            dragFrom === index && 'opacity-40',
-            indicator?.index === index &&
-              indicator.edge === 'top' &&
-              'shadow-[inset_0_2px_0_var(--ring)]',
-            indicator?.index === index &&
-              indicator.edge === 'bottom' &&
-              'shadow-[inset_0_-2px_0_var(--ring)]',
-          )
-        "
-        @dragstart="onDragStart($event, index, row)"
-        @dragover="onDragOver($event, index)"
-        @drop.prevent="onDrop"
-        @dragend="onDragEnd"
-        @click="emit('open', row.id)"
-        @keydown.enter.self="emit('open', row.id)"
-        @keydown.up.self.prevent="focusSibling($event, -1)"
-        @keydown.down.self.prevent="focusSibling($event, 1)"
-        @keydown="onRowKeydown($event, row)"
-        @contextmenu.prevent="openMenuAt($event, row)"
-      >
-        <!-- The ⋯ overlays the end of the name cell on hover or focus: it takes no width at rest
+    <div
+      ref="body"
+      class="relative isolate [scrollbar-width:thin] overflow-x-auto"
+      @scroll.passive="syncScroll"
+    >
+      <ul class="divide-y" @dragleave="leftArea($event) && (dropAt = insertBefore = null)">
+        <li
+          v-for="(row, index) in rows"
+          :key="row.id"
+          role="row"
+          draggable="true"
+          tabindex="0"
+          :aria-label="row.name"
+          :class="
+            cn(
+              'group flex h-11 min-w-max cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+              dragFrom === index && 'opacity-40',
+              indicator?.index === index &&
+                indicator.edge === 'top' &&
+                'shadow-[inset_0_2px_0_var(--ring)]',
+              indicator?.index === index &&
+                indicator.edge === 'bottom' &&
+                'shadow-[inset_0_-2px_0_var(--ring)]',
+            )
+          "
+          @dragstart="onDragStart($event, index, row)"
+          @dragover="onDragOver($event, index)"
+          @drop.prevent="onDrop"
+          @dragend="onDragEnd"
+          @click="emit('open', row.id)"
+          @keydown.enter.self="emit('open', row.id)"
+          @keydown.up.self.prevent="focusSibling($event, -1)"
+          @keydown.down.self.prevent="focusSibling($event, 1)"
+          @keydown="onRowKeydown($event, row)"
+          @contextmenu.prevent="openMenuAt($event, row)"
+        >
+          <!-- The ⋯ overlays the end of the name cell on hover or focus: it takes no width at rest
              and never covers the figures. -->
-        <div role="cell" class="@container/name relative min-w-0 flex-1">
-          <div class="min-w-0">
-            <div class="truncate text-sm font-medium">{{ row.name }}</div>
-            <div
-              class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
-              :title="row.extended?.hint ?? flagHint(row)"
-            >
-              <!-- Beside an extended trade the code gives way first in a narrow name cell: the
+          <div
+            role="cell"
+            :class="
+              cn(
+                '@container/name',
+                nameCell,
+                'group-hover:bg-accent group-focus-visible:bg-accent',
+                indicator?.index === index &&
+                  indicator.edge === 'top' &&
+                  'shadow-[inset_0_2px_0_var(--ring)]',
+                indicator?.index === index &&
+                  indicator.edge === 'bottom' &&
+                  'shadow-[inset_0_-2px_0_var(--ring)]',
+              )
+            "
+          >
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium">{{ row.name }}</div>
+              <div
+                class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+                :title="row.extended?.hint ?? flagHint(row)"
+              >
+                <!-- Beside an extended trade the code gives way first in a narrow name cell: the
                    name above still says which stock it is. -->
-              <span :class="row.extended && 'sr-only @[7.5rem]/name:not-sr-only'">{{
-                row.code
-              }}</span>
-              <!-- 注意、處置 right after the code, ahead of the status. One tag fits: a
+                <span :class="row.extended && 'sr-only @[7.5rem]/name:not-sr-only'">{{
+                  row.code
+                }}</span>
+                <!-- 注意、處置 right after the code, ahead of the status. One tag fits: a
                    disposition outranks attention; the hover and the detail page's header
                    have every notice. -->
-              <!-- Where the code and the tag do not both fit (a six-character code beside
+                <!-- Where the code and the tag do not both fit (a six-character code beside
                    注意累計 in a 320 px panel), the tag gives way, never the code; the line's
                    hover keeps it. -->
-              <span
-                v-if="flags?.[row.id]"
-                class="shrink-0"
-                :class="
-                  TAG_ROOM[tagRoomFor(leadAndTagWidth(row.code, flags[row.id]!.primary.text, 6))]
-                "
-              >
-                <FlagTag :tag="flags[row.id]!.primary" :title="flagHint(row)" />
-              </span>
-              <!-- Beside a tag, the status shows only where the code, the tag and the status all
+                <span
+                  v-if="flags?.[row.id]"
+                  class="shrink-0"
+                  :class="
+                    TAG_ROOM[tagRoomFor(leadAndTagWidth(row.code, flags[row.id]!.primary.text, 6))]
+                  "
+                >
+                  <FlagTag :tag="flags[row.id]!.primary" :title="flagHint(row)" />
+                </span>
+                <!-- Beside a tag, the status shows only where the code, the tag and the status all
                    fit (a 320 px panel has room for the first two); the tag's hover ends with it.
                    The inner span keeps it on one line: not-sr-only resets white-space. -->
-              <span
-                v-if="row.status && !row.extended"
-                :class="
-                  flags?.[row.id] && statusRoom(row.code, flags[row.id]!.primary.text, row.status)
-                "
-                ><span class="whitespace-nowrap">{{ row.status }}</span></span
-              >
-              <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
+                <span
+                  v-if="row.status && !row.extended"
+                  :class="
+                    flags?.[row.id] && statusRoom(row.code, flags[row.id]!.primary.text, row.status)
+                  "
+                  ><span class="whitespace-nowrap">{{ row.status }}</span></span
+                >
+                <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
                    move is what the line is for. -->
-              <Bell
-                v-if="alerts.watched.value.has(row.id)"
-                :class="
-                  cn(
-                    'size-3 shrink-0 self-center text-primary',
-                    row.extended && 'sr-only @[7.5rem]/name:not-sr-only',
-                  )
-                "
-                aria-label="有提醒"
-              />
-              <!-- US extended hours (ADR 0016): the session the trade fell in (it stands in for
+                <Bell
+                  v-if="alerts.watched.value.has(row.id)"
+                  :class="
+                    cn(
+                      'size-3 shrink-0 self-center text-primary',
+                      row.extended && 'sr-only @[7.5rem]/name:not-sr-only',
+                    )
+                  "
+                  aria-label="有提醒"
+                />
+                <!-- US extended hours (ADR 0016): the session the trade fell in (it stands in for
                    the market status), its price and the move from the close in the price column,
                    a step below the regular figures. The price needs a 9.5rem name cell; the
                    line's hover text always has it. -->
-              <span v-if="row.extended" class="flex gap-1">
-                <!-- Below 5rem (a 380 px panel with extra columns) only the move fits; the
+                <span v-if="row.extended" class="flex gap-1">
+                  <!-- Below 5rem (a 380 px panel with extra columns) only the move fits; the
                      session stays for screen readers and in the hover text. -->
-                <span class="sr-only @[5rem]/name:not-sr-only">{{ row.extended.session }}</span>
-                <span class="sr-only text-muted-foreground @[9.5rem]/name:not-sr-only">{{
-                  row.extended.price
-                }}</span>
-                <span :class="row.extended.tone">{{ row.extended.percent }}</span>
-              </span>
+                  <span class="sr-only @[5rem]/name:not-sr-only">{{ row.extended.session }}</span>
+                  <span class="sr-only text-muted-foreground @[9.5rem]/name:not-sr-only">{{
+                    row.extended.price
+                  }}</span>
+                  <span :class="row.extended.tone">{{ row.extended.percent }}</span>
+                </span>
+              </div>
             </div>
+            <button
+              type="button"
+              tabindex="-1"
+              :aria-label="`${row.name} 的選項`"
+              aria-haspopup="menu"
+              :class="
+                cn(
+                  'absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground',
+                  menu?.id === row.id && 'bg-background text-foreground opacity-100',
+                )
+              "
+              @click.stop="openMenuFrom($event, row)"
+            >
+              <Ellipsis class="size-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            tabindex="-1"
-            :aria-label="`${row.name} 的選項`"
-            aria-haspopup="menu"
-            :class="
-              cn(
-                'absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground',
-                menu?.id === row.id && 'bg-background text-foreground opacity-100',
-              )
-            "
-            @click.stop="openMenuFrom($event, row)"
-          >
-            <Ellipsis class="size-3.5" />
-          </button>
-        </div>
-        <WatchlistCell
-          v-for="column in columns"
-          :key="column.id"
-          role="cell"
-          :column="column"
-          :instrument-id="row.id"
-          :quote="quotes[row.id]"
-          :intraday="intraday?.[row.id]"
-          :technical="technical?.[row.id]"
-          :figures="figures?.[row.id]"
-          :loading="loading"
-          :figures-loading="figuresLoading"
-        />
-      </li>
-    </ul>
+          <WatchlistCell
+            v-for="column in columns"
+            :key="column.id"
+            role="cell"
+            :column="column"
+            :instrument-id="row.id"
+            :quote="quotes[row.id]"
+            :intraday="intraday?.[row.id]"
+            :technical="technical?.[row.id]"
+            :figures="figures?.[row.id]"
+            :loading="loading"
+            :figures-loading="figuresLoading"
+          />
+        </li>
+      </ul>
+    </div>
     <RowMenu
       v-if="menu"
       :key="menu.id"

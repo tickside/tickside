@@ -192,6 +192,66 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.close()
 }
 
+// Every custom column at once in the narrowest panel: the columns scroll sideways inside the
+// table, never the page; the name column keeps its 5rem and stays put, and the header follows.
+{
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 320, height: 800 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  await page.getByRole('button', { name: '自選', exact: true }).first().click()
+  const stored = await page.evaluate(
+    async () => (await chrome.storage.sync.get('settings')).settings,
+  )
+  await page.evaluate(async (settings) => {
+    const columns = ['sparkline', 'price', 'change', 'volume', 'open', 'high', 'low', 'prevClose']
+    columns.push('amplitude', 'avgPrice', 'outsideShare', 'prevVolume', 'volumeRatio')
+    columns.push('ma20Gap', 'return5d', 'range52w')
+    await chrome.storage.sync.set({
+      settings: { v: 1, ...settings, watchlistView: 'custom', watchlistColumns: columns },
+    })
+  }, stored)
+  await page.waitForFunction(
+    () => document.querySelectorAll('[aria-label="自選清單"] [role="columnheader"]').length > 16,
+    null,
+    { timeout: 15000 },
+  )
+  await page.waitForLoadState('networkidle')
+  const table = page.locator('[aria-label="自選清單"]')
+  await table.locator('ul').evaluate((rows) => (rows.parentElement.scrollLeft = 200))
+  await page.waitForTimeout(300)
+  errors.push(...(await documentOverflow(page)))
+  const problems = await table.evaluate((element) => {
+    const out = []
+    const main = document.querySelector('main')
+    if (main.scrollWidth > main.clientWidth + 1) out.push('the page scrolls sideways')
+    const rows = element.querySelector('ul').parentElement
+    const header = element.querySelector('[role="row"]').parentElement
+    if (rows.scrollWidth <= rows.clientWidth) out.push('the columns did not overflow the table')
+    if (header.scrollLeft !== rows.scrollLeft) out.push('the header did not follow the rows')
+    const tableLeft = element.getBoundingClientRect().left
+    for (const cell of element.querySelectorAll('li > [role="cell"]:first-child')) {
+      const box = cell.getBoundingClientRect()
+      if (Math.abs(box.left - tableLeft) > 1) out.push('a name cell scrolled away')
+      // 5rem for the name plus the 0.75rem of row padding it reaches over.
+      if (box.width < 92 - 1) out.push(`a name cell is only ${Math.round(box.width)} px wide`)
+    }
+    return [...new Set(out)]
+  })
+  errors.push(...problems)
+  const file = join(OUT, `watchlist-all-columns${dark ? '-dark' : ''}-${RUN}.png`)
+  await page.screenshot({ path: file })
+  report.push({ page: 'watchlist-all-columns', loadMs: 0, screenshot: file, errors })
+  // Back to the view the later steps expect.
+  await page.evaluate(
+    (settings) =>
+      settings ? chrome.storage.sync.set({ settings }) : chrome.storage.sync.remove('settings'),
+    stored,
+  )
+  await page.close()
+}
+
 // Group management's item page, reached the way the watchlist reaches it (the current group's
 // tab → right-click → 管理這個群組…), at the popup's size and the narrowest side panel: the document must not scroll, and
 // the toolbar must sit right under the page header (both are sticky).
