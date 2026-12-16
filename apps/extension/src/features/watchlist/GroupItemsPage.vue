@@ -37,6 +37,7 @@ import {
 
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MAX_ITEMS_PER_GROUP, moveItemsBefore, type WatchlistGroup } from '@/domain/watchlist'
+import { useUsTickers } from '@/queries/directory'
 import { useKnownNames } from '@/queries/known-names'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
@@ -59,6 +60,7 @@ import {
   codesText,
   countLabel,
   edgeScrollSpeed,
+  exactUsMatch,
   extendTo,
   focusAfterRemoval,
   itemLabel,
@@ -110,8 +112,24 @@ const hasOthers = computed(() => (watchlist.groups.value?.length ?? 0) > 1)
 // --- Names -------------------------------------------------------------------------------------
 
 const names = useKnownNames(true)
+// The local list has no US stocks: one never quoted here is named by Yahoo's ticker lookup (one
+// request each, the answers the search and the paste box keep for an hour).
+const US_LOOKUP_CAP = 30
+const unnamedUs = computed(() =>
+  items.value
+    .filter((id) => venueOf(id) === 'us' && !names.nameOf(id))
+    .map((id) => itemLabel(id).code)
+    .slice(0, US_LOOKUP_CAP),
+)
+const usAnswers = useUsTickers(unnamedUs)
+function usNameOf(id: InstrumentId): string | undefined {
+  if (venueOf(id) !== 'us') return undefined
+  const ticker = itemLabel(id).code
+  const answer = usAnswers.value.get(ticker)
+  return answer?.status === 'done' ? exactUsMatch(ticker, answer.results)?.name : undefined
+}
 const labels = computed(
-  () => new Map(items.value.map((id) => [id, itemLabel(id, names.nameOf(id))])),
+  () => new Map(items.value.map((id) => [id, itemLabel(id, names.nameOf(id) ?? usNameOf(id))])),
 )
 const labelOf = (id: InstrumentId) => labels.value.get(id) ?? itemLabel(id)
 /** The name a toast uses: the name, or the code when the name is not known. */

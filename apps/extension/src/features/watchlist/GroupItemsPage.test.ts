@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref } from 'vue'
+import { computed, ref, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useWatchlist } from '@/stores/watchlist'
@@ -16,6 +16,8 @@ const NAMES: Record<string, string> = {
   'tse:2412': '中華電',
   'tse:0050': '元大台灣50',
   'otc:6488': '環球晶',
+  // Quoted here before: the cache knows it.
+  'us:AAPL': 'Apple Inc.',
 }
 // The page reads names from the quote cache and the securities list; neither is under test.
 vi.mock('@/queries/known-names', () => ({
@@ -23,6 +25,29 @@ vi.mock('@/queries/known-names', () => ({
     nameOf: (id: InstrumentId) => NAMES[id],
     directory: { isPlaceholderData: ref(false), isError: ref(false), data: computed(() => []) },
   }),
+}))
+
+// Yahoo's ticker lookup, for US stocks the cache does not know. Records what it was asked.
+let askedTickers: readonly string[] = []
+vi.mock('@/queries/directory', () => ({
+  useUsTickers: (tickers: MaybeRefOrGetter<readonly string[]>) =>
+    computed(() => {
+      askedTickers = toValue(tickers)
+      return new Map(
+        askedTickers.map((ticker) => [
+          ticker,
+          ticker === 'NVDA'
+            ? {
+                status: 'done',
+                results: [
+                  { id: 'us:NVDL', code: 'NVDL', name: 'GraniteShares 2x Long NVDA' },
+                  { id: 'us:NVDA', code: 'NVDA', name: 'NVIDIA Corporation' },
+                ],
+              }
+            : { status: 'pending' },
+        ]),
+      )
+    }),
 }))
 
 const ORDER: InstrumentId[] = [
@@ -91,6 +116,16 @@ beforeEach(async () => {
 afterEach(() => {
   wrapper.unmount()
   dismissToast()
+})
+
+describe('names', () => {
+  it('looks up only the US stocks nothing on hand names, and takes the exact ticker', async () => {
+    watchlist.addMany(['us:NVDA', 'us:AAPL'], groupId)
+    await flushPromises()
+    expect(askedTickers).toEqual(['NVDA'])
+    expect(row('NVIDIA Corporation').exists()).toBe(true)
+    expect(row('Apple Inc.').exists()).toBe(true)
+  })
 })
 
 describe('selecting rows', () => {
