@@ -42,6 +42,7 @@
   - 相鄰子選單入口使用 `ui/menu/submenu-intent.ts` 避免 reka 指標移動緩衝區蓋住相鄰項。
   - 從選單發起需要搶焦點的動作（如改名、就地確認），須在 `close-auto-focus` 呼叫 `preventDefault` 後再觸發，否則焦點會被還給 trigger。
   - reka Combobox 只在清單從空變有列時反白第一列；非同步資料導致第一列更換時須呼叫 `highlightFirstItem`。
+  - 表單裡挑一檔商品（提醒對象、記一筆）一律用 `ui/search/PickerSearch.vue`（reka Combobox：↑↓ 移動、Enter 選反白列、Esc 先清空），不要再手寫輸入框加按鈕清單。
   - Vue 重排 DOM 節點時 Chrome 會讓焦點掉回 `body`，使用 roving tabindex 的可重排清單須手動還原焦點。
 - **破壞性動作與 Toast**：
   - 一般刪除立即執行並由 `ui/toast/` 提供 6 秒復原；頁面有黏底動作列時透過 `usePageFooterOffset` 寫入 `--page-footer-height` 讓 toast 浮在其上。

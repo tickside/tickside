@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { Plus, Search, X } from '@lucide/vue'
+import { Plus, X } from '@lucide/vue'
 import { refDebounced } from '@vueuse/core'
 import { computed, nextTick, ref } from 'vue'
 
 import { MAX_TARGETS } from '@/domain/alerts'
 import { mergeSearchResults, normalizeQuery } from '@tickside/core/domain/directory'
-import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { MARKETS } from '@tickside/core/domain/market'
+import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useLocalDirectory, useUsSearch } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import PickerSearch from '@/ui/search/PickerSearch.vue'
 import SelectField from '@/ui/select/SelectField.vue'
 
 /**
@@ -54,11 +54,20 @@ const results = computed(() =>
 
 const loading = computed(() => directory.isFetching.value || us.isFetching.value)
 const failed = computed(() => directory.isError.value && results.value.length === 0)
+const status = computed(() =>
+  searching.value && results.value.length === 0
+    ? loading.value
+      ? '搜尋中…'
+      : failed.value
+        ? '無法取得證券清單，稍後再試'
+        : `找不到「${term.value.trim()}」`
+    : null,
+)
 
 // With nothing picked the search box is the control; afterwards it opens from ＋ 加入.
 const adding = ref(false)
 const showSearch = computed(() => ids.value.length === 0 || adding.value)
-const input = ref<HTMLInputElement>()
+const input = ref<InstanceType<typeof PickerSearch>>()
 async function startAdding() {
   adding.value = true
   await nextTick()
@@ -72,11 +81,11 @@ function add(id: InstrumentId) {
 function remove(id: InstrumentId) {
   ids.value = ids.value.filter((existing) => existing !== id)
 }
+/** Esc in the emptied box closes it again (the box clears itself first). */
 function onEscape(event: KeyboardEvent) {
-  if (!term.value && !adding.value) return
+  if (!adding.value) return
   event.preventDefault()
-  if (term.value) term.value = ''
-  else adding.value = false
+  adding.value = false
 }
 
 // Same as the group tabs and the rankings' segments.
@@ -139,50 +148,19 @@ const segment = (active: boolean) =>
           </button>
         </li>
       </ul>
-      <div v-if="showSearch">
-        <label
-          class="flex h-8 items-center gap-2 rounded-md border border-transparent bg-surface-sunken px-2.5 focus-within:border-ring focus-within:bg-surface"
-        >
-          <Search class="size-3.5 shrink-0 text-subtle-foreground" />
-          <input
-            ref="input"
-            v-model="term"
-            type="text"
-            class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
-            placeholder="代號、名稱或美股 ticker"
-            aria-label="加入商品"
-            @keydown.enter.prevent="results[0] && add(results[0].id)"
-            @keydown.esc="onEscape"
-            @blur="!term && ids.length > 0 && (adding = false)"
-          />
-        </label>
-        <p
-          v-if="searching && results.length === 0"
-          class="px-1 pt-1.5 text-2xs text-subtle-foreground"
-          role="status"
-        >
-          {{
-            loading ? '搜尋中…' : failed ? '無法取得證券清單，稍後再試' : `找不到「${term.trim()}」`
-          }}
-        </p>
-        <ul v-if="results.length > 0" class="mt-1 rounded-md border p-1" aria-label="搜尋結果">
-          <li v-for="entry in results" :key="entry.id">
-            <button
-              type="button"
-              class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
-              @mousedown.prevent
-              @click="add(entry.id)"
-            >
-              <span class="w-14 shrink-0 font-medium">{{ entry.code }}</span>
-              <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-              <span class="text-2xs text-subtle-foreground">{{
-                MARKETS[venueOf(entry.id)].label
-              }}</span>
-              <Plus v-if="!ids.includes(entry.id)" class="size-3.5 text-subtle-foreground" />
-            </button>
-          </li>
-        </ul>
-      </div>
+      <PickerSearch
+        v-if="showSearch"
+        ref="input"
+        v-model="term"
+        :results="results"
+        :status="status"
+        label="加入商品"
+        placeholder="代號、名稱或美股 ticker"
+        :added="(id) => ids.includes(id)"
+        @pick="add"
+        @escape="onEscape"
+        @blur="!term && ids.length > 0 && (adding = false)"
+      />
     </template>
 
     <template v-else>

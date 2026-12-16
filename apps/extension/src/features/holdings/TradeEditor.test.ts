@@ -150,7 +150,7 @@ describe('TradeEditor: the price filled in from the quote', () => {
     const pickCode = async (code: string) => {
       await field(wrapper, '選擇商品').setValue(code)
       await wrapper
-        .findAll('[aria-label="搜尋結果"] button')
+        .findAll('[role="option"]')
         .find((b) => b.text().startsWith(code))!
         .trigger('click')
       await flushPromises()

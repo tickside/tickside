@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Search, Trash2, TriangleAlert, X } from '@lucide/vue'
+import { Trash2, TriangleAlert, X } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, nextTick, onMounted, ref, watch, useTemplateRef } from 'vue'
 
@@ -24,6 +24,7 @@ import { cn } from '@/ui/cn'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
 import { formatPrice, formatPriceOf } from '@/ui/format'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import PickerSearch from '@/ui/search/PickerSearch.vue'
 
 import {
   adjustmentEffect,
@@ -375,7 +376,16 @@ const results = computed(() =>
         .slice(0, 6)
     : [],
 )
-const searchInput = ref<HTMLInputElement>()
+const status = computed(() =>
+  searching.value && results.value.length === 0
+    ? directory.isFetching.value
+      ? '搜尋中…'
+      : directory.isError.value
+        ? '無法取得證券清單，稍後再試'
+        : `找不到「${term.value.trim()}」；庫存只記台股的股票與 ETF`
+    : null,
+)
+const searchInput = ref<InstanceType<typeof PickerSearch>>()
 const lotsInput = ref<HTMLInputElement>()
 function pick(id: InstrumentId) {
   picked.value = id
@@ -386,11 +396,6 @@ async function unpick() {
   picked.value = null
   await nextTick()
   searchInput.value?.focus()
-}
-function onSearchEscape(event: KeyboardEvent) {
-  if (!term.value) return
-  event.preventDefault()
-  term.value = ''
 }
 
 const ratioInput = ref<HTMLInputElement>()
@@ -472,48 +477,15 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
             </button>
           </div>
           <template v-else>
-            <label :class="cn(field, 'gap-2')">
-              <Search class="size-3.5 shrink-0 text-subtle-foreground" />
-              <input
-                ref="searchInput"
-                v-model="term"
-                type="text"
-                class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
-                placeholder="代號或名稱（台股的股票與 ETF）"
-                aria-label="選擇商品"
-                @keydown.enter.prevent="results[0] && pick(results[0].id)"
-                @keydown.esc="onSearchEscape"
-              />
-            </label>
-            <p
-              v-if="searching && results.length === 0"
-              class="px-1 pt-1.5 text-2xs text-subtle-foreground"
-              role="status"
-            >
-              {{
-                directory.isFetching.value
-                  ? '搜尋中…'
-                  : directory.isError.value
-                    ? '無法取得證券清單，稍後再試'
-                    : `找不到「${term.trim()}」；庫存只記台股的股票與 ETF`
-              }}
-            </p>
-            <ul v-if="results.length > 0" class="mt-1 rounded-md border p-1" aria-label="搜尋結果">
-              <li v-for="entry in results" :key="entry.id">
-                <button
-                  type="button"
-                  class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
-                  @mousedown.prevent
-                  @click="pick(entry.id)"
-                >
-                  <span class="w-14 shrink-0 font-medium">{{ entry.code }}</span>
-                  <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-                  <span class="text-2xs text-subtle-foreground">{{
-                    MARKETS[venueOf(entry.id)].label
-                  }}</span>
-                </button>
-              </li>
-            </ul>
+            <PickerSearch
+              ref="searchInput"
+              v-model="term"
+              :results="results"
+              :status="status"
+              label="選擇商品"
+              placeholder="代號或名稱（台股的股票與 ETF）"
+              @pick="pick"
+            />
           </template>
         </div>
 
