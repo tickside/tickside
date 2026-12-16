@@ -93,7 +93,7 @@ pnpm zip          # 打包 .output/tickside-<版本>-chrome.zip
 
 建置後在 `chrome://extensions` 打開「開發人員模式」，按「載入未封裝項目」選 `.output/chrome-mv3/`。
 
-文件：[產品定位](docs/vision.md) · [進度](docs/roadmap.md) · [架構](docs/architecture/overview.md) · [開發規範](AGENTS.md) · [完整索引](docs/README.md)
+文件：[更新紀錄](CHANGELOG.md) · [產品定位](docs/vision.md) · [進度](docs/roadmap.md) · [架構](docs/architecture/overview.md) · [開發規範](AGENTS.md) · [完整索引](docs/README.md)
 
 ## 授權
 

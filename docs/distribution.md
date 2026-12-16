@@ -4,7 +4,10 @@
 
 ## 打包
 
-1. 確認 [apps/extension/package.json](../apps/extension/package.json) 的版本號。
+1. 確認 [apps/extension/package.json](../apps/extension/package.json) 的版本號，並在 [CHANGELOG.md](../CHANGELOG.md) 寫下這一版的變更。
+   - 寫給使用者看：只寫使用者會注意到的改變，依「新增／改進／修正」分段，用畫面上的說法，不寫內部名稱與檔案。
+   - 版本號依 semver：只修正問題加 patch，有新功能加 minor；使用者資料要改結構（ADR 0021 第 6 條）不必加 major，因為舊資料會自動轉換。
+   - 上架當天把標題的「尚未上架」換成日期。
 2. 執行 `pnpm verify` 確認全套件通過。
 3. 執行 `pnpm zip`，產出 `.output/tickside-<版本>-chrome.zip`。
 

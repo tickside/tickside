@@ -10,6 +10,7 @@
 | [roadmap.md](roadmap.md) | **目前進度、下一步、未決事項（唯一來源）** |
 | [feature-gaps.md](feature-gaps.md) | 候選功能與資料可行性 |
 | [distribution.md](distribution.md) | 擴充功能的打包、手動安裝與更新步驟 |
+| [../CHANGELOG.md](../CHANGELOG.md) | 給使用者看的各版變更（1.0.0 起） |
 | [store-listing.md](store-listing.md) | Chrome Web Store 上架文案、權限用途與隱私權聲明素材 |
 | [../PRODUCT.md](../PRODUCT.md) | 設計用的產品脈絡與視覺方向的承諾 |
 | [../DESIGN.md](../DESIGN.md) | 視覺規範與 token 目錄 |
