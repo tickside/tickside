@@ -15,6 +15,8 @@ defineProps<{
   message: string
   /** The destructive action's name, e.g. 「刪除群組」. */
   confirmLabel: string
+  /** The action is running: both buttons wait. */
+  busy?: boolean
 }>()
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
@@ -41,6 +43,7 @@ onMounted(() => cancelButton.value?.focus())
             'font-medium text-danger hover:bg-danger-soft hover:text-danger',
           )
         "
+        :disabled="busy"
         @click="emit('confirm')"
       >
         {{ confirmLabel }}
@@ -49,6 +52,7 @@ onMounted(() => cancelButton.value?.focus())
         ref="cancel"
         type="button"
         :class="buttonVariants({ variant: 'ghost', size: 'sm' })"
+        :disabled="busy"
         @click="emit('cancel')"
       >
         取消

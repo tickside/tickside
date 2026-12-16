@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef, useTemplateRef } from 'vue'
+import { nextTick, shallowRef, useTemplateRef } from 'vue'
 
 import { extensionVersion } from '@/platform/extension-info'
 import {
@@ -11,6 +11,7 @@ import {
   type Backup,
 } from '@/platform/user-data/backup'
 import { Button } from '@/ui/button'
+import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { toast } from '@/ui/toast/toast'
 
 /**
@@ -87,12 +88,20 @@ function describe(backup: Backup) {
     .join('、')
 }
 
+// Back on 匯入 when the question closes (InlineConfirm leaves focus to its caller).
+const importButton = useTemplateRef<{ $el: HTMLElement }>('importButton')
+async function close() {
+  pending.value = null
+  await nextTick()
+  importButton.value?.$el.focus()
+}
+
 async function confirm() {
   if (!pending.value) return
   busy.value = true
   try {
     await restoreBackup(pending.value)
-    pending.value = null
+    void close()
     toast('已匯入備份')
   } catch (error) {
     toast(error instanceof BackupError ? error.message : '匯入失敗', { tone: 'warning' })
@@ -115,7 +124,7 @@ async function confirm() {
     </p>
     <div v-if="!pending" class="flex gap-2 px-3 pt-2 pb-3">
       <Button variant="outline" size="sm" @click="download">匯出</Button>
-      <Button variant="outline" size="sm" @click="pick">匯入</Button>
+      <Button ref="importButton" variant="outline" size="sm" @click="pick">匯入</Button>
       <input
         ref="input"
         type="file"
@@ -126,16 +135,14 @@ async function confirm() {
         @change="read"
       />
     </div>
-    <div v-else role="alert" class="mx-3 mt-2 mb-3 rounded-md border p-2 text-xs">
-      <p>
-        以 {{ describeTime(pending.exportedAt) }} 的備份（{{
-          describe(pending)
-        }}）取代目前的設定、自選、提醒與帳務紀錄？
-      </p>
-      <div class="flex gap-2 pt-2">
-        <Button size="sm" :disabled="busy" @click="confirm">取代</Button>
-        <Button variant="ghost" size="sm" :disabled="busy" @click="pending = null">取消</Button>
-      </div>
-    </div>
+    <InlineConfirm
+      v-else
+      class="mx-3 mt-2 mb-3"
+      :message="`以 ${describeTime(pending.exportedAt)} 的備份（${describe(pending)}）取代目前的設定、自選、提醒與帳務紀錄？開啟同步的其他電腦也會一起換掉，無法復原。`"
+      confirm-label="取代"
+      :busy="busy"
+      @confirm="confirm"
+      @cancel="close"
+    />
   </section>
 </template>
