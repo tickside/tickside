@@ -36,7 +36,7 @@ import {
   watchPendingTarget,
   writeHandoff,
 } from '@/platform/user-data/navigation-storage'
-import { useDataStatus } from '@/queries/status'
+import { useDataStatus, useSkippedRowsNote } from '@/queries/status'
 import { useAlertLog } from '@/stores/alert-log'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
@@ -170,6 +170,8 @@ onBeforeUnmount(
 )
 
 const status = useDataStatus()
+// Rows a list left out (ADR 0022): the line's warning icon and hover say so.
+const skippedNote = useSkippedRowsNote()
 const timeFormat = new Intl.DateTimeFormat('zh-TW', {
   hour: '2-digit',
   minute: '2-digit',
@@ -342,14 +344,20 @@ const statusText = computed(() => {
         class="flex min-w-0 flex-1 items-center justify-end gap-1 truncate"
         :class="status.failing ? 'text-foreground' : 'text-subtle-foreground'"
         role="status"
-        :title="status.failing ? '連線失敗，畫面上是最後一次成功取得的資料' : undefined"
+        :title="
+          status.failing ? '連線失敗，畫面上是最後一次成功取得的資料' : (skippedNote ?? undefined)
+        "
       >
         <TriangleAlert
-          v-if="status.failing"
+          v-if="status.failing || skippedNote"
           class="size-3 shrink-0 text-warning"
           aria-hidden="true"
         />
-        <span class="truncate" :title="statusText">
+        <span v-if="!status.failing && skippedNote" class="sr-only">{{ skippedNote }}</span>
+        <span
+          class="truncate"
+          :title="status.failing ? statusText : (skippedNote ?? (statusText || undefined))"
+        >
           <template v-if="status.failing || !status.updatedAt">{{ statusText }}</template>
           <template v-else
             >{{ timeFormat.format(status.updatedAt)

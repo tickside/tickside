@@ -4,6 +4,7 @@ import type { DirectoryEntry } from '../../../domain/directory'
 import { instrumentId } from '../../../domain/instrument'
 
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 
 const resultSchema = z.object({
@@ -14,7 +15,9 @@ const resultSchema = z.object({
 })
 
 export const autocompleteSchema = z.object({
-  ResultSet: z.object({ Result: z.array(resultSchema) }),
+  ResultSet: z.object({
+    Result: rowsOf(resultSchema, { source: YAHOO_SOURCE, list: 'autocomplete' }),
+  }),
 })
 
 /**

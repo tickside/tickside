@@ -22,7 +22,7 @@ export const noticeKeys = {
    * `phase` splits the day at the publication time, so the lists are fetched once before it and
    * once after, whatever stays open across it.
    */
-  day: (date: string, phase: NoticePhase) => ['notices', 3, date, phase] as const,
+  day: (date: string, phase: NoticePhase) => ['notices', 4, date, phase] as const,
 }
 
 export type NoticePhase = 'before' | 'after'
@@ -45,9 +45,10 @@ export const anyListFailed = (notices: TradingNotices) =>
   notices.failed.length > 0 || notices.warningLists.some((list) => list.failed !== undefined)
 
 /**
- * How soon to ask again: soon while a list failed; every half hour on a trading evening until
- * both markets show today's announcements and both 注意累計 lists count to today; otherwise not
- * until the key changes.
+ * How soon to ask again: soon while a list failed; every half hour while rows of one could not be
+ * read (ADR 0022: an odd row may last the whole disposition, so not as often as a failure), and
+ * on a trading evening until both markets show today's announcements and both 注意累計 lists
+ * count to today; otherwise not until the key changes.
  */
 export function noticeRefetchMs(
   notices: TradingNotices | undefined,
@@ -55,6 +56,7 @@ export function noticeRefetchMs(
 ): number | false {
   if (!notices) return false
   if (anyListFailed(notices)) return RETRY_FAILED_MS
+  if (notices.unread.length > 0) return AWAIT_PUBLICATION_MS
   if (
     when.trading &&
     when.phase === 'after' &&
@@ -146,6 +148,8 @@ export function useTradingFlags(ids: MaybeRefOrGetter<readonly InstrumentId[]>) 
           list.failed === undefined ? [] : [list.market],
         ) ?? [],
     ),
+    /** Rows of the lists that could not be read (ADR 0022); the rest of each list shows. */
+    unread: computed(() => query.data.value?.unread ?? []),
     /** The lists could not be fetched and no earlier copy is shown (a failed refetch keeps it). */
     isError: computed(() => query.isError.value && query.data.value === undefined),
   }

@@ -2,6 +2,7 @@ import { z } from 'zod/mini'
 
 import { SourceError } from '../../http/errors'
 import { requestText } from '../../http/request'
+import { holdingSkippedRows, rowsOf } from '../../http/skipped-rows'
 import { CMONEY_ORIGIN, CMONEY_SOURCE, cmoneyLimiter } from './client'
 import { readNuxtProperties } from './nuxt-state'
 
@@ -49,7 +50,10 @@ const overviewEntry = z.object({
   relativeIncrease: nullableNumber,
 })
 export const cmoneyStateSchema = z.object({
-  classStockSortDataMap: z.array(z.tuple([z.string(), sortEntry])),
+  classStockSortDataMap: rowsOf(z.tuple([z.string(), sortEntry]), {
+    source: CMONEY_SOURCE,
+    list: 'classStockSortDataMap',
+  }),
   classStockOverviewMap: z.array(z.tuple([z.string(), overviewEntry])),
 })
 
@@ -101,13 +105,20 @@ export function parseCmoneyGroupsPage(html: string): CmoneyGroup[] {
     ['classStockSortDataMap', 'classStockOverviewMap'],
     CMONEY_SOURCE,
   )
-  const parsed = cmoneyStateSchema.safeParse({
-    classStockSortDataMap: entriesOf(raw.classStockSortDataMap),
-    classStockOverviewMap: entriesOf(raw.classStockOverviewMap),
+  const parsed = holdingSkippedRows(() => {
+    const result = cmoneyStateSchema.safeParse({
+      classStockSortDataMap: entriesOf(raw.classStockSortDataMap),
+      classStockOverviewMap: entriesOf(raw.classStockOverviewMap),
+    })
+    if (!result.success) {
+      throw new SourceError(
+        'schema',
+        CMONEY_SOURCE,
+        `groups: ${result.error.message.slice(0, 200)}`,
+      )
+    }
+    return result
   })
-  if (!parsed.success) {
-    throw new SourceError('schema', CMONEY_SOURCE, `groups: ${parsed.error.message.slice(0, 200)}`)
-  }
   if (parsed.data.classStockSortDataMap.length === 0) {
     throw new SourceError('upstream', CMONEY_SOURCE, 'the page lists no groups')
   }

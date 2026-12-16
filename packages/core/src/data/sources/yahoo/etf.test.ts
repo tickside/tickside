@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import active from '../../../../tests/fixtures/yahoo/etf-info-00400A.json'
 import gold from '../../../../tests/fixtures/yahoo/etf-info-00635U.json'
@@ -6,6 +6,7 @@ import inverse from '../../../../tests/fixtures/yahoo/etf-info-00632R.json'
 import tw50 from '../../../../tests/fixtures/yahoo/etf-info-0050.json'
 import bonds from '../../../../tests/fixtures/yahoo/etf-info-00679B.json'
 import heldBy2330 from '../../../../tests/fixtures/yahoo/related-etfs-2330.json'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import { etfInfoSchema, normalizeEtfInfo, normalizeRelatedEtfs, relatedEtfsSchema } from './etf'
 
 // Recorded 2026-12-11 ~13:00 Taipei, during the session.
@@ -108,5 +109,22 @@ describe('normalizeRelatedEtfs', () => {
     expect(holders.map((h) => h.weight)).toEqual(
       holders.map((h) => h.weight).toSorted((a, b) => b - a),
     )
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one ETF holding a stock and reports it, keeping the others', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = heldBy2330
+    const broken = [first, { ...first, symbol: 50 }, ...rest]
+    expect(normalizeRelatedEtfs(relatedEtfsSchema.parse(broken))).toEqual(
+      normalizeRelatedEtfs(relatedEtfsSchema.parse(heldBy2330)),
+    )
+    expect(seen).toEqual([
+      { source: 'yahoo', list: 'relatedETFs', reason: expect.stringContaining('symbol') },
+    ])
   })
 })

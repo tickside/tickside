@@ -23,7 +23,7 @@ packages/core/src/data/
     taifex/          期交所 MIS（日盤補價）、OpenAPI 與下載端點（期權法人、TXO 未平倉、Put/Call 歷史）
     tdcc/            集保開放資料 CSV（最新一週）與查詢頁表單（歷史完整 15 級，需選用權限與 cookie session）
     nasdaq/          Nasdaq 美股延長時段報價（需選用權限）
-    announcement-table.ts  兩所公告表共用的讀法：依欄名取欄、民國日期與期間、撮合間隔的國字數字
+    announcement-table.ts  兩所公告表共用的讀法：依欄名取欄、逐列讀取（`readEach`）、民國日期與期間、撮合間隔的國字數字
     cmoney/          CMoney 股市爆料同學會：client.ts、nuxt-state.ts（讀 Nuxt 2 頁面狀態，不執行）、
                      groups.ts（族群成分與族群指數漲跌，需選用權限）
 ```
@@ -53,13 +53,28 @@ packages/core/src/data/
   - MIS 使用 `sharedLimiterStore`，存在 `localStorage`，所以 popup 與 side panel 共用同一份額度。
   - service worker 沒有 `localStorage`，會退回到記憶體計數。
 - **不吞錯誤。** 失敗一律拋出 `SourceError`。要不要保留舊資料、怎麼顯示，由 queries 與 UI 決定。
+- **唯一的例外：每列獨立的清單略過讀不懂的列**（[ADR 0022](../decisions/0022-partial-source-failure.md)）。
+  - 結構改變（少欄、欄位改名、不是 JSON、**沒有任何一列讀得出來**）仍然整份失敗。列與列互相依賴的序列，以及缺一列會被加總、計數或說成「沒有」的清單（成分股、證券清單、除權息、行事曆、ETF 持股權重），一列壞就整份失敗；分類表在 ADR 0022。不確定歸哪類時，當成整份失敗。
+  - 寫法：schema 裡清單那一層用 `rowsOf(rowSchema, { source, list })`（`data/http/skipped-rows.ts`），逐項驗證、略過不合的並回報，輸出仍是陣列。normalize 逐列丟錯的清單用 `readEach`。
+  - 每一列略過都經 `setSkippedRowObserver` 回報：擴充功能顯示在底部狀態列（`platform/skipped-rows.ts`），MCP 寫到 stderr。
+  - 「沒有這一列」本身有意義的清單（注意、處置、注意累計）另外把略過的列放進結果（`TradingNotices.unread`），畫面與 MCP 只把那幾檔、或讀不出代號時那個市場標成不確定。
+  - 新增清單類來源時，先判斷屬於哪一類，並為「一列壞掉、其他照常」寫測試。
 - **schema 驗證失敗**（`kind: 'schema'`）代表上游改了格式。處理順序：
-  1. 跑 `pnpm test:live` 確認。
+  1. 跑 `pnpm test:live` 確認。契約測試同時斷言沒有略過任何列，所以單列的格式改變也會讓它失敗。
   2. 更新 schema、fixture、data-sources.md。
 - `requestJson` 預設逾時 10 秒，不會自動重試。重試交給輪詢的下一次執行。
 - core 不印任何東西。擴充功能的 dev build 透過 `setRequestObserver()`（`platform/dev-request-log.ts`）用 `console.debug` 印出每個請求，見 [performance.md](performance.md)「開發模式」。MCP 不掛 observer，因為 stdout 是協定通道。
 - 限流計數：擴充功能的頁面共用 `localStorage`；service worker 與 MCP（Node）沒有 `localStorage`，各自用記憶體計數，所以每個 MCP 程序各有一份額度。
 - **Yahoo 的回應用請求的 ids 對回 id**（`yahooLookup`），不要解析 Yahoo 代號。回應順序也不保證和請求一致。
+
+## 主動發現格式改變
+
+- 逐列略過讓 app 照常運作，但格式改變不能等使用者撞見（[ADR 0022](../decisions/0022-partial-source-failure.md)）。契約測試（`pnpm test:live`）查最近的資料，而且只要有一列被略過就失敗。
+- `scripts/live-check.sh` 跑一次契約測試；失敗時發 macOS 通知，紀錄留在 `~/Library/Logs/tickside/`（成功的紀錄 14 天後刪除）。
+- 每天排程是使用者電腦上的設定，不由 repo 自動安裝。用 launchd 的做法：
+  1. 建 `~/Library/LaunchAgents/com.tickside.live-check.plist`，`ProgramArguments` 指向 repo 裡的 `scripts/live-check.sh`，`StartCalendarInterval` 設每天 08:00（開盤前）。
+  2. `launchctl load ~/Library/LaunchAgents/com.tickside.live-check.plist`。電腦在排定時間睡著時，launchd 會在醒來後補跑。
+  3. 取消：`launchctl unload` 同一個檔案，再刪掉它。
 
 ## 跨來源的組合：`services/`
 

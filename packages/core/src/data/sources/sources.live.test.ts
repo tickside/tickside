@@ -3,7 +3,9 @@
  * when docs/research/data-sources.md is re-verified. A failure here means the upstream changed
  * (or blocked us), not that our code regressed.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { setSkippedRowObserver, type SkippedRow } from '../http/skipped-rows'
 
 import { NASDAQ, TAIEX, TPEX_INDEX, TX_NEAR } from '../../domain/instrument'
 import { activeSession, MARKETS } from '../../domain/market'
@@ -77,6 +79,20 @@ import {
   fetchTwseAttentionWarnings,
   fetchTwseDispositions,
 } from './twse/announcements'
+
+// A list leaves out a row it cannot read (ADR 0022) and the app goes on; here that is still a
+// failure, so a change of format in a single row shows up before a user meets it.
+let skipped: SkippedRow[] = []
+beforeEach(() => {
+  skipped = []
+  setSkippedRowObserver((row) => skipped.push(row))
+})
+afterEach(() => {
+  setSkippedRowObserver(null)
+  if (skipped.length > 0) {
+    throw new Error(`rows left out because they could not be read: ${JSON.stringify(skipped)}`)
+  }
+})
 
 describe('MIS getStockInfo', () => {
   it('returns quotes for stocks and both headline indices in one call', async () => {
@@ -223,7 +239,8 @@ describe('attention and disposition announcements (TWSE, TPEx)', () => {
       fetchTwseAttention(from, to),
       fetchTpexAttention(from, to),
     ])
-    for (const notices of [twse, tpex]) {
+    for (const { rows: notices, skipped: unread } of [twse, tpex]) {
+      expect(unread).toEqual([])
       expect(notices.length).toBeGreaterThan(0)
       expect(notices.every((n) => n.announced >= from && n.announced <= to)).toBe(true)
     }
@@ -234,7 +251,8 @@ describe('attention and disposition announcements (TWSE, TPEx)', () => {
       fetchTwseDispositions(from, to),
       fetchTpexDispositions(from, to),
     ])
-    for (const dispositions of [twse, tpex]) {
+    for (const { rows: dispositions, skipped: unread } of [twse, tpex]) {
+      expect(unread).toEqual([])
       expect(dispositions.length).toBeGreaterThan(0)
       expect(dispositions.every((d) => d.to >= from && d.from <= to && d.from <= d.to)).toBe(true)
       expect(dispositions.some((d) => d.matchEveryMinutes !== null)).toBe(true)

@@ -4,6 +4,7 @@ import type { ExRightsEvent, Valuation } from '../../../domain/fundamentals'
 import { instrumentId, type InstrumentId } from '../../../domain/instrument'
 
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { cellNumber, rocToIso } from '../roc-date'
 import { TWSE_OPENAPI, TWSE_SOURCE, twseLimiter } from './client'
 
@@ -16,7 +17,7 @@ const idOf = (code: string): InstrumentId | null => {
 }
 
 // docs/research/data-sources.md §4 — BWIBBU_ALL: valuation of every listed stock (~110 KB).
-const valuationSchema = z.array(
+const valuationSchema = rowsOf(
   z.object({
     Date: z.string(),
     Code: z.string(),
@@ -24,6 +25,7 @@ const valuationSchema = z.array(
     DividendYield: z.string(),
     PBratio: z.string(),
   }),
+  { source: TWSE_SOURCE, list: 'BWIBBU_ALL' },
 )
 
 export function normalizeTwseValuation(

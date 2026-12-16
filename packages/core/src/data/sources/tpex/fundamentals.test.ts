@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import exRightsFixture from '../../../../tests/fixtures/tpex/exright-prepost-partial.json'
 import valuationFixture from '../../../../tests/fixtures/tpex/peratio-partial.json'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import {
   normalizeTpexExRights,
   normalizeTpexValuation,
@@ -40,5 +41,26 @@ describe('normalizeTpexExRights (partial exright_prepost, recorded 2026-12-04)',
     expect(events['otc:6596']![0]).toMatchObject({
       subscription: { ratio: 0.13157895, price: null },
     })
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one stock in the valuation table and reports it', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = valuationFixture
+    const broken = [first, { ...first, SecuritiesCompanyCode: 1101 }, ...rest]
+    expect(normalizeTpexValuation(tpexValuationSchema.parse(broken))).toEqual(
+      normalizeTpexValuation(tpexValuationSchema.parse(valuationFixture)),
+    )
+    expect(seen).toEqual([
+      {
+        source: 'tpex',
+        list: 'tpex_mainboard_peratio_analysis',
+        reason: expect.stringContaining('SecuritiesCompanyCode'),
+      },
+    ])
   })
 })

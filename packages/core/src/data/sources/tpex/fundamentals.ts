@@ -4,6 +4,7 @@ import type { ExRightsEvent, Valuation } from '../../../domain/fundamentals'
 import { instrumentId, type InstrumentId } from '../../../domain/instrument'
 
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { cellNumber, rocToIso } from '../roc-date'
 import { TPEX_OPENAPI, TPEX_SOURCE, tpexLimiter } from './client'
 
@@ -16,7 +17,7 @@ const idOf = (code: string): InstrumentId | null => {
 }
 
 // docs/research/data-sources.md §5 — valuation of every TPEx stock (~150 KB).
-const valuationSchema = z.array(
+const valuationSchema = rowsOf(
   z.object({
     Date: z.string(),
     SecuritiesCompanyCode: z.string(),
@@ -24,6 +25,7 @@ const valuationSchema = z.array(
     YieldRatio: z.string(),
     PriceBookRatio: z.string(),
   }),
+  { source: TPEX_SOURCE, list: 'tpex_mainboard_peratio_analysis' },
 )
 
 export function normalizeTpexValuation(

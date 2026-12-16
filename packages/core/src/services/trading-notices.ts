@@ -9,6 +9,7 @@ import {
   fetchTwseDispositions,
 } from '../data/sources/twse/announcements'
 import { taipeiDate, type HolidayCalendar } from '../domain/market'
+import type { SkippedRow } from '../domain/skipped-row'
 import { previousTaiwanTradingDate } from '../domain/publication'
 import type { AttentionNotice, AttentionWarning, Disposition } from '../domain/trading-notices'
 
@@ -33,6 +34,11 @@ export interface TradingNotices {
    * none: say so rather than show them as clean.
    */
   failed: { market: NoticeMarket; reason: string }[]
+  /**
+   * Rows of the lists that could not be read (ADR 0022); the rest of each list stands. A row with
+   * an `id` leaves that security's flags in doubt; one without leaves its market's in doubt.
+   */
+  unread: (SkippedRow & { market: NoticeMarket })[]
 }
 
 const reasonOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
@@ -81,14 +87,19 @@ export async function fetchTradingNotices(
     warnings: [],
     warningLists: [],
     failed: [],
+    unread: [],
   }
   for (const [name, result] of [
     ['tse', twse],
     ['otc', tpex],
   ] as const) {
     if (result.status === 'fulfilled') {
-      notices.attention.push(...result.value.attention)
-      notices.dispositions.push(...result.value.dispositions)
+      const { attention, dispositions } = result.value
+      notices.attention.push(...attention.rows)
+      notices.dispositions.push(...dispositions.rows)
+      for (const row of [...attention.skipped, ...dispositions.skipped]) {
+        notices.unread.push({ ...row, market: name })
+      }
     } else {
       notices.failed.push({ market: name, reason: reasonOf(result.reason) })
     }
@@ -101,6 +112,7 @@ export async function fetchTradingNotices(
     if (result.status === 'fulfilled') {
       notices.warnings.push(...result.value.warnings)
       notices.warningLists.push({ market: name, date: result.value.date })
+      for (const row of result.value.skipped) notices.unread.push({ ...row, market: name })
     } else {
       notices.warningLists.push({ market: name, date: null, failed: reasonOf(result.reason) })
     }

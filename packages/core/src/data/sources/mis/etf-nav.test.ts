@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import fixture from '../../../../tests/fixtures/mis/all-etf.json'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import { fetchMisEtfNav, misEtfNavSchema, normalizeEtfNav } from './etf-nav'
 
 describe('normalizeEtfNav (all_etf.txt, recorded 2026-12-08 16:46 Taipei)', () => {
@@ -58,5 +59,30 @@ describe('fetchMisEtfNav', () => {
     vi.stubGlobal('fetch', fetchMock)
     expect(await fetchMisEtfNav([])).toEqual({})
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+  const clean = normalizeEtfNav(misEtfNavSchema.parse(fixture))
+  const [group, ...groups] = fixture.a1
+
+  it('leaves out that one ETF and reports it, keeping the other ~370', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [row, ...rows] = group!.msgArray!
+    const broken = { a1: [{ ...group, msgArray: [row, { ...row, a: 50 }, ...rows] }, ...groups] }
+    expect(normalizeEtfNav(misEtfNavSchema.parse(broken))).toEqual(clean)
+    expect(seen).toEqual([{ source: 'mis', list: 'all_etf', reason: expect.stringContaining('a') }])
+  })
+
+  it("leaves out one issuer's group that is not a group any more, keeping the other issuers", () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const broken = { a1: [group, { ...group, msgArray: 'none' }, ...groups] }
+    expect(normalizeEtfNav(misEtfNavSchema.parse(broken))).toEqual(clean)
+    expect(seen).toEqual([
+      { source: 'mis', list: 'all_etf/issuer', reason: expect.stringContaining('msgArray') },
+    ])
   })
 })

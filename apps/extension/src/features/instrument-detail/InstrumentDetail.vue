@@ -24,8 +24,10 @@ import { extendedView } from '@/ui/extended-hours'
 import {
   exchangeOf,
   flagsView,
+  joinNotes,
   unknownMarkets,
   unknownNote,
+  unreadNote,
 } from '@/features/watchlist/trading-flags'
 import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
@@ -176,9 +178,12 @@ const flags = computed(() =>
   flagsView(trading.flagsOf.value(props.instrumentId), calendars.value.tse),
 )
 const flagsUnknown = computed(() =>
-  unknownNote(
-    unknownMarkets([props.instrumentId], trading.unavailable.value, trading.isError.value),
-    unknownMarkets([props.instrumentId], trading.warningsUnavailable.value, false),
+  joinNotes(
+    unknownNote(
+      unknownMarkets([props.instrumentId], trading.unavailable.value, trading.isError.value),
+      unknownMarkets([props.instrumentId], trading.warningsUnavailable.value, false),
+    ),
+    unreadNote([props.instrumentId], trading.unread.value),
   ),
 )
 const flagsOpen = ref(false)

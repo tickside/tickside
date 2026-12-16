@@ -124,6 +124,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       warnings: [],
       warningLists: [],
       failed: [],
+      unread: [],
     }),
     ...overrides,
   }
@@ -248,6 +249,7 @@ describe('get_quotes', () => {
             { market: 'otc', date: null, failed: '[tpex] http: 503' },
           ],
           failed: [],
+          unread: [],
         }
       },
     })
@@ -287,6 +289,7 @@ describe('get_quotes', () => {
         warnings: [],
         warningLists: [{ market: 'tse', date: null, failed: '[twse] http: 503' }],
         failed: [],
+        unread: [],
       }),
     })
     const result = (await call(data, 'get_quotes', { ids: ['tse:3051'] })).json()
@@ -294,6 +297,48 @@ describe('get_quotes', () => {
       { market: 'tse', reason: '[twse] http: 503' },
     ])
     expect(result.flagsUnavailable).toBeUndefined()
+  })
+
+  it('names the list rows it could not read, only for the ids asked or their market', async () => {
+    const data = fakeData({
+      tradingNotices: async () => ({
+        date: '2026-12-16',
+        attention: [],
+        dispositions: [],
+        warnings: [],
+        warningLists: [],
+        failed: [],
+        unread: [
+          {
+            source: 'twse',
+            list: 'announcement/punish',
+            reason: 'date ?',
+            id: 'tse:3051',
+            market: 'tse',
+          },
+          {
+            source: 'twse',
+            list: 'announcement/punish',
+            reason: 'date ?',
+            id: 'tse:2330',
+            market: 'tse',
+          },
+          { source: 'tpex', list: 'bulletin/disposal', reason: 'code ?', market: 'otc' },
+        ],
+      }),
+    })
+    const tse = (await call(data, 'get_quotes', { ids: ['tse:3051'] })).json()
+    expect(tse.flagsUnread).toEqual([
+      { market: 'tse', list: 'announcement/punish', id: 'tse:3051', reason: 'date ?' },
+    ])
+    expect(tse.flagsUnreadNote).toContain('略過')
+    expect(tse.flagsUnavailable).toBeUndefined()
+    const otc = (await call(data, 'get_quotes', { ids: ['otc:6488'] })).json()
+    expect(otc.flagsUnread).toEqual([
+      { market: 'otc', list: 'bulletin/disposal', reason: 'code ?' },
+    ])
+    const us = (await call(data, 'get_quotes', { ids: ['us:NVDA'] })).json()
+    expect(us.flagsUnread).toBeUndefined()
   })
 
   it('keeps the quotes and says the flags are missing when the lists fail', async () => {
@@ -305,6 +350,7 @@ describe('get_quotes', () => {
         warnings: [],
         warningLists: [],
         failed: [{ market: 'otc', reason: '[tpex] http: 503' }],
+        unread: [],
       }),
     })
     const tse = (await call(data, 'get_quotes', { ids: ['tse:3051'] })).json()

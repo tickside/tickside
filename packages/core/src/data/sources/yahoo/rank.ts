@@ -5,12 +5,13 @@ import type { RankEntry, Ranking, RankingKind, RankingMarket } from '../../../do
 
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { rawNumber, YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 
 // docs/research/data-sources.md §9.1. Values are plain strings (`"+10%"`, `"75.9"`) or null.
 const cell = z.optional(z.nullable(z.union([z.string(), z.number()])))
 const rankSchema = z.object({
-  list: z.array(
+  list: rowsOf(
     z.object({
       symbol: z.string(),
       name: z.optional(z.nullable(z.string())),
@@ -30,6 +31,7 @@ const rankSchema = z.object({
       dayHighLimitUp: z.optional(z.nullable(z.boolean())),
       dayLowLimitDown: z.optional(z.nullable(z.boolean())),
     }),
+    { source: YAHOO_SOURCE, list: 'rank' },
   ),
   rankTime: z.optional(z.nullable(z.string())),
 })

@@ -24,7 +24,14 @@ import { columnsNeed, resolveView, viewColumns, type RowData } from './columns'
 import ExtendedHoursPrompt from './ExtendedHoursPrompt.vue'
 import GroupTabs from './GroupTabs.vue'
 import { sortItems } from './sort'
-import { flagsView, unknownMarkets, unknownNote, type FlagsView } from './trading-flags'
+import {
+  flagsView,
+  joinNotes,
+  unknownMarkets,
+  unknownNote,
+  unreadNote,
+  type FlagsView,
+} from './trading-flags'
 import WatchlistTable from './WatchlistTable.vue'
 
 // The group's breadth under the rows (Taiwan securities only), out of the first load.
@@ -105,9 +112,12 @@ const flags = computed(() => {
 })
 // A missing tag must not read as a clean bill when the lists did not arrive.
 const flagsUnknown = computed(() =>
-  unknownNote(
-    unknownMarkets(items.value, trading.unavailable.value, trading.isError.value),
-    unknownMarkets(items.value, trading.warningsUnavailable.value, false),
+  joinNotes(
+    unknownNote(
+      unknownMarkets(items.value, trading.unavailable.value, trading.isError.value),
+      unknownMarkets(items.value, trading.warningsUnavailable.value, false),
+    ),
+    unreadNote(items.value, trading.unread.value),
   ),
 )
 

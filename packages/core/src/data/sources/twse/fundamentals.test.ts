@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import exRightsFixture from '../../../../tests/fixtures/twse/twt48u-all-partial.json'
 import valuationFixture from '../../../../tests/fixtures/twse/bwibbu-all-partial.json'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import {
   normalizeTwseExRights,
   normalizeTwseValuation,
@@ -47,5 +48,22 @@ describe('normalizeTwseExRights (partial TWT48U_ALL, recorded 2026-12-04)', () =
       cashDividend: null,
       subscription: { ratio: 0.01782156, price: 1217 },
     })
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one stock in the valuation table and reports it', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = valuationFixture
+    const broken = [first, { ...first, Code: 1101 }, ...rest]
+    expect(normalizeTwseValuation(twseValuationSchema.parse(broken))).toEqual(
+      normalizeTwseValuation(twseValuationSchema.parse(valuationFixture)),
+    )
+    expect(seen).toEqual([
+      { source: 'twse', list: 'BWIBBU_ALL', reason: expect.stringContaining('Code') },
+    ])
   })
 })

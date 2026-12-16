@@ -20,7 +20,7 @@ import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import CmoneyAccessGate from './CmoneyAccessGate.vue'
 import GroupBreadthStrip from './GroupBreadthStrip.vue'
 import { MEAN_HINT } from './group-summary'
-import { constituentRows } from './group-view'
+import { constituentRows, unquotedMembersNote } from './group-view'
 import QuoteRows from './QuoteRows.vue'
 import { CMONEY_KINDS, cmoneyDateLabel } from './rank-view'
 
@@ -71,6 +71,15 @@ const indexFigures = computed(() => {
     { label: '月', value: change.month },
   ]
 })
+/**
+ * Members the quotes left out (a row of the batch that could not be read, ADR 0022, or one Yahoo
+ * did not answer): not listed, and not in the counts above, so the page says so.
+ */
+const unquotedNote = computed(() =>
+  quotes.isLoading.value || quoteList.value.length === 0
+    ? null
+    : unquotedMembersNote(ids.value.filter((id) => !quotes.data.value[id])),
+)
 const unknownNote = computed(() => {
   const unknown = members.value?.unknown ?? []
   if (unknown.length === 0) return null
@@ -159,6 +168,9 @@ const unknownNote = computed(() => {
         這個族群的成分都不在上市櫃清單裡
       </p>
       <RowsSkeleton v-else extra-label="成交張" />
+      <p v-if="unquotedNote" class="px-3 pt-2 text-2xs text-subtle-foreground">
+        {{ unquotedNote }}
+      </p>
       <p v-if="unknownNote" class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
         {{ unknownNote }}
       </p>

@@ -34,6 +34,7 @@ const notices = (over: Partial<TradingNotices>): TradingNotices => ({
   warnings: [],
   warningLists: [],
   failed: [],
+  unread: [],
   ...over,
 })
 
@@ -166,6 +167,18 @@ describe('noticeRefetchMs', () => {
     }
     expect(noticeRefetchMs(failed, evening)).toBe(5 * 60_000)
     expect(noticeRefetchMs(failed, { trading: true, phase: 'before' })).toBe(5 * 60_000)
+  })
+
+  it('asks again every half hour, any time, while rows of a list could not be read', () => {
+    const unread = {
+      ...announced,
+      warningLists: todays,
+      unread: [
+        { source: 'twse', list: 'announcement/punish', reason: 'x', market: 'tse' as const },
+      ],
+    }
+    expect(noticeRefetchMs(unread, evening)).toBe(30 * 60_000)
+    expect(noticeRefetchMs(unread, { trading: false, phase: 'after' })).toBe(30 * 60_000)
   })
 
   it('asks again on a trading evening until today’s lists are out', () => {

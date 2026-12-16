@@ -2,8 +2,12 @@
 // answer `fields` plus rows of cells, with ROC dates and the measures written out in Chinese.
 
 import { instrumentId, type InstrumentId, type Venue } from '../../domain/instrument'
+import type { SkippedRow } from '../../domain/skipped-row'
+import { isSourceError } from '../http/errors'
+import { reportSkippedRow } from '../http/skipped-rows'
 
-export type Cell = string | number
+/** A table cell as the exchanges send it: text or a number; anything else reads as text. */
+export type Cell = unknown
 
 /** The id for an exchange's code; a code the id grammar rejects calls `fail`. */
 export function idFor(venue: Venue, code: string, fail: (message: string) => never): InstrumentId {
@@ -35,13 +39,68 @@ export function readColumns<K extends string>(
     if (at < 0) fail(`no column ${name}`)
     index.set(key, at)
   }
-  return rows
-    .map(
-      (row): Row<K | 'code'> =>
-        (key) =>
-          String(row[index.get(key) ?? -1] ?? '').trim(),
-    )
-    .filter((cell) => cell('code') !== '')
+  const codeAt = index.get('code') ?? -1
+  return (
+    rows
+      // TPEx's placeholder: the code cell is there, as blank text. A code cell that is missing,
+      // null or of another type is not a placeholder: that row goes on to be read, and fails
+      // there to be reported (ADR 0022), rather than vanish here.
+      .filter((row) => !(typeof row[codeAt] === 'string' && row[codeAt].trim() === ''))
+      .map(
+        (row): Row<K | 'code'> =>
+          (key) =>
+            cellText(row[index.get(key) ?? -1]),
+      )
+  )
+}
+
+const cellText = (cell: Cell) =>
+  typeof cell === 'string' || typeof cell === 'number' ? String(cell).trim() : ''
+
+/** A list read row by row: the rows read, and the ones left out (ADR 0022). */
+export interface ReadRows<T> {
+  rows: T[]
+  skipped: SkippedRow[]
+}
+
+/**
+ * Each row through `read`; a row it rejects (`fail`, a `SourceError`) is left out and reported,
+ * with the instrument when its code reads, and the others stand (ADR 0022: one stock's odd date
+ * must not hide every other stock's disposition). When no row reads, the first error goes up: the
+ * table changed shape. Anything else thrown is a bug and goes up.
+ */
+export function readEach<R, T>(
+  rows: readonly R[],
+  read: (row: R) => T,
+  context: { source: string; list: string; venue: Venue; codeOf: (row: R) => string },
+): ReadRows<T> {
+  const result: ReadRows<T> = { rows: [], skipped: [] }
+  let first: unknown
+  for (const row of rows) {
+    try {
+      result.rows.push(read(row))
+    } catch (error) {
+      if (!isSourceError(error)) throw error
+      first ??= error
+      let id: InstrumentId | undefined
+      try {
+        id = instrumentId(context.venue, context.codeOf(row))
+      } catch {
+        id = undefined
+      }
+      const skipped: SkippedRow = {
+        source: context.source,
+        list: context.list,
+        reason: error.message,
+        ...(id ? { id } : {}),
+      }
+      result.skipped.push(skipped)
+    }
+  }
+  // No row reads at all: the table changed, not one row. It fails whole, as a missing column does.
+  if (rows.length > 0 && result.rows.length === 0) throw first
+  for (const skipped of result.skipped) reportSkippedRow(skipped)
+  return result
 }
 
 /**

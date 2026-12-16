@@ -4,6 +4,7 @@ import { VueQueryPlugin } from '@tanstack/vue-query'
 import { createApp } from 'vue'
 
 import { logRequestsInDev } from '@/platform/dev-request-log'
+import { watchSkippedRows } from '@/platform/skipped-rows'
 import type { Surface } from '@/platform/surface-switch'
 import { persistQueryCache, restoreQueryCache } from '@/queries/persistence'
 import { createQueryClient } from '@/queries/query-client'
@@ -15,6 +16,7 @@ import { applyTheme } from './theme'
 
 export async function mountApp(surface: Surface): Promise<void> {
   logRequestsInDev()
+  watchSkippedRows()
   const settings = useSettings()
   const queryClient = createQueryClient()
   // All come from local disk in a few ms. Waiting avoids a light-theme flash in dark mode, a

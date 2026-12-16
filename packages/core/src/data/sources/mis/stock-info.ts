@@ -5,6 +5,7 @@ import { fromMisChannel, toMisChannel, type InstrumentId } from '../../../domain
 
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { misLimiter, MIS_API, MIS_SOURCE } from './client'
 
 // Field meanings: docs/research/data-sources.md §1.1
@@ -39,7 +40,7 @@ const misQuoteSchema = z.object({
 export const stockInfoResponseSchema = z.object({
   rtcode: z.string(),
   rtmessage: z.optional(z.string()),
-  msgArray: z.optional(z.array(misQuoteSchema)),
+  msgArray: z.optional(rowsOf(misQuoteSchema, { source: MIS_SOURCE, list: 'msgArray' })),
 })
 
 export type StockInfoResponse = z.infer<typeof stockInfoResponseSchema>

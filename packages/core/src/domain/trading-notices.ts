@@ -1,4 +1,5 @@
 import type { InstrumentId } from './instrument'
+import type { SkippedRow } from './skipped-row'
 
 /**
  * One 公布注意交易資訊 announcement (TWSE, TPEx): the security met an attention criterion on the
@@ -35,6 +36,8 @@ export interface AttentionWarning {
 export interface AttentionWarningList {
   date: string | null
   warnings: AttentionWarning[]
+  /** Rows that could not be read (ADR 0022): those securities may be on the list. */
+  skipped: SkippedRow[]
 }
 
 /**

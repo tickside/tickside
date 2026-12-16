@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import limitUpFixture from '../../../../tests/fixtures/mis/stock-info-limit-up.json'
 import fixture from '../../../../tests/fixtures/mis/stock-info.json'
 import { SourceError } from '../../http/errors'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import { fetchMisQuotes, normalizeStockInfo, stockInfoResponseSchema } from './stock-info'
 
 describe('normalizeStockInfo (recorded response 2026-12-03, after close)', () => {
@@ -103,7 +104,8 @@ describe('fetchMisQuotes', () => {
   })
 
   it('raises a schema error when the response shape drifts', async () => {
-    respond({ rtcode: '0000', msgArray: [{ ex: 'tse' }] })
+    // The list itself changed shape; one bad row is left out instead (ADR 0022, below).
+    respond({ rtcode: '0000', msgArray: { ex: 'tse' } })
     const error = await fetchMisQuotes(['tse:2330']).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SourceError)
     expect(error).toMatchObject({ kind: 'schema' })
@@ -117,5 +119,22 @@ describe('fetchMisQuotes', () => {
       expect.stringContaining(`ex_ch=${encodeURIComponent('tse_2330.tw|otc_6488.tw')}`),
       expect.anything(),
     )
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one quote and reports it, keeping the others', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = fixture.msgArray
+    const broken = { ...fixture, msgArray: [first, { ...first, ex: 5 }, ...rest] }
+    expect(normalizeStockInfo(stockInfoResponseSchema.parse(broken))).toEqual(
+      normalizeStockInfo(stockInfoResponseSchema.parse(fixture)),
+    )
+    expect(seen).toEqual([
+      { source: 'mis', list: 'msgArray', reason: expect.stringContaining('ex') },
+    ])
   })
 })

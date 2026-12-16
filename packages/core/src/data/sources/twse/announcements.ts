@@ -12,6 +12,9 @@ import {
   matchEveryMinutes,
   plainText,
   readColumns,
+  readEach,
+  type ReadRows,
+  type Row,
   rocDate,
   rocPeriod,
 } from '../announcement-table'
@@ -22,7 +25,9 @@ const tableSchema = z.object({
   stat: z.string(),
   title: z.optional(z.nullable(z.string())),
   fields: z.optional(z.array(z.string())),
-  data: z.optional(z.array(z.array(z.union([z.string(), z.number()])))),
+  // Cells are read as text one row at a time: a row with an odd cell is left out on its own
+  // (ADR 0022), not the whole table.
+  data: z.optional(z.array(z.array(z.unknown()))),
 })
 
 export type TwseAnnouncementResponse = z.infer<typeof tableSchema>
@@ -37,6 +42,20 @@ function failer(page: string) {
   }
 }
 
+/** Each row through `read`, one at a time: a row it cannot read is left out and reported. */
+function eachRow<K extends string, T>(
+  rows: Row<K | 'code'>[],
+  page: string,
+  read: (cell: Row<K | 'code'>) => T,
+): ReadRows<T> {
+  return readEach(rows, read, {
+    source: TWSE_SOURCE,
+    list: `announcement/${page}`,
+    venue: 'tse',
+    codeOf: (cell) => cell('code'),
+  })
+}
+
 function rowsOf(response: TwseAnnouncementResponse, page: string) {
   if (response.stat.includes(NO_DATA)) return null
   if (response.stat !== 'OK') {
@@ -47,21 +66,25 @@ function rowsOf(response: TwseAnnouncementResponse, page: string) {
 }
 
 /** One row per announcement; a security announced on two days has two rows. */
-export function normalizeTwseAttention(response: TwseAnnouncementResponse): AttentionNotice[] {
+export function normalizeTwseAttention(
+  response: TwseAnnouncementResponse,
+): ReadRows<AttentionNotice> {
   const table = rowsOf(response, 'notice')
-  if (!table) return []
+  if (!table) return { rows: [], skipped: [] }
   const fail = failer('notice')
   const columns = { code: '證券代號', reason: '注意交易資訊', date: '日期' }
-  return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
+  return eachRow(readColumns(table.fields, table.rows, columns, fail), 'notice', (cell) => ({
     id: idFor('tse', cell('code'), fail),
     announced: rocDate(cell('date')) ?? fail(`date ${cell('date')}`),
     reason: plainText(cell('reason')),
   }))
 }
 
-export function normalizeTwseDispositions(response: TwseAnnouncementResponse): Disposition[] {
+export function normalizeTwseDispositions(
+  response: TwseAnnouncementResponse,
+): ReadRows<Disposition> {
   const table = rowsOf(response, 'punish')
-  if (!table) return []
+  if (!table) return { rows: [], skipped: [] }
   const fail = failer('punish')
   const columns = {
     announced: '公布日期',
@@ -71,7 +94,7 @@ export function normalizeTwseDispositions(response: TwseAnnouncementResponse): D
     measure: '處置措施',
     detail: '處置內容',
   }
-  return readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
+  return eachRow(readColumns(table.fields, table.rows, columns, fail), 'punish', (cell) => ({
     id: idFor('tse', cell('code'), fail),
     // Some rows mark the date with a leading ＊ (`*115/12/16`, 2026-12-16, on a row announced
     // that day; TWSE does not say what it marks). The date after it is the row's.
@@ -101,15 +124,19 @@ export function normalizeTwseAttentionWarnings(
   const fail = failer('notetrans')
   const date = rocTitleDate(response.title ?? '')
   const table = rowsOf(response, 'notetrans')
-  if (!table) return { date, warnings: [] }
+  if (!table) return { date, warnings: [], skipped: [] }
   const listed = date ?? fail(`title ${response.title}`)
   const columns = { code: '證券代號', situation: '近期達本公司「公布注意交易資訊」標準之情形' }
-  const warnings = readColumns(table.fields, table.rows, columns, fail).map((cell) => ({
-    id: idFor('tse', cell('code'), fail),
-    listed,
-    situation: plainText(cell('situation')),
-  }))
-  return { date, warnings }
+  const { rows, skipped } = eachRow(
+    readColumns(table.fields, table.rows, columns, fail),
+    'notetrans',
+    (cell) => ({
+      id: idFor('tse', cell('code'), fail),
+      listed,
+      situation: plainText(cell('situation')),
+    }),
+  )
+  return { date, warnings: rows, skipped }
 }
 
 /** The latest 注意累計 list (data-sources §14). */
@@ -134,7 +161,7 @@ export async function fetchTwseAttention(
   from: string,
   to: string,
   signal?: AbortSignal,
-): Promise<AttentionNotice[]> {
+): Promise<ReadRows<AttentionNotice>> {
   return normalizeTwseAttention(await fetchPage('notice', from, to, signal))
 }
 
@@ -146,6 +173,6 @@ export async function fetchTwseDispositions(
   from: string,
   to: string,
   signal?: AbortSignal,
-): Promise<Disposition[]> {
+): Promise<ReadRows<Disposition>> {
   return normalizeTwseDispositions(await fetchPage('punish', from, to, signal))
 }

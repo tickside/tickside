@@ -13,7 +13,7 @@
 | 工具 | 輸入 | 資料來源 |
 |---|---|---|
 | `search_instruments` | `query`、`limit` | 證交所與櫃買的證券清單（程序內快取 12 小時）＋固定的指數與期貨；看起來像美股 ticker 時查 Yahoo |
-| `get_quotes` | `ids`（1–50） | Yahoo（台股失敗時改用 MIS，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）；附市場狀態。台股被列為注意、處置或在注意累計名單（`attentionWarning`，處置預告）時附 `flags`（core 的 `services/trading-notices.ts`，程序內依日期快取 30 分鐘）；名單抓失敗時附 `flagsUnavailable`，說明沒有 `flags` 不代表沒被注意 |
+| `get_quotes` | `ids`（1–50） | Yahoo（台股失敗時改用 MIS，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）；附市場狀態。台股被列為注意、處置或在注意累計名單（`attentionWarning`，處置預告）時附 `flags`（core 的 `services/trading-notices.ts`，程序內依日期快取 30 分鐘）；名單抓失敗時附 `flagsUnavailable`，說明沒有 `flags` 不代表沒被注意；名單有列讀不懂而略過時附 `flagsUnread`（[ADR 0022](../decisions/0022-partial-source-failure.md)），有 id 的那檔、或沒有 id 時同市場的商品，`flags` 可能不完整 |
 | `get_candles` | `id`、`period`（1m–60m、d、w、m）、`limit`（≤ 300）、`indicators` | Yahoo K 線；指標用 core 的 `compute/indicators.ts`：均線、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量 |
 | `get_stock_chips` | `id`（台股個股、ETF）、`days`（≤ 210） | core 的 `services/stock-chips.ts`：法人與融資券（Yahoo 單檔歷史）、集保分散表（TDCC CSV，程序內快取 12 小時）、主力進出（Yahoo `brokerTrades` 30 日，集中度用日 K 的成交量當分母）；附發布狀態 |
 | `get_derivatives_positioning` | `contract`（TXF、MXF、TMF）、`days`（≤ 60） | core 的 `services/derivatives.ts`：期交所下載端點的期貨法人一年歷史（增減、連續天數、分位數）與 TXO 法人買賣權；程序內快取 10 分鐘 |

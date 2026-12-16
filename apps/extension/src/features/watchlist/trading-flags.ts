@@ -1,5 +1,10 @@
 import type { TradingFlags } from '@tickside/core/compute/trading-flags'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import {
+  isIndex,
+  parseInstrumentId,
+  venueOf,
+  type InstrumentId,
+} from '@tickside/core/domain/instrument'
 import type { HolidayCalendar } from '@tickside/core/domain/market'
 import { nextTaiwanTradingDate } from '@tickside/core/domain/publication'
 import type { FlagKind, FlagTagData as FlagTag } from '@/ui/flag-tag'
@@ -170,6 +175,51 @@ export function unknownNote(
   if (warningsOnly.length > 0) {
     parts.push(
       `沒有取得${exchanges(warningsOnly)}的注意累計名單：${securities(warningsOnly)}股票沒有標示注意累計，不代表不在名單上`,
+    )
+  }
+  return parts.length > 0 ? parts.join('。') : null
+}
+
+/** Notes about the lists, each a sentence; `null` when none applies. */
+export const joinNotes = (...notes: (string | null)[]) =>
+  notes.filter((note) => note !== null).join('。') || null
+
+const LIST_NAMES: Record<string, string> = {
+  'announcement/notice': '注意',
+  'announcement/punish': '處置',
+  'announcement/notetrans': '注意累計',
+  'bulletin/attention': '注意',
+  'bulletin/disposal': '處置',
+  tpex_trading_warning_note: '注意累計',
+}
+
+/**
+ * What unread rows of the lists mean for `ids` (ADR 0022): the rest of each list shows, so only
+ * the securities a row was about are in doubt, or, for a row whose code did not read, the
+ * securities of its market.
+ */
+export function unreadNote(
+  ids: readonly InstrumentId[],
+  unread: readonly { market: NoticeMarket; list: string; id?: InstrumentId }[],
+): string | null {
+  const shown = new Set(ids.filter((id) => !isIndex(id)))
+  const markets = new Set([...shown].map(venueOf))
+  const parts: string[] = []
+  const about = unread.filter((row) => row.id !== undefined && shown.has(row.id))
+  if (about.length > 0) {
+    const codes = [...new Set(about.map((row) => parseInstrumentId(row.id!).code))]
+    const lists = [...new Set(about.map((row) => LIST_NAMES[row.list] ?? '注意、處置'))]
+    parts.push(
+      `${codes.join('、')} 在${exchanges([...new Set(about.map((row) => row.market))])}的${lists.join('、')}名單有一列讀不懂：${codes.length > 1 ? '這幾檔' : '這檔'}的標示可能不完整`,
+    )
+  }
+  const loose = unread.filter((row) => row.id === undefined && markets.has(row.market))
+  const looseMarkets = (['tse', 'otc'] as const).filter((market) =>
+    loose.some((row) => row.market === market),
+  )
+  if (looseMarkets.length > 0) {
+    parts.push(
+      `${exchanges(looseMarkets)}的注意、處置名單有 ${loose.length} 列讀不懂：部分${securities(looseMarkets)}股票的標示可能不完整`,
     )
   }
   return parts.length > 0 ? parts.join('。') : null

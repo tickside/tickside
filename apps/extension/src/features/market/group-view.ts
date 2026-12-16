@@ -1,5 +1,5 @@
 import { limitState } from '@tickside/core/compute/quote-metrics'
-import { venueOf } from '@tickside/core/domain/instrument'
+import { parseInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
 import { change, changeRatio, type Quote } from '@tickside/core/domain/quote'
 import {
@@ -128,4 +128,16 @@ export function constituentRows(quotes: readonly Quote[], withMarket: boolean): 
       }
     })
     .toSorted((a, b) => (b.changeRatio ?? -Infinity) - (a.changeRatio ?? -Infinity))
+}
+
+/**
+ * Members listed without a quote (one Yahoo did not answer, or a row of its batch that could not
+ * be read, ADR 0022): they are not in the list nor in its counts, and the page says which.
+ */
+export function unquotedMembersNote(missing: readonly InstrumentId[]): string | null {
+  if (missing.length === 0) return null
+  const codes = missing.map((id) => parseInstrumentId(id).code)
+  const shown = codes.slice(0, 8).join('、')
+  const more = codes.length > 8 ? ` 等 ${codes.length} 檔` : ''
+  return `另有 ${codes.length} 檔這次沒有取得報價，沒有列出，也不算進上面的漲跌家數：${shown}${more}`
 }

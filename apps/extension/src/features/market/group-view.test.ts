@@ -13,6 +13,7 @@ import {
   rememberGroup,
   RECENT_LIMIT,
   sectorViewOf,
+  unquotedMembersNote,
 } from './group-view'
 
 const quote = (id: InstrumentId, price: number | null, prevClose = 100): Quote => ({
@@ -154,5 +155,16 @@ describe('gridFillers', () => {
     expect(gridFillers(4)).toEqual(['hidden @[32rem]:block', 'hidden @[32rem]:block'])
     expect(gridFillers(6)).toEqual([])
     expect(gridFillers(0)).toEqual([])
+  })
+})
+
+describe('unquotedMembersNote', () => {
+  it('names the members left out of the list and its counts, eight at most', () => {
+    expect(unquotedMembersNote([])).toBeNull()
+    expect(unquotedMembersNote(['tse:2330', 'otc:6488'])).toBe(
+      '另有 2 檔這次沒有取得報價，沒有列出，也不算進上面的漲跌家數：2330、6488',
+    )
+    const many = Array.from({ length: 10 }, (_, i) => `tse:${1101 + i}` as const)
+    expect(unquotedMembersNote(many)).toMatch(/：1101、.*1108 等 10 檔$/)
   })
 })

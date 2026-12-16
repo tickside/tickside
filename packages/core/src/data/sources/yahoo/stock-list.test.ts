@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type * as RateLimiter from '../../http/rate-limiter'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 
 import { SP500, TAIEX, TPEX_INDEX, TX_NEAR, yahooLookup } from '../../../domain/instrument'
 
@@ -309,6 +310,37 @@ describe('stockList batching (at most 50 symbols per request; 100 is HTTP 400)',
     expect(Object.keys(result).toSorted((a, b) => a.localeCompare(b))).toEqual([
       'tse:2330',
       'tse:t00',
+    ])
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one quote and reports it, keeping the rest of the batch', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = fixture
+    const broken = [first, { ...first, symbol: 1 }, ...rest]
+    expect(normalizeStockList(stockListResponseSchema.parse(broken), yahooLookup(IDS))).toEqual(
+      normalizeStockList(stockListResponseSchema.parse(fixture), yahooLookup(IDS)),
+    )
+    expect(seen).toEqual([
+      { source: 'yahoo', list: 'stockList', reason: expect.stringContaining('symbol') },
+    ])
+  })
+
+  it("leaves out that one symbol's statistics and reports it, keeping the others", () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const ids = ['tse:2330', 'tse:0050', TX_NEAR, 'us:NVDA'] as const
+    const [first, ...rest] = extrasFixture
+    const broken = [first, { ...first, avgPrice: true }, ...rest]
+    expect(normalizeQuoteExtras(stockListExtrasSchema.parse(broken), yahooLookup(ids))).toEqual(
+      normalizeQuoteExtras(stockListExtrasSchema.parse(extrasFixture), yahooLookup(ids)),
+    )
+    expect(seen).toEqual([
+      { source: 'yahoo', list: 'stockList/extras', reason: expect.stringContaining('avgPrice') },
     ])
   })
 })

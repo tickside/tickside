@@ -238,6 +238,16 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
                 (l) => l.failed && flagged.some((id) => venueOf(id) === l.market),
               )
             : []
+        // Rows of the lists that could not be read (ADR 0022): about one of the ids asked, or with
+        // no code read, about any of their market's.
+        const unreadFlags =
+          notices && typeof notices !== 'string'
+            ? notices.unread.filter((row) =>
+                row.id === undefined
+                  ? flagged.some((id) => venueOf(id) === row.market)
+                  : flagged.includes(row.id),
+              )
+            : []
         const failedIds = new Set(batch.failed.flatMap((f) => f.ids))
         const quotes = ids.flatMap((id) => {
           const quote = batch.quotes[id]
@@ -282,6 +292,18 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
                 })),
                 attentionWarningUnavailableNote:
                   '這些市場的注意累計名單沒有取得：沒有 attentionWarning 不代表不在名單上；注意、處置不受影響。',
+              }
+            : {}),
+          ...(unreadFlags.length > 0
+            ? {
+                flagsUnread: unreadFlags.map((row) => ({
+                  market: row.market,
+                  list: row.list,
+                  ...(row.id ? { id: row.id } : {}),
+                  reason: row.reason,
+                })),
+                flagsUnreadNote:
+                  '名單中有這些列讀不懂，已略過、其餘照常：有 id 的那檔 flags 可能不完整；沒有 id 的，該市場任何一檔都可能少標。',
               }
             : {}),
           ...(batch.fallbacks.length > 0

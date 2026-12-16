@@ -5,6 +5,7 @@ import badClass from '../../../../tests/fixtures/nasdaq/watchlist-bad-class.json
 import pre from '../../../../tests/fixtures/nasdaq/watchlist-pre.json'
 import { SourceError } from '../../http/errors'
 import type * as RateLimiter from '../../http/rate-limiter'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import {
   fetchNasdaqExtended,
   nasdaqTradeTime,
@@ -179,5 +180,22 @@ describe('fetchNasdaqExtended', () => {
     const ids = Array.from({ length: 25 }, (_, i) => `us:T${i}` as const)
     await fetchNasdaqExtended(ids)
     expect(urls.map((url) => url.split('symbol=').length - 1)).toEqual([20, 5])
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one symbol and reports it, keeping the others', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = pre.data
+    const broken = { ...pre, data: [first, { ...first, symbol: 1 }, ...rest] }
+    expect(normalizeNasdaqWatchlist(nasdaqWatchlistSchema.parse(broken))).toEqual(
+      normalizeNasdaqWatchlist(nasdaqWatchlistSchema.parse(pre)),
+    )
+    expect(seen).toEqual([
+      { source: 'nasdaq', list: 'watchlist', reason: expect.stringContaining('symbol') },
+    ])
   })
 })

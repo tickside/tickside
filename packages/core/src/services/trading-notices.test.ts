@@ -89,6 +89,28 @@ describe('fetchTradingNotices', () => {
     })
   })
 
+  it('keeps a list whose row could not be read, and names that row under its market', async () => {
+    const punish = {
+      ...twsePunish,
+      data: twsePunish.data.map((row, i) =>
+        i === 1 ? row.map((c, j) => (j === 1 ? '?' : c)) : row,
+      ),
+    }
+    answers.splice(1, 1, ['announcement/punish', punish])
+    try {
+      stub()
+      const notices = await fetchTradingNotices(new Date('2026-12-10T18:00:00+08:00'))
+      expect(notices.failed).toEqual([])
+      expect(notices.dispositions.some((d) => d.id === 'tse:6213')).toBe(true)
+      expect(notices.dispositions.some((d) => d.id === 'tse:2313')).toBe(false)
+      expect(notices.unread).toEqual([
+        expect.objectContaining({ market: 'tse', id: 'tse:2313', list: 'announcement/punish' }),
+      ])
+    } finally {
+      answers.splice(1, 1, ['announcement/punish', twsePunish])
+    }
+  })
+
   it('keeps one market when the other fails, and names the failed one', async () => {
     stub('tpex.org.tw')
     const notices = await fetchTradingNotices(new Date('2026-12-10T18:00:00+08:00'))

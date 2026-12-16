@@ -3,6 +3,7 @@ import { z } from 'zod/mini'
 import type { DistributionFrequency, EtfHolding, EtfProfile, EtfReturn } from '../../../domain/etf'
 import { fromYahooTwSymbol, toYahooSymbol, type InstrumentId } from '../../../domain/instrument'
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 
 // docs/research/data-sources.md §16. Unofficial, from Yahoo's front-end code: numbers are strings,
@@ -12,8 +13,8 @@ import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 const text = z.optional(z.nullable(z.string()))
 const localized = z.optional(z.nullable(z.object({ local: text })))
 
-const weightRow = z.object({ name: text, weighting: text })
-const holdingRow = z.object({ ticker: text, name: text, weighting: text })
+const weightRows = z.array(z.object({ name: text, weighting: text }))
+const holdingRows = z.array(z.object({ ticker: text, name: text, weighting: text }))
 
 export const etfInfoSchema = z.object({
   basicInfo: z.object({
@@ -44,12 +45,10 @@ export const etfInfoSchema = z.object({
           z.nullable(z.object({ date: text, stock: text, bond: text, cash: text, other: text })),
         ),
         investIndustryWeights: z.optional(
-          z.nullable(z.object({ date: text, detail: z.optional(z.nullable(z.array(weightRow))) })),
+          z.nullable(z.object({ date: text, detail: z.optional(z.nullable(weightRows)) })),
         ),
         top10Holdings: z.optional(
-          z.nullable(
-            z.object({ date: text, holdingDetail: z.optional(z.nullable(z.array(holdingRow))) }),
-          ),
+          z.nullable(z.object({ date: text, holdingDetail: z.optional(z.nullable(holdingRows)) })),
         ),
       }),
     ),
@@ -174,7 +173,7 @@ export async function fetchYahooEtfProfile(
   return normalizeEtfInfo(response)
 }
 
-export const relatedEtfsSchema = z.array(
+export const relatedEtfsSchema = rowsOf(
   z.object({
     symbol: z.string(),
     name: z.string(),
@@ -182,6 +181,7 @@ export const relatedEtfsSchema = z.array(
     totalAssetsM: text,
     updatedTs: text,
   }),
+  { source: YAHOO_SOURCE, list: 'relatedETFs' },
 )
 
 /** Heaviest weight first; ETFs tickside cannot name as a Taiwan id are left out. */

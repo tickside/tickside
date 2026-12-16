@@ -1,6 +1,7 @@
 import { safeParse, type $ZodType, type output } from 'zod/v4/core'
 
 import { SourceError } from './errors'
+import { holdingSkippedRows } from './skipped-rows'
 import type { RateLimiter } from './rate-limiter'
 
 export interface RequestOptions {
@@ -115,12 +116,14 @@ export function parseJson<S extends $ZodType>(
   } catch (cause) {
     throw new SourceError('parse', context.source, 'response is not JSON', { ...context, cause })
   }
-  const result = safeParse(schema, raw)
-  if (!result.success) {
-    throw new SourceError('schema', context.source, result.error.message, {
-      ...context,
-      cause: result.error,
-    })
-  }
-  return result.data
+  return holdingSkippedRows(() => {
+    const result = safeParse(schema, raw)
+    if (!result.success) {
+      throw new SourceError('schema', context.source, result.error.message, {
+        ...context,
+        cause: result.error,
+      })
+    }
+    return result.data
+  })
 }

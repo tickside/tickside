@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import gainers from '../../../../tests/fixtures/yahoo/rank-change-up-tai.json'
 import all from '../../../../tests/fixtures/yahoo/rank-all-gainers.json'
 import losers from '../../../../tests/fixtures/yahoo/rank-all-losers.json'
 import foreign from '../../../../tests/fixtures/yahoo/rank-foreign-tai.json'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import { normalizeRank, yahooRankSchema } from './rank'
 
 describe('normalizeRank: gainers (TWSE, recorded 2026-12-04 13:19 Taipei, in session)', () => {
@@ -110,5 +111,22 @@ describe('normalizeRank: institutional rankings', () => {
     expect(flagged.list[0]!.price ?? null).toBeNull()
     const ranking = normalizeRank(flagged)
     expect(ranking.entries.some((e) => e.limitUpOpened || e.limitDownOpened)).toBe(false)
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one stock and reports it, keeping the others', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = gainers.list
+    const broken = { ...gainers, list: [first, { ...first, symbol: 2330 }, ...rest] }
+    expect(normalizeRank(yahooRankSchema.parse(broken))).toEqual(
+      normalizeRank(yahooRankSchema.parse(gainers)),
+    )
+    expect(seen).toEqual([
+      { source: 'yahoo', list: 'rank', reason: expect.stringContaining('symbol') },
+    ])
   })
 })

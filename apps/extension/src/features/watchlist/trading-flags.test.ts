@@ -6,8 +6,10 @@ import {
   flagsView,
   leadAndTagWidth,
   tagRoomFor,
+  joinNotes,
   unknownMarkets,
   unknownNote,
+  unreadNote,
 } from './trading-flags'
 
 const disposition = (over: Partial<NonNullable<TradingFlags['disposition']>> = {}) => ({
@@ -207,5 +209,37 @@ describe('leadAndTagWidth and tagRoomFor', () => {
     // A six-character code beside 注意累計 in a 320 px watchlist row (gap 6).
     expect(tagRoomFor(leadAndTagWidth('00632R', '注意累計', 6))).toBe(104)
     expect(tagRoomFor(500)).toBe(144)
+  })
+})
+
+const row = (market: 'tse' | 'otc', list: string, id?: `${'tse' | 'otc'}:${string}`) => ({
+  market,
+  list,
+  ...(id ? { id } : {}),
+})
+
+describe('unreadNote (ADR 0022)', () => {
+  it('puts only the security whose row could not be read in doubt', () => {
+    const unread = [row('tse', 'announcement/punish', 'tse:911868')]
+    expect(unreadNote(['tse:911868', 'tse:2330'], unread)).toBe(
+      '911868 在證交所的處置名單有一列讀不懂：這檔的標示可能不完整',
+    )
+    // Another security's row says nothing about these.
+    expect(unreadNote(['tse:2330', 'otc:6488'], unread)).toBeNull()
+  })
+
+  it('puts a market in doubt for a row whose code did not read, only where it is shown', () => {
+    const unread = [row('otc', 'bulletin/disposal'), row('otc', 'bulletin/attention')]
+    expect(unreadNote(['otc:6488'], unread)).toBe(
+      '櫃買中心的注意、處置名單有 2 列讀不懂：部分上櫃股票的標示可能不完整',
+    )
+    expect(unreadNote(['tse:2330'], unread)).toBeNull()
+    // Indices carry no flags.
+    expect(unreadNote(['otc:o00'], unread)).toBeNull()
+  })
+
+  it('joins with the other notes, one sentence each', () => {
+    expect(joinNotes(null, null)).toBeNull()
+    expect(joinNotes('甲', null, '乙')).toBe('甲。乙')
   })
 })

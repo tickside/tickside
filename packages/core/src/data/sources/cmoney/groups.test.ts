@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-import { parseCmoneyGroupsPage } from './groups'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
+import { CMONEY_SOURCE } from './client'
+import { cmoneyStateSchema, normalizeCmoneyGroups, parseCmoneyGroupsPage } from './groups'
+import { readNuxtProperties } from './nuxt-state'
 
 // Recorded 2026-12-14 17:43 Taipei, after the close (the state script of /forum/concept/C50020).
 // TAIEX closed +0.58% that day.
@@ -52,7 +55,35 @@ describe('CMoney groups page', () => {
     const empty =
       '<script>window.__NUXT__=(function(){return {state:{dtno:{classStockSortDataMap:new Map([]),classStockOverviewMap:new Map([])}}}}());</script>'
     expect(() => parseCmoneyGroupsPage(empty)).toThrow(/lists no groups/)
-    const changed = empty.replace('new Map([])', 'new Map([["C1",{id:"C1",name:3}]])')
+    // The map itself changed; one group it cannot read is left out instead (ADR 0022, below).
+    const changed = empty.replace('classStockSortDataMap:new Map([])', 'classStockSortDataMap:{}')
     expect(() => parseCmoneyGroupsPage(changed)).toThrow(/schema/)
+  })
+})
+
+describe('a group it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+  const keys = ['classStockSortDataMap', 'classStockOverviewMap'] as const
+  /** The page's two maps as entry lists, the way `parseCmoneyGroupsPage` hands them over. */
+  const entries = (key: (typeof keys)[number]) => {
+    const map = readNuxtProperties(page, keys, CMONEY_SOURCE)[key]
+    if (!(map instanceof Map)) throw new Error(`${key} is not a Map`)
+    return [...map.entries()].map(([id, entry]): [unknown, object] => [id, Object(entry)])
+  }
+
+  it('leaves out that one group and reports it, keeping the other groups', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = entries('classStockSortDataMap')
+    const broken = {
+      classStockSortDataMap: [first, [first![0], { ...first![1], name: 1 }], ...rest],
+      classStockOverviewMap: entries('classStockOverviewMap'),
+    }
+    expect(normalizeCmoneyGroups(cmoneyStateSchema.parse(broken))).toEqual(
+      parseCmoneyGroupsPage(page),
+    )
+    expect(seen).toEqual([
+      { source: 'cmoney', list: 'classStockSortDataMap', reason: expect.stringContaining('name') },
+    ])
   })
 })

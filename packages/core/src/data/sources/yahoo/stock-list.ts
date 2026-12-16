@@ -5,6 +5,7 @@ import type { MarketBreadth, OrderFlow, QuoteExtras } from '../../../domain/fund
 import type { PriceLevel, Quote } from '../../../domain/quote'
 
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import {
   inBatches,
   rawNumber,
@@ -38,7 +39,10 @@ export const stockListRowSchema = z.object({
   orderbook: z.optional(z.nullable(z.array(orderLevelSchema))),
 })
 
-export const stockListResponseSchema = z.array(stockListRowSchema)
+export const stockListResponseSchema = rowsOf(stockListRowSchema, {
+  source: YAHOO_SOURCE,
+  list: 'stockList',
+})
 
 export type StockListResponse = z.infer<typeof stockListResponseSchema>
 
@@ -122,7 +126,7 @@ export async function fetchYahooQuotes(
 // Intraday statistics in the same response (docs/research/data-sources.md §1.3). Unlike the
 // quote fields these are plain strings or numbers, and `"-"` / `null` when not applicable.
 const plain = z.optional(z.nullable(z.union([z.string(), z.number()])))
-const extrasSchema = z.array(
+const extrasSchema = rowsOf(
   z.object({
     symbol: z.string(),
     avgPrice: plain,
@@ -159,6 +163,7 @@ const extrasSchema = z.array(
       ),
     ),
   }),
+  { source: YAHOO_SOURCE, list: 'stockList/extras' },
 )
 export { extrasSchema as stockListExtrasSchema }
 

@@ -11,6 +11,7 @@ import {
 
 import { SourceError } from '../../http/errors'
 import { parseJson, requestJson, requestText } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { rawNumber, YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter, yahooNumber } from './client'
 import { normalizeStockList, stockListRowSchema } from './stock-list'
 
@@ -25,7 +26,7 @@ export interface SectorQuote {
 }
 
 // docs/research/data-sources.md §8.2 — sector indices quote through stockList like any symbol.
-const sectorQuoteSchema = z.array(
+const sectorQuoteSchema = rowsOf(
   z.object({
     symbol: z.string(),
     price: yahooNumber,
@@ -33,6 +34,7 @@ const sectorQuoteSchema = z.array(
     turnoverM: z.optional(z.nullable(z.union([z.string(), z.number()]))),
     regularMarketTime: z.optional(z.nullable(z.string())),
   }),
+  { source: YAHOO_SOURCE, list: 'stockList/sectors' },
 )
 export { sectorQuoteSchema }
 
@@ -151,12 +153,13 @@ export async function fetchYahooGroupConstituents(
 // members that traded (verified 2026-12-11 against all five, data-sources §8.2.2). With a
 // `symbol` it ranks only the concepts that stock is in, still five at most.
 export const conceptRanksSchema = z.object({
-  stockList: z.array(
+  stockList: rowsOf(
     z.object({
       categoryName: z.string(),
       categoryRankDay: z.optional(z.nullable(z.string())),
       categoryRankMonth: z.optional(z.nullable(z.string())),
     }),
+    { source: YAHOO_SOURCE, list: 'categoryRanks' },
   ),
 })
 
@@ -236,7 +239,12 @@ const classStoreSchema = z.object(
   Object.fromEntries(
     Object.values(STORE_KEYS).map((key) => [
       key,
-      z.object({ list: z.array(z.object({ name: z.string() })) }),
+      z.object({
+        list: rowsOf(z.object({ name: z.string() }), {
+          source: YAHOO_SOURCE,
+          list: `StockClassesStore/${key}`,
+        }),
+      }),
     ]),
   ),
 )

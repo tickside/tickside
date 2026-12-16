@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type * as RateLimiter from '../../http/rate-limiter'
+import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import { SECTORS } from '../../../domain/sectors'
 import { STOCK_GROUP_NAMES } from '../../../domain/stock-groups'
 
@@ -196,5 +197,57 @@ describe('parseStockClassesStore (an excerpt of the class page, 2026-12-11)', ()
 
   it('fails as a SourceError when the store is gone', () => {
     expect(() => parseStockClassesStore('<html></html>')).toThrow(/parse: class page/)
+  })
+})
+
+describe('a row it cannot read (ADR 0022)', () => {
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('leaves out that one sector index and reports it, keeping the others', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = sectorQuotes
+    const broken = [first, { ...first, symbol: 1 }, ...rest]
+    expect(normalizeSectorQuotes(sectorQuoteSchema.parse(broken))).toEqual(
+      normalizeSectorQuotes(sectorQuoteSchema.parse(sectorQuotes)),
+    )
+    expect(seen).toEqual([
+      { source: 'yahoo', list: 'stockList/sectors', reason: expect.stringContaining('symbol') },
+    ])
+  })
+
+  it('leaves out that one concept and reports it, keeping the others', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const [first, ...rest] = ranks.stockList
+    const broken = { ...ranks, stockList: [first, { ...first, categoryName: 1 }, ...rest] }
+    expect(normalizeConceptRanks(conceptRanksSchema.parse(broken))).toEqual(
+      normalizeConceptRanks(conceptRanksSchema.parse(ranks)),
+    )
+    expect(seen).toEqual([
+      { source: 'yahoo', list: 'categoryRanks', reason: expect.stringContaining('categoryName') },
+    ])
+  })
+
+  it('leaves out that one group name on the class page and reports it', () => {
+    const seen: SkippedRow[] = []
+    setSkippedRowObserver((row) => seen.push(row))
+    const html = readFileSync(
+      new URL('../../../../tests/fixtures/yahoo/class-page-store.html', import.meta.url),
+      'utf8',
+    )
+    const broken = html.replace(
+      '"CONCEPT_STOCK":{"list":[',
+      '"CONCEPT_STOCK":{"list":[{"label":"概念股","name":1},',
+    )
+    expect(broken).not.toBe(html)
+    expect(parseStockClassesStore(broken)).toEqual(parseStockClassesStore(html))
+    expect(seen).toEqual([
+      {
+        source: 'yahoo',
+        list: 'StockClassesStore/CONCEPT_STOCK',
+        reason: expect.stringContaining('name'),
+      },
+    ])
   })
 })

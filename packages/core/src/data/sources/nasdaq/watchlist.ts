@@ -6,6 +6,7 @@ import type { ExtendedTrade } from '../../../domain/quote'
 
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
+import { rowsOf } from '../../http/skipped-rows'
 import { NASDAQ_API, NASDAQ_SOURCE, nasdaqLimiter } from './client'
 
 /** Nasdaq quotes at most 20 symbols a request; more are dropped (verified 2026-12-08). */
@@ -17,13 +18,14 @@ export type NasdaqAssetClass = 'stocks' | 'etf'
 const text = z.optional(z.nullable(z.string()))
 const watchlistSchema = z.object({
   data: z.nullable(
-    z.array(
+    rowsOf(
       z.object({
         symbol: z.string(),
         lastSalePrice: text,
         lastTradeTimestamp: text,
         assetClass: text,
       }),
+      { source: NASDAQ_SOURCE, list: 'watchlist' },
     ),
   ),
   status: z.object({
