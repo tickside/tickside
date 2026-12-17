@@ -3,7 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "description": "跨市場看盤瀏覽器側邊欄（台股、台指期、美股）、MCP server 與共用市場資料核心",
+  "homepage": "https://github.com/tickside/tickside#readme",
+  "bugs": {
+    "url": "https://github.com/tickside/tickside/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tickside/tickside.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @tickside/extension dev",

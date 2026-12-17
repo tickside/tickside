@@ -124,7 +124,7 @@ domain → data / compute → services → platform → queries / stores → ui 
    - 解析器用 `packages/core/tests/fixtures/` 裡錄製的真實回應來測。
 3. 跑 `pnpm verify`；動到 UI 時加跑 `pnpm smoke` 並查看截圖；動到資料來源時加跑 `pnpm test:live`；動到 MCP 時用 stdio 實際呼叫一次改到的工具。
 4. 更新受影響的文件，至少要更新 `docs/roadmap.md` 的進度。非瑣碎的改動在提交前派 `tickside-reviewer`（見「分工」）。
-5. 用小而完整的 commit 直接提交到目前的主分支（現在叫 `master`；名稱不重要，要改名時再說），不另開分支。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
+5. 用小而完整的 commit 直接提交到主分支（`main`），不另開分支。訊息用 Conventional Commits，例如 `feat:`、`fix:`、`docs:`、`chore:`。
 
 ## 分工：主 agent 與 subagent
 
