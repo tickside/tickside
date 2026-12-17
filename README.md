@@ -98,3 +98,9 @@ pnpm zip          # 打包 .output/tickside-<版本>-chrome.zip
 ## 授權
 
 [MIT](LICENSE)。K 線圖使用 [TradingView Lightweight Charts™](https://www.tradingview.com/)（Apache License 2.0）。
+
+開發用的 AI agent skill 是第三方內容，照原授權收錄，授權檔放在各自的資料夾：
+
+- `.agents/skills/impeccable/`，以及 `.claude/agents/impeccable-*.md`：[impeccable](https://github.com/pbakaus/impeccable)（Apache License 2.0）
+- `.agents/skills/modern-web-guidance/`：[modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance)（Apache License 2.0）
+- `.agents/skills/interface-design/`：[interface-design](https://github.com/Dammyjay93/interface-design)（MIT）

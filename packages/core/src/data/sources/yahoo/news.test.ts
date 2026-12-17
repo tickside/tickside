@@ -10,6 +10,8 @@ const xml = readFileSync(
   'utf8',
 )
 
+// The feed's shape and dates are recorded (2026-12-04 13:15 Taipei); titles, links and summaries are
+// replaced with sample text, since the articles belong to their publishers.
 describe('parseNewsRss (2330 feed, recorded 2026-12-04 13:15 Taipei)', () => {
   const items = parseNewsRss(xml)
 

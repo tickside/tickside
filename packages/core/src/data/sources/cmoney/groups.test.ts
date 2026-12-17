@@ -7,8 +7,10 @@ import { CMONEY_SOURCE } from './client'
 import { cmoneyStateSchema, normalizeCmoneyGroups, parseCmoneyGroupsPage } from './groups'
 import { readNuxtProperties } from './nuxt-state'
 
-// Recorded 2026-12-14 17:43 Taipei, after the close (the state script of /forum/concept/C50020).
-// TAIEX closed +0.58% that day.
+// A synthetic page in the shape of CMoney's state script (/forum/concept/C50020, as read on
+// 2026-12-14): the group names and members are made up, since the grouping is CMoney's editorial
+// work and the real page also carries forum members' profiles. The figures imply that day's
+// TAIEX move, +0.58%. `pnpm test:live` reads the real page.
 const page = readFileSync(
   new URL('../../../../tests/fixtures/cmoney/concept-page-state.html', import.meta.url),
   'utf8',
@@ -20,14 +22,16 @@ describe('CMoney groups page', () => {
 
   it('reads every group in its family, with the prefix off the name', () => {
     const count = (kind: string) => groups.filter((g) => g.kind === kind).length
-    expect([count('concept'), count('industry'), count('conglomerate')]).toEqual([157, 87, 71])
-    expect(byId.get('C50020')).toMatchObject({ kind: 'concept', name: '水資源' })
+    expect([count('concept'), count('industry'), count('conglomerate')]).toEqual([3, 4, 2])
+    expect(byId.get('C50020')).toMatchObject({ kind: 'concept', name: '示範概念甲' })
     expect(byId.get('C30021')).toMatchObject({
       kind: 'industry',
-      name: '電子上游-ABF',
+      name: '示範產業-丙',
       codes: ['3037', '3189', '8046'],
     })
-    expect(groups.find((g) => g.name === '台塑')?.kind).toBe('conglomerate')
+    expect(groups.find((g) => g.name === '示範集團甲')?.kind).toBe('conglomerate')
+    // An escaped slash in a name reads as a slash.
+    expect(byId.get('C50021')?.name).toBe('示範概念乙/丙')
     // TDRs keep their six-digit codes.
     expect(byId.get('C12010')?.codes).toContain('910322')
   })
@@ -47,7 +51,7 @@ describe('CMoney groups page', () => {
       true,
     )
     const partial = groups.filter((g) => g.change && g.change.week === null)
-    expect(partial).toHaveLength(7)
+    expect(partial).toHaveLength(2)
     expect(partial.every((g) => g.change?.day !== null && g.marketChange === null)).toBe(true)
   })
 

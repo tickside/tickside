@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest'
 
 import { readNuxtProperties } from './nuxt-state'
 
-// Recorded 2026-12-14 17:43 Taipei (after the close) from www.cmoney.tw/forum/concept/C50020:
-// only the state script of the 960 KB page.
+// A synthetic page in the shape of CMoney's state script (/forum/concept/C50020, as read on
+// 2026-12-14): the group names and members are made up, since the grouping is CMoney's editorial
+// work and the real page also carries forum members' profiles. The figures imply that day's
+// TAIEX move, +0.58%. `pnpm test:live` reads the real page,
+// hundreds of groups in a ~1 MB script.
 const page = readFileSync(
   new URL('../../../../tests/fixtures/cmoney/concept-page-state.html', import.meta.url),
   'utf8',
@@ -40,7 +43,7 @@ describe('readNuxtProperties', () => {
       const ours = read[key]
       const theirs = field(dtno, key)
       if (!(ours instanceof Map) || !isMap(theirs)) throw new Error(`${key} not a Map`)
-      expect(ours.size).toBeGreaterThan(200)
+      expect(ours.size).toBeGreaterThan(5)
       // The vm context has its own Map and Object, so compare the entries as plain JSON.
       expect(JSON.stringify([...ours])).toBe(JSON.stringify([...theirs]))
     }

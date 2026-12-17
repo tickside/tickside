@@ -17,7 +17,8 @@ vi.mock('../data/http/rate-limiter', async (importOriginal) => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-// Both recorded 2026-12-14 after the close: CMoney at 17:43, TAIEX's daily bars at 18:0x.
+// TAIEX's daily bars recorded 2026-12-14 at 18:0x; the CMoney page is synthetic, its figures
+// implying that day's close (cmoney/groups.test.ts).
 const page = readFileSync(
   new URL('../../tests/fixtures/cmoney/concept-page-state.html', import.meta.url),
   'utf8',
@@ -38,7 +39,7 @@ describe('fetchDatedCmoneyGroups', () => {
   it('dates the figures by the TAIEX move they imply', async () => {
     stub(() => Promise.resolve(new Response(JSON.stringify(taiex))))
     const { groups, date } = await fetchDatedCmoneyGroups()
-    expect(groups).toHaveLength(315)
+    expect(groups).toHaveLength(9)
     // +0.58% was 12/14's close; 12/11 was -5.31%.
     expect(date).toBe('2026-12-14')
   })
@@ -55,7 +56,7 @@ describe('fetchDatedCmoneyGroups', () => {
   it('still gives the groups when the TAIEX bars fail, undated', async () => {
     stub(() => Promise.resolve(new Response('busy', { status: 503 })))
     const { groups, date } = await fetchDatedCmoneyGroups()
-    expect(groups).toHaveLength(315)
+    expect(groups).toHaveLength(9)
     expect(date).toBeNull()
   })
 
