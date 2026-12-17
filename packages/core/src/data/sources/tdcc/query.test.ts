@@ -22,6 +22,7 @@ const none = fixture('qry-stock-2330-none.html')
 
 afterEach(() => vi.unstubAllGlobals())
 
+// Recorded 2026-12-07; SYNCHRONIZER_TOKEN values are replaced with synthetic UUIDs.
 describe('parseQueryPage (recorded 2026-12-07)', () => {
   it('reads the token and the listed weeks, newest first', () => {
     const { token, dates } = parseQueryPage(page)

@@ -795,7 +795,7 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 ```
 
 - **誰在用**：tickside（core `data/sources/cmoney/groups.ts`、`services/cmoney-groups.ts`；MCP `get_group_ranking`（source: cmoney）、`get_sector_constituents`（kind: cmoney））。
-- **使用裁決**：使用者 2026-12-11 同意個人使用（accepted（owner））。[已驗證 2026-12-11，frontier §2.4] `robots.txt` 是 `Allow: /`（只擋 `/member/` 等）；服務條款（`member/tos.aspx`）寫明「網站內所有著作及資料均受著作權法保護」、禁止「未經他人同意而擅自複製他人資訊轉售、轉載」，沒有明文禁止自動存取。成分是 CMoney 的編輯成果：tickside 只拿來顯示與計算，不轉載、不散布。前端的 `POST /forum/api/dtno` 未登入回 401，不嘗試。
+- **限制**：`robots.txt` 是 `Allow: /`（只擋 `/member/` 等）；前端的 `POST /forum/api/dtno` 未登入回 401，不嘗試。成分只在 tickside 內顯示與計算，不轉載、不散布。
 - **資料在哪** [已驗證 2026-12-14 17:43]：頁面的 `window.__NUXT__` 不是 JSON，是 Nuxt 2 的 IIFE（`(function(a,b,…){a.x=…;return {…}}("…",1,…))`，重複的值提到參數）。`state.dtno` 裡：
   - `classStockSortDataMap`（`new Map`，315 組）：`{id, constituentStocks: "3037、3189、8046", name}`。`id` 的前兩碼分家族：`C5` 概念（157，名稱 `概念股_CoWoS`）、`C6` 集團（71，`集團股_台塑`）、`C1`–`C3` 細產業（87，`電子上游-ABF`、`傳產-水泥`）。成分只有代號、沒有市場；共約 2,000 檔，含 TDR（`910322`）。
   - `classStockOverviewMap`（244 組，概念加細產業；集團沒有）：`closingPrice`（族群指數）、`increase`（日漲跌 %）、`weeklyIncrease`、`monthlyIncrease`、`relativeIncrease`、`quotePrice`、`quoteAmount`（後兩者單位未查）。7 組的週、月、相對是 `null`（含電子上游-IC-設計 83 檔、PCB-製造，不像新組；原因未查）。
@@ -818,20 +818,6 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 | Yahoo 日線只有約 1.5 年 | 低 | 長週期改用週、月線；需要時再找其他日線來源 |
 | 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
-| 來源的使用政策（見下） | 使用者已裁決 | 照常使用（vision.md「上架與來源的使用條款」） |
-
-### 來源的使用政策
-
-- [已驗證 2026-12-07] `tw.stock.yahoo.com/robots.txt` 對 `User-agent: *` 列出 `Disallow: /_td-stock`、`/_td/api`、`/api` 等；另外對一長串 AI 與爬蟲 user-agent（含 `anthropic-ai`、`ClaudeBot`）整站 `Disallow: /`。tickside 用到的 Yahoo 端點（§1.3、§2.1、§2.2、§7.3、§8、§9.1、§11、§12、§13、§15、§16、§17）全部在 `/_td-stock` 底下。
-- [已驗證 2026-12-07] `www.tdcc.com.tw/robots.txt` 回 404，沒有爬蟲規則；網站使用條款未查。
-- CMoney（§18）：`robots.txt` 允許、條款聲明著作權並禁止擅自轉載；使用者 2026-12-11 同意個人使用。
-- [已驗證 2026-12-08] `api.nasdaq.com/robots.txt` 是 `Disallow: /`；網站使用條款未讀到（frontier §2.5）。使用者同意加入（2026-12-08，ADR 0016）。
-- [已驗證 2026-12-07] Yahoo 台灣服務條款（`legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html`）的禁止事項包括：
-  - 「基於任何未獲本公司明確事前允許的目的，以任何自動化方式、裝置、程式、演算法或方法（包括但不限於機器人、網路爬蟲、網頁抓取器、資料探勘工具或資料收集/擷取工具）實際或嘗試存取或收集我們服務中的資料。」
-  - 使用本服務的資料「建立任何與本服務或我們的資料供應者所提供服務存在競爭關係或構成其實質替代的資料庫、檔案封存、行動裝置應用程式、資料摘要、小工具或其他彙整式資料來源」。
-  - 未經書面允許，為商業目的利用本服務。
-  - 這些條款不區分營利與否（商業目的那一條除外）。
-- [推論] robots.txt 規範的是自動爬取（RFC 9309 的對象是 crawler，並明說它不是存取授權機制）。tickside 的請求由使用者的操作觸發、只為單一使用者、頻率自我限制，性質和 Yahoo 自己的網頁在瀏覽器裡呼叫同一批端點相近；但 MCP 由 LLM 代為呼叫，背景累積是排程觸發，這兩種比較接近自動化。使用者裁決（2026-12-07）：照常使用，見 vision.md「上架與來源的使用條款」。
 
 ## 契約測試
 

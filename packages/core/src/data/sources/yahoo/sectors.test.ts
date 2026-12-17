@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as RateLimiter from '../../http/rate-limiter'
 import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
 import { SECTORS } from '../../../domain/sectors'
-import { STOCK_GROUP_NAMES } from '../../../domain/stock-groups'
 
 import conceptsOf2330 from '../../../../tests/fixtures/yahoo/category-ranks-2330.json'
 import ranks from '../../../../tests/fixtures/yahoo/category-ranks-concept.json'
@@ -179,20 +178,25 @@ describe('fetchYahooConceptsOf', () => {
   })
 })
 
-describe('parseStockClassesStore (an excerpt of the class page, 2026-12-11)', () => {
+// Synthetic excerpt matching the class page's StockClassesStore shape (without Yahoo's editorial
+// group lists or news cards); `sources.live.test.ts` checks STOCK_GROUP_NAMES against the real page.
+describe('parseStockClassesStore (synthetic excerpt of the class page)', () => {
   const html = readFileSync(
     new URL('../../../../tests/fixtures/yahoo/class-page-store.html', import.meta.url),
     'utf8',
   )
 
-  it('reads the group names, which the constant lists match', () => {
+  it('reads each group kind in order and decodes escaped slashes', () => {
     expect(parseStockClassesStore(html)).toEqual({
-      concept: [...STOCK_GROUP_NAMES.concept],
-      conglomerate: [...STOCK_GROUP_NAMES.conglomerate],
-      electronics: [...STOCK_GROUP_NAMES.electronics],
+      concept: ['示範概念甲', '示範概念乙/丙', '示範概念丁(IP)'],
+      conglomerate: ['示範集團甲', '示範集團乙'],
+      electronics: ['示範產業/甲', '示範產業乙'],
     })
-    expect(STOCK_GROUP_NAMES.concept).toHaveLength(101)
-    expect(STOCK_GROUP_NAMES.conglomerate).toHaveLength(65)
+  })
+
+  it('ignores braces inside strings when finding the end of the store', () => {
+    const withBraces = html.replace('示範概念甲', '示範{概念}甲')
+    expect(parseStockClassesStore(withBraces).concept[0]).toBe('示範{概念}甲')
   })
 
   it('fails as a SourceError when the store is gone', () => {

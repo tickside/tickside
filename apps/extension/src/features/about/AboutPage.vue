@@ -20,10 +20,10 @@ const OPTIONAL_SOURCES = [
 ]
 
 /**
- * What tickside does with data, stated as it is (vision.md「上架與來源的使用條款」): no server,
- * no analytics, storage in the user's own browser and Google account, requests straight to the
- * sources. Plain words for users; the storage areas behind each line are listed in README
- * 「隱私」. Change a line only when the behaviour changes.
+ * What tickside does with data, stated as it is: no server, no analytics, storage in the user's
+ * own browser and Google account, requests straight to the sources. Plain words for users; the
+ * storage areas behind each line are listed in README 「隱私」. Change a line only when the
+ * behaviour changes.
  */
 const STATEMENTS = [
   '完全免費，沒有廣告，也沒有付費功能。',

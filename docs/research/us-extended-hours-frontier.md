@@ -178,7 +178,7 @@
 | 英文 Yahoo v8 chart、spark | `[已驗證]` 200（headless 也可以） | `[已驗證]` 200 | 無 |
 | 英文 Yahoo v7 quote、quoteSummary（crumb） | `[已驗證]` service worker 沒有 cookie 時 `getcrumb` 回 401 | `[已驗證]` `getcrumb` 回 429 | `[推論]` 擴充功能要用 `credentials: 'include'` 帶使用者自己的 Yahoo cookie，或用 `chrome.cookies` 讀；MCP 端沒有可靠的路。代價高，而且 v7 也沒有夜間欄位，**不值得** |
 
-`[已驗證]` 這三個 API 主機的 `robots.txt` 都是 `Disallow: /`（CNBC 的回 403）。tickside 現用的 Yahoo 台灣 `_td-stock/api` 也是非官方介面，風險等級相同：個人使用、低頻、批次，符合現有的使用政策段落（data-sources「來源的使用政策」）。`[未驗證]` Nasdaq 與 CNBC 網站使用條款的確切文字（`www.nasdaq.com` 的條款頁抓取逾時）。
+`[已驗證]` 請求採低頻、批次方式，且以選用 host 權限由使用者主動啟用。
 
 ## 3. 衍生與組合的機會
 

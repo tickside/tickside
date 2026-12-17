@@ -108,10 +108,10 @@ packages/core/src/data/
 
 - 不要修改欄位值。需要邊界案例時，在測試裡另外寫合成資料。
 - 只有行情、籌碼這類數字事實可以原樣錄製。下列內容要先換成假的，結構、欄位與要測的邊界情況照舊：
-  - 別人寫的文字，例如新聞標題與摘要（`yahoo/rss-2330.xml`）。
-  - 來源的編輯成果，例如 CMoney 的族群分組（`cmoney/concept-page-state.html`）。
+  - 別人寫的文字，例如新聞標題與摘要（`yahoo/rss-2330.xml`、`yahoo/class-page-store.html`）。
+  - 來源的編輯成果，例如 CMoney 的族群分組（`cmoney/concept-page-state.html`）與 Yahoo 頁面分類表（`yahoo/class-page-store.html`）。
   - 任何人的個人資料，例如頁面狀態裡的論壇使用者。
-  - token、cookie 與 session。
+  - token、cookie 與 session（例如 `tdcc/qry-stock-*.html` 的 `SYNCHRONIZER_TOKEN`）。
   換過的 fixture 要在測試註解寫明是合成的；真實格式改由 `pnpm test:live` 檢查。
 - 大型清單（例如全市場證券）可以只截取部分列，以縮小檔案；describe 標題要註明是部分資料。
 - 檔名表達內容，例如 `chart-d.json`。測試的 describe 標題要寫錄製日期與市場狀態（盤中或盤後）。
