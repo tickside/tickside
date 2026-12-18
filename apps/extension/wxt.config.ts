@@ -27,10 +27,9 @@ export default defineConfig({
   imports: false,
   manifest: {
     name: 'tickside — 全免費深度看盤助手',
-    // Fixes the extension id at jklldbnjjfhjepicopcghnpogejpdikc wherever the folder is loaded from
-    // (ADR 0015): the id keys `storage.sync`, and without a key Chrome derives it from the path.
-    // Only the public key; nothing is signed with it.
-    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoL8LjwGqkYdLBT/msWeBKhbEJoGKKbZaFT2lLrE2UwZua8U4JFFexGYez/ydSnpFe2J6cj2NlJK4kd0aTo7O3U8r8+lDxoH8/Kvgkun8fmxUHgY1d71mqOzlsNtdCsfk8H8/eDeZncWir3RdX+7tTrn2y3AnV4hxJyLwuKw793zjVtf1rmOoTEKa7mhydLcEcMhRubu4g3Ul6Y2hVgzqS4IlRT/7mOriTEGaAQBwViLCvFLrMw3uxbncWcQoh6hLaZEKcUoNindL0ff8O5kvz6Ud3oSDv4+Ww41M5Ajv63kO6gW8kl2nYQ1Tx2eH2BUK6ftv3rckpmwnhF9vl9jBbwIDAQAB',
+    // Fixes the extension id at bidlfgkkedlnjidghfloomndglogdgbm (Chrome Web Store public key,
+    // ADR 0015) so local builds share the store's id and `storage.sync`. Public key only.
+    key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTy6KkliP4Qq9jBGaCRh1cXjj5PNpF05WoV2xJvm/Y0q+jy5IgLnXNWs9Gg0/5MI7+Fbs60G+cohUjU1aJ+k1Ug2p36kwR2lIsLcHUNFOgJI2RwoeasIooqYQdLQIWvHJnJRvFtZ6XgiXW3gtWCaR5bZ16ihWdCpfKJRYOxdFtX7iq1rv7VqPzEjE2DVX+hrARrhiXZBGRyyUzD0+uBNBfOaGe+T9RxRp220k1XrY3RLI1P+IOPENN0nVD7Nn/57pC38AN/Giy3gfABUE90NQRSARwvPh0qil3H0ACi8x2EKiD4uFsvp3/D67QcysQpZDkq11piHX9ToH3Yj2fAsIwIDAQAB',
     // Doubles as the Chrome Web Store summary (132 characters at most; docs/store-listing.md).
     description:
       '上班開著瀏覽器，就能順手看盤。台股、台指期夜盤、美股都在側邊欄，想深入看 K 線和籌碼也不用另開網站。不收費、沒有廣告。',

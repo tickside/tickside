@@ -42,7 +42,8 @@
 
 ## 安裝
 
-目前還沒上架 Chrome Web Store。拿到打包好的 zip 後，照 [安裝與更新步驟](docs/distribution.md) 載入即可；也可以從原始碼自己建置（見最後的「開發」）。
+- **Chrome / Edge**：到 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm) 直接安裝（Edge 也支援從 Chrome Web Store 安裝）。
+- **手動安裝**：從 [GitHub Releases](https://github.com/tickside/tickside/releases) 下載打包好的 zip，照 [安裝與更新步驟](docs/distribution.md) 載入；也可以從原始碼自己建置（見最後的「開發」）。
 
 ## 免費與隱私
 

@@ -11,7 +11,7 @@
 
 ## 決策
 
-- **固定 ID**：manifest 寫入固定的 `key`（只有公鑰，沒有用它簽署任何東西）。ID 固定為 `jklldbnjjfhjepicopcghnpogejpdikc`，不論從哪個資料夾載入都一樣，dev 版也是。
+- **固定 ID**：manifest 寫入固定的 `key`（只有公鑰，沒有用它簽署任何東西），不論從哪個資料夾載入都同一個 ID，dev 版也是。試用期 ID 為 `jklldbnjjfhjepicopcghnpogejpdikc`；2026-12-18 上架 Chrome Web Store 後已換成商店配發的公鑰，ID 改為 `bidlfgkkedlnjidghfloomndglogdgbm`。
   - 私鑰沒有保存：未封裝載入只需要公鑰；上架時商店會另外給 ID。
 - **資料備份**：設定頁提供匯出與匯入（`platform/user-data/backup.ts`）。設定頁是獨立的頁面（「更多 → 設定」），不併入 About 頁（使用者裁決 2026-12-08）；同一頁也放主題與漲跌顏色。
   - 範圍是 `storage.sync` 裡的使用者資料：設定、自選、提醒。快取與單一裝置的 UI 狀態不備份，重新抓取就有。
@@ -38,5 +38,5 @@
 
 ## 何時重新檢討
 
-- 上架商店時：第一次上傳的 manifest 不能帶 `key`，商店會另外配 ID；之後把商店的公鑰換進 `key`，開發版才會和商店版同一個 ID。同步資料依 ID 分開，試用者要用匯出匯入把資料搬到商店版。步驟見 [store-listing.md](../store-listing.md)「上架步驟」。
+- 上架商店時（已於 2026-12-18 完成）：第一次上傳不帶 `key`，上架後已將商店公鑰換進 `key`（ID `bidlfgkkedlnjidghfloomndglogdgbm`），開發版與商店版同 ID。早期試用者用匯出匯入把資料搬到商店版，見 [store-listing.md](../store-listing.md)。
 - 儲存項目的 key 規則改變時：`format` 要加一，並決定是否讀取舊格式。

@@ -1,6 +1,6 @@
 # 打包、手動安裝與更新
 
-尚未透過 Chrome Web Store 安裝前，手動打包與載入未封裝擴充功能的步驟。固定 ID 與資料備份決策見 [ADR 0015](decisions/0015-trial-distribution.md)；商店上架文案見 [store-listing.md](store-listing.md)。
+一般使用者直接從 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm) 安裝即可。本檔說明手動打包與載入未封裝擴充功能的步驟。固定 ID 與資料備份決策見 [ADR 0015](decisions/0015-trial-distribution.md)；商店上架文案見 [store-listing.md](store-listing.md)。
 
 ## 打包
 
@@ -18,7 +18,7 @@
 3. 按「載入未封裝項目」，選擇解壓縮出來的資料夾。
 4. 點工具列的拼圖圖示，將 tickside 釘選起來。
 
-- 換一個資料夾載入也沒關係，自選、提醒和帳務都還在（擴充功能 ID 固定為 `jklldbnjjfhjepicopcghnpogejpdikc`，見 ADR 0015）。
+- 換一個資料夾載入也沒關係，自選、提醒和帳務都還在（擴充功能 ID 固定為 `bidlfgkkedlnjidghfloomndglogdgbm`，與商店版相同，見 ADR 0015）。
 - 未上架擴充功能偶爾會收到瀏覽器「停用開發人員模式擴充功能」提示，選擇保留即可。
 
 ## 更新
