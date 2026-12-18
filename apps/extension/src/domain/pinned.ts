@@ -28,7 +28,7 @@ export function resolvePinned(stored: readonly string[] | null): InstrumentId[] 
 
 export function pin(list: readonly InstrumentId[], id: InstrumentId): InstrumentId[] {
   if (list.includes(id)) return [...list]
-  if (list.length >= MAX_PINNED) throw new PinnedError(`置頂最多 ${MAX_PINNED} 個`)
+  if (list.length >= MAX_PINNED) throw new PinnedError(`釘選最多 ${MAX_PINNED} 個`)
   return [...list, id]
 }
 
@@ -42,7 +42,7 @@ export function pinAt(
   before: number,
 ): InstrumentId[] {
   if (!list.includes(id) && list.length >= MAX_PINNED)
-    throw new PinnedError(`置頂最多 ${MAX_PINNED} 個`)
+    throw new PinnedError(`釘選最多 ${MAX_PINNED} 個`)
   const target = list[before]
   if (target === id) return [...list]
   const rest = list.filter((item) => item !== id)

@@ -8,8 +8,8 @@ import { CODE_COLUMN, nextHoldingsSort, type HoldingsSort } from './holdings-sor
 
 /**
  * A column name that sorts its list, as the watchlist's and the rankings' headers do: the arrow
- * shows the order in force, and the header row's hover shows ⇅ on every sortable column (the
- * row needs `group/header`). A click moves along `nextHoldingsSort`.
+ * shows the order in force, and every sortable column shows a faint ⇅, full on the header row's
+ * hover (the row needs `group/header`; under a 22 rem `@container/list` only on the hover). A click moves along `nextHoldingsSort`.
  */
 const props = defineProps<{
   column: string
@@ -49,7 +49,7 @@ const order = computed(() => {
     <ArrowUpDown
       v-else
       aria-hidden="true"
-      class="hidden size-3 shrink-0 group-hover/header:block"
+      class="hidden size-3 shrink-0 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]/list:block"
     />
     <span class="truncate">{{ label }}</span>
   </button>

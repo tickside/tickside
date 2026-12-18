@@ -63,7 +63,7 @@ const item =
         </DropdownMenuItem>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuItem :class="item" @select="togglePinned(instrumentId, label)">
-          <PinOff class="size-3.5" />取消置頂
+          <PinOff class="size-3.5" />取消釘選
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenuPortal>

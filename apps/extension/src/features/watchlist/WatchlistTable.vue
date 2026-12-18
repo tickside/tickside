@@ -321,8 +321,13 @@ const indicator = computed(() => {
               class="size-3"
             />
             <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
-            <!-- Unsorted: the header row's hover shows every sortable column at once (DESIGN.md 提示與可發現性). -->
-            <ArrowUpDown v-else aria-hidden="true" class="hidden size-3 group-hover/header:block" />
+            <!-- Unsorted: a faint ⇅ on every sortable column, full on the header row's hover; a
+                 narrow table keeps it for the hover only (DESIGN.md 提示與可發現性). -->
+            <ArrowUpDown
+              v-else
+              aria-hidden="true"
+              class="hidden size-3 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]:block"
+            />
             {{ column.label }}
           </button>
           <template v-else>{{ column.label }}</template>

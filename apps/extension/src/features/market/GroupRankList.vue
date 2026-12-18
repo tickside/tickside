@@ -87,7 +87,11 @@ const headerButton = (active: boolean) =>
             class="size-3"
           />
           <ArrowUp v-else-if="sort.column === NAME_COLUMN" class="size-3" />
-          <ArrowUpDown v-else aria-hidden="true" class="hidden size-3 group-hover/header:block" />
+          <ArrowUpDown
+            v-else
+            aria-hidden="true"
+            class="hidden size-3 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]/rank:block"
+          />
           {{ nameLabel }}
         </button>
       </span>
@@ -109,7 +113,11 @@ const headerButton = (active: boolean) =>
         >
           <ArrowDown v-if="sort.column === column.id && sort.direction === 'desc'" class="size-3" />
           <ArrowUp v-else-if="sort.column === column.id" class="size-3" />
-          <ArrowUpDown v-else aria-hidden="true" class="hidden size-3 group-hover/header:block" />
+          <ArrowUpDown
+            v-else
+            aria-hidden="true"
+            class="hidden size-3 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]/rank:block"
+          />
           {{ column.label }}
         </button>
       </span>

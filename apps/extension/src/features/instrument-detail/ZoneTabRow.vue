@@ -72,6 +72,7 @@ defineExpose({
             : undefined
         "
         :aria-keyshortcuts="tab.id === selected ? shortcut(zone) : undefined"
+        :data-onboarding="tab.id === selected ? `zone-${zone}` : undefined"
         @pointerdown="onPointerDown(tab.id)"
         @click="onClick(tab.id)"
         @keydown.enter="onKey($event, tab.id)"

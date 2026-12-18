@@ -9,7 +9,7 @@ export function togglePinned(id: InstrumentId, label: string): void {
   if (pinned.has(id)) {
     const before = [...pinned.list.value]
     pinned.unpin(id)
-    toast(`已取消置頂${label}`, {
+    toast(`已取消釘選${label}`, {
       action: {
         label: '復原',
         // Put it back where it was rather than at the end.
@@ -20,7 +20,7 @@ export function togglePinned(id: InstrumentId, label: string): void {
   }
   try {
     pinned.pin(id)
-    toast(`已把${label}置頂`)
+    toast(`已釘選${label}`)
   } catch (error) {
     if (!(error instanceof PinnedError)) throw error
     toast(error.message, { tone: 'warning' })

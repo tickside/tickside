@@ -29,6 +29,7 @@ import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { taipeiDate } from '@tickside/core/domain/market'
 import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { switchSurface, type Surface } from '@/platform/surface-switch'
 import {
@@ -37,7 +38,9 @@ import {
   writeHandoff,
 } from '@/platform/user-data/navigation-storage'
 import { useDataStatus, useSkippedRowsNote } from '@/queries/status'
+import { canOfferHint, countToday, REPEATS_FOR_HINT } from '@/domain/onboarding'
 import { useAlertLog } from '@/stores/alert-log'
+import { useOnboarding } from '@/stores/onboarding'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
@@ -56,6 +59,11 @@ const FooterMenu = defineAsyncComponent({
     ]),
   delay: 0,
 })
+
+// Onboarding (ADR 0023): its chunk loads only while the tour or a hint has something to show.
+const OnboardingLayer = defineAsyncComponent(
+  () => import('@/features/onboarding/OnboardingLayer.vue'),
+)
 
 const props = defineProps<{ surface: Surface }>()
 
@@ -169,6 +177,23 @@ onBeforeUnmount(
   }),
 )
 
+// Opening the popup again and again the same day is the side panel's cue; opening the side
+// panel makes its hint pointless.
+const onboarding = useOnboarding()
+const showOnboarding = computed(
+  () => onboarding.loaded.value && (!onboarding.state.value.tourDone || !!onboarding.hint.value),
+)
+onMounted(() => {
+  if (props.surface === 'sidepanel') return onboarding.retire('side-panel')
+  // Nothing is counted once the hint can no longer show (seen, or the tour still on).
+  void Promise.all([ui.ready, onboarding.ready]).then(() => {
+    if (!canOfferHint(onboarding.state.value, 'side-panel')) return
+    const opens = countToday(ui.state.value.popupOpens, taipeiDate(new Date()))
+    ui.set('popupOpens', opens)
+    if (opens.count >= REPEATS_FOR_HINT) onboarding.offer('side-panel', 'side-panel')
+  })
+})
+
 const status = useDataStatus()
 // Rows a list left out (ADR 0022): the line's warning icon and hover say so.
 const skippedNote = useSkippedRowsNote()
@@ -192,7 +217,11 @@ const statusText = computed(() => {
     :class="props.surface === 'popup' ? 'h-[560px] w-[400px]' : 'h-screen w-full'"
   >
     <!-- Above the page: the results float over it, and a page's sticky header (z-10) comes later. -->
-    <header v-if="showSearch" class="relative z-20 shrink-0 px-3 pt-3 pb-2">
+    <header
+      v-if="showSearch"
+      class="relative z-20 shrink-0 px-3 pt-3 pb-2"
+      data-onboarding="tour-search"
+    >
       <InstrumentSearch
         ref="search"
         @open="openInstrument"
@@ -320,7 +349,7 @@ const statusText = computed(() => {
     <footer
       class="@container/footer flex h-9 shrink-0 items-center gap-1 border-t px-1.5 text-2xs @[22rem]/footer:gap-2"
     >
-      <nav class="flex items-center gap-0.5" aria-label="區塊">
+      <nav class="flex items-center gap-0.5" aria-label="區塊" data-onboarding="tour-sections">
         <button
           v-for="s in SECTIONS"
           :key="s.id"
@@ -365,36 +394,44 @@ const statusText = computed(() => {
           >
         </span>
       </span>
-      <button
-        type="button"
-        :aria-label="alertLog.unread.value > 0 ? `提醒，${alertLog.unread.value} 則未讀` : '提醒'"
-        title="提醒"
-        :aria-current="top?.kind === 'alerts' ? 'page' : undefined"
-        class="relative grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
-        @click="openAlerts"
+      <!-- One target for the tour's last stop; the gap matches the footer's own. -->
+      <span
+        class="flex shrink-0 items-center gap-1 @[22rem]/footer:gap-2"
+        data-onboarding="tour-tools"
       >
-        <Bell class="size-3.5" />
-        <span
-          v-if="alertLog.unread.value > 0"
-          class="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
-          aria-hidden="true"
+        <button
+          type="button"
+          :aria-label="alertLog.unread.value > 0 ? `提醒，${alertLog.unread.value} 則未讀` : '提醒'"
+          title="提醒"
+          :aria-current="top?.kind === 'alerts' ? 'page' : undefined"
+          class="relative grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+          @click="openAlerts"
+        >
+          <Bell class="size-3.5" />
+          <span
+            v-if="alertLog.unread.value > 0"
+            class="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
+            aria-hidden="true"
+          />
+        </button>
+        <FooterMenu
+          @groups="nav.push({ kind: 'groups' })"
+          @settings="nav.push({ kind: 'settings' })"
+          @about="nav.push({ kind: 'about' })"
         />
-      </button>
-      <FooterMenu
-        @groups="nav.push({ kind: 'groups' })"
-        @settings="nav.push({ kind: 'settings' })"
-        @about="nav.push({ kind: 'about' })"
-      />
-      <button
-        type="button"
-        :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
-        :title="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="switchTo(props.surface === 'popup' ? 'sidepanel' : 'popup')"
-      >
-        <PanelRight v-if="props.surface === 'popup'" class="size-3.5" />
-        <PanelTop v-else class="size-3.5" />
-      </button>
+        <button
+          type="button"
+          :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
+          :title="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+          data-onboarding="side-panel"
+          @click="switchTo(props.surface === 'popup' ? 'sidepanel' : 'popup')"
+        >
+          <PanelRight v-if="props.surface === 'popup'" class="size-3.5" />
+          <PanelTop v-else class="size-3.5" />
+        </button>
+      </span>
     </footer>
+    <OnboardingLayer v-if="showOnboarding" :home="!top" :surface="props.surface" />
   </div>
 </template>

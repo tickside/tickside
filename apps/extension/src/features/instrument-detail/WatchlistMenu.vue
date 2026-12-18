@@ -42,7 +42,8 @@ const inAny = computed(() =>
         :collision-padding="8"
         :class="MEMBERSHIP_MENU"
       >
-        <MembershipItems :instrument-id="instrumentId" :label="label" />
+        <!-- 釘選 has its own button beside the star. -->
+        <MembershipItems :instrument-id="instrumentId" :label="label" :with-pinned="false" />
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

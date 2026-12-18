@@ -69,6 +69,10 @@ export interface UiState {
   positionsSort: WatchlistSort | null
   /** View-only ordering of 帳務〔已實現〕; `null` is the most recent first. */
   realizedSort: WatchlistSort | null
+  /** Popup opens today, for the side-panel hint (ADR 0023). */
+  popupOpens: { day: string; count: number } | null
+  /** Detail-page visits per instrument, most recent last, for the 釘選 hint (ADR 0023). */
+  detailVisits: Readonly<Record<string, number>> | null
 }
 
 export const DEFAULT_UI_STATE: UiState = {
@@ -91,6 +95,8 @@ export const DEFAULT_UI_STATE: UiState = {
   realizedPeriod: null,
   positionsSort: null,
   realizedSort: null,
+  popupOpens: null,
+  detailVisits: null,
 }
 
 const KEY = 'ui'
@@ -125,6 +131,8 @@ const uiSchema = z.object({
   realizedPeriod: text,
   positionsSort: sortSchema,
   realizedSort: sortSchema,
+  popupOpens: z.optional(z.nullable(z.object({ day: z.string(), count: z.number() }))),
+  detailVisits: z.optional(z.nullable(z.record(z.string(), z.number()))),
 })
 
 export async function loadUiState(): Promise<UiState> {
@@ -151,6 +159,8 @@ export async function loadUiState(): Promise<UiState> {
     realizedPeriod: stored.realizedPeriod ?? null,
     positionsSort: stored.positionsSort ?? null,
     realizedSort: stored.realizedSort ?? null,
+    popupOpens: stored.popupOpens ?? null,
+    detailVisits: stored.detailVisits ?? null,
   }
 }
 

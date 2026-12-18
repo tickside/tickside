@@ -48,7 +48,8 @@
 - **破壞性動作與 Toast**：
   - 一般刪除立即執行並由 `ui/toast/` 提供 6 秒復原；頁面有黏底動作列時透過 `usePageFooterOffset` 寫入 `--page-footer-height` 讓 toast 浮在其上。
   - 復原擋不住同步損失的兩種刪除（刪有商品的群組、刪整檔庫存）先顯示 `ui/confirm/InlineConfirm.vue`（焦點在取消、Esc 取消、不開 dialog）。
-- **原生拖放**：排序與跨區拖放（自選列 ⇄ 置頂格）採原生 HTML5 DnD 與 `ui/instrument-drag.ts`，離開判斷用 `leftArea(event)` 而不用 `@dragleave.self`（子元素離開時 `.self` 收不到）。
+- **功能引導（[ADR 0023](../decisions/0023-onboarding-hints.md)）**：氣泡要指的元素加上 `data-onboarding="<名稱>"`；觸發處呼叫 `useOnboarding().offer(提示, 名稱)`，使用者自己做到了就呼叫 `retire(提示)`。觸發處不引用氣泡元件。導覽每一步的目標名稱是 `tour-<步驟>`。
+- **原生拖放**：排序與跨區拖放（自選列 ⇄ 釘選格）採原生 HTML5 DnD 與 `ui/instrument-drag.ts`，離開判斷用 `leftArea(event)` 而不用 `@dragleave.self`（子元素離開時 `.self` 收不到）。
 - **選用 host 權限（[ADR 0014](../decisions/0014-optional-host-permissions.md)）**：`platform/permissions.ts` 包裝瀏覽器 API；`request()` 必須在點擊事件處理函式裡、**任何 `await` 之前**呼叫。跨頁面共用需 cookie 的 session（如集保查詢頁）以 `platform/exclusive.ts` 的 Web Lock（`takeTurn`）輪流並在換手時 reset。
 - **詳情頁分頁登錄表（[ADR 0017](../decisions/0017-detail-dual-zone-registry.md)）**：各類商品有哪些分頁、子分頁與預設配置一律寫在 `features/instrument-detail/layout.ts`，不在元件中寫 `v-if` 判斷商品類型；只在該分頁／子分頁看得見時才啟動對應 query。
 - **單一「目前群組」**：全 app 共用 `ui.activeGroupId`，所有快速加入與變更一律經過 `features/watchlist/actions.ts`（批次經 `batch-actions.ts`）以統一限制 toast 與復原。

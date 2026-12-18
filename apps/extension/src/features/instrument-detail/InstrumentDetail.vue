@@ -2,7 +2,7 @@
 import { TriangleAlert } from '@lucide/vue'
 import { useElementSize, useEventListener, useIntervalFn, useNow } from '@vueuse/core'
 import { TabsContent, TabsRoot } from 'reka-ui'
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { intradayFigures } from '@tickside/core/compute/quote-metrics'
 import { displayLabel } from '@tickside/core/domain/directory'
@@ -18,7 +18,11 @@ import { useKnownNames } from '@/queries/known-names'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useQuotes } from '@/queries/quotes'
 import { useTradingFlags } from '@/queries/trading-notices'
+import { canOfferHint, recordVisit, REPEATS_FOR_HINT } from '@/domain/onboarding'
 import { useAlerts } from '@/stores/alerts'
+import { useOnboarding } from '@/stores/onboarding'
+import { usePinned } from '@/stores/pinned'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { extendedView } from '@/ui/extended-hours'
 import {
@@ -45,6 +49,7 @@ import {
   type Zone,
 } from './layout'
 import LowerZone from './LowerZone.vue'
+import PinButton from './PinButton.vue'
 import UpperZone from './UpperZone.vue'
 import WatchlistMenu from './WatchlistMenu.vue'
 import ZoneTabRow from './ZoneTabRow.vue'
@@ -107,6 +112,39 @@ watch(expanded, (now, before) =>
     ;(zone === 'lower' ? lowerRow : upperRow).value?.focusSelected()
   }),
 )
+
+// Onboarding hints (ADR 0023). 釘選: the third visit to an instrument not on the strip, unless
+// the user has already arranged the strip. Zoom: the user scrolling inside a zone means it is
+// short of room; zooming once makes that hint pointless. Nothing is counted once a hint is out.
+const onboarding = useOnboarding()
+const settings = useSettings()
+const pinned = usePinned()
+onMounted(() => {
+  const id = props.instrumentId
+  void Promise.all([ui.ready, settings.ready, onboarding.ready]).then(() => {
+    if (settings.settings.value?.pinned != null) return onboarding.retire('pin')
+    if (!canOfferHint(onboarding.state.value, 'pin')) return
+    const visits = recordVisit(ui.state.value.detailVisits, id)
+    ui.set('detailVisits', visits)
+    if ((visits[id] ?? 0) >= REPEATS_FOR_HINT && !pinned.has(id)) onboarding.offer('pin', 'pin')
+  })
+})
+watch(expanded, (zone) => zone && onboarding.retire('zone-expand'))
+/** How far down a zone's content has to be scrolled to count as wanting more room. */
+const ZONE_SCROLL_CUE = 48
+/** A scroll this soon after the user's wheel, touch, press or key is theirs (a list centring itself is not). */
+const INPUT_WINDOW_MS = 1000
+let lastInputAt = 0
+const onZoneInput = () => (lastInputAt = Date.now())
+let zoneHintAsked = false
+function onZoneScroll(zone: Zone, event: Event) {
+  if (zoneHintAsked || expanded.value || fullscreen.value) return
+  if (Date.now() - lastInputAt > INPUT_WINDOW_MS) return
+  const target = event.target
+  if (!(target instanceof HTMLElement) || target.scrollTop < ZONE_SCROLL_CUE) return
+  zoneHintAsked = true
+  onboarding.offer('zone-expand', `zone-${zone}`)
+}
 
 // A future's 價差 compares it with its index and other month: while that tab is shown they join
 // this one request, so the contract is fetched once and the spread uses the header's price.
@@ -326,6 +364,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           <Skeleton class="ml-auto h-5 w-20" />
           <Skeleton class="ml-auto h-3 w-14" />
         </div>
+        <PinButton :instrument-id="instrumentId" :label="label.name" />
         <WatchlistMenu :instrument-id="instrumentId" :label="label.name" />
       </PageHeader>
       <!-- 注意、處置 in full: the facts on the first line, the exchange's words under it. -->
@@ -383,6 +422,11 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         class="flex min-h-0 flex-col overflow-hidden"
         :class="expanded === 'upper' || fullscreen ? 'flex-1' : ''"
         :style="expanded === 'upper' || fullscreen ? undefined : { height: `${heights.upper}px` }"
+        @scroll.capture="onZoneScroll('upper', $event)"
+        @wheel.passive="onZoneInput"
+        @touchmove.passive="onZoneInput"
+        @pointerdown="onZoneInput"
+        @keydown="onZoneInput"
       >
         <UpperZone
           v-model:fullscreen="fullscreen"
@@ -424,6 +468,11 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         :value="lowerTab"
         tabindex="-1"
         class="flex min-h-0 flex-1 flex-col overflow-hidden"
+        @scroll.capture="onZoneScroll('lower', $event)"
+        @wheel.passive="onZoneInput"
+        @touchmove.passive="onZoneInput"
+        @pointerdown="onZoneInput"
+        @keydown="onZoneInput"
       >
         <LowerZone
           :instrument-id="instrumentId"

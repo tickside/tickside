@@ -169,7 +169,7 @@ function onEmptyDrop() {
       @dragleave="leftArea($event) && (tileOver = false)"
       @drop.prevent="onEmptyDrop"
     >
-      這個群組還是空的。用上方的搜尋加入股票、期貨或美股，或把置頂的商品拖到這裡。
+      這個群組還是空的。用上方的搜尋加入股票、期貨或美股，或把釘選的商品拖到這裡。
     </p>
     <WatchlistTable
       v-else

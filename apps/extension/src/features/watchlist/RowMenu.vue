@@ -150,7 +150,7 @@ const content =
           @update:model-value="togglePinned(instrumentId, name)"
         >
           <Pin class="size-3.5" />
-          <span class="flex-1">置頂</span>
+          <span class="flex-1">釘選</span>
           <DropdownMenuItemIndicator>
             <Check class="size-3.5" />
           </DropdownMenuItemIndicator>

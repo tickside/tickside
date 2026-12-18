@@ -54,6 +54,19 @@ if (!extensionId) {
 }
 if (!extensionId) throw new Error('Extension did not load')
 
+/** Writes sync storage from the popup, once the popup's own first writes have settled. */
+async function seedSync(items) {
+  const page = await context.newPage()
+  await page.goto(`chrome-extension://${extensionId}/popup.html`)
+  await page.waitForTimeout(1000)
+  await page.evaluate((values) => chrome.storage.sync.set(values), items)
+  await page.close()
+}
+const ALL_HINTS = ['side-panel', 'pin', 'zone-expand']
+// The pages below are checked as they are: the first-run tour and the hints (ADR 0023) are over,
+// and get their own run at the end.
+await seedSync({ onboarding: { v: 1, tourDone: true, hintsSeen: ALL_HINTS } })
+
 /**
  * Only `main` and the detail zones scroll. A taller document means something escaped its scroll
  * region (an absolutely positioned descendant of a scroller that is not positioned, as `sr-only`
@@ -104,7 +117,7 @@ for (const { name, label = name, viewport } of PAGES) {
   const loadMs = Date.now() - started
   // Prices must never be cut off: pinned tiles and list prices are the reason the panel exists.
   const clipped = await page.evaluate(() =>
-    [...document.querySelectorAll('[aria-label="置頂"] button > div:nth-of-type(2)')]
+    [...document.querySelectorAll('[aria-label="釘選區"] button > div:nth-of-type(2)')]
       .filter((el) => el.scrollWidth > el.clientWidth + 1)
       .map((el) => el.textContent?.trim()),
   )
@@ -125,7 +138,7 @@ for (const { name, label = name, viewport } of PAGES) {
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/popup.html`)
   await page.waitForLoadState('networkidle')
-  await page.locator('[aria-label="置頂"] button').first().click()
+  await page.locator('[aria-label="釘選區"] button').first().click()
   await page.waitForSelector('[aria-label="下半區分頁"]', { timeout: 15000 })
   await page.waitForTimeout(1500) // let the zones measure the page and the chart draw
   const problems = await page.evaluate(() => {
@@ -614,6 +627,68 @@ for (const [width, height, label] of [
   await page.locator('section[aria-labelledby="holding-stops"] button[aria-expanded]').click()
   await page.waitForTimeout(300)
   await shoot('holdings-holding-stops-folded')
+  await page.close()
+}
+
+// Onboarding (ADR 0023) in the popup: the tour's four stops, each bubble inside the window; then
+// the side panel's hint on the day's third popup, and 釘選's on the third visit to a stock.
+{
+  await seedSync({ onboarding: { v: 1, tourDone: false, tourStep: 0, hintsSeen: [] } })
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 400, height: 560 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const bubble = page.locator('[role="dialog"][aria-label="提示"]')
+  let reported = 0
+  const shoot = async (name) => {
+    await page.waitForTimeout(400) // placed on the next frame, re-placed by the poll
+    const outside = await bubble.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight
+    })
+    if (outside) errors.push(`${name}: the bubble leaves the window`)
+    const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+    await page.screenshot({ path: file })
+    report.push({ page: name, loadMs: 0, screenshot: file, errors: errors.slice(reported) })
+    reported = errors.length
+  }
+
+  await page.goto(`chrome-extension://${extensionId}/popup.html`)
+  await page.waitForLoadState('networkidle')
+  for (let stop = 1; stop <= 4; stop++) {
+    await bubble.getByText(`${stop} / 4`).waitFor({ timeout: 5000 })
+    await shoot(`tour-${stop}`)
+    await bubble.getByRole('button', { name: stop === 4 ? '開始使用' : '下一步' }).click()
+  }
+  await page.waitForTimeout(500)
+  if ((await bubble.count()) > 0) errors.push('the tour still shows after its last stop')
+  const stored = await page.evaluate(
+    async () => (await chrome.storage.sync.get('onboarding')).onboarding,
+  )
+  if (stored?.tourDone !== true) errors.push('the finished tour was not saved')
+
+  // Two popups today already (Taipei's day): this reload is the third.
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date())
+  await page.evaluate(async (today) => {
+    const { ui } = await chrome.storage.local.get('ui')
+    await chrome.storage.local.set({
+      ui: { v: 1, ...ui, popupOpens: { day: today, count: 2 }, detailVisits: { 'tse:2330': 2 } },
+    })
+  }, day)
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  await bubble.getByText('側邊欄').waitFor({ timeout: 5000 })
+  await shoot('hint-side-panel')
+  await bubble.getByRole('button', { name: '知道了' }).click()
+
+  // The third visit to 台積電, which is not on the strip (the runs above left the popup on 帳務).
+  await page.getByRole('button', { name: '自選', exact: true }).first().click()
+  await page
+    .getByRole('row', { name: /台積電/ })
+    .first()
+    .click()
+  await bubble.getByText('釘選').waitFor({ timeout: 10000 })
+  await shoot('hint-pin')
   await page.close()
 }
 

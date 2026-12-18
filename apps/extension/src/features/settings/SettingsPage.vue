@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { useOnboarding } from '@/stores/onboarding'
 import { DEFAULT_SETTINGS, useSettings, type Settings } from '@/stores/settings'
+import Button from '@/ui/button/Button.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 
@@ -28,6 +30,13 @@ const TRENDS: { value: Settings['trend']; label: string }[] = [
   { value: 'red-up', label: '紅漲綠跌' },
   { value: 'green-up', label: '綠漲紅跌' },
 ]
+
+// The tour runs on the home screen: going back is the way there (ADR 0023).
+const onboarding = useOnboarding()
+function replayTour() {
+  onboarding.replayTour()
+  emit('back')
+}
 
 const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground'
 </script>
@@ -56,5 +65,12 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
     </section>
     <ExtendedHoursSection />
     <BackupSection />
+    <section aria-labelledby="settings-tour" class="border-t">
+      <h2 id="settings-tour" :class="heading">新手導覽</h2>
+      <div class="flex items-center justify-between gap-3 px-3 pb-3 text-xs">
+        <p class="text-muted-foreground">再看一次首頁各區塊的介紹，回到首頁就會開始。</p>
+        <Button variant="outline" size="sm" @click="replayTour">重新播放</Button>
+      </div>
+    </section>
   </article>
 </template>

@@ -17,12 +17,12 @@ import { addToGroup, removeFromGroup } from './actions'
 
 /**
  * Body of every "which groups hold this" menu (detail-page star, right-click on market rows, the
- * watchlist row menu's submenu): one checkbox per group, plus 置頂 unless the parent shows it.
+ * watchlist row menu's submenu): one checkbox per group, plus 釘選 unless the parent shows it.
  * Adding to a group also makes it the current group (unless `makeCurrent` is off), so the next
  * quick ＋ goes there too and the watchlist opens on it.
  *
  * The parent menu must be a height-capped flex column (`MEMBERSHIP_MENU`): the group list is then
- * its only scroller and gets all the height left, while the title and 置頂 stay put.
+ * its only scroller and gets all the height left, while the title and 釘選 stay put.
  */
 const props = withDefaults(
   defineProps<{
@@ -30,7 +30,7 @@ const props = withDefaults(
     label: string
     /** Adding to a group makes it current. Off in the watchlist's own row menu. */
     makeCurrent?: boolean
-    /** Show the 置頂 toggle under the groups. Off where the parent menu has its own. */
+    /** Show the 釘選 toggle under the groups. Off where the parent menu has its own. */
     withPinned?: boolean
   }>(),
   { makeCurrent: true, withPinned: true },
@@ -88,7 +88,7 @@ const item =
       <DropdownMenuItemIndicator class="absolute left-2">
         <Check class="size-3.5" />
       </DropdownMenuItemIndicator>
-      置頂
+      釘選
     </DropdownMenuCheckboxItem>
   </template>
 </template>

@@ -15,7 +15,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 | `@tickside/mcp` | `apps/mcp/` | stdio MCP server，見 [mcp.md](mcp.md) |
 
 - 使用端用子路徑 import core，一個檔一個入口，例如 `@tickside/core/services/quotes`、`@tickside/core/domain/market`。
-- **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、置頂、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`。
+- **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、釘選、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`。
 - core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架；也不能用 `import.meta.env` 這類只有特定環境才有的東西。dev 下印請求是由擴充功能透過 `setRequestObserver()` 掛上的。
 - 擴充功能的 build 產物在根目錄的 `.output/`，不在 `apps/extension/` 底下。擴充功能 ID 由 manifest 的 `key` 固定（[ADR 0015](../decisions/0015-trial-distribution.md)），不再隨資料夾路徑改變；`storage.sync` 以 ID 區分，所以不要改動或移除這個 `key`。
 
@@ -163,7 +163,7 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 - 沒有 router，決策見 [ADR 0008](../decisions/0008-state-navigation.md)。`App.vue` 保存兩個狀態：
   - `section`：底部狀態列切換的區塊（自選、類股、排行、帳務），存在本機 `ui.section`。
   - `stack`：疊在區塊上的頁面（個股詳情、類股成分股、群組管理、帳務單檔／交易頁等），只渲染最上層；返回鍵或 Esc pop 一層，切換區塊時清空。
-- 置頂區在每個區塊頂部都顯示；點置頂格開啟該商品的詳情頁。
+- 釘選區在每個區塊頂部都顯示；點釘選格開啟該商品的詳情頁。
 - 區塊與 stack 頁面都是延遲載入的 chunk（`features/market/index.ts`、`features/instrument-detail/index.ts`）。離開的頁面直接卸載，它的 query 不再輪詢；不用 `<KeepAlive>`。
 
 ## 使用者資料

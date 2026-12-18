@@ -201,7 +201,7 @@ function pinRow(drag: { id: InstrumentId; label: string }, before: number) {
     return
   }
   if (!previous.includes(drag.id))
-    toast(`已把${drag.label}置頂`, {
+    toast(`已釘選${drag.label}`, {
       action: { label: '復原', run: () => pinned.replace(previous) },
     })
 }
@@ -262,7 +262,12 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
 
 <template>
   <!-- Hairlines between tiles come from the 1px grid gap. -->
-  <section v-if="tiles.length > 0" class="@container/strip border-b" aria-label="置頂">
+  <section
+    v-if="tiles.length > 0"
+    class="@container/strip border-b"
+    aria-label="釘選區"
+    data-onboarding="tour-pinned"
+  >
     <div
       class="grid gap-px bg-border"
       :class="COLUMNS[tiles.length]"
@@ -352,7 +357,7 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
       @dragleave="leftArea($event) && (insertBefore = null)"
       @drop.prevent="onDrop"
     >
-      拖到這裡置頂
+      拖到這裡釘選
     </div>
   </div>
   <!-- Outside the strip: unpinning the last tile from this menu unmounts the strip, and a menu
