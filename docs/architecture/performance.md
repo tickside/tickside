@@ -78,6 +78,10 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
   - `--profile` 可以指定其他 profile。
   - 種子是否仍能完整匯入，由 `src/app/dev-seed.test.ts` 檢查；改了儲存格式，測試會失敗，提醒要更新種子。
 - **WXT reload 停用擴充功能**（WXT 0.21.5／Chrome 158 實測）：改動 background 會導致擴充功能被停用，至 `chrome://extensions` 重新啟用即可；改動 `wxt.config.ts` 可能讓擴充功能從清單消失，以 CDP `Extensions.loadUnpacked` 重載 `.output/chrome-mv3-dev` 即可保留 ID 與 storage。
+- **背景程式可能跑著舊的快取版本**（Chrome 159 實測 2026-12-21）：dev 瀏覽器重新啟動後（包括 WXT 因 `wxt.config.ts` 改動而重開瀏覽器），manifest 是新的（例如新的 `commands` 已註冊），service worker 卻是 Chrome 先前快取在 profile `Service Worker/ScriptCache/` 的舊腳本。當時跑的是 12-18 版本號改成 1.0.0 時快取的那份，與磁碟上的 build 不同，症狀是快捷鍵收得到、但新的背景處理完全沒反應；頁面（popup、側邊欄）不受影響，因為它們每次都讀磁碟。
+  - 推論：Chrome 只在版本號變更或擴充功能重新載入時才換掉快取的 service worker，所以商店與手動安裝的使用者（每次更新版本號都會變）不受影響；未對照 Chromium 原始碼確認。
+  - 判斷：用 CDP `Debugger.getScriptSource` 取出 `background.js` 的實際內容，與 `.output/chrome-mv3-dev/background.js` 比對。
+  - 解法：在 `chrome://extensions` 按 tickside 的重新載入（或在背景程式執行 `chrome.runtime.reload()`），之後即與磁碟一致。改到 background 或 `wxt.config.ts` 後，在 dev 瀏覽器驗證前先重新載入一次。
 - **CDP 連線**：本機 git-ignored 的 `apps/extension/web-ext.config.ts` 可開 `--remote-debugging-port=9333`（搭配 `--user-data-dir=./.wxt/chrome-data`）供 chrome-devtools MCP 連接。
 
 ## 量測方式
