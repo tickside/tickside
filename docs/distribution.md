@@ -1,15 +1,21 @@
-# 打包、手動安裝與更新
+# 發版、手動安裝與更新
 
-一般使用者直接從 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm) 安裝即可。本檔說明手動打包與載入未封裝擴充功能的步驟。固定 ID 與資料備份決策見 [ADR 0015](decisions/0015-trial-distribution.md)；商店上架文案見 [store-listing.md](store-listing.md)。
+一般使用者直接從 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm) 安裝即可。本檔說明發版流程與載入未封裝擴充功能的步驟。固定 ID 與資料備份決策見 [ADR 0015](decisions/0015-trial-distribution.md)；商店上架文案見 [store-listing.md](store-listing.md)。
 
-## 打包
+## 發版
 
-1. 確認 [apps/extension/package.json](../apps/extension/package.json) 的版本號，並在 [CHANGELOG.md](../CHANGELOG.md) 寫下這一版的變更。
+1. 確認 [apps/extension/package.json](../apps/extension/package.json) 的版本號，並在 [CHANGELOG.md](../CHANGELOG.md) 寫下這一版的變更，標題寫「X.Y.Z（尚未上架）」。
    - 寫給使用者看：只寫使用者會注意到的改變，依「新增／改進／修正」分段，用畫面上的說法，不寫內部名稱與檔案。
    - 版本號依 semver：只修正問題加 patch，有新功能加 minor；使用者資料要改結構（ADR 0021 第 6 條）不必加 major，因為舊資料會自動轉換。
-   - 上架當天把標題的「尚未上架」換成日期。
-2. 執行 `pnpm verify` 確認全套件通過。
-3. 執行 `pnpm zip`，產出 `.output/tickside-<版本>-chrome.zip`。
+2. 執行 `pnpm verify` 與 `pnpm test:live` 確認全部通過。
+   - 對照上一個 tag 的 manifest：新增權限會讓已安裝的人在更新後被停用，直到同意新權限，也要在商店的權限說明補上用途（[store-listing.md](store-listing.md)）。
+3. 執行 `pnpm zip`，產出 `.output/tickside-<版本>-chrome.zip`（帶 manifest `key`，給手動安裝用，與商店版同 ID）。
+4. 另做一份**不帶 `key`** 的 `.output/tickside-<版本>-chrome-store.zip` 上傳商店：解壓 zip，刪掉 `manifest.json` 的 `key`，重新壓縮（`zip -qr -X -D`，檔案清單要與步驟 3 相同）。商店是否接受帶 `key` 的更新包未驗證；不帶 `key` 的包已在 1.0.0 上架時驗證可用，商店仍沿用原本的 ID。
+5. 使用者在 Chrome Web Store 開發人員後台上傳商店 zip、送審。
+6. 審核通過、上架後：
+   - CHANGELOG 標題的「尚未上架」換成日期，更新 [roadmap.md](roadmap.md) 的目前版本；提交 `chore(release): publish vX.Y.Z`。
+   - 建 annotated tag `vX.Y.Z`（訊息 `tickside vX.Y.Z`），push `main` 與 tag。
+   - 建 GitHub Release `vX.Y.Z`：內文取 CHANGELOG 這一版，附上安裝方式（商店連結與手動安裝的 zip），上傳步驟 3 的 zip。
 
 ## 首次安裝（手動載入）
 

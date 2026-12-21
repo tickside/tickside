@@ -42,7 +42,7 @@
 ## 上架狀態與步驟
 
 - **已於 2026-12-18 上架 Chrome Web Store**：<https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm>（Extension ID：`bidlfgkkedlnjidghfloomndglogdgbm`）。
-- **公鑰與後續更新**：首次上傳移除 `wxt.config.ts` 的 `key`，上架後已把商店 `Package` 分頁的公鑰換回 `wxt.config.ts`，讓本機開發版與手動包和商店版同一個 ID。之後更新是否可以直接帶著 `key` 上傳，於第一次更新時確認（若商店拒絕，上傳用 zip 再暫時拿掉 `key`）。
+- **公鑰與後續更新**：首次上傳移除 `wxt.config.ts` 的 `key`，上架後已把商店 `Package` 分頁的公鑰換回 `wxt.config.ts`，讓本機開發版與手動包和商店版同一個 ID。更新時上傳不帶 `key` 的商店 zip，步驟見 [distribution.md](distribution.md)「發版」。
 - **試用者的資料要手動搬**：同步資料依擴充功能 ID 分開存，早期試用版（`jklldbnjjfhjepicopcghnpogejpdikc`）的資料不會出現在商店版（`bidlfgkkedlnjidghfloomndglogdgbm`）：先在試用版匯出備份，裝好商店版後匯入，再移除試用版。
 
 ## 權限用途說明（供商店審核表單填寫）
