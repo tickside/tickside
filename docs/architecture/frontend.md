@@ -57,7 +57,7 @@
 
 ## 樣式與格式化
 
-- Tailwind CSS 4，入口 `src/styles/main.css`；只用語意 token，不用調色盤原色。`.dark`、`data-trend="green-up"` 與 `data-mode="work"`（低調模式，見 DESIGN.md）僅設在 `<html>` 上；圖表透過 `ui/chart/colors.ts` 的 `onThemeChange` 跟著這三者重新上色。
+- Tailwind CSS 4，入口 `src/styles/main.css`；只用語意 token，不用調色盤原色。`.dark`、`data-trend="green-up"`、`data-mode="work"` 與 `data-dim`（低調模式與其淡化，見 DESIGN.md）僅設在 `<html>` 上；圖表透過 `ui/chart/colors.ts` 的 `onThemeChange` 跟著它們重新上色。
 - 格式化集中在 `src/ui/format.ts`：`formatPriceOf`／`formatChangeOf` 依商品跳動單位（`domain/tick.ts`）決定小數位、`formatSigned` 使用 U+2212 減號、`formatPercent`、`trendClass`；無值一律顯示 `—`。
 
 ## 介面尺寸與容器查詢

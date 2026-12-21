@@ -24,10 +24,18 @@ export interface Settings {
   /** Pinned strip (ids validated by domain/pinned); `null` = the default four. */
   pinned: string[] | null
   /**
-   * Low-profile mode for the office: price moves lose their red and green, money amounts in
-   * 帳務 are masked, and the toolbar badge goes blank. Overrides `trend` while on.
+   * Low-profile mode for the office: price moves lose their red and green (always, overriding
+   * `trend`), plus what the `work*` options below choose. The options apply only while it is on.
    */
   workMode: boolean
+  /** Work mode hides the watchlist's intraday sparklines (recognisable from across a room). */
+  workHideTrend: boolean
+  /** Work mode dims text: readable at arm's length, a blur from a few metres. */
+  workDim: boolean
+  /** Work mode masks 帳務's amounts and share counts until revealed for the session. */
+  workMaskAmounts: boolean
+  /** Work mode leaves the toolbar badge blank. */
+  workHideBadge: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +48,10 @@ export const DEFAULT_SETTINGS: Settings = {
   chartMainWeight: null,
   pinned: null,
   workMode: false,
+  workHideTrend: true,
+  workDim: false,
+  workMaskAmounts: true,
+  workHideBadge: true,
 }
 
 export interface ChartPaneSetting {
@@ -67,6 +79,10 @@ const settingsSchema = z.object({
   chartMainWeight: z.optional(z.nullable(z.number().check(z.positive()))),
   pinned: z.optional(z.nullable(z.array(z.string()))),
   workMode: z.optional(z.boolean()),
+  workHideTrend: z.optional(z.boolean()),
+  workDim: z.optional(z.boolean()),
+  workMaskAmounts: z.optional(z.boolean()),
+  workHideBadge: z.optional(z.boolean()),
 })
 
 export async function loadSettings(): Promise<Settings> {

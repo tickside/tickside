@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Badge } from '@/platform/background-apis'
+import { DEFAULT_SETTINGS } from '@/platform/user-data/settings-storage'
 
-import { createBadgeDisplay, createWorkModeToggle } from './work-mode'
+import { badgeBlank, createBadgeDisplay, createWorkModeToggle } from './work-mode'
 
 const BADGE: Badge = { text: '+2.7', color: '#d01d21', title: 'tickside\n加權 23,100 +2.67%' }
 
@@ -10,7 +11,7 @@ function harness(workMode: boolean, last: Badge | null = BADGE) {
   const state = { workMode, last }
   const shown: Badge[] = []
   const display = createBadgeDisplay({
-    loadWorkMode: async () => state.workMode,
+    loadBlank: async () => state.workMode,
     loadLastBadge: async () => state.last,
     setBadge: async (badge) => void shown.push(badge),
   })
@@ -53,7 +54,7 @@ describe('badge display', () => {
     const { promise: gate, resolve: release } = Promise.withResolvers<void>()
     const shown: Badge[] = []
     const display = createBadgeDisplay({
-      loadWorkMode: async () => {
+      loadBlank: async () => {
         reads += 1
         return workMode
       },
@@ -87,5 +88,13 @@ describe('work mode toggle', () => {
     await Promise.all([toggle(), toggle()])
     expect(save.mock.calls.map(([value]) => value)).toEqual([true, false])
     expect(stored).toBe(false)
+  })
+})
+
+describe('badgeBlank', () => {
+  it('blanks the badge only in work mode with its badge option', () => {
+    expect(badgeBlank({ ...DEFAULT_SETTINGS, workMode: true })).toBe(true)
+    expect(badgeBlank({ ...DEFAULT_SETTINGS, workMode: true, workHideBadge: false })).toBe(false)
+    expect(badgeBlank({ ...DEFAULT_SETTINGS, workMode: false, workHideBadge: true })).toBe(false)
   })
 })

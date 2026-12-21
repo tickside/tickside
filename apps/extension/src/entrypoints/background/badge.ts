@@ -50,9 +50,10 @@ export function buildBadge(
 }
 
 /**
- * What the toolbar shows: in work mode (settings.workMode) no number, no colour and no quotes in
- * the tooltip. The real badge is still kept in the background state, to come back when it ends.
+ * What the toolbar shows: `blank` (work mode with its badge option) shows no number, no colour
+ * and no quotes in the tooltip. The real badge is still kept in the background state, to come
+ * back when it ends.
  */
-export function displayedBadge(badge: Badge, workMode: boolean): Badge {
-  return workMode ? { text: '', color: GREY, title: 'tickside' } : badge
+export function displayedBadge(badge: Badge, blank: boolean): Badge {
+  return blank ? { text: '', color: GREY, title: 'tickside' } : badge
 }

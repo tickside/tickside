@@ -79,7 +79,14 @@ vi.mock('@/platform/permissions', () => ({
   requestHostAccess,
   onPermissionsChanged: () => () => {},
 }))
-vi.mock('@/queries/candles', () => ({ useIntradayCandles: () => ({ data: ref(undefined) }) }))
+/** Whether the panel last asked for intraday candles (the sparklines' data). */
+const intraday = vi.hoisted(() => ({ enabled: (): boolean => false }))
+vi.mock('@/queries/candles', () => ({
+  useIntradayCandles: (_ids: unknown, enabled: () => boolean) => {
+    intraday.enabled = enabled
+    return { data: ref(undefined) }
+  },
+}))
 vi.mock('@/queries/technical', () => ({ useDailyReferences: () => ({ data: ref(undefined) }) }))
 vi.mock('@/queries/calendars', () => ({
   useMarketCalendars: () =>
@@ -306,6 +313,36 @@ describe('WatchlistPanel: moving rows from the keyboard', () => {
     await flushPromises()
     await press('tse:2330', 'ArrowDown', { altKey: true })
     expect(items()).toEqual(ORDER)
+    wrapper.unmount()
+  })
+})
+
+const headers = (wrapper: Awaited<ReturnType<typeof setUp>>) =>
+  wrapper.findAll('[role="columnheader"]').map((header) => header.text())
+
+describe('WatchlistPanel in work mode', () => {
+  beforeEach(() => fakeBrowser.reset())
+
+  it('leaves out the sparklines, and stops fetching their data', async () => {
+    const wrapper = await setUp('trend')
+    expect(headers(wrapper).join()).toContain('走勢')
+    expect(intraday.enabled()).toBe(true)
+
+    useSettings().set('workMode', true)
+    await flushPromises()
+    expect(headers(wrapper).join()).not.toContain('走勢')
+    expect(intraday.enabled()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps them when the user chose to', async () => {
+    const wrapper = await setUp('trend')
+    const settings = useSettings()
+    settings.set('workHideTrend', false)
+    settings.set('workMode', true)
+    await flushPromises()
+    expect(headers(wrapper).join()).toContain('走勢')
+    expect(intraday.enabled()).toBe(true)
     wrapper.unmount()
   })
 })

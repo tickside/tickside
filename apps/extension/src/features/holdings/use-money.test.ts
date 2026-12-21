@@ -121,6 +121,16 @@ describe('useMoney', () => {
     expect(money.shareCount(1_500)).toBe(MONEY_MASK)
   })
 
+  it('follows the normal choice in work mode when its mask option is off', async () => {
+    await fakeBrowser.storage.sync.set({
+      settings: { v: 1, workMode: true, workMaskAmounts: false },
+    })
+    const { money, MONEY_MASK } = await open()
+    expect(money.formatMoney(1_234_567)).toBe('1,234,567')
+    money.toggleMasked()
+    expect(money.formatMoney(1_234_567)).toBe(MONEY_MASK)
+  })
+
   it('follows work mode switched elsewhere (the shortcut, the other surface)', async () => {
     const { money } = await open()
     await fakeBrowser.storage.sync.set({ settings: { v: 1, workMode: true } })

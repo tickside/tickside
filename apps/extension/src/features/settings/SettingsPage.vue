@@ -20,7 +20,7 @@ const emit = defineEmits<{ back: [] }>()
 const store = useSettings()
 const theme = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).theme)
 const trend = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).trend)
-const workMode = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).workMode)
+const current = computed(() => store.settings.value ?? DEFAULT_SETTINGS)
 
 const THEMES: { value: Settings['theme']; label: string }[] = [
   { value: 'system', label: '跟隨系統' },
@@ -34,6 +34,25 @@ const TRENDS: { value: Settings['trend']; label: string }[] = [
 const WORK_MODES: { value: 'off' | 'on'; label: string }[] = [
   { value: 'off', label: '關' },
   { value: 'on', label: '開' },
+]
+type WorkOption = 'workHideTrend' | 'workDim' | 'workMaskAmounts' | 'workHideBadge'
+const WORK_OPTIONS: { key: WorkOption; label: string; hint: string }[] = [
+  {
+    key: 'workHideTrend',
+    label: '隱藏自選的走勢圖',
+    hint: '走勢的折線從遠處最容易認出來；詳情頁的圖表照常顯示',
+  },
+  {
+    key: 'workDim',
+    label: '文字淡化',
+    hint: '近看讀得出來，隔幾步就糊成一片；自己看也會比較淡',
+  },
+  {
+    key: 'workMaskAmounts',
+    label: '遮住帳務金額與股數',
+    hint: '按眼睛可以暫時顯示，到這次關閉為止',
+  },
+  { key: 'workHideBadge', label: '工具列圖示不顯示數字', hint: '加權指數的漲跌幅' },
 ]
 
 // The tour runs on the home screen: going back is the way there (ADR 0023).
@@ -66,17 +85,38 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
           labelledby="settings-trend"
           @update:model-value="store.set('trend', $event)"
         />
-        <span id="settings-work-mode">低調模式</span>
-        <SegmentedControl
-          :model-value="workMode ? 'on' : 'off'"
-          :options="WORK_MODES"
-          labelledby="settings-work-mode"
-          @update:model-value="store.set('workMode', $event === 'on')"
-        />
-        <p class="col-start-2 text-2xs text-muted-foreground">
-          上班時用：漲跌不分紅綠、帳務金額遮住、工具列不顯示數字。快捷鍵預設
-          Alt+Shift+L，也可以從右下角「⋯」切換。
+      </div>
+    </section>
+    <section aria-labelledby="settings-work" class="border-t">
+      <h2 id="settings-work" :class="heading">低調模式</h2>
+      <div class="px-3 pb-3 text-xs">
+        <div class="grid grid-cols-[auto_1fr] items-center gap-x-3">
+          <span id="settings-work-mode">上班時用</span>
+          <SegmentedControl
+            :model-value="current.workMode ? 'on' : 'off'"
+            :options="WORK_MODES"
+            labelledby="settings-work-mode"
+            @update:model-value="store.set('workMode', $event === 'on')"
+          />
+        </div>
+        <p class="mt-1.5 text-2xs text-muted-foreground">
+          漲跌一律不分紅綠，另外依下面的勾選。快捷鍵預設 Alt+Shift+L（可在
+          chrome://extensions/shortcuts 更改），也可以從右下角「⋯」切換。
         </p>
+        <fieldset class="mt-2 space-y-1" aria-label="低調模式的細項">
+          <label v-for="option in WORK_OPTIONS" :key="option.key" class="flex items-start gap-2">
+            <input
+              type="checkbox"
+              :checked="current[option.key]"
+              class="mt-0.5 size-3.5 shrink-0 accent-primary scheme-light dark:scheme-dark"
+              @change="store.set(option.key, ($event.target as HTMLInputElement).checked)"
+            />
+            <span
+              >{{ option.label
+              }}<span class="block text-2xs text-muted-foreground">{{ option.hint }}</span></span
+            >
+          </label>
+        </fieldset>
       </div>
     </section>
     <ExtendedHoursSection />

@@ -52,6 +52,7 @@
 | [0021](decisions/0021-user-data-compatibility.md) | 公開版的資料承諾：使用者資料不會因更新而不見 | accepted（owner）＋ provisional |
 | [0022](decisions/0022-partial-source-failure.md) | 來源格式異常：一列讀不懂，不拖垮整份 | accepted（owner）＋ provisional |
 | [0023](decisions/0023-onboarding-hints.md) | 功能引導：首次導覽加上「需要時才出現」的提示 | accepted（owner）＋ provisional |
+| [0024](decisions/0024-entry-surface.md) | 工具列圖示開啟上次使用的介面 | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

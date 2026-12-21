@@ -28,6 +28,10 @@ describe('settings store', () => {
       chartMainWeight: null,
       pinned: null,
       workMode: false,
+      workHideTrend: true,
+      workDim: false,
+      workMaskAmounts: true,
+      workHideBadge: true,
     })
   })
 
@@ -54,6 +58,10 @@ describe('settings store', () => {
       chartMainWeight: null,
       pinned: null,
       workMode: false,
+      workHideTrend: true,
+      workDim: false,
+      workMaskAmounts: true,
+      workHideBadge: true,
     })
   })
 })

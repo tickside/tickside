@@ -174,6 +174,33 @@
   --flat: oklch(0.68 0.008 260);
 }
 
+/*
+ * Work mode, dimmed (settings.workDim): text sits close to the background, so it reads at arm's
+ * length and runs together from a few metres. Below the 4.5:1 floor on purpose, and only when the
+ * user asks for it.
+ */
+:root[data-mode='work'][data-dim] {
+  --foreground: oklch(0.6 0.008 260);
+  --muted-foreground: oklch(0.7 0.008 260);
+  --subtle-foreground: oklch(0.74 0.006 260);
+  --up: oklch(0.58 0.008 260);
+  --down: oklch(0.72 0.008 260);
+  --flat: oklch(0.72 0.008 260);
+  --border: oklch(0.955 0.002 260);
+  --chart-grid: oklch(0.97 0.002 260);
+}
+
+:root.dark[data-mode='work'][data-dim] {
+  --foreground: oklch(0.52 0.006 260);
+  --muted-foreground: oklch(0.42 0.006 260);
+  --subtle-foreground: oklch(0.4 0.006 260);
+  --up: oklch(0.54 0.006 260);
+  --down: oklch(0.4 0.006 260);
+  --flat: oklch(0.4 0.006 260);
+  --border: oklch(0.22 0.004 260);
+  --chart-grid: oklch(0.2 0.004 260);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);

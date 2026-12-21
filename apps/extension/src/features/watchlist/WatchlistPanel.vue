@@ -46,7 +46,17 @@ const customIds = computed(() => settings.settings.value?.watchlistColumns ?? nu
 const view = computed(() =>
   resolveView(settings.settings.value?.watchlistView ?? null, customIds.value),
 )
-const columns = computed(() => viewColumns(view.value, customIds.value))
+// Work mode can leave out the sparklines (settings.workHideTrend): their intraday data is then
+// not fetched either, as `columnsNeed` reads these columns.
+const hideTrend = computed(() => {
+  const current = settings.settings.value
+  return Boolean(current?.workMode && current.workHideTrend)
+})
+const columns = computed(() =>
+  viewColumns(view.value, customIds.value).filter(
+    (column) => !(hideTrend.value && column.id === 'sparkline'),
+  ),
+)
 
 // Only the data the visible columns need is fetched. US rows show their extended-hours trade.
 const quotes = useQuotes(items, { extended: true })

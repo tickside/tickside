@@ -44,9 +44,14 @@ export default defineConfig({
       'https://www.cmoney.tw/*',
     ],
     action: { default_title: 'tickside' },
-    // Work mode from anywhere in the browser (entrypoints/background); users can rebind it at
+    // Shortcuts work from anywhere in the browser; users can rebind them at
     // chrome://extensions/shortcuts.
     commands: {
+      // The toolbar icon: the popup, or the side panel opened and closed, whichever the user
+      // last switched to (src/platform/entry-surface.ts).
+      _execute_action: {
+        suggested_key: { default: 'Alt+Shift+K' },
+      },
       // Name kept in step with WORK_MODE_COMMAND (src/platform/background-apis.ts).
       'toggle-work-mode': {
         suggested_key: { default: 'Alt+Shift+L' },

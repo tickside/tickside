@@ -1,9 +1,10 @@
 import type { Badge } from '@/platform/background-apis'
+import type { Settings } from '@/platform/user-data/settings-storage'
 
 import { displayedBadge } from './badge'
 
 /** Runs jobs one after another; a failed job does not stop the ones queued after it. */
-function serial() {
+export function serial() {
   let tail: Promise<unknown> = Promise.resolve()
   return <T>(job: () => Promise<T>): Promise<T> => {
     const run = tail.then(job)
@@ -12,8 +13,13 @@ function serial() {
   }
 }
 
+/** Whether the badge is to be blank: work mode, with its badge option. */
+export const badgeBlank = ({ workMode, workHideBadge }: Settings): boolean =>
+  workMode && workHideBadge
+
 export interface BadgeDisplayDeps {
-  loadWorkMode: () => Promise<boolean>
+  /** Whether the badge is to be blank now (work mode, with its badge option). */
+  loadBlank: () => Promise<boolean>
   /** The last badge a tick built (background state), shown again when work mode changes. */
   loadLastBadge: () => Promise<Badge | null>
   setBadge: (badge: Badge) => Promise<void>
@@ -21,12 +27,11 @@ export interface BadgeDisplayDeps {
 
 /**
  * Every write to the toolbar badge, in one queue, each reading work mode just before it writes:
- * a tick's badge built while work mode was off cannot land after the switch that blanked it.
+ * a tick's badge built while the badge was shown cannot land after the switch that blanked it.
  */
 export function createBadgeDisplay(deps: BadgeDisplayDeps) {
   const queue = serial()
-  const write = async (badge: Badge) =>
-    deps.setBadge(displayedBadge(badge, await deps.loadWorkMode()))
+  const write = async (badge: Badge) => deps.setBadge(displayedBadge(badge, await deps.loadBlank()))
   return {
     /** A tick's new badge. */
     show: (badge: Badge) => queue(() => write(badge)),

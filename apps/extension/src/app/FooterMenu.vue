@@ -13,11 +13,20 @@ import {
 import { computed } from 'vue'
 
 import { DEFAULT_SETTINGS, useSettings } from '@/stores/settings'
+import { toast } from '@/ui/toast/toast'
 
 const emit = defineEmits<{ groups: []; settings: []; about: [] }>()
 
 const settings = useSettings()
 const workMode = computed(() => (settings.settings.value ?? DEFAULT_SETTINGS).workMode)
+
+/** Turned on from here, it says what changed and where its options are (the settings page). */
+function setWorkMode(on: boolean) {
+  settings.set('workMode', on)
+  toast(on ? '已開啟低調模式' : '已關閉低調模式', {
+    action: on ? { label: '細項設定', run: () => emit('settings') } : undefined,
+  })
+}
 
 const item =
   'flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised'
@@ -53,8 +62,8 @@ const item =
         <DropdownMenuCheckboxItem
           :model-value="workMode"
           :class="item"
-          title="拿掉漲跌的紅綠、遮住帳務金額與工具列數字（快捷鍵預設 Alt+Shift+L）"
-          @update:model-value="settings.set('workMode', $event === true)"
+          title="漲跌不分紅綠，細項在設定裡調整（快捷鍵預設 Alt+Shift+L）"
+          @update:model-value="setWorkMode($event === true)"
         >
           <span class="grid size-3.5 place-items-center">
             <DropdownMenuItemIndicator><Check class="size-3.5" /></DropdownMenuItemIndicator>

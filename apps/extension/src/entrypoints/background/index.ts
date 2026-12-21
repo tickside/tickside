@@ -18,6 +18,11 @@ import {
   WORK_MODE_COMMAND,
 } from '@/platform/background-apis'
 import { logRequestsInDev } from '@/platform/dev-request-log'
+import {
+  applyEntrySurface,
+  loadEntrySurface,
+  onEntrySurfaceChanged,
+} from '@/platform/entry-surface'
 import { hasHostAccess, NASDAQ_ORIGINS } from '@/platform/permissions'
 import {
   clearAlertHistory,
@@ -38,7 +43,7 @@ import { peekWatchlist } from '@/platform/user-data/watchlist-storage'
 
 import type { FetchDividends } from './history'
 import { runTick, targetOfNotification } from './tick'
-import { createBadgeDisplay, createWorkModeToggle } from './work-mode'
+import { badgeBlank, createBadgeDisplay, createWorkModeToggle, serial } from './work-mode'
 
 const TICK = 'tick'
 /** Chrome's minimum alarm period (ADR 0009). */
@@ -47,10 +52,23 @@ const TICK_MINUTES = 0.5
 let running: Promise<void> | null = null
 
 const badge = createBadgeDisplay({
-  loadWorkMode: async () => (await loadSettings()).workMode,
+  loadBlank: async () => badgeBlank(await loadSettings()),
   loadLastBadge: async () => (await loadBackgroundState()).badge,
   setBadge,
 })
+
+/**
+ * Points the toolbar icon at the stored surface, one application at a time: a start-up read that
+ * raced a page's switch is followed by the switch's own, so the last stored choice is the one set.
+ */
+const entryQueue = serial()
+const applyStoredEntry = () =>
+  entryQueue(async () => {
+    const surface = await loadEntrySurface()
+    if (surface) await applyEntrySurface(surface)
+  }).catch((error: unknown) =>
+    console.error('[tickside] could not point the toolbar icon at its surface', error),
+  )
 
 const toggleWorkMode = createWorkModeToggle(
   async () => (await loadSettings()).workMode,
@@ -108,6 +126,9 @@ export default defineBackground(() => {
   logRequestsInDev()
   void ensureAlarm(TICK, TICK_MINUTES)
   onStartOrInstall(() => void ensureAlarm(TICK, TICK_MINUTES))
+  // The toolbar icon opens the surface last switched to (platform/entry-surface.ts).
+  void applyStoredEntry()
+  onEntrySurfaceChanged(() => void applyStoredEntry())
   // The badge text is lost when the browser restarts; show the last one until the next tick.
   void badge.showLast()
   // Work mode hides or restores it at once rather than at the next tick.

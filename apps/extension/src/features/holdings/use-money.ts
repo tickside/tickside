@@ -13,24 +13,27 @@ export const MONEY_MASK = '••••'
  * opening the popup anew.
  */
 const revealedAtWork = ref(false)
-let workMode: ComputedRef<boolean> | undefined
+let masking: ComputedRef<boolean> | undefined
 
 /**
  * Work mode, followed once for the page rather than per component: the reset must run when work
  * mode comes back on while no 帳務 screen is mounted (a component's watcher stops with it).
  */
 function followWorkMode(): ComputedRef<boolean> {
-  if (workMode) return workMode
+  if (masking) return masking
   const settings = useSettings()
   const followed = effectScope(true).run(() => {
-    const on = computed(() => (settings.settings.value ?? DEFAULT_SETTINGS).workMode)
+    const on = computed(() => {
+      const { workMode, workMaskAmounts } = settings.settings.value ?? DEFAULT_SETTINGS
+      return workMode && workMaskAmounts
+    })
     watch(on, (value) => {
       if (value) revealedAtWork.value = false
     })
     return on
   })
   if (!followed) throw new Error('effect scope did not run')
-  workMode = followed
+  masking = followed
   return followed
 }
 
@@ -39,8 +42,8 @@ function followWorkMode(): ComputedRef<boolean> {
  * price, a count gives the amount away). Masked when the user hides the amounts (the eye button):
  *
  * - outside work mode, by choice, remembered on this device (`amountsHidden`, UI state);
- * - in work mode (settings.workMode), always at first, whatever that choice; the eye shows them
- *   for the session.
+ * - in work mode (settings.workMode, with workMaskAmounts), always at first, whatever that
+ *   choice; the eye shows them for the session.
  *
  * Ratios and prices are never masked: they say how a position does, not how much it holds. The
  * formatters read the mask when called, so templates and computeds that call them follow it.
