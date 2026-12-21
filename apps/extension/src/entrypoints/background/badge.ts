@@ -48,3 +48,11 @@ export function buildBadge(
     title: ['tickside', ...lines].join('\n'),
   }
 }
+
+/**
+ * What the toolbar shows: in work mode (settings.workMode) no number, no colour and no quotes in
+ * the tooltip. The real badge is still kept in the background state, to come back when it ends.
+ */
+export function displayedBadge(badge: Badge, workMode: boolean): Badge {
+  return workMode ? { text: '', color: GREY, title: 'tickside' } : badge
+}

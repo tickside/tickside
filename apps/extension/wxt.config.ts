@@ -44,6 +44,15 @@ export default defineConfig({
       'https://www.cmoney.tw/*',
     ],
     action: { default_title: 'tickside' },
+    // Work mode from anywhere in the browser (entrypoints/background); users can rebind it at
+    // chrome://extensions/shortcuts.
+    commands: {
+      // Name kept in step with WORK_MODE_COMMAND (src/platform/background-apis.ts).
+      'toggle-work-mode': {
+        suggested_key: { default: 'Alt+Shift+L' },
+        description: '切換低調模式',
+      },
+    },
   },
   // `pnpm dev` browser: a persistent profile so extension storage (watchlists, settings) survives
   // restarts. Lives under .wxt/ (git-ignored); delete the folder for a clean profile.

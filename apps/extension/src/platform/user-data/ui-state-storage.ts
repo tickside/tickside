@@ -63,6 +63,8 @@ export interface UiState {
   nasdaqPromptDismissed: boolean
   /** 帳務's page (`positions` or `realized`); validated by the feature. */
   holdingsPage: string | null
+  /** 帳務's money amounts are masked on this device (the eye button); work mode masks anyway. */
+  amountsHidden: boolean
   /** 已實現's period, as `features/holdings/realized-period.ts` writes it; `null` is this year. */
   realizedPeriod: string | null
   /** View-only ordering of 帳務〔庫存〕; `null` is by market value. Column validated by the feature. */
@@ -92,6 +94,7 @@ export const DEFAULT_UI_STATE: UiState = {
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
   holdingsPage: null,
+  amountsHidden: false,
   realizedPeriod: null,
   positionsSort: null,
   realizedSort: null,
@@ -128,6 +131,7 @@ const uiSchema = z.object({
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
   holdingsPage: text,
+  amountsHidden: z.optional(z.boolean()),
   realizedPeriod: text,
   positionsSort: sortSchema,
   realizedSort: sortSchema,
@@ -156,6 +160,7 @@ export async function loadUiState(): Promise<UiState> {
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
     holdingsPage: stored.holdingsPage ?? null,
+    amountsHidden: stored.amountsHidden ?? false,
     realizedPeriod: stored.realizedPeriod ?? null,
     positionsSort: stored.positionsSort ?? null,
     realizedSort: stored.realizedSort ?? null,

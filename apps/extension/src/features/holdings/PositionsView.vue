@@ -18,17 +18,15 @@ import Skeleton from '@/ui/loading/Skeleton.vue'
 
 import {
   dayLabel,
-  formatMoney,
-  formatSignedMoney,
   inDayTotal,
   openRows,
   payoutsNeeded,
   portfolioTotals,
   positionRow,
-  sharesText,
   shortDate,
   type PositionRow,
 } from './holdings-view'
+import { useMoney } from './use-money'
 import { CODE_COLUMN, holdingsSortOf, sortRows, type HoldingsSort } from './holdings-sort'
 import SortHeader from './SortHeader.vue'
 /**
@@ -39,6 +37,8 @@ import SortHeader from './SortHeader.vue'
  * here is the one the holding alerts judge, stock dividends and all.
  */
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
+// Amounts masked in work mode (use-money.ts); same names as holdings-view's formatters.
+const { formatMoney, formatSignedMoney, sharesText, shareCount } = useMoney()
 
 const store = useHoldings()
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -142,7 +142,7 @@ function rowTitle(row: PositionRow, name: string): string {
   const parts = [`${name} ${row.code}`, sharesText(row.ledger.shares)]
   if (row.state === 'mismatch' && row.ledger.oversold) {
     const { date, selling, held } = row.ledger.oversold
-    return `${parts.join(' · ')}\n交易紀錄對不上：${shortDate(date, today.value)} 賣出 ${selling.toLocaleString('en-US')} 股，但當時只持有 ${held.toLocaleString('en-US')} 股`
+    return `${parts.join(' · ')}\n交易紀錄對不上：${shortDate(date, today.value)} 賣出 ${shareCount(selling)} 股，但當時只持有 ${shareCount(held)} 股`
   }
   if (row.state === 'unavailable') return `${parts.join(' · ')}\n除權息資料沒取到，暫時無法計算`
   if (row.ledger.averageCost !== null) parts.push(`均價 ${formatPrice(row.ledger.averageCost)}`)

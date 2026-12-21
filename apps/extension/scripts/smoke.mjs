@@ -3,6 +3,7 @@
 //
 //   pnpm smoke              # popup + sidepanel at their native sizes
 //   pnpm smoke --dark       # same, with prefers-color-scheme: dark
+//   pnpm smoke --work       # same, in work mode (低調模式, settings.workMode); combines with --dark
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -13,6 +14,9 @@ const OUTPUT = resolve(import.meta.dirname, '../../../.output')
 const EXTENSION = join(OUTPUT, 'chrome-mv3')
 const OUT = join(OUTPUT, 'smoke')
 const dark = process.argv.includes('--dark')
+const work = process.argv.includes('--work')
+/** File name suffix of a run's screenshots. */
+const SUFFIX = `${dark ? '-dark' : ''}${work ? '-work' : ''}`
 // Popup is fixed at 400 × 560; the side panel is as wide as the user drags it.
 const PAGES = [
   { name: 'popup', viewport: { width: 400, height: 560 } },
@@ -66,6 +70,7 @@ const ALL_HINTS = ['side-panel', 'pin', 'zone-expand']
 // The pages below are checked as they are: the first-run tour and the hints (ADR 0023) are over,
 // and get their own run at the end.
 await seedSync({ onboarding: { v: 1, tourDone: true, hintsSeen: ALL_HINTS } })
+if (work) await seedSync({ settings: { v: 1, workMode: true } })
 
 /**
  * Only `main` and the detail zones scroll. A taller document means something escaped its scroll
@@ -123,7 +128,7 @@ for (const { name, label = name, viewport } of PAGES) {
   )
   for (const text of clipped) errors.push(`clipped price in the pinned strip: ${text}`)
   errors.push(...(await documentOverflow(page)), ...(await escapeProbe(page)))
-  const file = join(OUT, `${label}${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `${label}${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: label, loadMs, screenshot: file, errors })
   await page.close()
@@ -155,7 +160,7 @@ for (const { name, label = name, viewport } of PAGES) {
     return out
   })
   errors.push(...problems, ...(await documentOverflow(page)))
-  const file = join(OUT, `detail${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `detail${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: 'detail', loadMs: 0, screenshot: file, errors })
   await page.close()
@@ -199,7 +204,7 @@ for (const { name, label = name, viewport } of PAGES) {
     return out
   })
   errors.push(...problems)
-  const file = join(OUT, `sector-scrolled${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `sector-scrolled${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: 'sector-scrolled', loadMs: 0, screenshot: file, errors })
   await page.close()
@@ -253,7 +258,7 @@ for (const { name, label = name, viewport } of PAGES) {
     return [...new Set(out)]
   })
   errors.push(...problems)
-  const file = join(OUT, `watchlist-all-columns${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `watchlist-all-columns${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: 'watchlist-all-columns', loadMs: 0, screenshot: file, errors })
   // Back to the view the later steps expect.
@@ -295,7 +300,7 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.keyboard.press('Tab')
   const left = await page.evaluate(() => document.activeElement?.getAttribute('role') !== 'radio')
   if (!left) errors.push('Tab stayed inside the 頻率 choice')
-  const file = join(OUT, `alert-editor${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `alert-editor${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: 'alert-editor', loadMs: 0, screenshot: file, errors })
   await page.close()
@@ -336,7 +341,7 @@ for (const [width, height, label] of [
     return out
   })
   errors.push(...problems)
-  const file = join(OUT, `${label}${dark ? '-dark' : ''}-${RUN}.png`)
+  const file = join(OUT, `${label}${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
   report.push({ page: label, loadMs: 0, screenshot: file, errors })
   await page.close()
@@ -455,7 +460,7 @@ for (const [width, height, label] of [
         .map((el) => el.textContent?.trim()),
     )
     for (const text of clipped) errors.push(`clipped figure on ${name}: ${text}`)
-    const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+    const file = join(OUT, `${name}${SUFFIX}-${RUN}.png`)
     await page.screenshot({ path: file })
     report.push({ page: name, loadMs: 0, screenshot: file, errors: [...errors] })
     errors.length = 0
@@ -585,7 +590,7 @@ for (const [width, height, label] of [
     // Rows fade their hover (transition-colors): past it, or the shot catches it half gone.
     await page.waitForTimeout(200)
     errors.push(...(await documentOverflow(page)))
-    const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+    const file = join(OUT, `${name}${SUFFIX}-${RUN}.png`)
     await page.screenshot({ path: file })
     report.push({ page: name, loadMs: 0, screenshot: file, errors: [...errors] })
     errors.length = 0
@@ -647,7 +652,7 @@ for (const [width, height, label] of [
       return box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight
     })
     if (outside) errors.push(`${name}: the bubble leaves the window`)
-    const file = join(OUT, `${name}${dark ? '-dark' : ''}-${RUN}.png`)
+    const file = join(OUT, `${name}${SUFFIX}-${RUN}.png`)
     await page.screenshot({ path: file })
     report.push({ page: name, loadMs: 0, screenshot: file, errors: errors.slice(reported) })
     reported = errors.length

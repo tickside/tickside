@@ -11,9 +11,11 @@ import {
   notify,
   onAlarm,
   onNotificationClicked,
+  onCommand,
   onStartOrInstall,
   openSidePanel,
   setBadge,
+  WORK_MODE_COMMAND,
 } from '@/platform/background-apis'
 import { logRequestsInDev } from '@/platform/dev-request-log'
 import { hasHostAccess, NASDAQ_ORIGINS } from '@/platform/permissions'
@@ -27,17 +29,36 @@ import { loadAlerts, saveAlerts } from '@/platform/user-data/alerts-storage'
 import { loadBackgroundState, saveBackgroundState } from '@/platform/user-data/background-state'
 import { loadHoldingsOf } from '@/platform/user-data/holdings-storage'
 import { setPendingTarget } from '@/platform/user-data/navigation-storage'
-import { loadSettings } from '@/platform/user-data/settings-storage'
+import {
+  loadSettings,
+  onSettingsChanged,
+  saveSettings,
+} from '@/platform/user-data/settings-storage'
 import { peekWatchlist } from '@/platform/user-data/watchlist-storage'
 
 import type { FetchDividends } from './history'
 import { runTick, targetOfNotification } from './tick'
+import { createBadgeDisplay, createWorkModeToggle } from './work-mode'
 
 const TICK = 'tick'
 /** Chrome's minimum alarm period (ADR 0009). */
 const TICK_MINUTES = 0.5
 
 let running: Promise<void> | null = null
+
+const badge = createBadgeDisplay({
+  loadWorkMode: async () => (await loadSettings()).workMode,
+  loadLastBadge: async () => (await loadBackgroundState()).badge,
+  setBadge,
+})
+
+const toggleWorkMode = createWorkModeToggle(
+  async () => (await loadSettings()).workMode,
+  async (workMode) => {
+    const settings = await loadSettings()
+    await saveSettings({ ...settings, workMode }, settings)
+  },
+)
 
 /** Payouts for holding alerts: one Yahoo request per instrument, once a day (`refreshDividends`). */
 const fetchDividends: FetchDividends = async (ids) => {
@@ -77,7 +98,7 @@ function tick() {
     clearHistory: clearAlertHistory,
     notify,
     appendLog: appendAlertLog,
-    setBadge,
+    setBadge: badge.show,
   })
     .catch((error: unknown) => console.error('[tickside] background tick failed', error))
     .finally(() => (running = null))
@@ -88,7 +109,10 @@ export default defineBackground(() => {
   void ensureAlarm(TICK, TICK_MINUTES)
   onStartOrInstall(() => void ensureAlarm(TICK, TICK_MINUTES))
   // The badge text is lost when the browser restarts; show the last one until the next tick.
-  void loadBackgroundState().then((state) => state.badge && setBadge(state.badge))
+  void badge.showLast()
+  // Work mode hides or restores it at once rather than at the next tick.
+  onSettingsChanged(() => void badge.showLast())
+  onCommand(WORK_MODE_COMMAND, () => void toggleWorkMode())
   onAlarm(TICK, tick)
 
   onNotificationClicked((id) => {

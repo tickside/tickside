@@ -37,7 +37,8 @@ import {
   ratioText,
 } from './adjustment-form'
 import { removeTradeWithUndo } from './holding-actions'
-import { formatMoney, readableMessage, sharesText, shortDate } from './holdings-view'
+import { readableMessage, sharesText, shortDate } from './holdings-view'
+import { useMoney } from './use-money'
 import {
   amountFrom,
   cashOf,
@@ -65,6 +66,9 @@ import {
  */
 const props = defineProps<{ id?: InstrumentId; index?: number; side?: 'buy' | 'sell' | 'adjust' }>()
 const emit = defineEmits<{ back: []; saved: [id: InstrumentId]; settings: [] }>()
+// Amounts and the position held are masked as in 帳務 (use-money.ts); the shares and price being
+// typed are on screen in their fields anyway.
+const { formatMoney, sharesText: heldText } = useMoney()
 
 const store = useHoldings()
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -599,7 +603,7 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
                   : '1 張 = 1,000 股；零股填在「股」'
               }}</span>
               <template v-if="sell && !editing && heldNow > 0">
-                <span>目前持有 {{ sharesText(heldNow) }}</span>
+                <span>目前持有 {{ heldText(heldNow) }}</span>
                 <button type="button" :class="linkButton" @click="sellAll">全部賣出</button>
               </template>
             </p>

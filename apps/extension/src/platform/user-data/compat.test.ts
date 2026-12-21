@@ -46,6 +46,8 @@ describe('user data written by 0.3.0', () => {
       ],
       chartMainWeight: 3,
       pinned: ['tse:t00', 'fut:WTX&'],
+      // Added after 0.3.0: its default.
+      workMode: false,
     })
   })
 

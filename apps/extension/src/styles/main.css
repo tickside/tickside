@@ -81,6 +81,7 @@
   --chart-axis: var(--muted-foreground);
   --chart-crosshair: oklch(0.6 0 0);
   --candle-up: var(--up);
+  --candle-up-body: var(--candle-up);
   --candle-down: var(--down);
   --volume-up: color-mix(in oklab, var(--up) 45%, transparent);
   --volume-down: color-mix(in oklab, var(--down) 45%, transparent);
@@ -152,6 +153,25 @@
 :root.dark[data-trend='green-up'] {
   --up: oklch(0.72 0.15 150);
   --down: oklch(0.7 0.18 25);
+}
+
+/*
+ * Work mode (低調模式, settings.workMode): no red or green anywhere, so the panel does not read
+ * as a trading screen from across the room. Direction is carried by the sign, and by a darker
+ * grey for up than for down where there is no sign (bars, candles, which are hollow when up).
+ * Declared after the trend rules so it wins over either convention.
+ */
+:root[data-mode='work'] {
+  --up: oklch(0.3 0.008 260);
+  --down: oklch(0.5 0.008 260);
+  --flat: oklch(0.5 0.008 260);
+  --candle-up-body: transparent;
+}
+
+:root.dark[data-mode='work'] {
+  --up: oklch(0.92 0.003 260);
+  --down: oklch(0.68 0.008 260);
+  --flat: oklch(0.68 0.008 260);
 }
 
 @theme inline {

@@ -188,7 +188,8 @@ function applyTheme() {
   const up = resolveColor('--candle-up')
   const down = resolveColor('--candle-down')
   candles.applyOptions({
-    upColor: up,
+    // Hollow in work mode, where up and down are both grey (main.css).
+    upColor: resolveColor('--candle-up-body'),
     downColor: down,
     borderUpColor: up,
     borderDownColor: down,

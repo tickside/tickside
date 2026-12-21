@@ -23,6 +23,11 @@ export interface Settings {
   chartMainWeight: number | null
   /** Pinned strip (ids validated by domain/pinned); `null` = the default four. */
   pinned: string[] | null
+  /**
+   * Low-profile mode for the office: price moves lose their red and green, money amounts in
+   * 帳務 are masked, and the toolbar badge goes blank. Overrides `trend` while on.
+   */
+  workMode: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -34,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chartPanes: null,
   chartMainWeight: null,
   pinned: null,
+  workMode: false,
 }
 
 export interface ChartPaneSetting {
@@ -60,6 +66,7 @@ const settingsSchema = z.object({
   ),
   chartMainWeight: z.optional(z.nullable(z.number().check(z.positive()))),
   pinned: z.optional(z.nullable(z.array(z.string()))),
+  workMode: z.optional(z.boolean()),
 })
 
 export async function loadSettings(): Promise<Settings> {

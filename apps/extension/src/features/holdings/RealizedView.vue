@@ -30,18 +30,16 @@ import SortHeader from './SortHeader.vue'
 
 import { adjustmentName } from './adjustment-form'
 import {
-  formatMoney,
-  formatSignedMoney,
   payoutsNeeded,
   positionRow,
   realizedEvents,
   realizedSummary,
   realizedYears,
-  sharesText,
   shortDate,
   type RealizedEvent,
   type RealizedHolding,
 } from './holdings-view'
+import { useMoney } from './use-money'
 import { CODE_COLUMN, holdingsSortOf, sortRows, type HoldingsSort } from './holdings-sort'
 import {
   customFrom,
@@ -65,6 +63,8 @@ import {
  * only while this page is shown (12 h fresh, persisted); nothing is quoted.
  */
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
+// Amounts masked in work mode (use-money.ts); same names as holdings-view's formatters.
+const { formatMoney, formatSignedMoney, sharesText, shareCount } = useMoney()
 
 const store = useHoldings()
 const ui = useUi()
@@ -300,7 +300,7 @@ function dividendText(event: Extract<RealizedEvent, { kind: 'dividend' }>): stri
   const { receipt } = event
   // Only what is paid by today is listed (the rest is the 合計's 待發放 line).
   const paid = receipt.payDate === null ? '發放日未公布，依除息日' : '發放'
-  return `${shortDate(event.date, today.value)} ${paid} 股利 ${formatMoney(receipt.income)} 元 · ${shortDate(receipt.exDate, today.value)} 除息，每股 ${receipt.perShare} 元 × ${receipt.sharesHeld.toLocaleString('en-US')} 股${receipt.reducedCost > 0 ? `，攤低成本 ${formatMoney(receipt.reducedCost)}` : ''}`
+  return `${shortDate(event.date, today.value)} ${paid} 股利 ${formatMoney(receipt.income)} 元 · ${shortDate(receipt.exDate, today.value)} 除息，每股 ${receipt.perShare} 元 × ${shareCount(receipt.sharesHeld)} 股${receipt.reducedCost > 0 ? `，攤低成本 ${formatMoney(receipt.reducedCost)}` : ''}`
 }
 
 const chip = (active: boolean) =>
@@ -688,7 +688,7 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
                         <span class="text-muted-foreground"
                           ><span class="hidden @[22rem]/list:inline">每股 </span
                           >{{ event.receipt.perShare }} 元 ×
-                          {{ event.receipt.sharesHeld.toLocaleString('en-US') }} 股</span
+                          {{ shareCount(event.receipt.sharesHeld) }} 股</span
                         >
                       </template>
                     </span>

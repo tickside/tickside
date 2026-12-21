@@ -13,6 +13,7 @@ import { useUi } from '@/stores/ui'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
 import { payoutsNeeded } from './holdings-view'
+import MoneyRevealButton from './MoneyRevealButton.vue'
 import PositionsView from './PositionsView.vue'
 
 /**
@@ -128,6 +129,7 @@ const tabTrigger =
           已實現
         </TabsTrigger>
       </TabsList>
+      <MoneyRevealButton />
       <button
         type="button"
         class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"

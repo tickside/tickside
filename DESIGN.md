@@ -309,12 +309,14 @@ tickside 看起來像一套成熟的原生桌面金融工具被縮進瀏覽器�
 | | `heat-up-1…4` / `heat-down-1…4` | 18% / 40% / 65% 混入 `surface`、4 = 原色 | 同公式 | 熱力圖色階（預留） |
 | 圖表 | `chart-grid` / `chart-axis` / `chart-crosshair` | `oklch(0.945 0.003 260)` / `muted-foreground` / `oklch(0.6 0 0)` | `oklch(0.24 0.004 260)` / `muted-foreground` / `oklch(0.55 0 0)` | 格線、座標軸、十字線 |
 | | `candle-up` / `candle-down` | 等於 `up` / `down` | 同左 | K 棒 |
+| | `candle-up-body` | 等於 `candle-up` | 同左 | 漲 K 棒實體（低調模式為 transparent，即空心） |
 | | `volume-up` / `volume-down` | `up` / `down` 45% 混入 transparent | 同公式 | 成交量柱、成長率長條 |
 | | `series-1…6` | `oklch(0.7 0.15 75)`、`oklch(0.6 0.15 250)`、`oklch(0.6 0.2 320)`、`oklch(0.65 0.12 200)`、`oklch(0.55 0.12 50)`、`oklch(0.55 0.02 270)` | `oklch(0.8 0.14 80)`、`oklch(0.72 0.13 250)`、`oklch(0.72 0.17 320)`、`oklch(0.76 0.11 200)`、`oklch(0.7 0.12 55)`、`oklch(0.7 0.02 270)` | 均線、比較線、本益比河流帶 |
 
 ### 主題切換與對比
 
 - `.dark` 與 `data-trend="green-up"` **只能設在 `<html>` 上**（衍生 token 在根元素計算）。
+- **低調模式**（`settings.workMode` → `<html data-mode="work">`）：上班時不讓畫面一眼看出在看盤。`up`／`down`／`flat` 改為中性灰（漲深、跌與平盤淺；淺色 `oklch(0.3/0.5 0.008 260)`，深色 `oklch(0.92/0.68 …)`），方向靠正負號與深淺，漲 K 棒空心；衍生 token（soft、heat、volume、limit）跟著變灰。規則寫在 trend 規則之後，兩種漲跌慣例都會被覆寫。`series-*` 疊加線不改，因為改了就分不出各條均線。帳務的金額與股數一律先遮成 `••••`（股數乘上價格就是金額，所以一起遮；價格與比率照常顯示），按眼睛只顯示到這次關閉；工具列徽章不顯示數字。帳務的眼睛按鈕在一般模式也有：遮不遮由使用者決定，記在這台裝置上（`features/holdings/use-money.ts`）。版面不變，也不偽裝成 Gmail、Outlook 等品牌介面：Chrome Web Store〈Impersonation & Intellectual Property〉政策禁止冒充其他產品（2026-12-21 查閱原文），而且郵件列表放不下報價。
 - 11–12 px 文字與數字對 `background` 與 `accent`（hover 列）對比下限為 **4.5:1**（淺色 `up` 4.7:1、`down` 4.5:1、`subtle-foreground` 5.0:1；深色均 ≥ 5.0:1；`selected` 上 `subtle-foreground` 淺 4.8:1／深 5.0:1）。
 
 ### Named Rules

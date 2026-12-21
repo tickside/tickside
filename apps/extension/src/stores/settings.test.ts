@@ -27,7 +27,15 @@ describe('settings store', () => {
       chartPanes: null,
       chartMainWeight: null,
       pinned: null,
+      workMode: false,
     })
+  })
+
+  it('reads work mode, which older records do not have', async () => {
+    await fakeBrowser.storage.sync.set({ settings: { v: 1, workMode: true } })
+    const store = createSettingsStore()
+    await store.ready
+    expect(store.settings.value?.workMode).toBe(true)
   })
 
   it('persists a change', async () => {
@@ -45,6 +53,7 @@ describe('settings store', () => {
       chartPanes: null,
       chartMainWeight: null,
       pinned: null,
+      workMode: false,
     })
   })
 })

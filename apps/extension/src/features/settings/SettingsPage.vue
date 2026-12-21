@@ -20,6 +20,7 @@ const emit = defineEmits<{ back: [] }>()
 const store = useSettings()
 const theme = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).theme)
 const trend = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).trend)
+const workMode = computed(() => (store.settings.value ?? DEFAULT_SETTINGS).workMode)
 
 const THEMES: { value: Settings['theme']; label: string }[] = [
   { value: 'system', label: '跟隨系統' },
@@ -29,6 +30,10 @@ const THEMES: { value: Settings['theme']; label: string }[] = [
 const TRENDS: { value: Settings['trend']; label: string }[] = [
   { value: 'red-up', label: '紅漲綠跌' },
   { value: 'green-up', label: '綠漲紅跌' },
+]
+const WORK_MODES: { value: 'off' | 'on'; label: string }[] = [
+  { value: 'off', label: '關' },
+  { value: 'on', label: '開' },
 ]
 
 // The tour runs on the home screen: going back is the way there (ADR 0023).
@@ -61,6 +66,17 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
           labelledby="settings-trend"
           @update:model-value="store.set('trend', $event)"
         />
+        <span id="settings-work-mode">低調模式</span>
+        <SegmentedControl
+          :model-value="workMode ? 'on' : 'off'"
+          :options="WORK_MODES"
+          labelledby="settings-work-mode"
+          @update:model-value="store.set('workMode', $event === 'on')"
+        />
+        <p class="col-start-2 text-2xs text-muted-foreground">
+          上班時用：漲跌不分紅綠、帳務金額遮住、工具列不顯示數字。快捷鍵預設
+          Alt+Shift+L，也可以從右下角「⋯」切換。
+        </p>
       </div>
     </section>
     <ExtendedHoursSection />

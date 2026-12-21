@@ -26,15 +26,14 @@ import {
   dayLabel,
   daysBetween,
   dividendSums,
-  formatMoney,
-  formatSignedMoney,
   positionRow,
   priceForReturn,
-  sharesText,
   shortDate,
   suggestsMissingSplit,
   unpaidDividends,
 } from './holdings-view'
+import MoneyRevealButton from './MoneyRevealButton.vue'
+import { useMoney } from './use-money'
 import { holdingAlertsOf, stopsUnavailableLabel, stopsUnavailableReason } from './stop-alerts'
 import StopAlertsSection from './StopAlertsSection.vue'
 import { cashOf, kindOf } from './trade-form'
@@ -57,6 +56,8 @@ const emit = defineEmits<{
   editAlert: [alertId: string]
   openInstrument: []
 }>()
+// Amounts masked in work mode (use-money.ts); same names as holdings-view's formatters.
+const { formatMoney, formatSignedMoney, sharesText, shareCount } = useMoney()
 
 const store = useHoldings()
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -226,7 +227,7 @@ const receipts = computed(() =>
     ...receipt,
     // In full for the hover: a narrow panel truncates the row.
     text: joined([
-      `${shortDate(receipt.exDate, today.value)} ${receipt.kind === 'cash' ? '除息 現金' : '除權 股票'} 每股 ${receipt.perShare} 元 × ${receipt.sharesHeld.toLocaleString('en-US')} 股`,
+      `${shortDate(receipt.exDate, today.value)} ${receipt.kind === 'cash' ? '除息 現金' : '除權 股票'} 每股 ${receipt.perShare} 元 × ${shareCount(receipt.sharesHeld)} 股`,
       receipt.payDate ? `${shortDate(receipt.payDate, today.value)} 發放` : '發放日未公布',
       receipt.kind === 'cash' && receipt.reducedCost > 0
         ? `攤低成本 ${formatMoney(receipt.reducedCost)}`
@@ -279,7 +280,7 @@ const askSplit = computed(() => (row.value ? suggestsMissingSplit(row.value) : f
 const mismatchNote = computed(() => {
   const oversold = row.value?.state === 'mismatch' ? row.value.ledger.oversold : null
   if (!oversold) return null
-  return `${shortDate(oversold.date, today.value)} 賣出 ${oversold.selling.toLocaleString('en-US')} 股，但當時只持有 ${oversold.held.toLocaleString('en-US')} 股。可能是之前的分割或減資沒有記、除權息資料缺了配股，或這筆交易的股數有誤。`
+  return `${shortDate(oversold.date, today.value)} 賣出 ${shareCount(oversold.selling)} 股，但當時只持有 ${shareCount(oversold.held)} 股。可能是之前的分割或減資沒有記、除權息資料缺了配股，或這筆交易的股數有誤。`
 })
 
 const alerts = useAlerts()
@@ -409,6 +410,7 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
       >
         詳情<ChevronRight class="size-3" />
       </button>
+      <MoneyRevealButton />
     </PageHeader>
 
     <div
@@ -717,15 +719,14 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
                 <span class="min-w-0 truncate text-xs">
                   {{ receipt.kind === 'cash' ? '現金' : '股票' }}
                   <span class="text-muted-foreground"
-                    >每股 {{ receipt.perShare }} 元 ×
-                    {{ receipt.sharesHeld.toLocaleString('en-US') }} 股</span
+                    >每股 {{ receipt.perShare }} 元 × {{ shareCount(receipt.sharesHeld) }} 股</span
                   >
                 </span>
                 <span class="text-right text-xs">
                   {{
                     receipt.kind === 'cash'
                       ? `${formatMoney(receipt.amount)} 元`
-                      : `${receipt.shares.toLocaleString('en-US')} 股`
+                      : `${shareCount(receipt.shares)} 股`
                   }}
                 </span>
                 <span class="text-2xs text-subtle-foreground">{{

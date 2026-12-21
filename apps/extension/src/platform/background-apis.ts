@@ -73,3 +73,12 @@ export async function openSidePanel(): Promise<boolean> {
     return false
   }
 }
+
+/** The keyboard command that switches work mode (manifest `commands`, wxt.config.ts). */
+export const WORK_MODE_COMMAND = 'toggle-work-mode'
+
+export function onCommand(name: string, handler: () => void): void {
+  browser.commands.onCommand.addListener((command) => {
+    if (command === name) handler()
+  })
+}
