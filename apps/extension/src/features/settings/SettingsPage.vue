@@ -35,7 +35,7 @@ const WORK_MODES: { value: 'off' | 'on'; label: string }[] = [
   { value: 'off', label: '關' },
   { value: 'on', label: '開' },
 ]
-type WorkOption = 'workHideTrend' | 'workDim' | 'workMaskAmounts' | 'workHideBadge'
+type WorkOption = 'workHideTrend' | 'workDim' | 'workMaskAmounts' | 'workHideBadge' | 'workBlurAway'
 const WORK_OPTIONS: { key: WorkOption; label: string; hint: string }[] = [
   {
     key: 'workHideTrend',
@@ -53,6 +53,11 @@ const WORK_OPTIONS: { key: WorkOption; label: string; hint: string }[] = [
     hint: '按眼睛可以暫時顯示，到這次關閉為止',
   },
   { key: 'workHideBadge', label: '工具列圖示不顯示數字', hint: '加權指數的漲跌幅' },
+  {
+    key: 'workBlurAway',
+    label: '游標不在上面時模糊',
+    hint: '側邊欄可以一直開著，游標移過去才清楚；觸控螢幕沒有游標，會一直模糊',
+  },
 ]
 
 // The tour runs on the home screen: going back is the way there (ADR 0023).

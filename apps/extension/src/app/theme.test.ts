@@ -22,6 +22,7 @@ beforeEach(() => {
   fakeBrowser.reset()
   delete root.dataset.mode
   delete root.dataset.dim
+  delete root.dataset.blurAway
 })
 
 describe('applyTheme, work mode', () => {
@@ -41,5 +42,16 @@ describe('applyTheme, work mode', () => {
     await flushPromises()
     expect(root.dataset.mode).toBeUndefined()
     expect(root.dataset.dim).toBeUndefined()
+  })
+
+  it('blurs away from the pointer only in work mode with that option', async () => {
+    const store = await themed({ workBlurAway: true })
+    expect(root.dataset.blurAway).toBeUndefined()
+    store.set('workMode', true)
+    await flushPromises()
+    expect(root.dataset.blurAway).toBe('')
+    store.set('workBlurAway', false)
+    await flushPromises()
+    expect(root.dataset.blurAway).toBeUndefined()
   })
 })

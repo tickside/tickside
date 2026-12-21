@@ -36,6 +36,8 @@ export interface Settings {
   workMaskAmounts: boolean
   /** Work mode leaves the toolbar badge blank. */
   workHideBadge: boolean
+  /** Work mode blurs the whole page while the pointer is not over it. */
+  workBlurAway: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -52,6 +54,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workDim: false,
   workMaskAmounts: true,
   workHideBadge: true,
+  workBlurAway: false,
 }
 
 export interface ChartPaneSetting {
@@ -83,6 +86,7 @@ const settingsSchema = z.object({
   workDim: z.optional(z.boolean()),
   workMaskAmounts: z.optional(z.boolean()),
   workHideBadge: z.optional(z.boolean()),
+  workBlurAway: z.optional(z.boolean()),
 })
 
 export async function loadSettings(): Promise<Settings> {

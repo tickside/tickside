@@ -327,6 +327,28 @@
   }
 }
 
+/*
+ * Work mode, blurred while the pointer is elsewhere (settings.workBlurAway): the page is clear
+ * only under the pointer's attention. `:hover` on the root is the whole test, so nothing runs for
+ * it. It blurs after a moment (a pointer brushing past does not flicker it) and clears at once.
+ * On <body> so the menus and toasts portalled outside #app blur too; the filter makes <body> the
+ * containing block of fixed elements only while nothing can be pointed at anyway.
+ */
+:root[data-blur-away] body {
+  transition: filter 120ms ease-out;
+}
+
+:root[data-blur-away]:not(:hover) body {
+  filter: blur(7px);
+  transition-delay: 400ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-blur-away] body {
+    transition: none;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

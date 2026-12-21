@@ -52,6 +52,7 @@ describe('user data written by 0.3.0', () => {
       workDim: false,
       workMaskAmounts: true,
       workHideBadge: true,
+      workBlurAway: false,
     })
   })
 

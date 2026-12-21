@@ -32,6 +32,7 @@ describe('settings store', () => {
       workDim: false,
       workMaskAmounts: true,
       workHideBadge: true,
+      workBlurAway: false,
     })
   })
 
@@ -62,6 +63,7 @@ describe('settings store', () => {
       workDim: false,
       workMaskAmounts: true,
       workHideBadge: true,
+      workBlurAway: false,
     })
   })
 })
