@@ -1,9 +1,10 @@
 import { z } from 'zod/mini'
 
 import { periodKey, type Candle, type CandlePeriod } from '../../../domain/candle'
-import { venueOf, yahooLookup, type InstrumentId } from '../../../domain/instrument'
+import { TAIEX, venueOf, yahooLookup, type InstrumentId } from '../../../domain/instrument'
 import { MARKETS, zonedClock } from '../../../domain/market'
 
+import { isSourceError, SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
 import { YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 
@@ -95,8 +96,89 @@ function mergeTrailingDay(bars: Candle[], period: 'w' | 'm', timeZone: string): 
 const MAX_SYMBOLS_PER_REQUEST = 50
 
 /**
+ * One symbol Yahoo does not know fails the whole request with a 404 [verified 2026-12-21: 2330
+ * with 2314, delisted that day, is a 404; so is 2330 with 9999]. On the first 404 of a call, a
+ * request for TAIEX tells whether Yahoo is up: if not, the call fails as it is and nothing is
+ * learned. If it is, the failing batch is split in two until the unknown symbols stand alone;
+ * those are left out of later batches for an hour, so a delisted stock in a watchlist costs the
+ * extra requests once, not on every refresh.
+ */
+const UNKNOWN_FOR_MS = 60 * 60_000
+const unknownUntil = new Map<string, number>()
+
+/** Forgets the symbols Yahoo did not know; tests only. */
+export function resetUnknownChartSymbols(): void {
+  unknownUntil.clear()
+}
+
+const isNotFound = (error: unknown) =>
+  isSourceError(error) && error.kind === 'http' && error.details.status === 404
+
+const chartUrl = (symbols: readonly string[], period: CandlePeriod) =>
+  `${YAHOO_RESOURCE}/FinanceChartService.ApacLibraCharts;period=${period};symbols=${encodeURIComponent(JSON.stringify(symbols))}`
+
+interface CallState {
+  period: CandlePeriod
+  signal: AbortSignal | undefined
+  /** Whether Yahoo answered the TAIEX check; unset until a 404 asks. */
+  yahooUp?: boolean
+  unknown: string[]
+}
+
+async function yahooIsUp(state: CallState): Promise<boolean> {
+  state.yahooUp ??= await requestJson(
+    chartUrl([...yahooLookup([TAIEX]).keys()], 'd'),
+    chartResponseSchema,
+    {
+      source: YAHOO_SOURCE,
+      signal: state.signal,
+      limiter: yahooLimiter,
+    },
+  ).then(
+    () => true,
+    (error: unknown) => {
+      if (isNotFound(error)) return false
+      throw error
+    },
+  )
+  return state.yahooUp
+}
+
+async function fetchChartBatch(
+  lookup: Map<string, InstrumentId>,
+  state: CallState,
+): Promise<Partial<Record<InstrumentId, Candle[]>>> {
+  try {
+    const response = await requestJson(
+      chartUrl([...lookup.keys()], state.period),
+      chartResponseSchema,
+      {
+        source: YAHOO_SOURCE,
+        signal: state.signal,
+        limiter: yahooLimiter,
+      },
+    )
+    return normalizeCharts(response, lookup, state.period)
+  } catch (error) {
+    if (!isNotFound(error) || !(await yahooIsUp(state))) throw error
+    if (lookup.size === 1) {
+      state.unknown.push(...lookup.keys())
+      return {}
+    }
+    const entries = [...lookup]
+    const half = Math.ceil(entries.length / 2)
+    const first = await fetchChartBatch(new Map(entries.slice(0, half)), state)
+    const second = await fetchChartBatch(new Map(entries.slice(half)), state)
+    return { ...first, ...second }
+  }
+}
+
+/**
  * OHLCV bars for several instruments (any venue), up to 50 per request.
  * Bar counts per period: docs/research/data-sources.md §2.1.
+ *
+ * An instrument Yahoo does not know (delisted, or never was) is left out of the result, as one
+ * without bars is. When it knows none of `ids`, this fails with reason `unknown-instrument`.
  */
 export async function fetchYahooCandles(
   ids: readonly InstrumentId[],
@@ -104,18 +186,23 @@ export async function fetchYahooCandles(
   signal?: AbortSignal,
 ): Promise<Partial<Record<InstrumentId, Candle[]>>> {
   if (ids.length === 0) return {}
+  const now = Date.now()
+  const known = [...yahooLookup(ids)].filter(([symbol]) => (unknownUntil.get(symbol) ?? 0) <= now)
   // 50 symbols per request is verified (data-sources.md §2.1); larger batches are untested.
   const result: Partial<Record<InstrumentId, Candle[]>> = {}
-  for (let i = 0; i < ids.length; i += MAX_SYMBOLS_PER_REQUEST) {
-    const lookup = yahooLookup(ids.slice(i, i + MAX_SYMBOLS_PER_REQUEST))
-    const symbols = encodeURIComponent(JSON.stringify([...lookup.keys()]))
-    const url = `${YAHOO_RESOURCE}/FinanceChartService.ApacLibraCharts;period=${period};symbols=${symbols}`
-    const response = await requestJson(url, chartResponseSchema, {
-      source: YAHOO_SOURCE,
-      signal,
-      limiter: yahooLimiter,
+  const state: CallState = { period, signal, unknown: [] }
+  for (let i = 0; i < known.length; i += MAX_SYMBOLS_PER_REQUEST) {
+    Object.assign(
+      result,
+      await fetchChartBatch(new Map(known.slice(i, i + MAX_SYMBOLS_PER_REQUEST)), state),
+    )
+  }
+  for (const symbol of state.unknown) unknownUntil.set(symbol, now + UNKNOWN_FOR_MS)
+  if (known.length === state.unknown.length) {
+    throw new SourceError('http', YAHOO_SOURCE, `no chart for ${ids.join(', ')}`, {
+      status: 404,
+      reason: 'unknown-instrument',
     })
-    Object.assign(result, normalizeCharts(response, lookup, period))
   }
   return result
 }

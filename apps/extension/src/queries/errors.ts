@@ -26,11 +26,15 @@ export function describeFailure(error: unknown, lastSuccessAt?: number): string 
   if (isSourceError(error)) {
     const name = SOURCE_NAMES[error.source] ?? error.source
     what =
-      error.kind === 'network' || error.kind === 'timeout'
-        ? `${name}沒有回應`
-        : error.kind === 'schema' || error.kind === 'parse'
-          ? `${name}的資料暫時讀不到（對方網站可能改版了）`
-          : `${name}暫時有問題`
+      // The source is up but does not know the instrument, e.g. one delisted today that the
+      // securities list (a trading day behind) still has (data-sources §4 STOCK_DAY_ALL).
+      error.details.reason === 'unknown-instrument'
+        ? `${name}查不到這檔，可能已下市或暫停交易`
+        : error.kind === 'network' || error.kind === 'timeout'
+          ? `${name}沒有回應`
+          : error.kind === 'schema' || error.kind === 'parse'
+            ? `${name}的資料暫時讀不到（對方網站可能改版了）`
+            : `${name}暫時有問題`
   }
   return lastSuccessAt ? `${what} · 畫面是 ${timeFormat.format(lastSuccessAt)} 的資料` : what
 }

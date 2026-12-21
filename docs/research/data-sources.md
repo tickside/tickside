@@ -153,6 +153,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/FinanceChartService.ApacLi
 ```
 
 - **`symbols` 參數**：JSON 陣列，可一次查多檔，整個自選清單可以放進同一個請求。
+- **一檔不認得，整批 404**：[已驗證 2026-12-21] `["2330.TW","2314.TW"]`（2314 當天終止上市）、`["2330.TW","NVDA","9999.TW"]` 都回 404 `{"message":"request failed"}`，2330 也拿不到。`stockList` 不會這樣，只是少回那一檔。core 的 `fetchYahooCandles` 在一次呼叫第一次遇到 404 時，先查加權指數 `^TWII` 確認 Yahoo 正常：這個也 404 就當作 Yahoo 故障，照常拋出、什麼都不記住；正常的話才把這批拆半重查，找出不認得的代號並略過，之後一小時內不再放進請求。要的代號全部都不認得時，拋出帶 `reason: 'unknown-instrument'` 的錯誤，擴充功能顯示「可能已下市或暫停交易」（不是所有 Yahoo 的 404 都這樣說）。
 - **回應**：`[{ symbol, chart: { meta, timestamp[], indicators.quote[0]{open,high,low,close,volume} } }]`。
 - **[已驗證 2026-12-03] 各 period 實測**（2330.TW）：
 

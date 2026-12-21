@@ -14,6 +14,18 @@ describe('describeFailure', () => {
     expect(describeFailure(new Error('boom'))).toBe('連線失敗')
   })
 
+  it('says an instrument the source does not know may be delisted, rather than a passing problem', () => {
+    const unknown = new SourceError('http', 'yahoo', 'no chart', {
+      status: 404,
+      reason: 'unknown-instrument',
+    })
+    expect(describeFailure(unknown)).toBe('Yahoo 股市查不到這檔，可能已下市或暫停交易')
+    // A bare 404 does not say which: Yahoo may be failing.
+    expect(describeFailure(new SourceError('http', 'yahoo', 'HTTP 404', { status: 404 }))).toBe(
+      'Yahoo 股市暫時有問題',
+    )
+  })
+
   it('says how old the data on screen is', () => {
     const at = Date.parse('2026-12-04T15:31:00+08:00')
     expect(describeFailure(new SourceError('network', 'yahoo', 'x'), at)).toMatch(

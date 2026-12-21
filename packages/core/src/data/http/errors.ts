@@ -14,7 +14,13 @@ export class SourceError extends Error {
     readonly kind: SourceErrorKind,
     readonly source: string,
     message: string,
-    readonly details: { url?: string; status?: number; cause?: unknown } = {},
+    readonly details: {
+      url?: string
+      status?: number
+      cause?: unknown
+      /** The source is up but does not know the instrument asked for (delisted, or never was). */
+      reason?: 'unknown-instrument'
+    } = {},
   ) {
     super(`[${source}] ${kind}: ${message}`, { cause: details.cause })
   }
