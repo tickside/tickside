@@ -1,4 +1,4 @@
-import type { Ranking } from '@tickside/core/domain/ranking'
+import type { Ranking, RankingMarket } from '@tickside/core/domain/ranking'
 
 /**
  * How far 排行 lists a ranking (vision.md「資料的深度」): the first {@link RANKING_STEP} places,
@@ -23,6 +23,7 @@ export interface RankingFooter {
 export function rankingFooter(
   ranking: Pick<Ranking, 'nextOffset' | 'total'>,
   loading: boolean,
+  market: RankingMarket,
 ): RankingFooter {
   const { nextOffset: next, total } = ranking
   const first = (next ?? 0) + 1
@@ -30,12 +31,18 @@ export function rankingFooter(
   const footer = { loadLabel: `顯示第 ${first}–${last} 名`, status: '' }
   if (loading) return { ...footer, state: 'loading', status: '載入中…' }
   if (next !== null) return { ...footer, state: 'load' }
+  const end =
+    total === null ? '已列到 Yahoo 排行的最後一名' : `已列到 Yahoo 排行的最後一名（共 ${total} 名）`
+  // Yahoo's listed ranking stops at 100 though more listed stocks rank in the combined one; the
+  // OTC one has no more (data-sources §9.1). Not filled in from 全部 (owner 2026-12-21).
   return {
     ...footer,
     state: 'start',
     status:
-      total === null
-        ? '已列到 Yahoo 排行的最後一名'
-        : `已列到 Yahoo 排行的最後一名（共 ${total} 名）`,
+      market !== 'tse'
+        ? end
+        : total === null
+          ? `${end} · 更多上市股在「全部」`
+          : `上市排行只列到第 ${total} 名 · 更多上市股在「全部」`,
   }
 }

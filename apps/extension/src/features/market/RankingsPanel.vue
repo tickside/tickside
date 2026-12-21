@@ -138,6 +138,7 @@ const footer = computed(() =>
   rankingFooter(
     shown.value ?? { nextOffset: null, total: null },
     !ranking.data.value && ranking.isFetching.value,
+    market.value,
   ),
 )
 function loadMore() {

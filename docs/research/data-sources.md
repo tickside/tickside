@@ -593,7 +593,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
   - **每個請求是各自的快照**（tickside-reviewer 實測 2026-12-21 盤中）：相隔約 1 秒查 `ALL` 漲幅 3 頁，`rankTime` 是 11:51:58、11:51:58、11:50:18，`resultsTotal` 是 255、255、250，250 列裡有 3 檔重複。`TAI` 成交量也看過兩個請求的 `rankTime` 分別是 11:46:57、11:49:28。
   - `offset` 往下翻：上市漲幅 `offset=90;limit=30` 回 10 筆，`offset=100` 回空清單；合併排行 `offset=200;limit=100` 回 58 筆。
   - 最後一頁剛好填滿時，`nextOffset` 仍然會給下一個 offset（100 名的清單用 `limit=100` 查，回 `nextOffset: "100"`），所以要以 `resultsTotal` 判斷是否已經到底。
-  - tickside 用法：`fetchYahooRanking` 依 `offset`、`count` 取名次，超過 100 名時分次請求；重複出現的股票只列一次，`asOf` 取最舊一頁的時間，`total` 取第一頁的。名次直接用 `rank`；下一頁從 Yahoo 的 `nextOffset` 開始，不用「已列筆數」推算，因為讀不到的列（ADR 0022）與重複的股票也占名次。擴充功能每次多載 30 名，MCP 的 `get_ranking` 用 `offset` 翻頁。
+  - tickside 用法：`fetchYahooRanking` 依 `offset`、`count` 取名次，超過 100 名時分次請求；重複出現的股票只列一次，`asOf` 取最舊一頁的時間，`total` 取第一頁的。名次直接用 `rank`；下一頁從 Yahoo 的 `nextOffset` 開始，不用「已列筆數」推算，因為讀不到的列（ADR 0022）與重複的股票也占名次。擴充功能每次多載 30 名，MCP 的 `get_ranking` 用 `offset` 翻頁。上市排行到 `TAI` 的 100 名為止，不從 `ALL` 篩出上市股往下補（篩出來的順序和上市排行不是同一份清單，而且要多抓約一倍資料）；列表底端改提示到「全部」看更多上市股（使用者 2026-12-21）。
 
 ## 10. 候選來源（尚未調查）
 
