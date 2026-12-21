@@ -109,6 +109,7 @@ domain → data / compute → services → platform → queries / stores → ui 
 | `pnpm test:live` | 打真實端點的契約測試（修改資料來源時要跑） |
 | `pnpm mcp` | build 後以 stdio 啟動 MCP server；註冊到 Claude 的方式見 `docs/architecture/mcp.md` |
 | `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖）。每次執行的檔名都不同，因為讀圖工具可能依路徑快取，**不要重複讀同一路徑的舊截圖** |
+| `pnpm seed:dev` | 在 dev 瀏覽器補一份完整的自選、提醒與庫存資料，會先備份原有資料（見 performance.md「開發模式」） |
 | `pnpm analyze` | 分析 bundle 組成 |
 | `pnpm store-images` | 用 `docs/assets/` 的截圖產生 Chrome Web Store 的截圖與宣傳圖（見 `docs/store-listing.md`） |
 | `pnpm format` | 用 oxfmt 格式化 |

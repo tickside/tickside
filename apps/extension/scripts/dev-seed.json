@@ -1,0 +1,617 @@
+{
+  "app": "tickside",
+  "format": 1,
+  "exportedAt": "2026-12-21T00:00:00.000Z",
+  "version": "dev-seed",
+  "holdings": true,
+  "items": {
+    "watchlist.index": {
+      "v": 1,
+      "order": [
+        "d5e00001",
+        "d5e00002",
+        "d5e00003",
+        "d5e00004",
+        "d5e00005",
+        "d5e00006",
+        "d5e00007",
+        "d5e00008",
+        "d5e00009"
+      ]
+    },
+    "watchlist.group.d5e00001": {
+      "v": 1,
+      "name": "自選",
+      "items": [
+        "tse:t00",
+        "otc:o00",
+        "fut:WTX&",
+        "tse:2330",
+        "tse:2317",
+        "tse:2454",
+        "tse:2308",
+        "tse:0050",
+        "us:NVDA",
+        "us:^SOX"
+      ]
+    },
+    "watchlist.group.d5e00002": {
+      "v": 1,
+      "name": "半導體",
+      "items": [
+        "tse:2330",
+        "tse:2454",
+        "tse:2303",
+        "tse:3711",
+        "tse:2379",
+        "tse:3034",
+        "tse:6415",
+        "otc:5274",
+        "otc:3105",
+        "otc:6488"
+      ]
+    },
+    "watchlist.group.d5e00003": {
+      "v": 1,
+      "name": "AI 伺服器",
+      "items": [
+        "tse:2382",
+        "tse:3231",
+        "tse:6669",
+        "tse:2317",
+        "tse:2376",
+        "tse:3017",
+        "tse:2308",
+        "tse:2345",
+        "tse:3653"
+      ]
+    },
+    "watchlist.group.d5e00004": {
+      "v": 1,
+      "name": "金融",
+      "items": ["tse:2881", "tse:2882", "tse:2891", "tse:2884", "tse:2886", "tse:5880", "tse:2892"]
+    },
+    "watchlist.group.d5e00005": {
+      "v": 1,
+      "name": "ETF",
+      "items": [
+        "tse:0050",
+        "tse:0056",
+        "tse:00878",
+        "tse:00919",
+        "tse:006208",
+        "tse:00929",
+        "otc:00679B"
+      ]
+    },
+    "watchlist.group.d5e00006": {
+      "v": 1,
+      "name": "傳產航運",
+      "items": ["tse:2603", "tse:2609", "tse:2615", "tse:1301", "tse:2002", "tse:1101", "tse:2912"]
+    },
+    "watchlist.group.d5e00007": {
+      "v": 1,
+      "name": "美股",
+      "items": [
+        "us:NVDA",
+        "us:AAPL",
+        "us:MSFT",
+        "us:TSM",
+        "us:AMD",
+        "us:GOOGL",
+        "us:META",
+        "us:TSLA",
+        "us:^IXIC",
+        "us:^SOX"
+      ]
+    },
+    "watchlist.group.d5e00008": {
+      "v": 1,
+      "name": "期貨",
+      "items": ["fut:WTX&", "fut:WTX@", "fut:WMT&", "fut:WTM&", "fut:WTE&", "fut:WTF&"]
+    },
+    "watchlist.group.d5e00009": {
+      "v": 1,
+      "name": "觀察中",
+      "items": []
+    },
+    "holdings": {
+      "v": 1,
+      "feeDiscount": 0.28,
+      "minFee": 20,
+      "minFeeOddLot": 1,
+      "cashDividends": "income"
+    },
+    "holding.tse:2330": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2025-01-02",
+          "side": "buy",
+          "shares": 1000,
+          "price": 1050,
+          "fee": 418,
+          "tax": 0,
+          "opening": true
+        },
+        {
+          "date": "2025-04-09",
+          "side": "buy",
+          "shares": 1000,
+          "price": 860,
+          "fee": 343,
+          "tax": 0
+        },
+        {
+          "date": "2026-03-16",
+          "side": "sell",
+          "shares": 500,
+          "price": 1500,
+          "fee": 299,
+          "tax": 2250
+        },
+        {
+          "date": "2026-11-18",
+          "side": "buy",
+          "shares": 50,
+          "price": 2050,
+          "fee": 40,
+          "tax": 0,
+          "note": "零股加碼"
+        }
+      ]
+    },
+    "holding.tse:2884": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2024-03-01",
+          "side": "buy",
+          "shares": 30000,
+          "price": 27.1,
+          "fee": 324,
+          "tax": 0
+        },
+        {
+          "date": "2025-02-10",
+          "side": "buy",
+          "shares": 20000,
+          "price": 29.5,
+          "fee": 235,
+          "tax": 0
+        }
+      ]
+    },
+    "holding.tse:0050": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2024-08-05",
+          "side": "buy",
+          "shares": 2000,
+          "price": 168.5,
+          "fee": 134,
+          "tax": 0
+        },
+        {
+          "date": "2025-06-18",
+          "side": "adjust",
+          "ratio": 4,
+          "note": "1 拆 4"
+        },
+        {
+          "date": "2025-10-01",
+          "side": "buy",
+          "shares": 1000,
+          "price": 60.2,
+          "fee": 24,
+          "tax": 0
+        }
+      ]
+    },
+    "holding.tse:2454": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2025-08-05",
+          "side": "buy",
+          "shares": 1000,
+          "price": 1250,
+          "fee": 498,
+          "tax": 0
+        },
+        {
+          "date": "2026-09-01",
+          "side": "sell",
+          "shares": 1000,
+          "price": 1500,
+          "fee": 598,
+          "tax": 4500
+        }
+      ]
+    },
+    "holding.tse:00878": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2026-06-02",
+          "side": "buy",
+          "shares": 1000,
+          "price": 21.2,
+          "fee": 20,
+          "tax": 0
+        },
+        {
+          "date": "2026-07-02",
+          "side": "buy",
+          "shares": 1000,
+          "price": 21.6,
+          "fee": 20,
+          "tax": 0
+        },
+        {
+          "date": "2026-08-03",
+          "side": "buy",
+          "shares": 1000,
+          "price": 22.1,
+          "fee": 20,
+          "tax": 0
+        },
+        {
+          "date": "2026-09-01",
+          "side": "buy",
+          "shares": 1000,
+          "price": 21.9,
+          "fee": 20,
+          "tax": 0
+        },
+        {
+          "date": "2026-10-01",
+          "side": "buy",
+          "shares": 1000,
+          "price": 22.4,
+          "fee": 20,
+          "tax": 0
+        },
+        {
+          "date": "2026-11-02",
+          "side": "buy",
+          "shares": 1000,
+          "price": 22.8,
+          "fee": 20,
+          "tax": 0
+        }
+      ]
+    },
+    "holding.otc:6488": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2024-05-20",
+          "side": "buy",
+          "shares": 1000,
+          "price": 520,
+          "fee": 207,
+          "tax": 0
+        }
+      ]
+    },
+    "holding.tse:2603": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2026-10-15",
+          "side": "buy",
+          "shares": 2000,
+          "price": 200,
+          "fee": 159,
+          "tax": 0
+        },
+        {
+          "date": "2026-10-15",
+          "side": "sell",
+          "shares": 2000,
+          "price": 205,
+          "fee": 163,
+          "tax": 615,
+          "dayTrade": true
+        },
+        {
+          "date": "2026-12-01",
+          "side": "buy",
+          "shares": 1000,
+          "price": 188,
+          "fee": 75,
+          "tax": 0
+        }
+      ]
+    },
+    "holding.tse:2382": {
+      "v": 1,
+      "trades": [
+        {
+          "date": "2026-02-03",
+          "side": "buy",
+          "shares": 1000,
+          "price": 280,
+          "fee": 111,
+          "tax": 0
+        },
+        {
+          "date": "2026-08-12",
+          "side": "buy",
+          "shares": 1000,
+          "price": 305.5,
+          "fee": 121,
+          "tax": 0
+        }
+      ]
+    },
+    "alert.5eed0001": {
+      "v": 2,
+      "id": "5eed0001",
+      "target": {
+        "kind": "instruments",
+        "ids": ["tse:2330"]
+      },
+      "conditions": [
+        {
+          "metric": "price",
+          "op": "gte",
+          "value": 2300
+        }
+      ],
+      "repeat": "rearm",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797003600000
+    },
+    "alert.5eed0002": {
+      "v": 2,
+      "id": "5eed0002",
+      "target": {
+        "kind": "instruments",
+        "ids": ["tse:t00"]
+      },
+      "conditions": [
+        {
+          "metric": "change",
+          "op": "lte",
+          "value": -0.02
+        }
+      ],
+      "repeat": "daily",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797007200000
+    },
+    "alert.5eed0003": {
+      "v": 2,
+      "id": "5eed0003",
+      "target": {
+        "kind": "group",
+        "groupId": "d5e00002"
+      },
+      "conditions": [
+        {
+          "metric": "change",
+          "op": "gte",
+          "value": 0.05
+        }
+      ],
+      "repeat": "daily",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": ["tse:2303"],
+      "fired": {},
+      "createdAt": 1797010800000
+    },
+    "alert.5eed0004": {
+      "v": 2,
+      "id": "5eed0004",
+      "target": {
+        "kind": "instruments",
+        "ids": ["tse:2454", "tse:2317"]
+      },
+      "conditions": [
+        {
+          "metric": "change",
+          "op": "gte",
+          "value": 0.02
+        },
+        {
+          "metric": "ma-gap",
+          "op": "gte",
+          "value": 0,
+          "params": {
+            "days": 20
+          }
+        }
+      ],
+      "repeat": "daily",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797014400000
+    },
+    "alert.5eed0005": {
+      "v": 2,
+      "id": "5eed0005",
+      "target": {
+        "kind": "instruments",
+        "ids": ["fut:WTX&"]
+      },
+      "conditions": [
+        {
+          "metric": "move",
+          "op": "gte",
+          "value": 0.005,
+          "params": {
+            "minutes": 5
+          }
+        }
+      ],
+      "repeat": "rearm",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797018000000
+    },
+    "alert.5eed0006": {
+      "v": 2,
+      "id": "5eed0006",
+      "target": {
+        "kind": "instruments",
+        "ids": ["us:NVDA"]
+      },
+      "conditions": [
+        {
+          "metric": "price",
+          "op": "gte",
+          "value": 200
+        }
+      ],
+      "repeat": "rearm",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797021600000,
+      "extendedHours": true
+    },
+    "alert.5eed0007": {
+      "v": 2,
+      "id": "5eed0007",
+      "target": {
+        "kind": "instruments",
+        "ids": ["tse:2330"]
+      },
+      "conditions": [
+        {
+          "metric": "foreign-net",
+          "op": "gte",
+          "value": 10000
+        }
+      ],
+      "repeat": "daily",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797025200000
+    },
+    "alert.5eed0008": {
+      "v": 2,
+      "id": "5eed0008",
+      "target": {
+        "kind": "group",
+        "groupId": "d5e00003"
+      },
+      "conditions": [
+        {
+          "metric": "foreign-streak",
+          "op": "gte",
+          "value": 3
+        }
+      ],
+      "repeat": "daily",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797028800000
+    },
+    "alert.5eed0009": {
+      "v": 2,
+      "id": "5eed0009",
+      "target": {
+        "kind": "instruments",
+        "ids": ["otc:6488"]
+      },
+      "conditions": [
+        {
+          "metric": "holding-return",
+          "op": "lte",
+          "value": -0.15
+        }
+      ],
+      "repeat": "once",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797032400000
+    },
+    "alert.5eed000a": {
+      "v": 2,
+      "id": "5eed000a",
+      "target": {
+        "kind": "instruments",
+        "ids": ["tse:2330"]
+      },
+      "conditions": [
+        {
+          "metric": "holding-return",
+          "op": "gte",
+          "value": 0.8
+        }
+      ],
+      "repeat": "once",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797036000000
+    },
+    "alert.5eed000b": {
+      "v": 2,
+      "id": "5eed000b",
+      "target": {
+        "kind": "instruments",
+        "ids": ["tse:0050"]
+      },
+      "conditions": [
+        {
+          "metric": "price",
+          "op": "lte",
+          "value": 80
+        }
+      ],
+      "repeat": "rearm",
+      "cooldownMinutes": 10,
+      "enabled": false,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797039600000
+    },
+    "alert.5eed000c": {
+      "v": 2,
+      "id": "5eed000c",
+      "target": {
+        "kind": "group",
+        "groupId": "d5e00006"
+      },
+      "conditions": [
+        {
+          "metric": "n-day-high",
+          "op": "true",
+          "params": {
+            "days": 60
+          }
+        }
+      ],
+      "repeat": "daily",
+      "cooldownMinutes": 10,
+      "enabled": true,
+      "muted": [],
+      "fired": {},
+      "createdAt": 1797043200000
+    }
+  }
+}

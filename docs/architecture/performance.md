@@ -69,6 +69,14 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 ## 開發模式（`pnpm dev`）與排錯
 
 - `pnpm dev` 使用固定 profile（`apps/extension/.wxt/chrome-data/`）保存 storage，dev build 會於 console 印出 `[tickside] <source> <url>` 供檢查重複請求。
+- **dev profile 的資料不會定期清掉**，但有兩種情況會讓它看起來是空的（2026-12-21 查證）：
+  - profile 路徑是相對於 `apps/extension/` 的 `./.wxt/chrome-data`，所以**每個 checkout／worktree 各有一份**，新的 worktree 從空的開始。只有 `wxt clean` 會刪掉整個 `.wxt/`，`wxt prepare`（postinstall）不會。
+  - storage 依擴充功能 ID 分開存，ID 由 manifest 的 `key` 決定。換 key 就等於換一份空的 storage：2026-12-18 改用商店 key（`bidl…`）時就發生過，試用版 key（`jkll…`）的自選與庫存還留在主 checkout profile 的 `Default/Sync Extension Settings/jklldbnjjfhjepicopcghnpogejpdikc/`。
+- **`pnpm seed:dev` 補資料**：把 `apps/extension/scripts/dev-seed.json`（備份檔格式）寫進 dev profile，包括 9 個自選群組（含空群組）、12 則提醒（群組、組合、盤後籌碼、庫存停損停利、美股延長時段、停用）與 8 檔庫存（期初、加碼、零股、分割、出清、當沖、定期定額）。寫入時會取代自選、提醒與庫存，設定保留不動，寫入前的資料先存到 `.wxt/seed-backups/`，可以用 `--file` 還原。
+  - dev 瀏覽器關著時，直接寫這個 checkout 的 profile。
+  - dev 瀏覽器開著時，用 `--cdp http://127.0.0.1:9333` 寫進正在跑的瀏覽器（需要下一條的 CDP 設定）。
+  - `--profile` 可以指定其他 profile。
+  - 種子是否仍能完整匯入，由 `src/app/dev-seed.test.ts` 檢查；改了儲存格式，測試會失敗，提醒要更新種子。
 - **WXT reload 停用擴充功能**（WXT 0.21.5／Chrome 158 實測）：改動 background 會導致擴充功能被停用，至 `chrome://extensions` 重新啟用即可；改動 `wxt.config.ts` 可能讓擴充功能從清單消失，以 CDP `Extensions.loadUnpacked` 重載 `.output/chrome-mv3-dev` 即可保留 ID 與 storage。
 - **CDP 連線**：本機 git-ignored 的 `apps/extension/web-ext.config.ts` 可開 `--remote-debugging-port=9333`（搭配 `--user-data-dir=./.wxt/chrome-data`）供 chrome-devtools MCP 連接。
 
