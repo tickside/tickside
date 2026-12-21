@@ -39,6 +39,19 @@ export async function rememberEntrySurface(surface: Surface): Promise<void> {
   await writeKeys('local', { [KEY]: surface })
 }
 
+/**
+ * Called by a surface when it opens: points the icon at it unless it already is. The side panel
+ * does this rather than the popup that opened it, which Chrome closes as soon as the panel takes
+ * the focus (before its own writes are done).
+ */
+export async function claimEntrySurface(surface: Surface): Promise<void> {
+  try {
+    if ((await loadEntrySurface()) !== surface) await rememberEntrySurface(surface)
+  } catch (error) {
+    console.error('[tickside] could not point the toolbar icon at this surface', error)
+  }
+}
+
 /** Notifies when the stored choice changes (a page switched surfaces). */
 export function onEntrySurfaceChanged(listener: () => void): () => void {
   return onKeysChanged('local', (keys) => {

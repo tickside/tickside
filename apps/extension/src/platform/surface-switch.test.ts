@@ -40,25 +40,10 @@ beforeEach(() => {
 })
 
 describe('switchSurface', () => {
-  it('opens the side panel before anything else, then repoints the icon and closes the popup', async () => {
+  it('opens the side panel first and leaves the icon to the panel, as Chrome closes the popup', async () => {
     const switchSurface = await load()
     await switchSurface('sidepanel')
-    expect(calls[0]).toBe('sidePanel.open')
-    expect(calls.at(-1)).toBe('window.close')
-    expect(calls).toContain('action.setPopup')
-    expect(await fakeBrowser.storage.local.get('entrySurface')).toEqual({
-      entrySurface: 'sidepanel',
-    })
-  })
-
-  it('still closes the popup when the icon cannot be repointed', async () => {
-    const switchSurface = await load()
-    fakeBrowser.sidePanel.setPanelBehavior = async () => {
-      throw new Error('not supported here')
-    }
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    await switchSurface('sidepanel')
-    expect(close).toHaveBeenCalledOnce()
+    expect(calls).toEqual(['sidePanel.open', 'window.close'])
   })
 
   it('gives the icon its popup back before opening it', async () => {

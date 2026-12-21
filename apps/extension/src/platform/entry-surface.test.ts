@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { applyEntrySurface, loadEntrySurface, rememberEntrySurface } from './entry-surface'
+import {
+  applyEntrySurface,
+  claimEntrySurface,
+  loadEntrySurface,
+  rememberEntrySurface,
+} from './entry-surface'
 
 // The fake browser does not implement these: record what the icon is set to.
 const icon = { popup: 'popup.html', panelOnClick: false }
@@ -51,5 +56,27 @@ describe('entry surface', () => {
   it('ignores a value it does not know', async () => {
     await fakeBrowser.storage.local.set({ entrySurface: 'window' })
     expect(await loadEntrySurface()).toBeNull()
+  })
+
+  it('is claimed by the side panel when it opens, from the popup mode', async () => {
+    await rememberEntrySurface('popup')
+    await claimEntrySurface('sidepanel')
+    expect(icon).toEqual({ popup: '', panelOnClick: true })
+    expect(await loadEntrySurface()).toBe('sidepanel')
+  })
+
+  it('is not repointed again when the side panel already has it', async () => {
+    await rememberEntrySurface('sidepanel')
+    const setPopup = vi.spyOn(fakeBrowser.action, 'setPopup')
+    await claimEntrySurface('sidepanel')
+    expect(setPopup).not.toHaveBeenCalled()
+  })
+
+  it('does not throw into the page when the browser refuses', async () => {
+    fakeBrowser.sidePanel.setPanelBehavior = async () => {
+      throw new Error('not supported here')
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(claimEntrySurface('sidepanel')).resolves.toBeUndefined()
   })
 })

@@ -15,21 +15,16 @@ void browser.windows.getCurrent().then((win) => {
 
 /**
  * Moves the app to the other surface, which the toolbar icon then opens (`entry-surface.ts`):
- * whoever works in the side panel gets there in one click, not through the popup.
+ * whoever works in the side panel gets there in one click, not through the popup. Going back to
+ * the popup runs in the side panel, which stays alive through it: it repoints the icon itself.
  */
 export async function switchSurface(to: Surface): Promise<void> {
   if (windowId === undefined) return
   if (to === 'sidepanel') {
-    // First, while the click is still a user gesture.
+    // First, while the click is still a user gesture. The panel then points the toolbar icon at
+    // itself (`claimEntrySurface`): Chrome closes this popup as soon as the panel takes the focus.
     await browser.sidePanel.open({ windowId })
-    try {
-      await rememberEntrySurface('sidepanel')
-    } catch (error) {
-      // The panel is open: the switch happened, only the icon still opens the popup.
-      console.error('[tickside] could not point the toolbar icon at the side panel', error)
-    } finally {
-      window.close()
-    }
+    window.close()
   } else {
     // The icon must have its popup again before it can be opened.
     await rememberEntrySurface('popup')
