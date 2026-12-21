@@ -47,6 +47,7 @@
 - [ ] `domain/publication.ts` 的 `PUBLISHED_BY` 補上期交所、證交所／櫃買法人金額、Yahoo 主力進出，並將籌碼盤後輪詢改為「預期公布時刻後、資料日期未更新時才輪詢」。
 - [ ] 籌碼延伸候選（[chips-frontier.md](research/chips-frontier.md) §7）：週月彙總、散戶多空比與大額交易人、當沖率／借券費率／外資持股上限（見 [feature-gaps.md](feature-gaps.md)）。
 - [ ] 集保背景累積（針對查詢頁三年範圍以外與 ETF，需先量 CSV 發布時間）。
+- [ ] 已下市股票：證券清單晚一個交易日才移除，下市當天搜得到，詳情頁卻顯示「Yahoo 股市暫時有問題」；已在自選清單中的下市股也沒有任何說明（data-sources §4 `STOCK_DAY_ALL`，2026-12-21 台揚 2314）。處理方式待使用者決定。
 - [ ] 已知缺口：2020 年前星期六補行交易日；`chrome.storage.local` 配額控管（大盤法人全載約 2.7 MB、`tdcc-weeks:*` 無上限）。
 
 ### 帳務（下一版候選）

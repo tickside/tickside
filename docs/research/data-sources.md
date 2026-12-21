@@ -238,7 +238,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=
 
 | 路徑 | 內容 | 驗證 |
 |---|---|---|
-| `exchangeReport/STOCK_DAY_ALL` | 上市個股日成交（可當股票清單） | 未驗證 |
+| `exchangeReport/STOCK_DAY_ALL` | 上市個股日成交（可當股票清單） | [已驗證 2026-12-21] 1,405 列，是**前一交易日**有成交的證券。所以終止上市的股票在下市當天仍在清單裡：台揚 2314 於 2026-12-21 終止上市（證交所 `company/suspendListingCsvAndHtml`），12/18 是最後交易日；12/21 盤中這份清單仍是 12/18 的資料、列有 2314，Yahoo `stockList` 卻已經回空陣列、K 線回 404，MIS 回的那一列各欄都是 `-`。終止上市名單：`www.twse.com.tw/rwd/zh/company/suspendListingCsvAndHtml?type=html`（終止上市日期、公司名稱、代號），tickside 未使用 |
 | `exchangeReport/BWIBBU_ALL` | 本益比、殖利率、淨值比 | [已驗證 2026-12-04] 約 1,087 列、110 KB；`Date` 是民國年 `1151203`，為前一交易日收盤計算；無值為空字串；欄位 `PEratio`、`DividendYield`（%）、`PBratio`；ETF 不在其中 |
 | `opendata/t187ap03_L` | 上市公司基本資料（含發行股數） | 未驗證 |
 | `exchangeReport/TWT48U_ALL` | 除權除息預告 | [已驗證 2026-12-04] 約 64 列，涵蓋前後數週（含剛過去的日期）；`Exdividend` 為 息／權／權息；`CashDividend`（元／股，未定時為空）、`StockDividendRatio`（股／股）、`SubscriptionRatio` 與 `SubscriptionPricePerShare`（現金增資）|
