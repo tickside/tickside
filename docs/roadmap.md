@@ -6,7 +6,7 @@
 
 - **目前版本**：1.0.0，已於 2026-12-18 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`；最後一個試用版是 0.3.0）。打包與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **已完成的 1.0.0 上架準備**：名稱定為「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16），對外文案、資料相容承諾（[ADR 0021](decisions/0021-user-data-compatibility.md)）與來源局部異常略過（[ADR 0022](decisions/0022-partial-source-failure.md)）皆已落地並開源於 `tickside/tickside`。
-- **已完成、尚未發佈（1.1.0，zip 已備妥，待使用者上傳商店送審；上架後依 distribution.md「發版」第 6 步收尾）**：
+- **已完成、尚未發佈（1.1.0，已上傳商店送審 2026-12-21；上架後依 distribution.md「發版」第 5 步收尾）**：
   - 功能引導（[ADR 0023](decisions/0023-onboarding-hints.md)），包括首次導覽、三個情境提示、詳情頁的釘選按鈕、常駐的排序圖示，以及「置頂」改稱「釘選」。
   - 排行不再只有前 30 名：每次多載 30 名，到 Yahoo 的總名次為止（上市櫃合併可以超過 100 名）；MCP `get_ranking` 可以翻頁。
   - 已下市股票：K 線請求裡混了一檔 Yahoo 不認得的代號時，不再讓整批失敗；詳情頁改說「可能已下市或暫停交易」。證券清單晚一個交易日才移除下市股，不另外抓下市名單，只改說法（使用者 2026-12-21，data-sources §2.1、§4）。
