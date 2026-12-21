@@ -22,7 +22,7 @@ const TOUR: Record<TourStep, string | Record<Surface, string>> = {
   sections: '在這裡切換四個區塊：自選清單、類股與族群、排行榜，以及你的帳務紀錄。',
   tools: {
     popup: '提醒、在側邊欄開啟，以及群組管理和設定都在這裡。整天看盤時，側邊欄可以一直開著。',
-    sidepanel: '提醒、改回彈出視窗，以及群組管理和設定都在這裡。',
+    sidepanel: '提醒、低調模式（上班用），以及群組管理、設定和改回彈出視窗都在這裡。',
   },
 }
 

@@ -34,6 +34,10 @@ import {
 } from './trading-flags'
 import WatchlistTable from './WatchlistTable.vue'
 
+// Work mode's terminal drawing (TerminalTable.vue), loaded only while work mode is on.
+const TerminalTable = defineAsyncComponent(() => import('./TerminalTable.vue'))
+const TerminalLog = defineAsyncComponent(() => import('./TerminalLog.vue'))
+
 // The group's breadth under the rows (Taiwan securities only), out of the first load.
 const WatchlistBreadth = defineAsyncComponent(() => import('./WatchlistBreadth.vue'))
 
@@ -46,17 +50,9 @@ const customIds = computed(() => settings.settings.value?.watchlistColumns ?? nu
 const view = computed(() =>
   resolveView(settings.settings.value?.watchlistView ?? null, customIds.value),
 )
-// Work mode can leave out the sparklines (settings.workHideTrend): their intraday data is then
-// not fetched either, as `columnsNeed` reads these columns.
-const hideTrend = computed(() => {
-  const current = settings.settings.value
-  return Boolean(current?.workMode && current.workHideTrend)
-})
-const columns = computed(() =>
-  viewColumns(view.value, customIds.value).filter(
-    (column) => !(hideTrend.value && column.id === 'sparkline'),
-  ),
-)
+// Work mode draws the same rows and columns as terminal text (TerminalTable.vue).
+const terminal = computed(() => Boolean(settings.settings.value?.workMode))
+const columns = computed(() => viewColumns(view.value, customIds.value))
 
 // Only the data the visible columns need is fetched. US rows show their extended-hours trade.
 const quotes = useQuotes(items, { extended: true })
@@ -168,9 +164,13 @@ function onEmptyDrop() {
 
 <template>
   <section>
-    <GroupTabs :view-label="view.label" @manage="emit('manage')" @groups="emit('groups')" />
+    <GroupTabs
+      :view-label="terminal ? `view:${view.terminal}` : view.label"
+      @manage="emit('manage')"
+      @groups="emit('groups')"
+    />
     <!-- Above the rows: under a long list it went unnoticed (owner 2026-12-08). -->
-    <ExtendedHoursPrompt v-if="offerExtended" />
+    <ExtendedHoursPrompt v-if="offerExtended && !terminal" />
     <p
       v-if="items.length === 0"
       class="px-3 py-10 text-center text-xs text-muted-foreground transition-colors"
@@ -181,6 +181,18 @@ function onEmptyDrop() {
     >
       這個群組還是空的。用上方的搜尋加入股票、期貨或美股，或把釘選的商品拖到這裡。
     </p>
+    <TerminalTable
+      v-else-if="terminal"
+      :items="rows"
+      :columns="columns"
+      :sort="sort"
+      :quotes="quotes.data.value"
+      :loading="quotes.isLoading.value"
+      :intraday="intraday.data.value"
+      :technical="technical"
+      :figures="figures"
+      @open="emit('open', $event)"
+    />
     <WatchlistTable
       v-else
       :items="rows"
@@ -197,10 +209,15 @@ function onEmptyDrop() {
     />
     <!-- Under the rows: a short custom group (ABF 載板) shows it at once, a long one does not
          give up a row at the top for it. Loaded after the first paint. -->
-    <WatchlistBreadth v-if="items.length > 0" :items="items" :quotes="quotes.data.value" />
+    <WatchlistBreadth
+      v-if="items.length > 0 && !terminal"
+      :items="items"
+      :quotes="quotes.data.value"
+    />
+    <TerminalLog v-if="terminal" :items="items" />
     <!-- Under the rows and quiet: a note, not a prompt; nothing to do but know. -->
     <p
-      v-if="items.length > 0 && flagsUnknown"
+      v-if="items.length > 0 && flagsUnknown && !terminal"
       class="flex gap-1.5 border-t px-3 py-2 text-2xs text-subtle-foreground"
     >
       <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />

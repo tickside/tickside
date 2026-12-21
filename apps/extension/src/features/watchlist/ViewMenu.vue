@@ -19,12 +19,17 @@ import { computed } from 'vue'
 import { useSettings } from '@/stores/settings'
 
 import { COLUMNS, resolveColumns, resolveView, VIEWS } from './columns'
+import { TERMINAL_COLUMNS } from './terminal-text'
 
 const settings = useSettings()
 const customIds = computed(() => settings.settings.value?.watchlistColumns ?? null)
 const view = computed(() =>
   resolveView(settings.settings.value?.watchlistView ?? null, customIds.value),
 )
+// Work mode's terminal theme: views and columns by their terminal names, the usual ones in hover.
+const working = computed(() => Boolean(settings.settings.value?.workMode))
+const columnLabel = (column: (typeof COLUMNS)[number]) =>
+  working.value ? (TERMINAL_COLUMNS[column.id]?.label ?? column.id) : column.label
 const custom = computed(() => new Set(resolveColumns(customIds.value).map((c) => c.id)))
 
 /** Editing the custom columns switches to the custom view, so the edit is visible at once. */
@@ -44,9 +49,10 @@ const content =
   <DropdownMenuRoot>
     <DropdownMenuTrigger
       aria-label="檢視模式"
+      :title="working ? `檢視：${view.label}` : undefined"
       class="flex h-6 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
     >
-      {{ view.label }}
+      {{ working ? `view:${view.terminal}` : view.label }}
       <ChevronDown class="size-3.5" />
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
@@ -55,17 +61,23 @@ const content =
           :model-value="view.id"
           @update:model-value="settings.set('watchlistView', String($event))"
         >
-          <DropdownMenuRadioItem v-for="v in VIEWS" :key="v.id" :value="v.id" :class="item">
+          <DropdownMenuRadioItem
+            v-for="v in VIEWS"
+            :key="v.id"
+            :value="v.id"
+            :class="item"
+            :title="working ? v.label : undefined"
+          >
             <DropdownMenuItemIndicator class="absolute left-2">
               <Check class="size-3.5" />
             </DropdownMenuItemIndicator>
-            {{ v.label }}
+            {{ working ? v.terminal : v.label }}
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger :class="item">
-            <span class="flex-1">自訂欄位</span>
+            <span class="flex-1">{{ working ? 'columns' : '自訂欄位' }}</span>
             <ChevronRight class="size-3.5 text-subtle-foreground" />
           </DropdownMenuSubTrigger>
           <DropdownMenuPortal>
@@ -79,13 +91,14 @@ const content =
                 :key="column.id"
                 :model-value="custom.has(column.id)"
                 :class="item"
+                :title="working ? column.label : undefined"
                 @select.prevent
                 @update:model-value="toggle(column.id, $event)"
               >
                 <DropdownMenuItemIndicator class="absolute left-2">
                   <Check class="size-3.5" />
                 </DropdownMenuItemIndicator>
-                {{ column.label }}
+                {{ columnLabel(column) }}
               </DropdownMenuCheckboxItem>
             </DropdownMenuSubContent>
           </DropdownMenuPortal>

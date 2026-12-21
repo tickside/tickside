@@ -156,49 +156,82 @@
 }
 
 /*
- * Work mode (低調模式, settings.workMode): no red or green anywhere, so the panel does not read
- * as a trading screen from across the room. Direction is carried by the sign, and by a darker
- * grey for up than for down where there is no sign (bars, candles, which are hollow when up).
- * Declared after the trend rules so it wins over either convention.
+ * Work mode (低調模式, settings.workMode): the terminal theme. Every page turns monochrome and
+ * monospaced, square-cornered, with no red or green and no blue accent, so from across the room
+ * the panel reads as a program's output rather than a trading screen; the watchlist itself is
+ * redrawn as text (features/watchlist/TerminalTable.vue). Direction is carried by the sign, and by
+ * a darker grey for up than for down where there is no sign (bars, candles, which are hollow when
+ * up). Declared after the trend rules so it wins over either convention.
  */
 :root[data-mode='work'] {
-  --up: oklch(0.3 0.008 260);
-  --down: oklch(0.5 0.008 260);
-  --flat: oklch(0.5 0.008 260);
+  --background: oklch(0.985 0 0);
+  --surface: oklch(0.985 0 0);
+  --surface-sunken: oklch(0.955 0 0);
+  --surface-raised: oklch(0.995 0 0);
+  --foreground: oklch(0.24 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --subtle-foreground: oklch(0.5 0 0);
+  --border: oklch(0.9 0 0);
+  --border-strong: oklch(0.8 0 0);
+  --input: oklch(0.85 0 0);
+  --ring: oklch(0.45 0 0);
+  --primary: oklch(0.3 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --accent: oklch(0.94 0 0);
+  --accent-foreground: oklch(0.24 0 0);
+  --accent-raised: oklch(0.94 0 0);
+  --selection: oklch(0.86 0 0);
+  --info: oklch(0.45 0 0);
+  --info-soft: oklch(0.94 0 0);
+  --up: oklch(0.3 0 0);
+  --down: oklch(0.5 0 0);
+  --flat: oklch(0.5 0 0);
   --candle-up-body: transparent;
+  --chart-grid: oklch(0.93 0 0);
 }
 
 :root.dark[data-mode='work'] {
-  --up: oklch(0.92 0.003 260);
-  --down: oklch(0.68 0.008 260);
-  --flat: oklch(0.68 0.008 260);
+  --background: oklch(0.17 0 0);
+  --surface: oklch(0.17 0 0);
+  --surface-sunken: oklch(0.21 0 0);
+  --surface-raised: oklch(0.22 0 0);
+  --foreground: oklch(0.9 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --subtle-foreground: oklch(0.64 0 0);
+  --border: oklch(0.28 0 0);
+  --border-strong: oklch(0.38 0 0);
+  --input: oklch(0.33 0 0);
+  --ring: oklch(0.7 0 0);
+  --primary: oklch(0.88 0 0);
+  --primary-foreground: oklch(0.17 0 0);
+  --accent: oklch(0.24 0 0);
+  --accent-foreground: oklch(0.9 0 0);
+  --accent-raised: oklch(0.3 0 0);
+  --selection: oklch(0.38 0 0);
+  --info: oklch(0.72 0 0);
+  --info-soft: oklch(0.24 0 0);
+  --up: oklch(0.92 0 0);
+  --down: oklch(0.66 0 0);
+  --flat: oklch(0.66 0 0);
+  --chart-grid: oklch(0.23 0 0);
 }
 
 /*
- * Work mode, dimmed (settings.workDim): text sits close to the background, so it reads at arm's
- * length and runs together from a few metres. Below the 4.5:1 floor on purpose, and only when the
- * user asks for it.
+ * Monospaced everywhere, form fields included (`--font-sans` is inlined by `@theme inline`, so the
+ * family is set here). System fonts only; CJK falls back to the system's.
  */
-:root[data-mode='work'][data-dim] {
-  --foreground: oklch(0.6 0.008 260);
-  --muted-foreground: oklch(0.7 0.008 260);
-  --subtle-foreground: oklch(0.74 0.006 260);
-  --up: oklch(0.58 0.008 260);
-  --down: oklch(0.72 0.008 260);
-  --flat: oklch(0.72 0.008 260);
-  --border: oklch(0.955 0.002 260);
-  --chart-grid: oklch(0.97 0.002 260);
+:root[data-mode='work'] body,
+:root[data-mode='work'] :is(input, textarea, select, button, kbd) {
+  font-family:
+    ui-monospace, 'SF Mono', Menlo, Consolas, 'Cascadia Mono', 'PingFang TC', 'Microsoft JhengHei',
+    'Noto Sans Mono CJK TC', monospace;
 }
 
-:root.dark[data-mode='work'][data-dim] {
-  --foreground: oklch(0.52 0.006 260);
-  --muted-foreground: oklch(0.42 0.006 260);
-  --subtle-foreground: oklch(0.4 0.006 260);
-  --up: oklch(0.54 0.006 260);
-  --down: oklch(0.4 0.006 260);
-  --flat: oklch(0.4 0.006 260);
-  --border: oklch(0.22 0.004 260);
-  --chart-grid: oklch(0.2 0.004 260);
+/* Square corners everywhere (unlayered, so it wins over the `rounded-*` utilities). */
+:root[data-mode='work'] *,
+:root[data-mode='work'] *::before,
+:root[data-mode='work'] *::after {
+  border-radius: 0;
 }
 
 @theme inline {
@@ -324,28 +357,6 @@
   .animate-flash-up,
   .animate-flash-down {
     animation: none;
-  }
-}
-
-/*
- * Work mode, blurred while the pointer is elsewhere (settings.workBlurAway): the page is clear
- * only under the pointer's attention. `:hover` on the root is the whole test, so nothing runs for
- * it. It blurs after a moment (a pointer brushing past does not flicker it) and clears at once.
- * On <body> so the menus and toasts portalled outside #app blur too; the filter makes <body> the
- * containing block of fixed elements only while nothing can be pointed at anyway.
- */
-:root[data-blur-away] body {
-  transition: filter 120ms ease-out;
-}
-
-:root[data-blur-away]:not(:hover) body {
-  filter: blur(7px);
-  transition-delay: 400ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-blur-away] body {
-    transition: none;
   }
 }
 

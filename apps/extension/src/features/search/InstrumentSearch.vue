@@ -26,6 +26,7 @@ import { flagsView } from '@/features/watchlist/trading-flags'
 import { useMarketCalendars } from '@/queries/calendars'
 import { useLocalDirectory, useUsSearch } from '@/queries/directory'
 import { useTradingFlags } from '@/queries/trading-notices'
+import { useSettings } from '@/stores/settings'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { FlagTag } from '@/ui/flag-tag'
@@ -54,6 +55,9 @@ const active = computed(() => normalizeQuery(term.value).length > 0)
 const directory = useLocalDirectory(active)
 const us = useUsSearch(debounced)
 const watchlist = useWatchlist()
+// Work mode (terminal theme): a shell prompt instead of the magnifier and the market wording.
+const settings = useSettings()
+const working = computed(() => Boolean(settings.settings.value?.workMode))
 
 const results = computed(() =>
   active.value
@@ -202,11 +206,12 @@ function onEscape(event: KeyboardEvent) {
       @keydown.capture.alt.up.prevent.stop="cycleGroup(-1)"
       @keydown.capture.alt.down.prevent.stop="cycleGroup(1)"
     >
-      <Search class="size-4 shrink-0 text-subtle-foreground" />
+      <span v-if="working" class="shrink-0 text-sm text-subtle-foreground">$</span>
+      <Search v-else class="size-4 shrink-0 text-subtle-foreground" />
       <ComboboxInput
         ref="input"
         v-model="term"
-        placeholder="代號、名稱或美股 ticker"
+        :placeholder="working ? 'grep' : '代號、名稱或美股 ticker'"
         class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
         @keydown.esc="onEscape"
         @blur="emit('blur')"

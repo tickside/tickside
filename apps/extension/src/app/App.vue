@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, Ellipsis, PanelRight, PanelTop, TriangleAlert } from '@lucide/vue'
+import { Bell, Ellipsis, PanelRight, SquareTerminal, TriangleAlert } from '@lucide/vue'
 import {
   computed,
   defineAsyncComponent,
@@ -27,6 +27,7 @@ import {
 import { HoldingPage, HoldingsPanel, HoldingsSettingsPage, TradeEditor } from '@/features/holdings'
 import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
+import { useWorkAlias } from '@/features/watchlist/use-work-alias'
 import WatchlistPanel from '@/features/watchlist/WatchlistPanel.vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
@@ -41,6 +42,7 @@ import { useDataStatus, useSkippedRowsNote } from '@/queries/status'
 import { canOfferHint, countToday, REPEATS_FOR_HINT } from '@/domain/onboarding'
 import { useAlertLog } from '@/stores/alert-log'
 import { useOnboarding } from '@/stores/onboarding'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
@@ -60,6 +62,9 @@ const FooterMenu = defineAsyncComponent({
   delay: 0,
 })
 
+// Work mode's terminal status line (stands in for the pinned strip), loaded only while it is on.
+const TerminalStatus = defineAsyncComponent(() => import('@/features/watchlist/TerminalStatus.vue'))
+
 // Onboarding (ADR 0023): its chunk loads only while the tour or a hint has something to show.
 const OnboardingLayer = defineAsyncComponent(
   () => import('@/features/onboarding/OnboardingLayer.vue'),
@@ -68,11 +73,12 @@ const OnboardingLayer = defineAsyncComponent(
 const props = defineProps<{ surface: Surface }>()
 
 // Navigation (ADR 0008): a section chosen in the footer, plus a stack of pages on top of it.
+// `terminal`: the label in work mode's terminal theme (the usual one is its hover).
 const SECTIONS = [
-  { id: 'watchlist', label: '自選' },
-  { id: 'sectors', label: '類股' },
-  { id: 'rankings', label: '排行' },
-  { id: 'holdings', label: '帳務' },
+  { id: 'watchlist', label: '自選', terminal: 'watch' },
+  { id: 'sectors', label: '類股', terminal: 'sect' },
+  { id: 'rankings', label: '排行', terminal: 'rank' },
+  { id: 'holdings', label: '帳務', terminal: 'acct' },
 ] as const
 type SectionId = (typeof SECTIONS)[number]['id']
 
@@ -82,6 +88,50 @@ const section = computed<SectionId>(
 )
 const nav = createNavigation()
 const top = nav.top
+
+// Work mode (DESIGN.md 低調模式): the terminal theme; the watchlist home is its disguise.
+const settings = useSettings()
+const working = computed(() => Boolean(settings.settings.value?.workMode))
+/** The side panel's footer button (where the panel stays open all day); the popup has it in ⋯. */
+function toggleWorkMode() {
+  const on = !working.value
+  settings.set('workMode', on)
+  toast(on ? '已開啟低調模式' : '已關閉低調模式', {
+    action: on ? { label: '細項設定', run: () => nav.push({ kind: 'settings' }) } : undefined,
+  })
+}
+const terminalHome = computed(() => working.value && section.value === 'watchlist' && !top.value)
+
+// workCoverAway: other pages are covered by the terminal watchlist while the pointer is outside
+// the side panel (a moment after it leaves; gone at once when it returns). The cover mounts only
+// then, so it costs nothing otherwise; while it shows, it polls as the watchlist page would.
+const coverEnabled = computed(
+  () =>
+    props.surface === 'sidepanel' &&
+    working.value &&
+    Boolean(settings.settings.value?.workCoverAway),
+)
+const pointerAway = ref(false)
+let awayTimer: ReturnType<typeof setTimeout> | undefined
+function onPointerOut(event: MouseEvent) {
+  if (event.relatedTarget !== null) return
+  clearTimeout(awayTimer)
+  awayTimer = setTimeout(() => (pointerAway.value = true), 400)
+}
+function onPointerOver() {
+  clearTimeout(awayTimer)
+  pointerAway.value = false
+}
+onMounted(() => {
+  window.addEventListener('mouseout', onPointerOut)
+  window.addEventListener('mouseover', onPointerOver)
+})
+onBeforeUnmount(() => {
+  clearTimeout(awayTimer)
+  window.removeEventListener('mouseout', onPointerOut)
+  window.removeEventListener('mouseover', onPointerOver)
+})
+const covered = computed(() => coverEnabled.value && pointerAway.value && !terminalHome.value)
 
 const openInstrument = (id: InstrumentId) => nav.push({ kind: 'instrument', id })
 const openGroup = (group: StockGroup) => nav.push({ kind: 'group', group })
@@ -111,11 +161,17 @@ onBeforeUnmount(
 
 // Alerts that fire while a page is open also show here (the history is the source).
 const alertLog = useAlertLog()
+// While work mode hides names, a toast names the security as the terminal watchlist does.
+const workAlias = useWorkAlias(() => watchlist.activeGroup.value?.items ?? [])
 onBeforeUnmount(
   alertLog.onArrival((added) => {
     if (top.value?.kind === 'alerts') return
     const [first] = added
-    if (added.length === 1 && first) {
+    if (added.length === 1 && first && workAlias.hiding.value) {
+      toast(`${workAlias.aliasOf(first.instrumentId)}: threshold`, {
+        action: { label: 'open', run: () => openInstrument(first.instrumentId) },
+      })
+    } else if (added.length === 1 && first) {
       toast(`${first.name}：${first.condition}`, {
         action: { label: '查看', run: () => openInstrument(first.instrumentId) },
       })
@@ -320,7 +376,8 @@ const statusText = computed(() => {
         />
         <HoldingsSettingsPage v-else-if="top?.kind === 'holdings-settings'" @back="nav.back()" />
         <template v-else>
-          <PinnedStrip @open="openInstrument" />
+          <TerminalStatus v-if="terminalHome" @open="openInstrument" />
+          <PinnedStrip v-else @open="openInstrument" />
           <WatchlistPanel
             v-if="section === 'watchlist'"
             @open="openInstrument"
@@ -363,9 +420,10 @@ const statusText = computed(() => {
                 : 'text-muted-foreground hover:bg-accent hover:text-foreground',
             )
           "
+          :title="working ? s.label : undefined"
           @click="selectSection(s.id)"
         >
-          {{ s.label }}
+          {{ working ? s.terminal : s.label }}
         </button>
       </nav>
       <!-- The warning hue goes on the icon: as 11 px text it is 2.7:1 on the light background. -->
@@ -415,23 +473,44 @@ const statusText = computed(() => {
           />
         </button>
         <FooterMenu
+          :surface="props.surface"
           @groups="nav.push({ kind: 'groups' })"
           @settings="nav.push({ kind: 'settings' })"
           @about="nav.push({ kind: 'about' })"
+          @popup="switchTo('popup')"
         />
+        <!-- The popup offers the side panel here; the side panel, where work mode is wanted, puts
+             its switch here instead (改回彈出視窗 is in ⋯ there). -->
         <button
+          v-if="props.surface === 'popup'"
           type="button"
-          :aria-label="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
-          :title="props.surface === 'popup' ? '在側邊欄開啟' : '改回彈出視窗'"
+          aria-label="在側邊欄開啟"
+          title="在側邊欄開啟"
           class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
           data-onboarding="side-panel"
-          @click="switchTo(props.surface === 'popup' ? 'sidepanel' : 'popup')"
+          @click="switchTo('sidepanel')"
         >
-          <PanelRight v-if="props.surface === 'popup'" class="size-3.5" />
-          <PanelTop v-else class="size-3.5" />
+          <PanelRight class="size-3.5" />
+        </button>
+        <button
+          v-else
+          type="button"
+          aria-label="低調模式"
+          :aria-pressed="working"
+          title="低調模式（Alt+Shift+L）"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+          @click="toggleWorkMode"
+        >
+          <SquareTerminal class="size-3.5" />
         </button>
       </span>
     </footer>
     <OnboardingLayer v-if="showOnboarding" :home="!top" :surface="props.surface" />
+    <!-- inert: nothing under the pointer's absence can be focused or typed into, and assistive
+         technology skips it. -->
+    <div v-if="covered" class="fixed inset-0 z-50 overflow-hidden bg-background" inert>
+      <TerminalStatus />
+      <WatchlistPanel />
+    </div>
   </div>
 </template>

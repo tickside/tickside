@@ -1,4 +1,4 @@
-import { readKeys, writeKeys } from '../storage'
+import { readKeys, writeKeys, type StorageArea } from '../storage'
 
 /**
  * Reads and writes of the user data in `chrome.storage.sync` that ADR 0021 guarantees (watchlist,
@@ -98,6 +98,7 @@ export async function writeChangedFields(
   v: number,
   next: Record<string, unknown>,
   previous: Record<string, unknown>,
+  area: StorageArea = 'sync',
 ): Promise<void> {
   const changed = Object.fromEntries(
     Object.entries(next).filter(
@@ -105,14 +106,14 @@ export async function writeChangedFields(
     ),
   )
   if (Object.keys(changed).length === 0) return
-  const stored = (await readKeys('sync', [key]))[key]
+  const stored = (await readKeys(area, [key]))[key]
   if (isNewer(stored, v)) {
     console.warn(`[tickside] not overwriting ${key}: written by a newer version`)
     return
   }
   // Nothing usable stored yet (first save, or an unreadable item): write the whole of `next`.
   const value = isObject(stored) && stored.v === v ? { ...stored, ...changed } : next
-  await writeKeys('sync', { [key]: { ...value, v } })
+  await writeKeys(area, { [key]: { ...value, v } })
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Ellipsis, FolderCog, Info, Settings } from '@lucide/vue'
+import { Check, Ellipsis, FolderCog, Info, PanelTop, Settings } from '@lucide/vue'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
@@ -12,10 +12,14 @@ import {
 } from 'reka-ui'
 import { computed } from 'vue'
 
+import type { Surface } from '@/platform/surface-switch'
 import { DEFAULT_SETTINGS, useSettings } from '@/stores/settings'
 import { toast } from '@/ui/toast/toast'
 
-const emit = defineEmits<{ groups: []; settings: []; about: [] }>()
+// The side panel's footer has work mode's own button, so ⋯ offers going back to the popup there
+// (the popup's footer has 在側邊欄開啟, and ⋯ the work-mode switch).
+const props = defineProps<{ surface: Surface }>()
+const emit = defineEmits<{ groups: []; settings: []; about: []; popup: [] }>()
 
 const settings = useSettings()
 const workMode = computed(() => (settings.settings.value ?? DEFAULT_SETTINGS).workMode)
@@ -58,11 +62,19 @@ const item =
         <DropdownMenuItem :class="item" @select="emit('about')">
           <Info class="size-3.5" />關於 tickside
         </DropdownMenuItem>
-        <DropdownMenuSeparator class="my-1 h-px bg-border" />
+        <DropdownMenuItem
+          v-if="props.surface === 'sidepanel'"
+          :class="item"
+          @select="emit('popup')"
+        >
+          <PanelTop class="size-3.5" />改回彈出視窗
+        </DropdownMenuItem>
+        <DropdownMenuSeparator v-if="props.surface === 'popup'" class="my-1 h-px bg-border" />
         <DropdownMenuCheckboxItem
+          v-if="props.surface === 'popup'"
           :model-value="workMode"
           :class="item"
-          title="漲跌不分紅綠，細項在設定裡調整（快捷鍵預設 Alt+Shift+L）"
+          title="terminal 樣式，只存在這台電腦；細項在設定裡調整（快捷鍵預設 Alt+Shift+L）"
           @update:model-value="setWorkMode($event === true)"
         >
           <span class="grid size-3.5 place-items-center">

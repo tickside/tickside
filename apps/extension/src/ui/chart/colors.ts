@@ -21,12 +21,12 @@ export function resolveColor(token: `--${string}`, alpha = 1): string {
   return `rgba(${r}, ${g}, ${b}, ${((a / 255) * alpha).toFixed(3)})`
 }
 
-/** Calls `apply` whenever the theme, up/down convention or work mode (dimmed or not) on <html> changes. */
+/** Calls `apply` whenever the theme, up/down convention or work mode on <html> changes. */
 export function onThemeChange(apply: () => void): () => void {
   const observer = new MutationObserver(apply)
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['class', 'data-trend', 'data-mode', 'data-dim'],
+    attributeFilter: ['class', 'data-trend', 'data-mode'],
   })
   return () => observer.disconnect()
 }

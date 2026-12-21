@@ -46,7 +46,7 @@ describe('useMoney', () => {
   })
 
   it('masks in work mode even when shown outside it, until revealed for the session', async () => {
-    await fakeBrowser.storage.sync.set({ settings: { v: 1, workMode: true } })
+    await fakeBrowser.storage.local.set({ work: { v: 1, workMode: true } })
     const first = await open()
     expect(first.money.formatMoney(1_234_567)).toBe(first.MONEY_MASK)
     first.money.toggleMasked()
@@ -59,7 +59,7 @@ describe('useMoney', () => {
   })
 
   it('masks again when work mode comes back on', async () => {
-    await fakeBrowser.storage.sync.set({ settings: { v: 1, workMode: true } })
+    await fakeBrowser.storage.local.set({ work: { v: 1, workMode: true } })
     const { settings, money } = await open()
     money.toggleMasked()
     settings.set('workMode', false)
@@ -82,7 +82,7 @@ describe('useMoney', () => {
   })
 
   it('masks again when work mode comes back on while no 帳務 screen is mounted', async () => {
-    await fakeBrowser.storage.sync.set({ settings: { v: 1, workMode: true } })
+    await fakeBrowser.storage.local.set({ work: { v: 1, workMode: true } })
     // Nothing on the page has used the formatters before the 帳務 screen mounts.
     vi.resetModules()
     const { useSettings } = await import('@/stores/settings')
@@ -122,8 +122,8 @@ describe('useMoney', () => {
   })
 
   it('follows the normal choice in work mode when its mask option is off', async () => {
-    await fakeBrowser.storage.sync.set({
-      settings: { v: 1, workMode: true, workMaskAmounts: false },
+    await fakeBrowser.storage.local.set({
+      work: { v: 1, workMode: true, workMaskAmounts: false },
     })
     const { money, MONEY_MASK } = await open()
     expect(money.formatMoney(1_234_567)).toBe('1,234,567')
@@ -133,7 +133,7 @@ describe('useMoney', () => {
 
   it('follows work mode switched elsewhere (the shortcut, the other surface)', async () => {
     const { money } = await open()
-    await fakeBrowser.storage.sync.set({ settings: { v: 1, workMode: true } })
+    await fakeBrowser.storage.local.set({ work: { v: 1, workMode: true } })
     await vi.waitFor(() => expect(money.masked.value).toBe(true))
   })
 })

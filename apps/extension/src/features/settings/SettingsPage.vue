@@ -35,17 +35,12 @@ const WORK_MODES: { value: 'off' | 'on'; label: string }[] = [
   { value: 'off', label: '關' },
   { value: 'on', label: '開' },
 ]
-type WorkOption = 'workHideTrend' | 'workDim' | 'workMaskAmounts' | 'workHideBadge' | 'workBlurAway'
+type WorkOption = 'workAlias' | 'workMaskAmounts' | 'workHideBadge' | 'workCoverAway'
 const WORK_OPTIONS: { key: WorkOption; label: string; hint: string }[] = [
   {
-    key: 'workHideTrend',
-    label: '隱藏自選的走勢圖',
-    hint: '走勢的折線從遠處最容易認出來；詳情頁的圖表照常顯示',
-  },
-  {
-    key: 'workDim',
-    label: '文字淡化',
-    hint: '近看讀得出來，隔幾步就糊成一片；自己看也會比較淡',
+    key: 'workAlias',
+    label: '自選用代稱取代股票名稱',
+    hint: '每檔固定一個像服務名稱的代稱（例如 north-api-7f3）；游標移到那一列就顯示真名',
   },
   {
     key: 'workMaskAmounts',
@@ -54,9 +49,9 @@ const WORK_OPTIONS: { key: WorkOption; label: string; hint: string }[] = [
   },
   { key: 'workHideBadge', label: '工具列圖示不顯示數字', hint: '加權指數的漲跌幅' },
   {
-    key: 'workBlurAway',
-    label: '游標不在上面時模糊',
-    hint: '側邊欄可以一直開著，游標移過去才清楚；觸控螢幕沒有游標，會一直模糊',
+    key: 'workCoverAway',
+    label: '游標離開側邊欄時蓋上自選',
+    hint: '在其他頁面時，游標一離開就蓋上 terminal 樣式的自選，移回來立刻恢復；只在側邊欄有效',
   },
 ]
 
@@ -105,8 +100,9 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
           />
         </div>
         <p class="mt-1.5 text-2xs text-muted-foreground">
-          漲跌一律不分紅綠，另外依下面的勾選。快捷鍵預設 Alt+Shift+L（可在
-          chrome://extensions/shortcuts 更改），也可以從右下角「⋯」切換。
+          整個介面換成單色、等寬字的 terminal 樣式，自選清單像程式輸出；只存在這台電腦。快捷鍵預設
+          Alt+Shift+L（可在 chrome://extensions/shortcuts 更改），側邊欄也可以按右下角的 >_
+          按鈕（彈出視窗在「⋯」裡）切換。
         </p>
         <fieldset class="mt-2 space-y-1" aria-label="低調模式的細項">
           <label v-for="option in WORK_OPTIONS" :key="option.key" class="flex items-start gap-2">

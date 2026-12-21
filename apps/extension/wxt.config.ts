@@ -27,6 +27,9 @@ export default defineConfig({
   imports: false,
   manifest: {
     name: 'tickside — 全免費深度看盤助手',
+    // The side panel's header shows this, not `name`: without the market words, for work mode
+    // (DESIGN.md 低調模式; owner-checked 2026-12-21). The store keeps `name`.
+    short_name: 'tickside',
     // Fixes the extension id at bidlfgkkedlnjidghfloomndglogdgbm (Chrome Web Store public key,
     // ADR 0015) so local builds share the store's id and `storage.sync`. Public key only.
     key: 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTy6KkliP4Qq9jBGaCRh1cXjj5PNpF05WoV2xJvm/Y0q+jy5IgLnXNWs9Gg0/5MI7+Fbs60G+cohUjU1aJ+k1Ug2p36kwR2lIsLcHUNFOgJI2RwoeasIooqYQdLQIWvHJnJRvFtZ6XgiXW3gtWCaR5bZ16ihWdCpfKJRYOxdFtX7iq1rv7VqPzEjE2DVX+hrARrhiXZBGRyyUzD0+uBNBfOaGe+T9RxRp220k1XrY3RLI1P+IOPENN0nVD7Nn/57pC38AN/Giy3gfABUE90NQRSARwvPh0qil3H0ACi8x2EKiD4uFsvp3/D67QcysQpZDkq11piHX9ToH3Yj2fAsIwIDAQAB',

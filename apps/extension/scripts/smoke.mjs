@@ -58,19 +58,20 @@ if (!extensionId) {
 }
 if (!extensionId) throw new Error('Extension did not load')
 
-/** Writes sync storage from the popup, once the popup's own first writes have settled. */
-async function seedSync(items) {
+/** Writes extension storage from the popup, once the popup's own first writes have settled. */
+async function seedStorage(area, items) {
   const page = await context.newPage()
   await page.goto(`chrome-extension://${extensionId}/popup.html`)
   await page.waitForTimeout(1000)
-  await page.evaluate((values) => chrome.storage.sync.set(values), items)
+  await page.evaluate(([where, values]) => chrome.storage[where].set(values), [area, items])
   await page.close()
 }
 const ALL_HINTS = ['side-panel', 'pin', 'zone-expand']
 // The pages below are checked as they are: the first-run tour and the hints (ADR 0023) are over,
 // and get their own run at the end.
-await seedSync({ onboarding: { v: 1, tourDone: true, hintsSeen: ALL_HINTS } })
-if (work) await seedSync({ settings: { v: 1, workMode: true } })
+await seedStorage('sync', { onboarding: { v: 1, tourDone: true, hintsSeen: ALL_HINTS } })
+// Work mode is kept per device (settings-storage.ts `work`).
+if (work) await seedStorage('local', { work: { v: 1, workMode: true } })
 
 /**
  * Only `main` and the detail zones scroll. A taller document means something escaped its scroll
@@ -638,7 +639,7 @@ for (const [width, height, label] of [
 // Onboarding (ADR 0023) in the popup: the tour's four stops, each bubble inside the window; then
 // the side panel's hint on the day's third popup, and 釘選's on the third visit to a stock.
 {
-  await seedSync({ onboarding: { v: 1, tourDone: false, tourStep: 0, hintsSeen: [] } })
+  await seedStorage('sync', { onboarding: { v: 1, tourDone: false, tourStep: 0, hintsSeen: [] } })
   const page = await context.newPage()
   await page.setViewportSize({ width: 400, height: 560 })
   const errors = []

@@ -3,7 +3,11 @@ import { z } from 'zod/mini'
 import { onKeysChanged, readKeys } from '../storage'
 import { readFields, writeChangedFields } from './compat'
 
-/** User preferences that follow the account (`chrome.storage.sync`, key `settings`). */
+/**
+ * User preferences. Most follow the account (`chrome.storage.sync`, key `settings`); the work-mode
+ * fields (`WORK_FIELDS`) stay on this device (`chrome.storage.local`, key `work`), since the office
+ * computer is the one that wants them (owner 2026-12-21).
+ */
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
   /** `red-up` is the Taiwan convention; `green-up` the Western one. */
@@ -24,20 +28,19 @@ export interface Settings {
   /** Pinned strip (ids validated by domain/pinned); `null` = the default four. */
   pinned: string[] | null
   /**
-   * Low-profile mode for the office: price moves lose their red and green (always, overriding
-   * `trend`), plus what the `work*` options below choose. The options apply only while it is on.
+   * Low-profile mode for the office (per device): the terminal theme, whose watchlist reads as a
+   * program's output, and price moves without red or green (overriding `trend`), plus what the
+   * `work*` options below choose. The options apply only while it is on.
    */
   workMode: boolean
-  /** Work mode hides the watchlist's intraday sparklines (recognisable from across a room). */
-  workHideTrend: boolean
-  /** Work mode dims text: readable at arm's length, a blur from a few metres. */
-  workDim: boolean
   /** Work mode masks 帳務's amounts and share counts until revealed for the session. */
   workMaskAmounts: boolean
   /** Work mode leaves the toolbar badge blank. */
   workHideBadge: boolean
-  /** Work mode blurs the whole page while the pointer is not over it. */
-  workBlurAway: boolean
+  /** Work mode shows the watchlist's securities under stable made-up names (`north-api`). */
+  workAlias: boolean
+  /** Work mode covers other pages with the terminal watchlist while the pointer is elsewhere. */
+  workCoverAway: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -50,12 +53,23 @@ export const DEFAULT_SETTINGS: Settings = {
   chartMainWeight: null,
   pinned: null,
   workMode: false,
-  workHideTrend: true,
-  workDim: false,
   workMaskAmounts: true,
   workHideBadge: true,
-  workBlurAway: false,
+  workAlias: true,
+  workCoverAway: false,
 }
+
+/** The fields kept on this device rather than synced. */
+export const WORK_FIELDS = [
+  'workMode',
+  'workMaskAmounts',
+  'workHideBadge',
+  'workAlias',
+  'workCoverAway',
+] as const
+type WorkField = (typeof WORK_FIELDS)[number]
+const isWorkField = (field: string): field is WorkField =>
+  (WORK_FIELDS as readonly string[]).includes(field)
 
 export interface ChartPaneSetting {
   id: string
@@ -63,6 +77,7 @@ export interface ChartPaneSetting {
 }
 
 const KEY = 'settings'
+const WORK_KEY = 'work'
 /** Whether a sync key holds the settings (for the backup). */
 export const isSettingsKey = (key: string) => key === KEY
 
@@ -81,30 +96,58 @@ const settingsSchema = z.object({
   ),
   chartMainWeight: z.optional(z.nullable(z.number().check(z.positive()))),
   pinned: z.optional(z.nullable(z.array(z.string()))),
+})
+
+// Per device, read the same way. Work fields an unreleased build left in the synced item are
+// not read (the synced schema no longer lists them) and stay there untouched.
+const workSchema = z.object({
+  v: z.literal(1),
   workMode: z.optional(z.boolean()),
-  workHideTrend: z.optional(z.boolean()),
-  workDim: z.optional(z.boolean()),
   workMaskAmounts: z.optional(z.boolean()),
   workHideBadge: z.optional(z.boolean()),
-  workBlurAway: z.optional(z.boolean()),
+  workAlias: z.optional(z.boolean()),
+  workCoverAway: z.optional(z.boolean()),
 })
 
 export async function loadSettings(): Promise<Settings> {
-  const fields: Partial<Settings> = readFields(
-    (await readKeys('sync', [KEY]))[KEY],
-    1,
-    settingsSchema.shape,
-  )
-  return { ...DEFAULT_SETTINGS, ...fields }
+  const [synced, local] = await Promise.all([
+    readKeys('sync', [KEY]),
+    readKeys('local', [WORK_KEY]),
+  ])
+  const fields: Partial<Settings> = readFields(synced[KEY], 1, settingsSchema.shape)
+  const work: Partial<Settings> = readFields(local[WORK_KEY], 1, workSchema.shape)
+  return { ...DEFAULT_SETTINGS, ...fields, ...work }
+}
+
+const split = (settings: Settings) => {
+  const synced: Record<string, unknown> = {}
+  const work: Record<string, unknown> = {}
+  for (const [field, value] of Object.entries(settings)) {
+    if (isWorkField(field)) work[field] = value
+    else synced[field] = value
+  }
+  return { synced, work }
 }
 
 /** Writes only the fields that changed from `previous`, onto what storage holds (ADR 0021). */
 export async function saveSettings(next: Settings, previous: Settings): Promise<void> {
-  await writeChangedFields(KEY, 1, { ...next }, { ...previous })
+  const after = split(next)
+  const before = split(previous)
+  await Promise.all([
+    writeChangedFields(KEY, 1, after.synced, before.synced),
+    writeChangedFields(WORK_KEY, 1, after.work, before.work, 'local'),
+  ])
 }
 
 export function onSettingsChanged(listener: () => void): () => void {
-  return onKeysChanged('sync', (keys) => {
+  const offSync = onKeysChanged('sync', (keys) => {
     if (keys.includes(KEY)) listener()
   })
+  const offLocal = onKeysChanged('local', (keys) => {
+    if (keys.includes(WORK_KEY)) listener()
+  })
+  return () => {
+    offSync()
+    offLocal()
+  }
 }

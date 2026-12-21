@@ -15,6 +15,7 @@ import {
   onStartOrInstall,
   openSidePanel,
   setBadge,
+  setWorkIcon,
   WORK_MODE_COMMAND,
 } from '@/platform/background-apis'
 import { logRequestsInDev } from '@/platform/dev-request-log'
@@ -68,6 +69,13 @@ const applyStoredEntry = () =>
     if (surface) await applyEntrySurface(surface)
   }).catch((error: unknown) =>
     console.error('[tickside] could not point the toolbar icon at its surface', error),
+  )
+
+/** The toolbar icon follows work mode (a plain prompt while it is on), one switch at a time. */
+const iconQueue = serial()
+const applyWorkIcon = () =>
+  iconQueue(async () => setWorkIcon((await loadSettings()).workMode)).catch((error: unknown) =>
+    console.error('[tickside] could not set the toolbar icon', error),
   )
 
 const toggleWorkMode = createWorkModeToggle(
@@ -131,8 +139,13 @@ export default defineBackground(() => {
   onEntrySurfaceChanged(() => void applyStoredEntry())
   // The badge text is lost when the browser restarts; show the last one until the next tick.
   void badge.showLast()
-  // Work mode hides or restores it at once rather than at the next tick.
-  onSettingsChanged(() => void badge.showLast())
+  // Work mode hides or restores it at once rather than at the next tick, and swaps the icon
+  // (set again at start-up: a set icon does not outlive the background).
+  void applyWorkIcon()
+  onSettingsChanged(() => {
+    void badge.showLast()
+    void applyWorkIcon()
+  })
   onCommand(WORK_MODE_COMMAND, () => void toggleWorkMode())
   onAlarm(TICK, tick)
 

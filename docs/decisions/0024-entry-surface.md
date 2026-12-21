@@ -15,7 +15,7 @@
 - **圖示開啟使用者上次換到的介面**，記在這台裝置上（`chrome.storage.local` 的 `entrySurface`，`platform/entry-surface.ts`）。
   - 側邊欄頁面一打開，就把圖示改成開關側邊欄，不論是從 popup 的「在側邊欄開啟」、提醒通知，還是 Chrome 的側邊欄選單打開的。
     - 這件事由側邊欄頁面自己做，不由 popup 做：側邊欄一拿到焦點，Chrome 就會關掉 popup，popup 來不及寫完設定（使用者 2026-12-21 實測時圖示沒有改變，正是這個原因）。
-  - 在側邊欄按「改回彈出視窗」：圖示恢復開 popup。
+  - 在側邊欄按「改回彈出視窗」（在「⋯」選單裡）：圖示恢復開 popup。
   - 還沒換過介面時，維持 manifest 的 popup。
 - 背景程式啟動時重新套用記住的選擇。Chrome 是否會在重開後保留 `setPopup` 與 `setPanelBehavior`，沒有查到明確說明，所以不依賴它。
 - 圖示有快捷鍵：`_execute_action`，建議鍵 Alt+Shift+K。在側邊欄模式下等於開關側邊欄，可以當作「有人靠近時一鍵收起」。

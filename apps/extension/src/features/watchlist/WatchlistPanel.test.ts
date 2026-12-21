@@ -8,6 +8,7 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 import type { QuoteExtras } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
+import { aliasesFor } from '@/domain/work-alias'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
@@ -320,29 +321,79 @@ describe('WatchlistPanel: moving rows from the keyboard', () => {
 const headers = (wrapper: Awaited<ReturnType<typeof setUp>>) =>
   wrapper.findAll('[role="columnheader"]').map((header) => header.text())
 
+// The terminal drawing is a lazy chunk: wait for it to load and render.
+async function settle() {
+  await flushPromises()
+  await vi.dynamicImportSettled()
+  await flushPromises()
+}
+
 describe('WatchlistPanel in work mode', () => {
-  beforeEach(() => fakeBrowser.reset())
+  beforeEach(() => {
+    fakeBrowser.reset()
+    // The stores outlive a test: an earlier one left a header sort on.
+    useWatchlist().setSort(null)
+  })
+  afterEach(() => {
+    const settings = useSettings()
+    settings.set('workMode', false)
+    settings.set('workAlias', true)
+  })
 
-  it('leaves out the sparklines, and stops fetching their data', async () => {
+  it('draws the same columns as terminal text, and keeps fetching what they need', async () => {
     const wrapper = await setUp('trend')
-    expect(headers(wrapper).join()).toContain('走勢')
-    expect(intraday.enabled()).toBe(true)
-
     useSettings().set('workMode', true)
-    await flushPromises()
-    expect(headers(wrapper).join()).not.toContain('走勢')
-    expect(intraday.enabled()).toBe(false)
+    await settle()
+    expect(headers(wrapper)).toEqual(['NAME', 'TREND', 'VALUE', 'DELTA'])
+    expect(intraday.enabled()).toBe(true)
     wrapper.unmount()
   })
 
-  it('keeps them when the user chose to', async () => {
+  it('names rows by their aliases; the real name is only in the hover state', async () => {
+    const wrapper = await setUp('trend')
+    useSettings().set('workMode', true)
+    await settle()
+    const aliases = aliasesFor(IDS)
+    const row = wrapper.find('li[role="row"]')
+    expect(row.attributes('aria-label')).toBe(aliases.get('tse:2330'))
+    const [shown, hovered] = row.findAll('[role="cell"]:first-child > span')
+    expect(shown!.text()).toBe(aliases.get('tse:2330'))
+    expect(shown!.classes()).toContain('group-hover:hidden')
+    expect(hovered!.text()).toContain('台積電')
+    expect(hovered!.classes()).toContain('hidden')
+    wrapper.unmount()
+  })
+
+  it('reorders rows from the keyboard, and says which column sorts them', async () => {
+    const wrapper = await setUp('trend')
+    useSettings().set('workMode', true)
+    await settle()
+    const watchlist = useWatchlist()
+    const row = wrapper.find('li[data-id="tse:2330"]')
+    await row.trigger('keydown', { key: 'ArrowDown', altKey: true })
+    expect(watchlist.activeGroup.value?.items).toEqual(['fut:WTX&', 'tse:2330'])
+
+    watchlist.setSort({ column: 'change', direction: 'desc' })
+    await flushPromises()
+    const sorted = wrapper.findAll('[role="columnheader"]').map((h) => h.attributes('aria-sort'))
+    expect(sorted).toEqual([undefined, undefined, undefined, 'descending'])
+    // While sorted, the order is the sort's: the key does not move the row.
+    await wrapper
+      .find('li[data-id="tse:2330"]')
+      .trigger('keydown', { key: 'ArrowUp', altKey: true })
+    expect(watchlist.activeGroup.value?.items).toEqual(['fut:WTX&', 'tse:2330'])
+    wrapper.unmount()
+  })
+
+  it('shows the real names when the user keeps them', async () => {
     const wrapper = await setUp('trend')
     const settings = useSettings()
-    settings.set('workHideTrend', false)
+    settings.set('workAlias', false)
     settings.set('workMode', true)
-    await flushPromises()
-    expect(headers(wrapper).join()).toContain('走勢')
-    expect(intraday.enabled()).toBe(true)
+    await settle()
+    const row = wrapper.find('li[role="row"]')
+    expect(row.attributes('aria-label')).toBe('台積電')
+    expect(row.text()).not.toContain(aliasesFor(IDS).get('tse:2330'))
     wrapper.unmount()
   })
 })

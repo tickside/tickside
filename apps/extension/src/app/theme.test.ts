@@ -9,8 +9,8 @@ import { applyTheme } from './theme'
 
 const root = document.documentElement
 
-async function themed(stored: Record<string, unknown>) {
-  await fakeBrowser.storage.sync.set({ settings: { v: 1, ...stored } })
+async function themed(work: Record<string, unknown>) {
+  await fakeBrowser.storage.local.set({ work: { v: 1, ...work } })
   const store = createSettingsStore()
   await store.ready
   applyTheme(store)
@@ -21,37 +21,15 @@ async function themed(stored: Record<string, unknown>) {
 beforeEach(() => {
   fakeBrowser.reset()
   delete root.dataset.mode
-  delete root.dataset.dim
-  delete root.dataset.blurAway
 })
 
 describe('applyTheme, work mode', () => {
-  it('marks <html> for work mode, and dims only when that option is on too', async () => {
+  it('marks <html> for the terminal theme while work mode is on', async () => {
     const store = await themed({ workMode: true })
     expect(root.dataset.mode).toBe('work')
-    expect(root.dataset.dim).toBeUndefined()
 
-    store.set('workDim', true)
-    await flushPromises()
-    expect(root.dataset.dim).toBe('')
-  })
-
-  it('does not dim outside work mode, whatever the option', async () => {
-    const store = await themed({ workMode: true, workDim: true })
     store.set('workMode', false)
     await flushPromises()
     expect(root.dataset.mode).toBeUndefined()
-    expect(root.dataset.dim).toBeUndefined()
-  })
-
-  it('blurs away from the pointer only in work mode with that option', async () => {
-    const store = await themed({ workBlurAway: true })
-    expect(root.dataset.blurAway).toBeUndefined()
-    store.set('workMode', true)
-    await flushPromises()
-    expect(root.dataset.blurAway).toBe('')
-    store.set('workBlurAway', false)
-    await flushPromises()
-    expect(root.dataset.blurAway).toBeUndefined()
   })
 })

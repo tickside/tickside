@@ -9,6 +9,7 @@ import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
 
 import { attempt, useGroupDeletion } from './actions'
+import { useWorkAlias } from './use-work-alias'
 
 // Menus pull in reka's DropdownMenu; load them after first paint.
 const iconPlaceholder = (icon: typeof Ellipsis) => () =>
@@ -38,6 +39,8 @@ const props = defineProps<{ viewLabel: string }>()
 const emit = defineEmits<{ manage: []; groups: [] }>()
 
 const watchlist = useWatchlist()
+// Work mode hiding names: tabs are numbered like terminal windows, the name in their hover.
+const { hiding } = useWorkAlias([])
 const activeId = computed(() => watchlist.activeGroup.value?.id)
 const canDelete = computed(() => canDeleteGroup(watchlist.groups.value ?? []))
 
@@ -137,7 +140,7 @@ async function settleDeletion(confirmed: boolean) {
       class="relative flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
       @wheel="wheelToHorizontal"
     >
-      <template v-for="group in watchlist.groups.value" :key="group.id">
+      <template v-for="(group, index) in watchlist.groups.value" :key="group.id">
         <input
           v-if="editingId === group.id"
           ref="input"
@@ -161,12 +164,14 @@ async function settleDeletion(confirmed: boolean) {
             )
           "
           :data-active="group.id === activeId || undefined"
+          :title="hiding ? group.name : undefined"
+          :aria-label="hiding ? group.name : undefined"
           @click="watchlist.setActiveGroup(group.id)"
           @dblclick="group.id === activeId && startRename()"
           @contextmenu.prevent="openContextMenu($event, group.id)"
           @keydown="onTabKeydown($event, group.id)"
         >
-          {{ group.name }}
+          {{ hiding ? `${index}:${group.id === activeId ? '*' : '-'}` : group.name }}
         </button>
       </template>
       <button

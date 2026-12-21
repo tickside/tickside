@@ -165,19 +165,27 @@ export const COLUMNS: readonly ColumnDef[] = [
 export interface ViewDef {
   id: 'trend' | 'quote' | 'intraday' | 'technical' | 'custom'
   label: string
+  /** The label in work mode's terminal theme, free of market words (the usual one is its hover). */
+  terminal: string
   columns: readonly string[] | null
 }
 
 export const VIEWS: readonly ViewDef[] = [
-  { id: 'trend', label: '走勢', columns: ['sparkline', 'price', 'change'] },
-  { id: 'quote', label: '報價', columns: ['price', 'change', 'volume'] },
+  { id: 'trend', label: '走勢', terminal: 'spark', columns: ['sparkline', 'price', 'change'] },
+  { id: 'quote', label: '報價', terminal: 'basic', columns: ['price', 'change', 'volume'] },
   {
     id: 'intraday',
     label: '盤中',
+    terminal: 'live',
     columns: ['price', 'change', 'outsideShare', 'volumeRatio'],
   },
-  { id: 'technical', label: '技術', columns: ['change', 'ma20Gap', 'return5d', 'range52w'] },
-  { id: 'custom', label: '自訂', columns: null },
+  {
+    id: 'technical',
+    label: '技術',
+    terminal: 'stats',
+    columns: ['change', 'ma20Gap', 'return5d', 'range52w'],
+  },
+  { id: 'custom', label: '自訂', terminal: 'custom', columns: null },
 ]
 
 /** Glanceable by default: price, change and the intraday line. */

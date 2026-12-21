@@ -48,11 +48,10 @@ describe('user data written by 0.3.0', () => {
       pinned: ['tse:t00', 'fut:WTX&'],
       // Added after 0.3.0: its default.
       workMode: false,
-      workHideTrend: true,
-      workDim: false,
       workMaskAmounts: true,
       workHideBadge: true,
-      workBlurAway: false,
+      workAlias: true,
+      workCoverAway: false,
     })
   })
 

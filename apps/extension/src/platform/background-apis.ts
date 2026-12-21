@@ -62,6 +62,39 @@ export async function setBadge(badge: Badge): Promise<void> {
   ])
 }
 
+const ICON_PATHS = {
+  16: 'icon/16.png',
+  32: 'icon/32.png',
+  48: 'icon/48.png',
+  128: 'icon/128.png',
+}
+
+/** Work mode's toolbar icon: a plain terminal prompt on grey, drawn here so it needs no asset. */
+function promptIcon(size: number): ImageData {
+  const canvas = new OffscreenCanvas(size, size)
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#3f3f46'
+  context.fillRect(0, 0, size, size)
+  context.strokeStyle = '#f4f4f5'
+  context.lineWidth = Math.max(1.5, size / 10)
+  context.lineCap = 'square'
+  context.beginPath()
+  context.moveTo(size * 0.22, size * 0.3)
+  context.lineTo(size * 0.44, size * 0.5)
+  context.lineTo(size * 0.22, size * 0.7)
+  context.moveTo(size * 0.54, size * 0.72)
+  context.lineTo(size * 0.8, size * 0.72)
+  context.stroke()
+  return context.getImageData(0, 0, size, size)
+}
+
+/** The toolbar icon: the prompt in work mode, else the manifest's. */
+export async function setWorkIcon(working: boolean): Promise<void> {
+  await browser.action.setIcon(
+    working ? { imageData: { 16: promptIcon(16), 32: promptIcon(32) } } : { path: ICON_PATHS },
+  )
+}
+
 /** Best effort: browsers may require a user gesture to open the side panel. */
 export async function openSidePanel(): Promise<boolean> {
   try {
