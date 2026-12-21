@@ -612,6 +612,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 - [已驗證 2026-12-07]
   - 資源名稱的來源：Yahoo 個股「法人買賣」「資券變化」頁面的嵌入資料（`institutionBuySell…`、`marginBalance…`），依命名規則試出來的；前端程式碼裡找不到這兩個名稱。**可能隨時失效**，`pnpm test:live` 會偵測。
   - 一個請求只能查一檔：用逗號分隔多檔時回傳 400。`limit` 最多 210（約 10 個月），500 會被拒絕。上市、上櫃、ETF 都可以查。
+  - [已驗證 2026-12-21，`tradesWithQuoteStats`] Yahoo 存有更早的日資料，但只拿得到兩端：帶 `sortBy=date` 時改成由舊到新，2330 從 2015-01-05 開始；`offset`、`date`、`startDate`、`endDate` 都被忽略。所以日資料只能拿到最新或最舊的 210 天，中間的拿不到；要更長的期間只能改用週、月彙總（[chips-frontier.md](chips-frontier.md) §3.4「法人與資券的週、月彙總」）。
   - 回應格式：
     - `tradesWithQuoteStats` 回傳 `{ list, refreshedTs }`，最新一天在前。
     - `creditsWithQuoteStats` 回傳 `{ data: { result: { credits, pagination, trend } } }`。
