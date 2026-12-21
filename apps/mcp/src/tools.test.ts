@@ -109,7 +109,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       maBreadth: { ok: false, reason: 'none' },
     }),
     candles: async () => [],
-    ranking: async () => ({ entries: [], asOf: 0 }),
+    ranking: async () => ({ entries: [], asOf: 0, offset: 0, nextOffset: null, total: null }),
     directory: async () => [
       { id: 'tse:2330', code: '2330', name: '台積電' },
       { id: 'tse:3051', code: '3051', name: '力特' },
@@ -536,13 +536,34 @@ describe('get_candles', () => {
   })
 })
 
+const rankEntry = (code: string, rank: number) => ({
+  rank,
+  id: `tse:${code}` as const,
+  name: code,
+  price: 10,
+  changeRatio: 0.01,
+  change: 0.1,
+  volume: 1,
+  turnover: null,
+  amplitude: null,
+  netBuy: null,
+  limitUp: false,
+  limitDown: false,
+  limitUpOpened: false,
+  limitDownOpened: false,
+})
+
 describe('get_ranking', () => {
   it('marks institutional rankings as the previous session and keeps net buys', async () => {
     const data = fakeData({
       ranking: async () => ({
         asOf: Date.parse('2026-12-03T16:00:00Z'),
+        offset: 0,
+        nextOffset: 30,
+        total: 100,
         entries: [
           {
+            rank: 1,
             id: 'tse:2330',
             name: '台積電',
             price: 2260,
@@ -568,6 +589,7 @@ describe('get_ranking', () => {
 
   it('ranks listed and OTC together and says when a limit-up has opened', async () => {
     const entry = {
+      rank: 1,
       id: 'otc:6533' as const,
       name: '晶心科',
       price: 248,
@@ -582,13 +604,48 @@ describe('get_ranking', () => {
       limitUpOpened: true,
       limitDownOpened: false,
     }
-    const ranking = vi.fn<MarketData['ranking']>(async () => ({ asOf: 0, entries: [entry] }))
+    const ranking = vi.fn<MarketData['ranking']>(async () => ({
+      asOf: 0,
+      offset: 0,
+      nextOffset: 30,
+      total: 258,
+      entries: [entry],
+    }))
     const result = (
       await call(fakeData({ ranking }), 'get_ranking', { kind: 'gainers', market: 'all' })
     ).json()
-    expect(ranking).toHaveBeenCalledWith('gainers', 'all')
+    expect(ranking).toHaveBeenCalledWith('gainers', 'all', { offset: 0, count: 30 })
     expect(result.market).toBe('上市櫃')
     expect(result.entries[0].limitState).toBe('limit-up-opened')
+  })
+
+  it("pages with the source's next offset and ranks, not the entries' positions", async () => {
+    const ranking = vi.fn<MarketData['ranking']>(async () => ({
+      asOf: 0,
+      offset: 60,
+      // One row from 60 could not be read: Yahoo's 62nd place fills the page, and the next starts
+      // after it.
+      nextOffset: 62,
+      total: 100,
+      entries: [rankEntry('2330', 62)],
+    }))
+    const data = fakeData({ ranking })
+    const middle = (
+      await call(data, 'get_ranking', { kind: 'volume', offset: 60, limit: 1 })
+    ).json()
+    expect(ranking).toHaveBeenLastCalledWith('volume', 'tse', { offset: 60, count: 1 })
+    expect(middle).toMatchObject({ total: 100, next: 62, entries: [{ rank: 62, id: 'tse:2330' }] })
+
+    ranking.mockResolvedValueOnce({
+      asOf: 0,
+      offset: 98,
+      nextOffset: null,
+      total: 100,
+      entries: [rankEntry('1101', 99), rankEntry('1102', 100)],
+    })
+    const last = (await call(data, 'get_ranking', { kind: 'volume', offset: 98 })).json()
+    expect(last.next).toBeNull()
+    expect(last.entries.map((e: { rank: number }) => e.rank)).toEqual([99, 100])
   })
 })
 

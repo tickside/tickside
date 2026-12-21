@@ -44,7 +44,7 @@ import { fetchTwseHolidays } from './twse/holiday-schedule'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
 import { fetchYahooNews } from './yahoo/news'
-import { fetchYahooRanking } from './yahoo/rank'
+import { fetchYahooRanking, RANKING_PAGE_MAX } from './yahoo/rank'
 import {
   fetchYahooClassPageGroups,
   fetchYahooGroupConstituents,
@@ -332,6 +332,18 @@ describe('Yahoo rankings', () => {
     const all = await fetchYahooRanking('volume', 'all')
     expect(all.entries.length).toBe(30)
     expect(all.entries.every((entry) => /^(tse|otc):/.test(entry.id))).toBe(true)
+  })
+
+  it('says how far a ranking goes and pages past one request (both markets rank 200+)', async () => {
+    const [tse, all] = await Promise.all([
+      fetchYahooRanking('gainers', 'tse', { count: RANKING_PAGE_MAX }),
+      fetchYahooRanking('volume', 'all', { count: RANKING_PAGE_MAX + 20 }),
+    ])
+    expect(tse.total).toBe(100)
+    expect(tse.entries).toHaveLength(100)
+    expect(all.total).toBeGreaterThan(RANKING_PAGE_MAX)
+    expect(all.entries).toHaveLength(RANKING_PAGE_MAX + 20)
+    expect(new Set(all.entries.map((e) => e.id)).size).toBe(all.entries.length)
   })
 })
 

@@ -6,7 +6,9 @@
 
 - **目前版本**：1.0.0，已於 2026-12-18 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`；最後一個試用版是 0.3.0）。打包與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **已完成的 1.0.0 上架準備**：名稱定為「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16），對外文案、資料相容承諾（[ADR 0021](decisions/0021-user-data-compatibility.md)）與來源局部異常略過（[ADR 0022](decisions/0022-partial-source-failure.md)）皆已落地並開源於 `tickside/tickside`。
-- **已完成、尚未發佈**：功能引導（[ADR 0023](decisions/0023-onboarding-hints.md)），包括首次導覽、三個情境提示、詳情頁的釘選按鈕、常駐的排序圖示，以及「置頂」改稱「釘選」。
+- **已完成、尚未發佈**：
+  - 功能引導（[ADR 0023](decisions/0023-onboarding-hints.md)），包括首次導覽、三個情境提示、詳情頁的釘選按鈕、常駐的排序圖示，以及「置頂」改稱「釘選」。
+  - 排行不再只有前 30 名：每次多載 30 名，到 Yahoo 的總名次為止（上市櫃合併可以超過 100 名）；MCP `get_ranking` 可以翻頁。
 - **下一步主線**：回到 [market-wide-frontier.md](research/market-wide-frontier.md) §5.3 第 3 項 **全市場收盤資料**（上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求）。
   - 動手前先寫儲存架構 ADR（`chrome.storage.local` 目前僅用 ~0.61 MB／10 MB，但 240 日全市場收盤達 3–13 MB，提議改放 IndexedDB）。
   - 使用者回饋（2026-12-15）：目前的單日站上均線家數單純只是一個數字、幾乎沒用，等全市場收盤資料補齊完整歷史後再做更有用的廣度分析。

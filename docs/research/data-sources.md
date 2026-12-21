@@ -561,7 +561,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
   - 這個資源名稱沒有出現在 Yahoo 前端程式碼中，是依排行頁 SSR 資料裡的 `params` 推得後實測確認的。
 - 參數：
   - `exchange`：`TAI`（上市）、`TWO`（上櫃）或 `ALL`（上市櫃合併，[已驗證 2026-12-08] 一份清單混合 `.TW` 與 `.TWO`）。
-  - `limit` / `offset`：分頁。
+  - `limit` / `offset`：分頁，見下方「名次與分頁」。
   - `period`：`1D`。
   - `sortBy`：欄位名稱，前面加 `-` 表示遞減。
 - [已驗證 2026-12-08] 每列有 `dayHighLimitUp`、`dayLowLimitDown`（今天曾觸及漲停、跌停）。和 `limitUp: false` 一起就是「漲停打開」：12/04 13:19 的漲幅排行有 8 檔（例如 6533 最高 251 碰到漲停、現價 248）；12/08 上市櫃合併的跌幅排行有 8 檔跌停打開（例如 8272 跌停價 103.0 等於當日最低）。core 解析成 `limitUpOpened`／`limitDownOpened`，法人排行（前一交易日）一律是 false。
@@ -585,7 +585,15 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.rank;exchang
 - [已驗證 2026-12-04] 單位與格式（tickside 用法：`packages/core/src/data/sources/yahoo/rank.ts`）：
   - 數值是字串，`changePercent` 帶 `%` 與正負號（`"+10%"`）；`volume` 單位是股、`turnoverK` 是千元、`overboughtK` 是張（成交量 603,607 張的 ETF 買超 260,376 張）。
   - 法人排行的當日欄位（`price`、`change`、`changePercent`）是 `null`，要改讀 `previousClose`、`previousChange`、`previousChangePercent`；`rankTime` 是前一交易日 00:00。
-  - `limit` 實際上限未測，tickside 只取前 30 名。
+- **名次與分頁** [已驗證 2026-12-21 盤中，漲幅、跌幅、成交量、振幅、外資、自營商排行]：
+  - 每頁 `limit` 最多 100：`limit=100` 回 100 筆（約 68 KB），`101`、`200`、`500` 都回 400。
+  - `pagination.resultsTotal` 是整份排行的名次數，**不是固定值**：上市、上櫃各自都是 100；上市櫃合併（`ALL`）在盤中可達數百名，而且會變（漲幅 254→258、跌幅 240、成交量 445–450、外資 393）。12/08 盤後錄的合併排行是 229、238。
+  - **上市的 100 名是 `TAI` 端點自己的上限，不是上市股只有這麼多**（tickside-reviewer 實測 2026-12-21 11:50）：`ALL` 成交量排行 448 名裡有 348 檔 `.TW`、漲幅排行有 151 檔，`TAI` 卻只給 100 名。`ALL` 裡的 `.TWO` 剛好就是 `TWO` 自己的前 100 名（100 檔完全一致），所以上櫃沒辦法再延伸。
+  - 每一列有 `rank`（字串，例如 `"101"`），是 Yahoo 給的名次。
+  - **每個請求是各自的快照**（tickside-reviewer 實測 2026-12-21 盤中）：相隔約 1 秒查 `ALL` 漲幅 3 頁，`rankTime` 是 11:51:58、11:51:58、11:50:18，`resultsTotal` 是 255、255、250，250 列裡有 3 檔重複。`TAI` 成交量也看過兩個請求的 `rankTime` 分別是 11:46:57、11:49:28。
+  - `offset` 往下翻：上市漲幅 `offset=90;limit=30` 回 10 筆，`offset=100` 回空清單；合併排行 `offset=200;limit=100` 回 58 筆。
+  - 最後一頁剛好填滿時，`nextOffset` 仍然會給下一個 offset（100 名的清單用 `limit=100` 查，回 `nextOffset: "100"`），所以要以 `resultsTotal` 判斷是否已經到底。
+  - tickside 用法：`fetchYahooRanking` 依 `offset`、`count` 取名次，超過 100 名時分次請求；重複出現的股票只列一次，`asOf` 取最舊一頁的時間，`total` 取第一頁的。名次直接用 `rank`；下一頁從 Yahoo 的 `nextOffset` 開始，不用「已列筆數」推算，因為讀不到的列（ADR 0022）與重複的股票也占名次。擴充功能每次多載 30 名，MCP 的 `get_ranking` 用 `offset` 翻頁。
 
 ## 10. 候選來源（尚未調查）
 

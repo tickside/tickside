@@ -349,18 +349,27 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     {
       title: '台股排行',
       description:
-        '上市、上櫃或兩者合併的股票前 30 名：漲幅 gainers、跌幅 losers、成交量 volume、成交值 turnover、振幅 amplitude，以及外資 foreign、投信 trust、自營商 dealer 買超（法人是前一交易日盤後資料）。',
+        '上市、上櫃或兩者合併的股票排行：漲幅 gainers、跌幅 losers、成交量 volume、成交值 turnover、振幅 amplitude，以及外資 foreign、投信 trust、自營商 dealer 買超（法人是前一交易日盤後資料）。預設前 30 名，用 offset 往下翻；Yahoo 排行的總名次在 total（上市、上櫃各 100 名，上市櫃合併可達數百名，盤中會變）。資料來自 Yahoo 股市。',
       inputSchema: {
         kind: z.enum(RANKINGS),
         market: z
           .enum(['tse', 'otc', 'all'])
           .default('tse')
           .describe('tse 上市、otc 上櫃、all 上市櫃合併'),
+        limit: z.number().int().min(1).max(100).default(30).describe('回傳幾名'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .default(0)
+          .describe('跳過前面幾名；0 從第一名開始。翻頁時傳上次的 next'),
       },
       annotations: READ_ONLY,
     },
-    ({ kind, market }) =>
-      run(async () => ok(rankingView(kind, market, await data.ranking(kind, market)))),
+    ({ kind, market, limit, offset }) =>
+      run(async () =>
+        ok(rankingView(kind, market, await data.ranking(kind, market, { offset, count: limit }))),
+      ),
   )
 
   /** `get_sector_constituents` for CMoney: list the groups, or one group's members live. */

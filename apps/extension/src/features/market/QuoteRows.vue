@@ -29,6 +29,8 @@ export interface QuoteRow {
   /** Hit the limit earlier today and has since left it (漲停打開／跌停打開). */
   limitUpOpened?: boolean
   limitDownOpened?: boolean
+  /** The source's place in a ranking; numbered lists otherwise count the rows. */
+  rank?: number | null
   /** Short note after the code, e.g. the market in a list mixing 上市 and 上櫃. */
   note?: string
   /** Value of the optional extra column, already formatted. */
@@ -178,7 +180,7 @@ const previousClose = (row: QuoteRow) =>
           role="cell"
           class="w-5 shrink-0 text-right text-2xs text-subtle-foreground"
         >
-          {{ index + 1 }}
+          {{ row.rank ?? index + 1 }}
         </div>
         <div role="cell" class="@container/name relative min-w-0 flex-1">
           <div class="truncate text-sm font-medium">{{ row.name }}</div>

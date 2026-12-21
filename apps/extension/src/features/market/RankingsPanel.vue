@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS as MARKET_INFO } from '@tickside/core/domain/market'
-import type { RankEntry, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
+import type { RankEntry, Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 import { useRanking } from '@/queries/rankings'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
@@ -15,7 +15,11 @@ import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 
+import HistoryFooter from '@/features/instrument-detail/chips/HistoryFooter.vue'
+import { CHIPS_MORE } from '@/features/instrument-detail/chips/grid'
+
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
+import { RANKING_STEP, rankingFooter } from './ranking-pages'
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
@@ -108,12 +112,40 @@ const market = computed<RankingMarket>(() => {
   return stored === 'otc' || stored === 'all' ? stored : 'tse'
 })
 
+// Each list starts at its first 30 places; 「顯示第 31–60 名」 grows only the list it was pressed on.
+const list = computed(() => `${kind.value.id}:${market.value}`)
+const grown = shallowRef<{ list: string; count: number } | null>(null)
+const count = computed(() => (grown.value?.list === list.value ? grown.value.count : RANKING_STEP))
 const ranking = useRanking(
   () => kind.value.id,
   () => market.value,
+  count,
 )
+// The places already on screen stay while more load, and when loading them fails.
+const held = shallowRef<{ list: string; ranking: Ranking } | null>(null)
+watch(
+  () => ranking.data.value,
+  (data) => {
+    if (data) held.value = { list: list.value, ranking: data }
+  },
+  { immediate: true },
+)
+const shown = computed(
+  () => ranking.data.value ?? (held.value?.list === list.value ? held.value.ranking : undefined),
+)
+const moreFailed = computed(() => ranking.isError.value && !ranking.data.value)
+const footer = computed(() =>
+  rankingFooter(
+    shown.value ?? { nextOffset: null, total: null },
+    !ranking.data.value && ranking.isFetching.value,
+  ),
+)
+function loadMore() {
+  grown.value = { list: list.value, count: (shown.value?.entries.length ?? 0) + RANKING_STEP }
+}
+
 const rows = computed<QuoteRow[]>(() =>
-  (ranking.data.value?.entries ?? []).map((entry) => ({
+  (shown.value?.entries ?? []).map((entry) => ({
     ...entry,
     extra: kind.value.value(entry),
     // A combined list says which market each stock trades on.
@@ -134,7 +166,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-TW', {
 })
 /** When the list was computed; the word after the time gives way in a 320 px panel. */
 const asOf = computed(() => {
-  const at = ranking.data.value?.asOf
+  const at = shown.value?.asOf
   if (!at) return null
   return ['foreign', 'trust', 'dealer'].includes(kind.value.id)
     ? {
@@ -205,13 +237,19 @@ const tab = (active: boolean) =>
         >{{ asOf.time }}<span class="ml-1 hidden @[21rem]:inline">{{ asOf.suffix }}</span></span
       >
     </div>
-    <QuoteRows
-      v-if="rows.length > 0"
-      :rows="rows"
-      :extra-label="kind.extra"
-      numbered
-      @open="emit('open', $event)"
-    />
+    <template v-if="rows.length > 0">
+      <QuoteRows :rows="rows" :extra-label="kind.extra" numbered @open="emit('open', $event)" />
+      <button v-if="moreFailed" type="button" :class="CHIPS_MORE" @click="ranking.refetch()">
+        無法取得更多名次（{{ describeFailure(ranking.error.value) }}）· 重試
+      </button>
+      <HistoryFooter
+        v-else
+        :state="footer.state"
+        :status="footer.status"
+        :load-label="footer.loadLabel"
+        @load="loadMore"
+      />
+    </template>
     <ErrorState
       v-else-if="ranking.isError.value"
       title="無法取得排行"

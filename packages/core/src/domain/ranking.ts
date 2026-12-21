@@ -15,6 +15,8 @@ export type RankingKind =
 export type RankingMarket = 'tse' | 'otc' | 'all'
 
 export interface RankEntry {
+  /** The source's place for this stock (1 = first), or null when it does not say. */
+  rank: number | null
   id: InstrumentId
   name: string
   price: number | null
@@ -40,4 +42,16 @@ export interface Ranking {
   entries: RankEntry[]
   /** When the ranking was computed (epoch ms); institutional rankings are the previous session's. */
   asOf: number
+  /** Places skipped before `entries[0]`: 0 when the list starts at first place. */
+  offset: number
+  /**
+   * Where the places after `entries` start, or null when the list has ended. Not `offset` plus
+   * the entries: a row that could not be read (ADR 0022) or a stock listed twice takes a place.
+   */
+  nextOffset: number | null
+  /**
+   * How many places the source ranks in all, or null when it does not say. Not a constant: Yahoo
+   * ranks 100 for one market and up to several hundred, varying through the day, for both.
+   */
+  total: number | null
 }

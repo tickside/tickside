@@ -388,9 +388,11 @@ export function rankingView(kind: RankingKind, market: RankingMarket, ranking: R
     asOf: ranking.asOf > 0 ? isoInZone(ranking.asOf, 'Asia/Taipei') : null,
     note: institutional
       ? '法人買賣超是前一交易日盤後的資料；price、changePercent 為前一交易日收盤。netBuy 單位是張。'
-      : '盤中即時排行。volume 單位是張，turnover 單位是新台幣元。limitState 的 limit-up-opened 是今天曾漲停、現在已打開（跌停同理）。',
-    entries: ranking.entries.map((entry, index) => ({
-      rank: index + 1,
+      : '盤中即時排行。volume 單位是張，turnover 單位是新台幣元。limitState 的 limit-up-opened 是今天曾漲停、現在已打開（跌停同理）。盤中名次一直在變，分次翻頁時前後兩頁可能重複或漏掉幾檔；rank 是 Yahoo 給的名次。',
+    total: ranking.total,
+    next: ranking.nextOffset,
+    entries: ranking.entries.map((entry) => ({
+      rank: entry.rank,
       id: entry.id,
       name: entry.name,
       price: entry.price,

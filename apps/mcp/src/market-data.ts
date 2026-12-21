@@ -1,6 +1,6 @@
 import { fetchTdccDistribution } from '@tickside/core/data/sources/tdcc/distribution'
 import { searchYahooUs } from '@tickside/core/data/sources/yahoo/autocomplete'
-import { fetchYahooRanking } from '@tickside/core/data/sources/yahoo/rank'
+import { fetchYahooRanking, type RankingWindow } from '@tickside/core/data/sources/yahoo/rank'
 import {
   fetchYahooGroupConstituents,
   fetchYahooSectorConstituents,
@@ -102,7 +102,7 @@ export interface MarketData {
     count: number,
   ): Promise<DistributionHistoryPage>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
-  ranking(kind: RankingKind, market: RankingMarket): Promise<Ranking>
+  ranking(kind: RankingKind, market: RankingMarket, window: RankingWindow): Promise<Ranking>
   /** Live quotes of a sector's members (one request per 30); not cached. */
   sectorConstituents(sector: Sector): Promise<Quote[]>
   /** Live quotes of a concept's, business group's or electronics industry's members; not cached. */
@@ -332,7 +332,7 @@ export function liveMarketData(): MarketData {
         ),
       )()
     },
-    ranking: (kind, market) => fetchYahooRanking(kind, market),
+    ranking: (kind, market, window) => fetchYahooRanking(kind, market, window),
     sectorConstituents: (sector) => fetchYahooSectorConstituents(sector),
     groupConstituents: (group) => fetchYahooGroupConstituents(group),
     topConcepts: () => fetchYahooTopConcepts(),

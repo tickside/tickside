@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import gainers from '../../../../tests/fixtures/yahoo/rank-change-up-tai.json'
 import all from '../../../../tests/fixtures/yahoo/rank-all-gainers.json'
 import losers from '../../../../tests/fixtures/yahoo/rank-all-losers.json'
 import foreign from '../../../../tests/fixtures/yahoo/rank-foreign-tai.json'
 import { setSkippedRowObserver, type SkippedRow } from '../../http/skipped-rows'
-import { normalizeRank, yahooRankSchema } from './rank'
+import type * as RateLimiter from '../../http/rate-limiter'
+import { fetchYahooRanking, normalizeRank, RANKING_PAGE_MAX, yahooRankSchema } from './rank'
 
 describe('normalizeRank: gainers (TWSE, recorded 2026-12-04 13:19 Taipei, in session)', () => {
   const ranking = normalizeRank(yahooRankSchema.parse(gainers))
@@ -26,6 +27,11 @@ describe('normalizeRank: gainers (TWSE, recorded 2026-12-04 13:19 Taipei, in ses
     // 7.70 range over a 69.0 previous close
     expect(ranking.entries[0]!.amplitude).toBeCloseTo(7.7 / 69, 10)
     expect(ranking.asOf).toBe(Date.parse('2026-12-04T13:19:30+08:00'))
+  })
+
+  it("reads how many places Yahoo ranks from the page's pagination", () => {
+    expect(ranking).toMatchObject({ offset: 0, total: 100 })
+    expect(normalizeRank(yahooRankSchema.parse(gainers), 60).offset).toBe(60)
   })
 
   it('flags stocks that hit limit-up today but have left it (漲停打開)', () => {
@@ -75,6 +81,10 @@ describe('normalizeRank: gainers across TWSE and TPEx (exchange=ALL, recorded 20
     const venues = new Set(ranking.entries.map((e) => e.id.split(':')[0]))
     expect(venues).toEqual(new Set(['tse', 'otc']))
     expect(ranking.entries.find((e) => e.id === 'otc:3664')).toMatchObject({ limitUp: true })
+  })
+
+  it('ranks more than one market holds (229 places that evening, not 100)', () => {
+    expect(ranking.total).toBe(229)
   })
 })
 
@@ -128,5 +138,128 @@ describe('a row it cannot read (ADR 0022)', () => {
     expect(seen).toEqual([
       { source: 'yahoo', list: 'rank', reason: expect.stringContaining('symbol') },
     ])
+  })
+})
+
+vi.mock('../../http/rate-limiter', async (importOriginal) => {
+  const original = await importOriginal<typeof RateLimiter>()
+  return {
+    ...original,
+    createRateLimiter: () => original.createRateLimiter({ limit: 1000, windowMs: 1000 }),
+  }
+})
+
+const placeRow = (place: number, at: number) => ({
+  ...gainers.list[0]!,
+  rank: String(at + 1),
+  symbol: `${1000 + place}.TW`,
+})
+const EARLIER = '2026-12-04T13:17:50+08:00'
+
+/**
+ * A list of `total` places. From `shiftAt` on, pages come from an earlier snapshot of `total -
+ * shrink` places in which every stock sits `shift` places lower. `unreadable` places come back
+ * with a numeric symbol, which the schema drops (ADR 0022).
+ */
+function serve(
+  total: number,
+  { shift = 0, shiftAt = Infinity, shrink = 0, unreadable = [] as number[] } = {},
+) {
+  const asked: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const [limit = 0, offset = 0] = /limit=(\d+);offset=(\d+)/.exec(url)!.slice(1).map(Number)
+      asked.push(`limit=${limit};offset=${offset}`)
+      const older = offset >= shiftAt
+      const size = older ? total - shrink : total
+      const places = Array.from({ length: size }, (_, i) => (older ? Math.max(0, i - shift) : i))
+      const list = places
+        .slice(offset, offset + limit)
+        .map((place, i) => placeRow(place, offset + i))
+        .map((row, i) => (unreadable.includes(offset + i) ? { ...row, symbol: 1 } : row))
+      return new Response(
+        JSON.stringify({
+          list,
+          rankTime: older ? EARLIER : gainers.rankTime,
+          pagination: {
+            resultsTotal: size,
+            nextOffset: offset + limit > size ? null : String(offset + limit),
+          },
+        }),
+      )
+    }),
+  )
+  return asked
+}
+
+describe('fetchYahooRanking: how far a ranking goes', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks for just the places wanted, the first 30 by default', async () => {
+    const asked = serve(100)
+    const ranking = await fetchYahooRanking('gainers', 'tse')
+    expect(asked).toEqual(['limit=30;offset=0'])
+    expect(ranking).toMatchObject({ offset: 0, nextOffset: 30, total: 100 })
+    expect(ranking.entries).toHaveLength(30)
+    expect(ranking.entries.at(-1)).toMatchObject({ rank: 30, id: 'tse:1029' })
+  })
+
+  it('pages past what one request may carry, until the count is met', async () => {
+    const asked = serve(258)
+    const ranking = await fetchYahooRanking('gainers', 'all', { count: 150 })
+    expect(asked).toEqual([`limit=${RANKING_PAGE_MAX};offset=0`, 'limit=50;offset=100'])
+    expect(ranking.entries.map((e) => e.id)).toEqual(
+      Array.from({ length: 150 }, (_, i) => `tse:${1000 + i}`),
+    )
+    expect(ranking.total).toBe(258)
+  })
+
+  it('stops at the total even though Yahoo names a next offset on a full last page', async () => {
+    const asked = serve(100)
+    const ranking = await fetchYahooRanking('gainers', 'tse', { count: 300 })
+    expect(asked).toEqual(['limit=100;offset=0'])
+    expect(ranking.entries).toHaveLength(100)
+    expect(ranking.nextOffset).toBeNull()
+  })
+
+  it("keeps Yahoo's places when a row cannot be read, and resumes after the rows it used", async () => {
+    const asked = serve(100, { unreadable: [4] })
+    const ranking = await fetchYahooRanking('gainers', 'tse')
+    // Place 5 was dropped: one more row makes up the 30, and the next page starts after it.
+    expect(asked).toEqual(['limit=30;offset=0', 'limit=1;offset=30'])
+    expect(ranking.entries.map((e) => e.id)).not.toContain('tse:1004')
+    expect(ranking.entries[4]).toMatchObject({ rank: 6, id: 'tse:1005' })
+    expect(ranking.entries.at(-1)).toMatchObject({ rank: 31, id: 'tse:1030' })
+    expect(ranking.nextOffset).toBe(31)
+  })
+
+  it('lists a stock once when the live list moves between pages, and fills the gap', async () => {
+    const asked = serve(258, { shift: 1, shiftAt: 100, shrink: 3 })
+    const ranking = await fetchYahooRanking('gainers', 'all', { count: 150 })
+    const ids = ranking.entries.map((e) => e.id)
+    expect(new Set(ids).size).toBe(150)
+    // Place 99 came back again at 100; one more place was asked for to make up for it.
+    expect(asked).toEqual(['limit=100;offset=0', 'limit=50;offset=100', 'limit=1;offset=150'])
+    expect(ids.at(-1)).toBe('tse:1149')
+    // The later pages were an older snapshot: the list is as old as its oldest page, and the
+    // total stays the first page's.
+    expect(ranking.asOf).toBe(Date.parse(EARLIER))
+    expect(ranking.total).toBe(258)
+  })
+
+  it('starts at an offset, and past the end is an empty list, not an error', async () => {
+    serve(100)
+    const page = await fetchYahooRanking('gainers', 'tse', { offset: 90, count: 30 })
+    expect(page).toMatchObject({ offset: 90, total: 100 })
+    expect(page.entries.map((e) => e.id)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `tse:${1090 + i}`),
+    )
+    expect((await fetchYahooRanking('gainers', 'tse', { offset: 100 })).entries).toEqual([])
+  })
+
+  it('fails when the first page is empty: the source is broken, not the list short', async () => {
+    serve(0)
+    await expect(fetchYahooRanking('gainers', 'tse')).rejects.toThrow('empty ranking')
   })
 })
