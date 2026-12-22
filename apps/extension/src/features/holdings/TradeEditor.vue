@@ -26,6 +26,7 @@ import { formatPrice, formatPriceOf } from '@/ui/format'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import PickerSearch from '@/ui/search/PickerSearch.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import {
   adjustmentEffect,
@@ -463,16 +464,16 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
             <span class="text-2xs text-subtle-foreground"
               >{{ code }} · {{ MARKETS[venueOf(instrument)].label }}</span
             >
-            <button
-              v-if="!props.id"
-              type="button"
-              aria-label="換一檔"
-              title="換一檔"
-              class="grid size-6 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-              @click="unpick"
-            >
-              <X class="size-3.5" />
-            </button>
+            <Tooltip v-if="!props.id" text="換一檔">
+              <button
+                type="button"
+                aria-label="換一檔"
+                class="grid size-6 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+                @click="unpick"
+              >
+                <X class="size-3.5" />
+              </button>
+            </Tooltip>
           </div>
           <template v-else>
             <PickerSearch

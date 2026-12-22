@@ -10,6 +10,7 @@ import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import CmoneyAccessGate from './CmoneyAccessGate.vue'
 import GroupNameGrid from './GroupNameGrid.vue'
@@ -149,17 +150,16 @@ const segment = (active: boolean) =>
     <div v-else-if="!access.known.value" class="h-24" />
     <template v-else>
       <nav class="flex h-9 items-center gap-1 border-t px-3" aria-label="CMoney 族群的分類">
-        <button
-          v-for="k in CMONEY_KINDS"
-          :key="k.id"
-          type="button"
-          :aria-pressed="k.id === kind"
-          :class="segment(k.id === kind)"
-          :title="k.hint"
-          @click="chooseKind(k.id)"
-        >
-          {{ k.label }}
-        </button>
+        <Tooltip v-for="k in CMONEY_KINDS" :key="k.id" :text="k.hint">
+          <button
+            type="button"
+            :aria-pressed="k.id === kind"
+            :class="segment(k.id === kind)"
+            @click="chooseKind(k.id)"
+          >
+            {{ k.label }}
+          </button>
+        </Tooltip>
       </nav>
       <div class="px-3 pb-2">
         <label
@@ -174,16 +174,16 @@ const segment = (active: boolean) =>
             class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
             @keydown="onFilterKey"
           />
-          <button
-            v-if="filter"
-            type="button"
-            aria-label="清除篩選"
-            title="清除篩選（Esc）"
-            class="text-muted-foreground hover:text-foreground"
-            @click="filter = ''"
-          >
-            <X class="size-3.5" />
-          </button>
+          <Tooltip v-if="filter" text="清除篩選（Esc）">
+            <button
+              type="button"
+              aria-label="清除篩選"
+              class="text-muted-foreground hover:text-foreground"
+              @click="filter = ''"
+            >
+              <X class="size-3.5" />
+            </button>
+          </Tooltip>
         </label>
       </div>
 
@@ -198,11 +198,11 @@ const segment = (active: boolean) =>
           @select="select"
         >
           <template #aside>
-            <span
-              class="ml-auto min-w-0 truncate font-normal text-subtle-foreground"
-              title="CMoney 的集團沒有族群指數；打開一組看成分股的即時漲跌"
-              >沒有族群指數</span
-            >
+            <Tooltip text="CMoney 的集團沒有族群指數；打開一組看成分股的即時漲跌">
+              <span class="ml-auto min-w-0 truncate font-normal text-subtle-foreground"
+                >沒有族群指數</span
+              >
+            </Tooltip>
           </template>
         </GroupNameGrid>
         <section v-else aria-labelledby="cmoney-ranking">
@@ -214,18 +214,19 @@ const segment = (active: boolean) =>
               <template v-if="filtering">符合的{{ noun }} {{ rows.length }} 個</template>
               <template v-else>強弱排行 · {{ items.length }} 個</template>
             </span>
-            <span
+            <Tooltip
               v-if="dated"
-              class="min-w-0 truncate font-normal text-subtle-foreground"
-              :title="`${METHOD_HINT}。${query.data.value.date ? DATE_HINT : UNDATED_HINT}`"
+              :text="`${METHOD_HINT}。${query.data.value.date ? DATE_HINT : UNDATED_HINT}`"
             >
-              <span>族群指數 · </span>
-              <span
-                :class="dated.behind || !query.data.value.date ? 'text-foreground' : undefined"
-                >{{ dated.text }}</span
-              >
-              <template v-if="dated.behind"> · {{ dated.behind }}</template>
-            </span>
+              <span class="min-w-0 truncate font-normal text-subtle-foreground">
+                <span>族群指數 · </span>
+                <span
+                  :class="dated.behind || !query.data.value.date ? 'text-foreground' : undefined"
+                  >{{ dated.text }}</span
+                >
+                <template v-if="dated.behind"> · {{ dated.behind }}</template>
+              </span>
+            </Tooltip>
           </h2>
           <GroupRankList
             v-if="rows.length > 0"

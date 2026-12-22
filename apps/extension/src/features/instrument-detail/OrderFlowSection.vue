@@ -17,6 +17,7 @@ import { useMarketCalendars } from '@/queries/calendars'
 import { useMarketPhases } from '@/queries/market-phase'
 import { formatCompact } from '@/ui/format'
 import HelpTip from '@/ui/help/HelpTip.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { ORDER_FLOW_HELP } from './chart-help'
 
@@ -128,9 +129,9 @@ const percent = (value: number) => `${(value * 100).toFixed(1)}%`
         <span id="detail-order-flow">委買委賣</span>
         <HelpTip :help="ORDER_FLOW_HELP" />
       </span>
-      <span class="truncate font-normal text-subtle-foreground" :title="scope.hint">{{
-        scope.label
-      }}</span>
+      <Tooltip :text="scope.hint">
+        <span class="truncate font-normal text-subtle-foreground">{{ scope.label }}</span>
+      </Tooltip>
     </h2>
     <div class="@container px-3 pb-3">
       <!-- Same anatomy and sides as 內外盤 in the 報價 section: sellers left, buyers right. -->
@@ -156,15 +157,12 @@ const percent = (value: number) => `${(value * 100).toFixed(1)}%`
       <dl
         class="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
       >
-        <div
-          v-for="stat in stats"
-          :key="stat.label"
-          class="flex justify-between gap-2"
-          :title="stat.hint"
-        >
-          <dt class="text-muted-foreground">{{ stat.label }}</dt>
-          <dd>{{ stat.value }}</dd>
-        </div>
+        <Tooltip v-for="stat in stats" :key="stat.label" :text="stat.hint">
+          <div class="flex justify-between gap-2">
+            <dt class="text-muted-foreground">{{ stat.label }}</dt>
+            <dd>{{ stat.value }}</dd>
+          </div>
+        </Tooltip>
       </dl>
     </div>
   </section>

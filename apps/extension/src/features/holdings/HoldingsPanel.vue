@@ -11,6 +11,7 @@ import { useDividendHistories } from '@/queries/company-history'
 import { useHoldings } from '@/stores/holdings'
 import { useUi } from '@/stores/ui'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { payoutsNeeded } from './holdings-view'
 import MoneyRevealButton from './MoneyRevealButton.vue'
@@ -119,15 +120,17 @@ const tabTrigger =
   <TabsRoot v-else :model-value="page" @update:model-value="selectPage">
     <div class="flex h-10 items-center gap-1 pr-1.5 pl-3">
       <TabsList class="flex min-w-0 flex-1 items-center gap-1" aria-label="帳務">
-        <TabsTrigger value="positions" :class="tabTrigger" :title="`持有 ${openCount} 檔`">
-          庫存<span class="text-2xs font-normal text-subtle-foreground" aria-hidden="true">{{
-            openCount
-          }}</span
-          ><span class="sr-only">，持有 {{ openCount }} 檔</span>
-        </TabsTrigger>
-        <TabsTrigger value="realized" :class="tabTrigger" title="一段期間的已實現損益與股利">
-          已實現
-        </TabsTrigger>
+        <Tooltip :text="`持有 ${openCount} 檔`">
+          <TabsTrigger value="positions" :class="tabTrigger">
+            庫存<span class="text-2xs font-normal text-subtle-foreground" aria-hidden="true">{{
+              openCount
+            }}</span
+            ><span class="sr-only">，持有 {{ openCount }} 檔</span>
+          </TabsTrigger>
+        </Tooltip>
+        <Tooltip text="一段期間的已實現損益與股利">
+          <TabsTrigger value="realized" :class="tabTrigger"> 已實現 </TabsTrigger>
+        </Tooltip>
       </TabsList>
       <MoneyRevealButton />
       <button
@@ -137,15 +140,16 @@ const tabTrigger =
       >
         <Plus class="size-3.5" />記一筆
       </button>
-      <button
-        type="button"
-        aria-label="手續費設定"
-        title="手續費設定"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="emit('settings')"
-      >
-        <Settings class="size-3.5" />
-      </button>
+      <Tooltip text="手續費設定">
+        <button
+          type="button"
+          aria-label="手續費設定"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+          @click="emit('settings')"
+        >
+          <Settings class="size-3.5" />
+        </button>
+      </Tooltip>
     </div>
     <!-- tabindex -1: the rows are the Tab stops (reka's default 0 would add one over them). -->
     <TabsContent value="positions" tabindex="-1">

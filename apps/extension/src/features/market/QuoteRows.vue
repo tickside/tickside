@@ -17,6 +17,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 export interface QuoteRow {
   id: InstrumentId
@@ -184,86 +185,95 @@ const previousClose = (row: QuoteRow) =>
         </div>
         <div role="cell" class="@container/name relative min-w-0 flex-1">
           <div class="truncate text-sm font-medium">{{ row.name }}</div>
-          <div
-            class="flex items-center gap-1 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
-            :title="flags.get(row.id)?.hint"
-          >
-            {{ code(row.id) }}
-            <!-- 注意、處置 right after the code, as in the watchlist: one tag, the hover has all.
+          <Tooltip :text="flags.get(row.id)?.hint">
+            <div
+              class="flex items-center gap-1 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+            >
+              {{ code(row.id) }}
+              <!-- 注意、處置 right after the code, as in the watchlist: one tag, the hover has all.
                  Where the code and the tag do not both fit (a 320 px ranking), the tag gives way
                  and the code stays: a truncated name (元大…) needs it. -->
-            <span
-              v-if="flags.get(row.id)"
-              class="shrink-0"
-              :class="tagRoom(row.id, flags.get(row.id)!.primary.text)"
-            >
-              <FlagTag :tag="flags.get(row.id)!.primary" :title="flags.get(row.id)!.hint" />
-            </span>
-            <!-- Words need room; below 22rem (32rem beside a tag) the price's outline and its
+              <span
+                v-if="flags.get(row.id)"
+                class="shrink-0"
+                :class="tagRoom(row.id, flags.get(row.id)!.primary.text)"
+              >
+                <Tooltip :text="flags.get(row.id)!.hint">
+                  <FlagTag :tag="flags.get(row.id)!.primary" />
+                </Tooltip>
+              </span>
+              <!-- Words need room; below 22rem (32rem beside a tag) the price's outline and its
                  title carry it. -->
-            <span
-              v-if="opened(row)"
-              :class="[
-                'hidden',
-                flags.has(row.id) ? '@[32rem]/list:inline' : '@[22rem]/list:inline',
-                opened(row)!.tone,
-              ]"
-              >{{ opened(row)!.label }}</span
-            >
-            <!-- The market note is the first to go: beside a tag or an opened limit it needs a
+              <span
+                v-if="opened(row)"
+                :class="[
+                  'hidden',
+                  flags.has(row.id) ? '@[32rem]/list:inline' : '@[22rem]/list:inline',
+                  opened(row)!.tone,
+                ]"
+                >{{ opened(row)!.label }}</span
+              >
+              <!-- The market note is the first to go: beside a tag or an opened limit it needs a
                  wide panel. -->
-            <span
-              v-if="row.note"
-              :class="
-                cn(
-                  'hidden min-w-0 truncate',
-                  opened(row) || flags.has(row.id) ? '@[32rem]/list:block' : '@[22rem]/list:block',
-                )
-              "
-              >{{ row.note }}</span
-            >
-            <!-- Already in the current group: visible at a glance, not only on hover. -->
-            <Check
-              v-if="inGroup.has(row.id)"
-              class="size-3 text-primary"
-              :aria-label="`已在「${groupName}」`"
-            />
-          </div>
-          <button
-            type="button"
-            tabindex="-1"
-            :aria-label="
-              inGroup.has(row.id)
-                ? `把 ${row.name} 移出「${groupName}」`
-                : `把 ${row.name} 加入「${groupName}」`
-            "
-            :title="
+              <span
+                v-if="row.note"
+                :class="
+                  cn(
+                    'hidden min-w-0 truncate',
+                    opened(row) || flags.has(row.id)
+                      ? '@[32rem]/list:block'
+                      : '@[22rem]/list:block',
+                  )
+                "
+                >{{ row.note }}</span
+              >
+              <!-- Already in the current group: visible at a glance, not only on hover. -->
+              <Check
+                v-if="inGroup.has(row.id)"
+                class="size-3 text-primary"
+                :aria-label="`已在「${groupName}」`"
+              />
+            </div>
+          </Tooltip>
+          <Tooltip
+            :text="
               inGroup.has(row.id)
                 ? `移出「${groupName}」（右鍵選擇其他群組）`
                 : `加入「${groupName}」（右鍵選擇其他群組）`
             "
-            class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
-            @click.stop="toggle(row)"
           >
-            <Check v-if="inGroup.has(row.id)" class="size-3.5 text-primary" />
-            <Plus v-else class="size-3.5" />
-          </button>
+            <button
+              type="button"
+              tabindex="-1"
+              :aria-label="
+                inGroup.has(row.id)
+                  ? `把 ${row.name} 移出「${groupName}」`
+                  : `把 ${row.name} 加入「${groupName}」`
+              "
+              class="absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
+              @click.stop="toggle(row)"
+            >
+              <Check v-if="inGroup.has(row.id)" class="size-3.5 text-primary" />
+              <Plus v-else class="size-3.5" />
+            </button>
+          </Tooltip>
         </div>
         <div role="cell" class="w-16 shrink-0 text-right @[22rem]/list:w-20">
-          <span
-            :class="
-              cn(
-                'text-base font-semibold',
-                trendClass(row.change),
-                row.limitUp && '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
-                row.limitDown && '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
-                opened(row) && ['-mr-1 rounded-sm px-1 ring-1 ring-inset', opened(row)!.ring],
-              )
-            "
-            :title="opened(row)?.hint"
-          >
-            {{ formatPriceOf(row.id, row.price) }}
-          </span>
+          <Tooltip :text="opened(row)?.hint">
+            <span
+              :class="
+                cn(
+                  'text-base font-semibold',
+                  trendClass(row.change),
+                  row.limitUp && '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
+                  row.limitDown && '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+                  opened(row) && ['-mr-1 rounded-sm px-1 ring-1 ring-inset', opened(row)!.ring],
+                )
+              "
+            >
+              {{ formatPriceOf(row.id, row.price) }}
+            </span>
+          </Tooltip>
         </div>
         <div role="cell" class="w-16 shrink-0 text-right" :class="trendClass(row.change)">
           <div class="text-xs font-medium">{{ formatPercent(row.changeRatio) }}</div>

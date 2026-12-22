@@ -9,6 +9,7 @@ import { useQuotes } from '@/queries/quotes'
 import { useDataStatus } from '@/queries/status'
 import { usePinned } from '@/stores/pinned'
 import { formatPercent } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { signedPercent } from './terminal-text'
 
@@ -50,14 +51,15 @@ const figures = computed(() =>
       <span class="text-foreground">top</span> - {{ clock }} <span>load</span
       ><template v-for="figure in figures" :key="figure.id"
         >{{ ' '
-        }}<button
-          type="button"
-          class="text-foreground hover:underline"
-          :title="figure.hint"
-          @click="emit('open', figure.id)"
-        >
-          {{ figure.text }}
-        </button></template
+        }}<Tooltip :text="figure.hint">
+          <button
+            type="button"
+            class="text-foreground hover:underline"
+            @click="emit('open', figure.id)"
+          >
+            {{ figure.text }}
+          </button>
+        </Tooltip></template
       >
     </div>
   </div>

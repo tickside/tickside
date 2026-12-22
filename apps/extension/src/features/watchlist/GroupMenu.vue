@@ -10,6 +10,8 @@ import {
 } from 'reka-ui'
 import { ref, watch } from 'vue'
 
+import Tooltip from '@/ui/tooltip/Tooltip'
+
 /**
  * The current group's menu. Without `reference` it is the ⋯ button; with one it is the tab's
  * right-click menu, open while rendered and anchored at the pointer (or the tab, from the keyboard).
@@ -62,14 +64,14 @@ function onCloseAutoFocus(event: Event) {
     :open="reference ? contextOpen : undefined"
     @update:open="reference && !$event && (contextOpen = false)"
   >
-    <DropdownMenuTrigger
-      v-if="!reference"
-      aria-label="群組選項"
-      title="群組選項"
-      class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
-    >
-      <Ellipsis class="size-3.5" />
-    </DropdownMenuTrigger>
+    <Tooltip v-if="!reference" text="群組選項">
+      <DropdownMenuTrigger
+        aria-label="群組選項"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+      >
+        <Ellipsis class="size-3.5" />
+      </DropdownMenuTrigger>
+    </Tooltip>
     <DropdownMenuPortal>
       <DropdownMenuContent
         :reference="reference"

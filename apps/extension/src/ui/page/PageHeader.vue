@@ -2,6 +2,8 @@
 import { ArrowLeft, Search } from '@lucide/vue'
 import { inject, useTemplateRef } from 'vue'
 
+import Tooltip from '../tooltip/Tooltip'
+
 import { PAGE_SEARCH } from './search-key'
 import { usePageHeaderOffset } from './header-offset'
 
@@ -25,20 +27,23 @@ usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
     ref="header"
     class="sticky top-0 z-10 flex min-h-11 items-center gap-2 bg-background px-3 py-1"
   >
-    <button
-      type="button"
-      aria-label="返回"
-      title="返回（Esc）"
-      class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-      @click="emit('back')"
-    >
-      <ArrowLeft class="size-4" />
-    </button>
+    <Tooltip text="返回（Esc）">
+      <button
+        type="button"
+        aria-label="返回"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+        @click="emit('back')"
+      >
+        <ArrowLeft class="size-4" />
+      </button>
+    </Tooltip>
     <div class="min-w-0 flex-1">
       <!-- Marks beside the title (the detail page's 注意、處置) keep their width; the title
            truncates, its hover has it whole. -->
       <div v-if="$slots.marks" class="flex min-w-0 items-center gap-1.5">
-        <h1 class="truncate text-base leading-5 font-semibold" :title="title">{{ title }}</h1>
+        <Tooltip :text="title">
+          <h1 class="truncate text-base leading-5 font-semibold">{{ title }}</h1>
+        </Tooltip>
         <slot name="marks" />
       </div>
       <h1 v-else class="truncate text-base leading-5 font-semibold">
@@ -52,15 +57,15 @@ usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
       </p>
     </div>
     <slot />
-    <button
-      v-if="search?.folded.value"
-      type="button"
-      aria-label="搜尋"
-      title="搜尋（/）"
-      class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-      @click="search.open()"
-    >
-      <Search class="size-4" />
-    </button>
+    <Tooltip v-if="search?.folded.value" text="搜尋（/）">
+      <button
+        type="button"
+        aria-label="搜尋"
+        class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+        @click="search.open()"
+      >
+        <Search class="size-4" />
+      </button>
+    </Tooltip>
   </header>
 </template>

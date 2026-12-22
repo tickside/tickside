@@ -16,7 +16,11 @@
 ## UI 元件（`src/ui/`）與圖表
 
 - 採 shadcn-vue 模式：reka-ui primitive ＋ `cva` ＋ `cn()`，一個元件一個資料夾（`Xxx.vue`、`variants.ts`、`index.ts`）。`ui/` **不取資料、不碰瀏覽器 API**。
-- 需要互動元件（Select、Popover、Tooltip、Tabs 等）優先用 reka-ui；表單下拉一律用 `ui/select/SelectField.vue`，不用原生 `<select>`。
+- 需要互動元件（Select、Popover、Tabs 等）優先用 reka-ui；表單下拉一律用 `ui/select/SelectField.vue`，不用原生 `<select>`。
+- **提示一律用 `<Tooltip text="…">` 包住元素**（`ui/tooltip/`），不寫原生 `title`，ESLint 會擋。
+  - 它只在子元素加上屬性，不多一層 DOM；整頁共用 `App.vue` 裡的一個 `TooltipHost`，所以列表的每一格都可以放。不用 reka 的 Tooltip，因為它每個提示各建一組元件與浮層。
+  - `v-if`、`v-for`、`key` 寫在 `Tooltip` 上，不寫在裡面的元素。巢狀時顯示最內層有文字的那個；`text` 是 `undefined` 時等於沒有。
+  - 提示對讀屏是「說明」，不是名稱，所以只有圖示的按鈕仍要自己寫 `aria-label`。
 - 圖示用 `@lucide/vue` 個別 import，不要整包引入。
 - **首屏體積隔離**：
   - 較重的 reka-ui 元件（如 Combobox＋floating-ui 約 35 KB gzip）若出現在首屏，以 `defineAsyncComponent` 拆 chunk 並提供同尺寸佔位（範例：`features/search/index.ts`）。

@@ -12,6 +12,7 @@ import { useTopConcepts } from '@/queries/sectors'
 import { useUi } from '@/stores/ui'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import GroupRankList, { type RankColumn } from './GroupRankList.vue'
 import {
@@ -110,10 +111,12 @@ defineExpose({ first: computed(() => (view.value.rows[0]?.item as ConceptItem)?.
         <template v-if="filtering">符合的概念 {{ view.rows.length }} 個</template>
         <template v-else>強弱排行 · {{ names.length }} 個</template>
       </span>
-      <span class="min-w-0 truncate font-normal text-subtle-foreground" :title="METHOD_HINT">
-        簡單平均<template v-if="stamp"> · {{ stamp }}</template
-        ><template v-if="ranking.isFetching.value && ranking.data.value"> · 更新中</template>
-      </span>
+      <Tooltip :text="METHOD_HINT">
+        <span class="min-w-0 truncate font-normal text-subtle-foreground">
+          簡單平均<template v-if="stamp"> · {{ stamp }}</template
+          ><template v-if="ranking.isFetching.value && ranking.data.value"> · 更新中</template>
+        </span>
+      </Tooltip>
     </h2>
 
     <template v-if="!ranking.data.value && ranking.isError.value">
@@ -174,30 +177,31 @@ defineExpose({ first: computed(() => (view.value.rows[0]?.item as ConceptItem)?.
         </ul>
       </template>
 
-      <p
+      <Tooltip
         v-if="missing.length > 0 || failedWithData"
-        class="flex items-center gap-1.5 px-3 pt-2 text-2xs text-foreground"
-        :title="missing.length > 0 ? missing.join('、') : undefined"
+        :text="missing.length > 0 ? missing.join('、') : undefined"
       >
-        <TriangleAlert class="size-3 shrink-0 text-warning" aria-hidden="true" />
-        <span class="min-w-0 flex-1">
-          <template v-if="failedWithData"
-            >無法更新：{{
-              describeFailure(ranking.error.value, ranking.dataUpdatedAt.value)
-            }}</template
+        <p class="flex items-center gap-1.5 px-3 pt-2 text-2xs text-foreground">
+          <TriangleAlert class="size-3 shrink-0 text-warning" aria-hidden="true" />
+          <span class="min-w-0 flex-1">
+            <template v-if="failedWithData"
+              >無法更新：{{
+                describeFailure(ranking.error.value, ranking.dataUpdatedAt.value)
+              }}</template
+            >
+            <template v-else
+              >{{ missing.length }} 個概念這次沒有取得，列在最後；不是漲跌為零</template
+            >
+          </span>
+          <button
+            type="button"
+            class="h-6 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            @click="ranking.refetch()"
           >
-          <template v-else
-            >{{ missing.length }} 個概念這次沒有取得，列在最後；不是漲跌為零</template
-          >
-        </span>
-        <button
-          type="button"
-          class="h-6 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-          @click="ranking.refetch()"
-        >
-          重試
-        </button>
-      </p>
+            重試
+          </button>
+        </p>
+      </Tooltip>
 
       <p class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
         今日與近20日都是成分股漲跌幅的簡單平均（每檔權重相同、含興櫃），不是指數；近20日是對 20

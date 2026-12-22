@@ -45,6 +45,7 @@ import { leftArea } from '@/ui/instrument-drag'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import {
   moveBefore,
@@ -579,30 +580,31 @@ const hints = computed(() => [
         role="toolbar"
         aria-label="群組裡的商品"
       >
-        <button
-          type="button"
-          role="checkbox"
-          :aria-checked="allSelected ? 'true' : selected.length > 0 ? 'mixed' : 'false'"
-          :disabled="items.length === 0"
-          aria-label="全選"
-          :title="allSelected ? '取消全選' : '全選（Ctrl+A）'"
-          class="grid size-6 shrink-0 place-items-center rounded-md hover:bg-accent disabled:opacity-50"
-          @click="toggleAll"
-        >
-          <span
-            :class="
-              cn(
-                'grid size-3.5 place-items-center rounded-sm border',
-                selected.length > 0
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border-strong bg-background',
-              )
-            "
+        <Tooltip :text="allSelected ? '取消全選' : '全選（Ctrl+A）'">
+          <button
+            type="button"
+            role="checkbox"
+            :aria-checked="allSelected ? 'true' : selected.length > 0 ? 'mixed' : 'false'"
+            :disabled="items.length === 0"
+            aria-label="全選"
+            class="grid size-6 shrink-0 place-items-center rounded-md hover:bg-accent disabled:opacity-50"
+            @click="toggleAll"
           >
-            <Check v-if="allSelected" class="size-3" :stroke-width="3" />
-            <Minus v-else-if="selected.length > 0" class="size-3" :stroke-width="3" />
-          </span>
-        </button>
+            <span
+              :class="
+                cn(
+                  'grid size-3.5 place-items-center rounded-sm border',
+                  selected.length > 0
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border-strong bg-background',
+                )
+              "
+            >
+              <Check v-if="allSelected" class="size-3" :stroke-width="3" />
+              <Minus v-else-if="selected.length > 0" class="size-3" :stroke-width="3" />
+            </span>
+          </button>
+        </Tooltip>
         <span
           class="min-w-0 flex-1 truncate text-xs"
           :class="selected.length > 0 ? 'font-medium text-foreground' : 'text-muted-foreground'"
@@ -613,15 +615,13 @@ const hints = computed(() => [
 
         <template v-if="selected.length === 0">
           <DropdownMenuRoot>
-            <DropdownMenuTrigger
-              :class="toolButton"
-              :disabled="items.length < 2"
-              title="依代號、名稱或市場排列一次"
-            >
-              <ArrowDownUp class="size-3.5" />排列<ChevronDown
-                class="size-3.5 text-subtle-foreground"
-              />
-            </DropdownMenuTrigger>
+            <Tooltip text="依代號、名稱或市場排列一次">
+              <DropdownMenuTrigger :class="toolButton" :disabled="items.length < 2">
+                <ArrowDownUp class="size-3.5" />排列<ChevronDown
+                  class="size-3.5 text-subtle-foreground"
+                />
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuPortal>
               <DropdownMenuContent
                 align="end"
@@ -641,50 +641,52 @@ const hints = computed(() => [
               </DropdownMenuContent>
             </DropdownMenuPortal>
           </DropdownMenuRoot>
-          <button
-            type="button"
-            :class="toolButton"
-            title="貼上一串代號，預覽後整批加入"
-            @click="emit('import', groupId)"
-          >
-            <ClipboardPaste class="size-3.5" />貼上代號
-          </button>
-          <button
-            type="button"
-            :class="toolButton"
-            :disabled="items.length === 0"
-            title="把整組的代號複製成文字，一行一檔"
-            @click="copyCodes(items)"
-          >
-            <ClipboardCopy class="size-3.5" />複製代號
-          </button>
+          <Tooltip text="貼上一串代號，預覽後整批加入">
+            <button type="button" :class="toolButton" @click="emit('import', groupId)">
+              <ClipboardPaste class="size-3.5" />貼上代號
+            </button>
+          </Tooltip>
+          <Tooltip text="把整組的代號複製成文字，一行一檔">
+            <button
+              type="button"
+              :class="toolButton"
+              :disabled="items.length === 0"
+              @click="copyCodes(items)"
+            >
+              <ClipboardCopy class="size-3.5" />複製代號
+            </button>
+          </Tooltip>
         </template>
 
         <template v-else>
-          <button
-            type="button"
-            :class="toolIcon"
-            aria-label="移到最上"
-            title="移到最上（Alt+Home）"
-            @click="run({ kind: 'top' }, null)"
-          >
-            <ArrowUpToLine class="size-3.5" />
-          </button>
-          <button
-            type="button"
-            :class="toolIcon"
-            aria-label="移到最下"
-            title="移到最下（Alt+End）"
-            @click="run({ kind: 'bottom' }, null)"
-          >
-            <ArrowDownToLine class="size-3.5" />
-          </button>
+          <Tooltip text="移到最上（Alt+Home）">
+            <button
+              type="button"
+              :class="toolIcon"
+              aria-label="移到最上"
+              @click="run({ kind: 'top' }, null)"
+            >
+              <ArrowUpToLine class="size-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip text="移到最下（Alt+End）">
+            <button
+              type="button"
+              :class="toolIcon"
+              aria-label="移到最下"
+              @click="run({ kind: 'bottom' }, null)"
+            >
+              <ArrowDownToLine class="size-3.5" />
+            </button>
+          </Tooltip>
           <DropdownMenuRoot>
-            <DropdownMenuTrigger :class="toolButton" title="移到或複製到其他群組，或複製代號">
-              <FolderInput class="size-3.5" />群組<ChevronDown
-                class="size-3.5 text-subtle-foreground"
-              />
-            </DropdownMenuTrigger>
+            <Tooltip text="移到或複製到其他群組，或複製代號">
+              <DropdownMenuTrigger :class="toolButton">
+                <FolderInput class="size-3.5" />群組<ChevronDown
+                  class="size-3.5 text-subtle-foreground"
+                />
+              </DropdownMenuTrigger>
+            </Tooltip>
             <DropdownMenuPortal>
               <DropdownMenuContent
                 align="end"
@@ -702,23 +704,25 @@ const hints = computed(() => [
               </DropdownMenuContent>
             </DropdownMenuPortal>
           </DropdownMenuRoot>
-          <button
-            type="button"
-            :class="[toolButton, 'hover:bg-danger-soft hover:text-danger']"
-            title="移出群組（Delete）"
-            @click="run({ kind: 'remove' }, null)"
-          >
-            <Trash2 class="size-3.5" />移出
-          </button>
-          <button
-            type="button"
-            :class="toolIcon"
-            aria-label="取消選取"
-            title="取消選取（Esc）"
-            @click="selection = NO_SELECTION"
-          >
-            <X class="size-3.5" />
-          </button>
+          <Tooltip text="移出群組（Delete）">
+            <button
+              type="button"
+              :class="[toolButton, 'hover:bg-danger-soft hover:text-danger']"
+              @click="run({ kind: 'remove' }, null)"
+            >
+              <Trash2 class="size-3.5" />移出
+            </button>
+          </Tooltip>
+          <Tooltip text="取消選取（Esc）">
+            <button
+              type="button"
+              :class="toolIcon"
+              aria-label="取消選取"
+              @click="selection = NO_SELECTION"
+            >
+              <X class="size-3.5" />
+            </button>
+          </Tooltip>
         </template>
       </div>
 
@@ -745,128 +749,133 @@ const hints = computed(() => [
         :aria-label="`「${group.name}」的商品`"
         @dragleave="leftArea($event) && (dropBefore = undefined)"
       >
-        <li
-          v-for="(id, index) in items"
-          :key="id"
-          :ref="setRowEl(id)"
-          role="option"
-          :aria-selected="selection.ids.has(id)"
-          :aria-label="`${labelOf(id).name || labelOf(id).code} ${labelOf(id).code} ${labelOf(id).market}`"
-          :title="rowTitle(id)"
-          :tabindex="id === tabStop ? 0 : -1"
-          draggable="true"
-          :class="
-            cn(
-              'group/row relative flex h-8 cursor-default scroll-mt-10 items-center gap-2 border-b pr-2 pl-3 select-none focus-visible:outline-offset-[-2px]',
-              selection.ids.has(id)
-                ? 'bg-selected'
-                : 'transition-colors hover:bg-accent focus-visible:bg-accent',
-              justMoved.has(id) &&
-                !selection.ids.has(id) &&
-                'bg-accent-raised shadow-[inset_2px_0_0_var(--ring)]',
-              dragIds?.includes(id) && 'opacity-40',
-              edgeOf(id, index) === 'top' && 'shadow-[inset_0_2px_0_var(--ring)]',
-              edgeOf(id, index) === 'bottom' && 'shadow-[inset_0_-2px_0_var(--ring)]',
-            )
-          "
-          @focusin="focusedId = id"
-          @click="onRowClick($event, id)"
-          @keydown="onRowKeydown($event, id, index)"
-          @contextmenu.prevent="openMenuAt($event, id)"
-          @dragstart="onDragStart($event, id)"
-          @dragover="onDragOver($event, id, index)"
-          @drop.prevent="onDrop"
-          @dragend="onDragEnd"
-        >
-          <span
-            aria-hidden="true"
+        <Tooltip v-for="(id, index) in items" :key="id" :text="rowTitle(id)">
+          <li
+            :ref="setRowEl(id)"
+            role="option"
+            :aria-selected="selection.ids.has(id)"
+            :aria-label="`${labelOf(id).name || labelOf(id).code} ${labelOf(id).code} ${labelOf(id).market}`"
+            :tabindex="id === tabStop ? 0 : -1"
+            draggable="true"
             :class="
               cn(
-                'grid size-3.5 shrink-0 place-items-center rounded-sm border',
+                'group/row relative flex h-8 cursor-default scroll-mt-10 items-center gap-2 border-b pr-2 pl-3 select-none focus-visible:outline-offset-[-2px]',
                 selection.ids.has(id)
-                  ? 'border-primary bg-primary text-primary-foreground'
-                  : 'border-border-strong bg-background',
+                  ? 'bg-selected'
+                  : 'transition-colors hover:bg-accent focus-visible:bg-accent',
+                justMoved.has(id) &&
+                  !selection.ids.has(id) &&
+                  'bg-accent-raised shadow-[inset_2px_0_0_var(--ring)]',
+                dragIds?.includes(id) && 'opacity-40',
+                edgeOf(id, index) === 'top' && 'shadow-[inset_0_2px_0_var(--ring)]',
+                edgeOf(id, index) === 'bottom' && 'shadow-[inset_0_-2px_0_var(--ring)]',
               )
             "
+            @focusin="focusedId = id"
+            @click="onRowClick($event, id)"
+            @keydown="onRowKeydown($event, id, index)"
+            @contextmenu.prevent="openMenuAt($event, id)"
+            @dragstart="onDragStart($event, id)"
+            @dragover="onDragOver($event, id, index)"
+            @drop.prevent="onDrop"
+            @dragend="onDragEnd"
           >
-            <Check v-if="selection.ids.has(id)" class="size-3" :stroke-width="3" />
-          </span>
-          <span class="w-16 shrink-0 truncate text-sm font-medium">{{ labelOf(id).code }}</span>
-          <div class="min-w-0 flex-1 truncate text-sm">
-            <Skeleton v-if="namesLoading && isTaiwan(id) && !labelOf(id).name" class="h-3 w-14" />
-            <template v-else>{{ labelOf(id).name }}</template>
-          </div>
-          <!-- Hidden while the row's actions cover it, so it cannot show through mid-transition. -->
-          <span
-            :class="
-              cn(
-                'shrink-0 text-2xs text-subtle-foreground group-hover/row:invisible group-focus-visible/row:invisible',
-                menu?.id === id && 'invisible',
-              )
-            "
-            >{{ labelOf(id).market }}</span
-          >
-          <GripVertical
-            class="size-3.5 shrink-0 cursor-grab text-subtle-foreground"
-            aria-hidden="true"
-          />
-          <!-- Row actions overlay the market label on hover or focus: no width at rest. They start 2 px
+            <span
+              aria-hidden="true"
+              :class="
+                cn(
+                  'grid size-3.5 shrink-0 place-items-center rounded-sm border',
+                  selection.ids.has(id)
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'border-border-strong bg-background',
+                )
+              "
+            >
+              <Check v-if="selection.ids.has(id)" class="size-3" :stroke-width="3" />
+            </span>
+            <span class="w-16 shrink-0 truncate text-sm font-medium">{{ labelOf(id).code }}</span>
+            <div class="min-w-0 flex-1 truncate text-sm">
+              <Skeleton v-if="namesLoading && isTaiwan(id) && !labelOf(id).name" class="h-3 w-14" />
+              <template v-else>{{ labelOf(id).name }}</template>
+            </div>
+            <!-- Hidden while the row's actions cover it, so it cannot show through mid-transition. -->
+            <span
+              :class="
+                cn(
+                  'shrink-0 text-2xs text-subtle-foreground group-hover/row:invisible group-focus-visible/row:invisible',
+                  menu?.id === id && 'invisible',
+                )
+              "
+              >{{ labelOf(id).market }}</span
+            >
+            <GripVertical
+              class="size-3.5 shrink-0 cursor-grab text-subtle-foreground"
+              aria-hidden="true"
+            />
+            <!-- Row actions overlay the market label on hover or focus: no width at rest. They start 2 px
                down, below where the landing line is drawn. -->
-          <div
-            :class="
-              cn(
-                'invisible absolute top-0.5 right-7.5 bottom-0 flex items-center gap-0.5 bg-inherit pl-1 group-hover/row:visible group-focus-visible/row:visible',
-                menu?.id === id && 'visible',
-                dragIds && 'hidden',
-              )
-            "
-          >
-            <button
-              v-if="selection.ids.size > 0 && !selection.ids.has(id)"
-              type="button"
-              tabindex="-1"
-              class="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-background hover:text-foreground"
-              :title="`把選取的 ${selection.ids.size} 檔移到${displayName(id)}前面`"
-              @mouseenter="insertHover = id"
-              @mouseleave="insertHover = null"
-              @click.stop="((insertHover = null), run({ kind: 'before' }, id))"
+            <div
+              :class="
+                cn(
+                  'invisible absolute top-0.5 right-7.5 bottom-0 flex items-center gap-0.5 bg-inherit pl-1 group-hover/row:visible group-focus-visible/row:visible',
+                  menu?.id === id && 'visible',
+                  dragIds && 'hidden',
+                )
+              "
             >
-              <BetweenHorizontalStart class="size-3.5" />移到這檔前面
-            </button>
-            <template v-else>
-              <button
-                type="button"
-                tabindex="-1"
-                :class="rowButton"
-                :aria-label="`${menuTitleFor(id)}上移`"
-                :title="`${menuTitleFor(id)}上移（Alt+↑）`"
-                @click.stop="onNudge(id, -1, true)"
+              <Tooltip
+                v-if="selection.ids.size > 0 && !selection.ids.has(id)"
+                :text="`把選取的 ${selection.ids.size} 檔移到${displayName(id)}前面`"
               >
-                <ArrowUp class="size-3.5" />
-              </button>
-              <button
-                type="button"
-                tabindex="-1"
-                :class="rowButton"
-                :aria-label="`${menuTitleFor(id)}下移`"
-                :title="`${menuTitleFor(id)}下移（Alt+↓）`"
-                @click.stop="onNudge(id, 1, true)"
-              >
-                <ArrowDown class="size-3.5" />
-              </button>
-            </template>
-            <button
-              type="button"
-              tabindex="-1"
-              :class="[rowButton, menu?.id === id && 'bg-background text-foreground']"
-              aria-label="更多動作"
-              title="更多動作（右鍵）"
-              @click.stop="openMenu(id, $event.currentTarget as HTMLElement, 'end')"
-            >
-              <Ellipsis class="size-3.5" />
-            </button>
-          </div>
-        </li>
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:bg-background hover:text-foreground"
+                  @mouseenter="insertHover = id"
+                  @mouseleave="insertHover = null"
+                  @click.stop="((insertHover = null), run({ kind: 'before' }, id))"
+                >
+                  <BetweenHorizontalStart class="size-3.5" />移到這檔前面
+                </button>
+              </Tooltip>
+              <template v-else>
+                <Tooltip :text="`${menuTitleFor(id)}上移（Alt+↑）`">
+                  <button
+                    type="button"
+                    tabindex="-1"
+                    :class="rowButton"
+                    :aria-label="`${menuTitleFor(id)}上移`"
+                    @click.stop="onNudge(id, -1, true)"
+                  >
+                    <ArrowUp class="size-3.5" />
+                  </button>
+                </Tooltip>
+                <Tooltip :text="`${menuTitleFor(id)}下移（Alt+↓）`">
+                  <button
+                    type="button"
+                    tabindex="-1"
+                    :class="rowButton"
+                    :aria-label="`${menuTitleFor(id)}下移`"
+                    @click.stop="onNudge(id, 1, true)"
+                  >
+                    <ArrowDown class="size-3.5" />
+                  </button>
+                </Tooltip>
+              </template>
+              <Tooltip text="更多動作（右鍵）">
+                <button
+                  type="button"
+                  tabindex="-1"
+                  :class="[rowButton, menu?.id === id && 'bg-background text-foreground']"
+                  aria-label="更多動作"
+                  @click.stop="openMenu(id, $event.currentTarget as HTMLElement, 'end')"
+                >
+                  <Ellipsis class="size-3.5" />
+                </button>
+              </Tooltip>
+            </div>
+          </li>
+        </Tooltip>
       </ul>
 
       <div class="space-y-1 px-3 py-3 text-2xs text-subtle-foreground">

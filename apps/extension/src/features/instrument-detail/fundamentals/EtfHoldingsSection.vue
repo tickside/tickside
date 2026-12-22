@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useEtfProfile } from '@/queries/company-history'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { shortDate } from '../chips/chips-format'
 import ChipsState from '../chips/ChipsState.vue'
@@ -83,39 +84,42 @@ const row =
         </div>
         <ul class="divide-y border-y text-xs">
           <li v-for="h in holdings" :key="h.item.code">
-            <component
-              :is="h.item.id ? 'button' : 'div'"
-              :type="h.item.id ? 'button' : undefined"
-              :class="[
-                row,
-                'h-7 w-full px-3 text-left',
-                h.item.id &&
-                  'transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
-              ]"
-              :title="
+            <Tooltip
+              :text="
                 h.item.id
                   ? `打開${h.item.name}（${h.item.code}）`
                   : `${h.item.name}（${h.item.code}）`
               "
-              @click="h.item.id && emit('open', h.item.id)"
             >
-              <span class="flex min-w-0 items-baseline gap-1.5">
-                <span class="truncate">{{ h.item.name }}</span>
-                <span v-if="h.item.id" class="shrink-0 text-2xs text-subtle-foreground">{{
-                  h.item.code
-                }}</span>
-              </span>
-              <span class="flex h-3 overflow-hidden rounded-xs bg-border" aria-hidden="true">
-                <span class="h-full bg-border-strong" :style="{ width: h.width }" />
-              </span>
-              <span class="text-right">{{ h.weight }}</span>
-              <ChevronRight
-                v-if="h.item.id"
-                class="size-3.5 text-subtle-foreground"
-                aria-hidden="true"
-              />
-              <span v-else />
-            </component>
+              <component
+                :is="h.item.id ? 'button' : 'div'"
+                :type="h.item.id ? 'button' : undefined"
+                :class="[
+                  row,
+                  'h-7 w-full px-3 text-left',
+                  h.item.id &&
+                    'transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+                ]"
+                @click="h.item.id && emit('open', h.item.id)"
+              >
+                <span class="flex min-w-0 items-baseline gap-1.5">
+                  <span class="truncate">{{ h.item.name }}</span>
+                  <span v-if="h.item.id" class="shrink-0 text-2xs text-subtle-foreground">{{
+                    h.item.code
+                  }}</span>
+                </span>
+                <span class="flex h-3 overflow-hidden rounded-xs bg-border" aria-hidden="true">
+                  <span class="h-full bg-border-strong" :style="{ width: h.width }" />
+                </span>
+                <span class="text-right">{{ h.weight }}</span>
+                <ChevronRight
+                  v-if="h.item.id"
+                  class="size-3.5 text-subtle-foreground"
+                  aria-hidden="true"
+                />
+                <span v-else />
+              </component>
+            </Tooltip>
           </li>
           <li :class="[row, 'h-6 px-3']">
             <span class="font-medium">前十大合計</span>
@@ -143,7 +147,9 @@ const row =
       />
       <ul class="divide-y border-y text-xs">
         <li v-for="i in shownIndustries" :key="i.item.name" :class="[row, 'h-6 px-3']">
-          <span class="truncate" :title="i.item.name">{{ i.item.name }}</span>
+          <Tooltip :text="i.item.name">
+            <span class="truncate">{{ i.item.name }}</span>
+          </Tooltip>
           <span class="flex h-3 overflow-hidden rounded-xs bg-border" aria-hidden="true">
             <span class="h-full bg-border-strong" :style="{ width: i.width }" />
           </span>

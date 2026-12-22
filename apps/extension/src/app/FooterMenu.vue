@@ -15,6 +15,7 @@ import { computed } from 'vue'
 import type { Surface } from '@/platform/surface-switch'
 import { DEFAULT_SETTINGS, useSettings } from '@/stores/settings'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 // The side panel's footer has work mode's own button, so ⋯ offers going back to the popup there
 // (the popup's footer has 在側邊欄開啟, and ⋯ the work-mode switch).
@@ -38,13 +39,14 @@ const item =
 
 <template>
   <DropdownMenuRoot>
-    <DropdownMenuTrigger
-      aria-label="更多"
-      title="更多"
-      class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
-    >
-      <Ellipsis class="size-3.5" />
-    </DropdownMenuTrigger>
+    <Tooltip text="更多">
+      <DropdownMenuTrigger
+        aria-label="更多"
+        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+      >
+        <Ellipsis class="size-3.5" />
+      </DropdownMenuTrigger>
+    </Tooltip>
     <DropdownMenuPortal>
       <DropdownMenuContent
         side="top"
@@ -70,18 +72,21 @@ const item =
           <PanelTop class="size-3.5" />改回彈出視窗
         </DropdownMenuItem>
         <DropdownMenuSeparator v-if="props.surface === 'popup'" class="my-1 h-px bg-border" />
-        <DropdownMenuCheckboxItem
+        <Tooltip
           v-if="props.surface === 'popup'"
-          :model-value="workMode"
-          :class="item"
-          title="terminal 樣式，只存在這台電腦；細項在設定裡調整（快捷鍵預設 Alt+Shift+L）"
-          @update:model-value="setWorkMode($event === true)"
+          text="terminal 樣式，只存在這台電腦；細項在設定裡調整（快捷鍵預設 Alt+Shift+L）"
         >
-          <span class="grid size-3.5 place-items-center">
-            <DropdownMenuItemIndicator><Check class="size-3.5" /></DropdownMenuItemIndicator>
-          </span>
-          低調模式
-        </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            :model-value="workMode"
+            :class="item"
+            @update:model-value="setWorkMode($event === true)"
+          >
+            <span class="grid size-3.5 place-items-center">
+              <DropdownMenuItemIndicator><Check class="size-3.5" /></DropdownMenuItemIndicator>
+            </span>
+            低調模式
+          </DropdownMenuCheckboxItem>
+        </Tooltip>
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>

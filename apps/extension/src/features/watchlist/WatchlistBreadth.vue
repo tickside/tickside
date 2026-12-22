@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 import GroupBreadthStrip from '@/features/market/GroupBreadthStrip.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { watchlistBreadth } from './group-strength'
 
@@ -24,18 +25,19 @@ const HINT =
 
 <template>
   <section v-if="breadth" aria-labelledby="watchlist-breadth" class="border-t">
-    <h2
-      id="watchlist-breadth"
-      class="flex h-7 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
-      :title="HINT"
-    >
-      <span class="shrink-0">整組漲跌</span>
-      <span class="min-w-0 truncate font-normal text-subtle-foreground"
-        >台股 {{ breadth.total }} 檔{{
-          breadth.others > 0 ? ` · 另 ${breadth.others} 檔不計` : ''
-        }}</span
+    <Tooltip :text="HINT">
+      <h2
+        id="watchlist-breadth"
+        class="flex h-7 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
       >
-    </h2>
+        <span class="shrink-0">整組漲跌</span>
+        <span class="min-w-0 truncate font-normal text-subtle-foreground"
+          >台股 {{ breadth.total }} 檔{{
+            breadth.others > 0 ? ` · 另 ${breadth.others} 檔不計` : ''
+          }}</span
+        >
+      </h2>
+    </Tooltip>
     <GroupBreadthStrip :breadth="breadth.breadth" :total="breadth.total" show-mean in-section />
   </section>
 </template>

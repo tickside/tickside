@@ -1,6 +1,8 @@
 <script lang="ts">
 import { ref } from 'vue'
 
+import Tooltip from '@/ui/tooltip/Tooltip'
+
 /**
  * Which rows are open, kept while the popup or panel is: the section is unmounted under a holding
  * page, and coming back from one should find the position it was opened from still open.
@@ -334,36 +336,41 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
         class="flex min-w-0 flex-1 [scrollbar-width:none] items-center gap-1 overflow-x-auto"
         @wheel="wheelToHorizontal"
       >
-        <button
+        <Tooltip
           v-for="year in years"
           :key="year"
-          type="button"
-          :aria-pressed="period.kind === 'year' && period.year === year"
-          :class="chip(period.kind === 'year' && period.year === year)"
-          :title="`${year} 年 1/1–12/31（報稅與二代健保看的年度）`"
-          @click="choose({ kind: 'year', year })"
+          :text="`${year} 年 1/1–12/31（報稅與二代健保看的年度）`"
         >
-          {{ year }}
-        </button>
+          <button
+            type="button"
+            :aria-pressed="period.kind === 'year' && period.year === year"
+            :class="chip(period.kind === 'year' && period.year === year)"
+            @click="choose({ kind: 'year', year })"
+          >
+            {{ year }}
+          </button>
+        </Tooltip>
       </div>
-      <button
-        type="button"
-        :aria-pressed="period.kind === 'all'"
-        :class="chip(period.kind === 'all')"
-        title="從第一筆紀錄到今天"
-        @click="choose({ kind: 'all' })"
-      >
-        全部
-      </button>
-      <button
-        type="button"
-        :aria-pressed="period.kind === 'custom'"
-        :class="chip(period.kind === 'custom')"
-        title="自訂開始與結束日"
-        @click="choose(customFrom(period, today, firstTrade))"
-      >
-        自訂
-      </button>
+      <Tooltip text="從第一筆紀錄到今天">
+        <button
+          type="button"
+          :aria-pressed="period.kind === 'all'"
+          :class="chip(period.kind === 'all')"
+          @click="choose({ kind: 'all' })"
+        >
+          全部
+        </button>
+      </Tooltip>
+      <Tooltip text="自訂開始與結束日">
+        <button
+          type="button"
+          :aria-pressed="period.kind === 'custom'"
+          :class="chip(period.kind === 'custom')"
+          @click="choose(customFrom(period, today, firstTrade))"
+        >
+          自訂
+        </button>
+      </Tooltip>
     </div>
     <div
       v-if="period.kind === 'custom'"
@@ -406,34 +413,34 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
 
     <template v-else-if="summary">
       <!-- Positions the sums leave out, and why (as on 庫存). -->
-      <p
+      <Tooltip
         v-if="summary.unavailable.length + summary.mismatched.length > 0"
-        class="flex items-start gap-1 px-3 pb-1.5 text-2xs text-muted-foreground"
-        role="status"
-        :title="
+        :text="
           [...summary.unavailable, ...summary.mismatched]
             .map((id) => nameOf(id, id.split(':')[1]!))
             .join('、')
         "
       >
-        <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
-        <span>
-          合計未含 {{ summary.unavailable.length + summary.mismatched.length }} 檔：
-          <template v-if="summary.unavailable.length > 0">
-            {{ summary.unavailable.length }} 檔的除權息資料沒取到，暫時無法計算。
-            <button
-              type="button"
-              class="rounded-sm text-foreground underline underline-offset-2"
-              @click="dividends.retry()"
-            >
-              重試
-            </button>
-          </template>
-          <template v-if="summary.mismatched.length > 0">
-            {{ summary.mismatched.length }} 檔的交易紀錄對不上（賣出多於持有），修正後才算得出來。
-          </template>
-        </span>
-      </p>
+        <p class="flex items-start gap-1 px-3 pb-1.5 text-2xs text-muted-foreground" role="status">
+          <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+          <span>
+            合計未含 {{ summary.unavailable.length + summary.mismatched.length }} 檔：
+            <template v-if="summary.unavailable.length > 0">
+              {{ summary.unavailable.length }} 檔的除權息資料沒取到，暫時無法計算。
+              <button
+                type="button"
+                class="rounded-sm text-foreground underline underline-offset-2"
+                @click="dividends.retry()"
+              >
+                重試
+              </button>
+            </template>
+            <template v-if="summary.mismatched.length > 0">
+              {{ summary.mismatched.length }} 檔的交易紀錄對不上（賣出多於持有），修正後才算得出來。
+            </template>
+          </span>
+        </p>
+      </Tooltip>
 
       <!-- The first answer still on its way, nothing to list yet. -->
       <div
@@ -499,57 +506,61 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
           <ul class="divide-y" aria-label="已實現損益">
             <!-- 合計: what the period realized, the return on what was sold; opens to the sum. -->
             <li>
-              <button
-                type="button"
-                :class="rowButton"
-                :aria-expanded="expanded.has('total')"
-                :title="totalTitle"
-                @click="toggle('total')"
-              >
-                <span class="min-w-0 flex-1">
-                  <span class="block text-sm font-medium">合計</span>
-                  <span class="block truncate text-2xs text-subtle-foreground">
-                    {{ salesText(summary.sales) }}
-                  </span>
-                </span>
-                <span :class="cn(cell, 'w-20')">
-                  <span class="sr-only">已實現</span>
-                  <Skeleton v-if="loading" class="ml-auto h-4 w-14" />
-                  <template v-else>
-                    <span
-                      :class="
-                        cn('block text-base leading-5 font-semibold', trendClass(summary.realized))
-                      "
-                    >
-                      {{ formatSignedMoney(summary.realized) }}
+              <Tooltip :text="totalTitle">
+                <button
+                  type="button"
+                  :class="rowButton"
+                  :aria-expanded="expanded.has('total')"
+                  @click="toggle('total')"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium">合計</span>
+                    <span class="block truncate text-2xs text-subtle-foreground">
+                      {{ salesText(summary.sales) }}
                     </span>
-                    <span
-                      v-if="summary.return !== null"
-                      :class="cn('block text-2xs', trendClass(summary.return))"
-                    >
-                      <span class="sr-only">報酬率</span
-                      ><template v-if="summary.realized !== summary.salesGain">賣出 </template
-                      >{{ formatPercent(summary.return) }}
-                    </span>
-                  </template>
-                </span>
-                <span :class="cn(cell, 'w-16')">
-                  <span class="sr-only">股利</span>
-                  <Skeleton v-if="loading" class="ml-auto h-3 w-10" />
-                  <span v-else class="block text-sm font-medium">
-                    {{ formatMoney(summary.dividendIncome) }}
                   </span>
-                </span>
-                <span :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')">
-                  <span class="sr-only">賣出成本</span>
-                  {{ summary.salesBasis > 0 ? formatCost(summary.salesBasis) : '—' }}
-                </span>
-                <component
-                  :is="expanded.has('total') ? ChevronUp : ChevronDown"
-                  class="size-3.5 shrink-0 text-subtle-foreground"
-                  aria-hidden="true"
-                />
-              </button>
+                  <span :class="cn(cell, 'w-20')">
+                    <span class="sr-only">已實現</span>
+                    <Skeleton v-if="loading" class="ml-auto h-4 w-14" />
+                    <template v-else>
+                      <span
+                        :class="
+                          cn(
+                            'block text-base leading-5 font-semibold',
+                            trendClass(summary.realized),
+                          )
+                        "
+                      >
+                        {{ formatSignedMoney(summary.realized) }}
+                      </span>
+                      <span
+                        v-if="summary.return !== null"
+                        :class="cn('block text-2xs', trendClass(summary.return))"
+                      >
+                        <span class="sr-only">報酬率</span
+                        ><template v-if="summary.realized !== summary.salesGain">賣出 </template
+                        >{{ formatPercent(summary.return) }}
+                      </span>
+                    </template>
+                  </span>
+                  <span :class="cn(cell, 'w-16')">
+                    <span class="sr-only">股利</span>
+                    <Skeleton v-if="loading" class="ml-auto h-3 w-10" />
+                    <span v-else class="block text-sm font-medium">
+                      {{ formatMoney(summary.dividendIncome) }}
+                    </span>
+                  </span>
+                  <span :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')">
+                    <span class="sr-only">賣出成本</span>
+                    {{ summary.salesBasis > 0 ? formatCost(summary.salesBasis) : '—' }}
+                  </span>
+                  <component
+                    :is="expanded.has('total') ? ChevronUp : ChevronDown"
+                    class="size-3.5 shrink-0 text-subtle-foreground"
+                    aria-hidden="true"
+                  />
+                </button>
+              </Tooltip>
               <!-- The sum the figure is: each part in the column it belongs to. -->
               <ul
                 v-if="expanded.has('total') && !loading"
@@ -586,179 +597,183 @@ const sumRow = 'flex h-7 items-center gap-2 px-3 text-xs'
             </li>
 
             <li v-for="holding in sortedHoldings" :key="holding.row.id">
-              <button
-                type="button"
-                :class="rowButton"
-                :aria-expanded="expanded.has(holding.row.id)"
-                :title="holdingTitle(holding)"
-                @click="toggle(holding.row.id)"
-              >
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-medium">{{
-                    nameOf(holding.row.id, holding.row.code)
-                  }}</span>
-                  <span class="block truncate text-2xs text-subtle-foreground"
-                    >{{ holdingLine(holding).text
-                    }}<span
-                      v-if="holdingLine(holding).more"
-                      class="sr-only @[22rem]/list:not-sr-only"
-                    >
-                      · {{ holdingLine(holding).more }}</span
-                    ></span
-                  >
-                </span>
-                <span :class="cn(cell, 'w-20')">
-                  <span class="sr-only">已實現</span>
-                  <template
-                    v-if="holding.range.sales.length > 0 || holding.range.adjustments.length > 0"
-                  >
-                    <span
-                      :class="cn('block text-sm font-medium', trendClass(holding.range.realized))"
-                    >
-                      {{ formatSignedMoney(holding.range.realized) }}
-                    </span>
-                    <span
-                      v-if="holding.range.salesBasis > 0"
-                      :class="
-                        cn(
-                          'block text-2xs',
-                          trendClass(returnOf(holding.range.salesGain, holding.range.salesBasis)),
-                        )
-                      "
-                    >
-                      <span class="sr-only">報酬率</span
-                      ><template v-if="holding.range.realized !== holding.range.salesGain"
-                        >賣出 </template
-                      >{{
-                        formatPercent(returnOf(holding.range.salesGain, holding.range.salesBasis))
-                      }}
-                    </span>
-                  </template>
-                  <span v-else class="text-sm text-subtle-foreground">—</span>
-                </span>
-                <span :class="cn(cell, 'w-16 text-xs')">
-                  <span class="sr-only">股利</span>
-                  <template v-if="holding.range.dividendIncome > 0">{{
-                    formatMoney(holding.range.dividendIncome)
-                  }}</template>
-                  <span v-else class="text-subtle-foreground">—</span>
-                </span>
-                <span :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')">
-                  <span class="sr-only">賣出成本</span>
-                  <template v-if="holding.range.salesBasis > 0">{{
-                    formatCost(holding.range.salesBasis)
-                  }}</template>
-                  <span v-else class="text-subtle-foreground">—</span>
-                </span>
-                <component
-                  :is="expanded.has(holding.row.id) ? ChevronUp : ChevronDown"
-                  class="size-3.5 shrink-0 text-subtle-foreground"
-                  aria-hidden="true"
-                />
-              </button>
-              <!-- Its part of the period, line by line, as a holding page's 紀錄. -->
-              <ul v-if="expanded.has(holding.row.id)" class="divide-y border-t">
-                <li
-                  v-for="event in realizedEvents(holding)"
-                  :key="`${event.kind}|${event.date}|${event.kind === 'sale' ? event.sale.index : event.kind === 'adjust' ? event.adjustment.index : event.receipt.exDate}`"
-                  :class="lineRow"
-                  :title="eventTitle(event, holding.row.id)"
+              <Tooltip :text="holdingTitle(holding)">
+                <button
+                  type="button"
+                  :class="rowButton"
+                  :aria-expanded="expanded.has(holding.row.id)"
+                  @click="toggle(holding.row.id)"
                 >
-                  <!-- Readers get the line whole, the sale's sum too (the hover's text); the
-                       columns below are for the eye. -->
-                  <span class="sr-only">{{ eventTitle(event, holding.row.id) }}</span>
-                  <span class="min-w-0 flex-1" aria-hidden="true">
-                    <span class="block truncate text-xs">
-                      <template v-if="event.kind === 'sale'">
-                        <span class="font-medium">賣出</span> {{ sharesText(event.sale.shares)
-                        }}<span v-if="event.price !== null" class="text-muted-foreground">
-                          × {{ formatPriceOf(holding.row.id, event.price) }}</span
-                        >
-                      </template>
-                      <template v-else-if="event.kind === 'adjust'">
-                        <span class="font-medium">{{ adjustmentName(event.adjustment) }}</span>
-                        <span v-if="event.adjustment.cashPerShare" class="text-muted-foreground">
-                          每股退還 {{ event.adjustment.cashPerShare }} 元</span
-                        >
-                      </template>
-                      <template v-else>
-                        <!-- At 320 px the formula keeps its figures: the amount is in the 股利
-                             column and the line under it says 發放, so the word goes first. -->
-                        <span class="hidden font-medium @[22rem]/list:inline">股利 </span>
-                        <span class="text-muted-foreground"
-                          ><span class="hidden @[22rem]/list:inline">每股 </span
-                          >{{ event.receipt.perShare }} 元 ×
-                          {{ shareCount(event.receipt.sharesHeld) }} 股</span
-                        >
-                      </template>
-                    </span>
-                    <span class="block truncate text-2xs text-subtle-foreground">
-                      {{ shortDate(event.date, dateYear) }}
-                      <!-- Below 30rem the cost (the return's base); from 30rem the cost has its
-                           column and the fees take its place. Each in the hover too. -->
-                      <template v-if="event.kind === 'sale'"
-                        ><span class="@[30rem]/list:hidden">
-                          · 成本 {{ formatCost(event.sale.basis) }}</span
-                        ><span class="hidden @[30rem]/list:inline">
-                          · 手續費 {{ formatMoney(event.sale.fee) }} · 稅
-                          {{ formatMoney(event.sale.tax) }}</span
-                        ></template
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium">{{
+                      nameOf(holding.row.id, holding.row.code)
+                    }}</span>
+                    <span class="block truncate text-2xs text-subtle-foreground"
+                      >{{ holdingLine(holding).text
+                      }}<span
+                        v-if="holdingLine(holding).more"
+                        class="sr-only @[22rem]/list:not-sr-only"
                       >
-                      <template v-else-if="event.kind === 'adjust'">
-                        · {{ adjustmentEffect(event) }}</template
-                      >
-                      <template v-else-if="event.receipt.payDate === null">
-                        除息 · 發放日未公布</template
-                      >
-                      <template v-else>
-                        發放 ·
-                        {{ shortDate(event.receipt.exDate, dateYear) }} 除息</template
-                      >
-                    </span>
+                        · {{ holdingLine(holding).more }}</span
+                      ></span
+                    >
                   </span>
-                  <span :class="cn(cell, 'w-20')" aria-hidden="true">
-                    <template v-if="event.kind === 'sale'">
-                      <span class="sr-only">已實現</span>
-                      <span :class="cn('block text-xs font-medium', trendClass(event.sale.gain))">
-                        {{ formatSignedMoney(event.sale.gain) }}
+                  <span :class="cn(cell, 'w-20')">
+                    <span class="sr-only">已實現</span>
+                    <template
+                      v-if="holding.range.sales.length > 0 || holding.range.adjustments.length > 0"
+                    >
+                      <span
+                        :class="cn('block text-sm font-medium', trendClass(holding.range.realized))"
+                      >
+                        {{ formatSignedMoney(holding.range.realized) }}
                       </span>
                       <span
+                        v-if="holding.range.salesBasis > 0"
                         :class="
                           cn(
                             'block text-2xs',
-                            trendClass(returnOf(event.sale.gain, event.sale.basis)),
+                            trendClass(returnOf(holding.range.salesGain, holding.range.salesBasis)),
                           )
                         "
                       >
-                        {{ formatPercent(returnOf(event.sale.gain, event.sale.basis)) }}
+                        <span class="sr-only">報酬率</span
+                        ><template v-if="holding.range.realized !== holding.range.salesGain"
+                          >賣出 </template
+                        >{{
+                          formatPercent(returnOf(holding.range.salesGain, holding.range.salesBasis))
+                        }}
                       </span>
                     </template>
-                    <template v-else-if="event.kind === 'adjust'">
-                      <span class="sr-only">已實現</span>
-                      <span
-                        :class="cn('block text-xs font-medium', trendClass(event.adjustment.gain))"
-                      >
-                        {{ formatSignedMoney(event.adjustment.gain) }}
-                      </span>
-                    </template>
+                    <span v-else class="text-sm text-subtle-foreground">—</span>
                   </span>
-                  <span :class="cn(cell, 'w-16 text-xs')" aria-hidden="true">
-                    <template v-if="event.kind === 'dividend'">
-                      <span class="sr-only">股利</span>
-                      {{ formatMoney(event.receipt.income) }}
-                    </template>
+                  <span :class="cn(cell, 'w-16 text-xs')">
+                    <span class="sr-only">股利</span>
+                    <template v-if="holding.range.dividendIncome > 0">{{
+                      formatMoney(holding.range.dividendIncome)
+                    }}</template>
+                    <span v-else class="text-subtle-foreground">—</span>
                   </span>
-                  <span
-                    :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')"
+                  <span :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')">
+                    <span class="sr-only">賣出成本</span>
+                    <template v-if="holding.range.salesBasis > 0">{{
+                      formatCost(holding.range.salesBasis)
+                    }}</template>
+                    <span v-else class="text-subtle-foreground">—</span>
+                  </span>
+                  <component
+                    :is="expanded.has(holding.row.id) ? ChevronUp : ChevronDown"
+                    class="size-3.5 shrink-0 text-subtle-foreground"
                     aria-hidden="true"
-                  >
-                    <template v-if="event.kind === 'sale'">
-                      <span class="sr-only">成本</span>
-                      {{ formatCost(event.sale.basis) }}
-                    </template>
-                  </span>
-                  <span class="w-3.5 shrink-0" />
-                </li>
+                  />
+                </button>
+              </Tooltip>
+              <!-- Its part of the period, line by line, as a holding page's 紀錄. -->
+              <ul v-if="expanded.has(holding.row.id)" class="divide-y border-t">
+                <Tooltip
+                  v-for="event in realizedEvents(holding)"
+                  :key="`${event.kind}|${event.date}|${event.kind === 'sale' ? event.sale.index : event.kind === 'adjust' ? event.adjustment.index : event.receipt.exDate}`"
+                  :text="eventTitle(event, holding.row.id)"
+                >
+                  <li :class="lineRow">
+                    <!-- Readers get the line whole, the sale's sum too (the hover's text); the
+                       columns below are for the eye. -->
+                    <span class="sr-only">{{ eventTitle(event, holding.row.id) }}</span>
+                    <span class="min-w-0 flex-1" aria-hidden="true">
+                      <span class="block truncate text-xs">
+                        <template v-if="event.kind === 'sale'">
+                          <span class="font-medium">賣出</span> {{ sharesText(event.sale.shares)
+                          }}<span v-if="event.price !== null" class="text-muted-foreground">
+                            × {{ formatPriceOf(holding.row.id, event.price) }}</span
+                          >
+                        </template>
+                        <template v-else-if="event.kind === 'adjust'">
+                          <span class="font-medium">{{ adjustmentName(event.adjustment) }}</span>
+                          <span v-if="event.adjustment.cashPerShare" class="text-muted-foreground">
+                            每股退還 {{ event.adjustment.cashPerShare }} 元</span
+                          >
+                        </template>
+                        <template v-else>
+                          <!-- At 320 px the formula keeps its figures: the amount is in the 股利
+                             column and the line under it says 發放, so the word goes first. -->
+                          <span class="hidden font-medium @[22rem]/list:inline">股利 </span>
+                          <span class="text-muted-foreground"
+                            ><span class="hidden @[22rem]/list:inline">每股 </span
+                            >{{ event.receipt.perShare }} 元 ×
+                            {{ shareCount(event.receipt.sharesHeld) }} 股</span
+                          >
+                        </template>
+                      </span>
+                      <span class="block truncate text-2xs text-subtle-foreground">
+                        {{ shortDate(event.date, dateYear) }}
+                        <!-- Below 30rem the cost (the return's base); from 30rem the cost has its
+                           column and the fees take its place. Each in the hover too. -->
+                        <template v-if="event.kind === 'sale'"
+                          ><span class="@[30rem]/list:hidden">
+                            · 成本 {{ formatCost(event.sale.basis) }}</span
+                          ><span class="hidden @[30rem]/list:inline">
+                            · 手續費 {{ formatMoney(event.sale.fee) }} · 稅
+                            {{ formatMoney(event.sale.tax) }}</span
+                          ></template
+                        >
+                        <template v-else-if="event.kind === 'adjust'">
+                          · {{ adjustmentEffect(event) }}</template
+                        >
+                        <template v-else-if="event.receipt.payDate === null">
+                          除息 · 發放日未公布</template
+                        >
+                        <template v-else>
+                          發放 ·
+                          {{ shortDate(event.receipt.exDate, dateYear) }} 除息</template
+                        >
+                      </span>
+                    </span>
+                    <span :class="cn(cell, 'w-20')" aria-hidden="true">
+                      <template v-if="event.kind === 'sale'">
+                        <span class="sr-only">已實現</span>
+                        <span :class="cn('block text-xs font-medium', trendClass(event.sale.gain))">
+                          {{ formatSignedMoney(event.sale.gain) }}
+                        </span>
+                        <span
+                          :class="
+                            cn(
+                              'block text-2xs',
+                              trendClass(returnOf(event.sale.gain, event.sale.basis)),
+                            )
+                          "
+                        >
+                          {{ formatPercent(returnOf(event.sale.gain, event.sale.basis)) }}
+                        </span>
+                      </template>
+                      <template v-else-if="event.kind === 'adjust'">
+                        <span class="sr-only">已實現</span>
+                        <span
+                          :class="
+                            cn('block text-xs font-medium', trendClass(event.adjustment.gain))
+                          "
+                        >
+                          {{ formatSignedMoney(event.adjustment.gain) }}
+                        </span>
+                      </template>
+                    </span>
+                    <span :class="cn(cell, 'w-16 text-xs')" aria-hidden="true">
+                      <template v-if="event.kind === 'dividend'">
+                        <span class="sr-only">股利</span>
+                        {{ formatMoney(event.receipt.income) }}
+                      </template>
+                    </span>
+                    <span
+                      :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')"
+                      aria-hidden="true"
+                    >
+                      <template v-if="event.kind === 'sale'">
+                        <span class="sr-only">成本</span>
+                        {{ formatCost(event.sale.basis) }}
+                      </template>
+                    </span>
+                    <span class="w-3.5 shrink-0" />
+                  </li>
+                </Tooltip>
                 <li class="flex justify-end px-1.5 py-1">
                   <button
                     type="button"

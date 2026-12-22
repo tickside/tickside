@@ -2,6 +2,8 @@
 import { ChevronRight } from '@lucide/vue'
 import { computed, useId } from 'vue'
 
+import Tooltip from '@/ui/tooltip/Tooltip'
+
 import { gridFillers } from './group-view'
 
 /**
@@ -36,31 +38,26 @@ const nameCell =
         <template v-if="filtering">符合的{{ noun }} {{ groups.length }} 個</template>
         <template v-else>
           全部 {{ total }} 個 ·
-          <span
-            class="font-normal text-subtle-foreground"
-            title="數字開頭的排最前，中文依筆畫，英文名稱排在最後"
-            >依筆畫</span
-          >
+          <Tooltip text="數字開頭的排最前，中文依筆畫，英文名稱排在最後">
+            <span class="font-normal text-subtle-foreground">依筆畫</span>
+          </Tooltip>
         </template>
       </span>
       <slot name="aside" />
     </h2>
     <ul v-if="groups.length > 0" class="grid grid-cols-2 border-t @[32rem]:grid-cols-3">
       <li v-for="group in groups" :key="group.key" class="min-w-0">
-        <button
-          type="button"
-          :class="nameCell"
-          :title="group.name"
-          @click="emit('select', group.key)"
-        >
-          <span class="truncate">{{ group.name }}</span>
-          <span class="flex shrink-0 items-center gap-1">
-            <span v-if="countOf" class="text-2xs text-subtle-foreground"
-              >{{ countOf(group.key) }} 檔</span
-            >
-            <ChevronRight class="size-3.5 text-subtle-foreground" aria-hidden="true" />
-          </span>
-        </button>
+        <Tooltip :text="group.name">
+          <button type="button" :class="nameCell" @click="emit('select', group.key)">
+            <span class="truncate">{{ group.name }}</span>
+            <span class="flex shrink-0 items-center gap-1">
+              <span v-if="countOf" class="text-2xs text-subtle-foreground"
+                >{{ countOf(group.key) }} 檔</span
+              >
+              <ChevronRight class="size-3.5 text-subtle-foreground" aria-hidden="true" />
+            </span>
+          </button>
+        </Tooltip>
       </li>
       <li
         v-for="(filler, i) in gridFillers(groups.length)"

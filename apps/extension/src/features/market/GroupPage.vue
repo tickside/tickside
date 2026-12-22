@@ -12,6 +12,7 @@ import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import GroupBreadthStrip from './GroupBreadthStrip.vue'
 import { constituentRows } from './group-view'
@@ -40,12 +41,14 @@ const label = computed(() => STOCK_GROUP_LABELS[props.group.kind])
       <template #subtitle>
         {{ label }}{{ constituents.data.value ? ` · ${rows.length} 檔 · 上市櫃，不含興櫃` : '' }}
       </template>
-      <div v-if="breadth" class="shrink-0 text-right" :title="MEAN_HINT">
-        <div class="text-xl font-semibold" :class="trendClass(breadth.meanChange)">
-          {{ formatPercent(breadth.meanChange) }}
+      <Tooltip v-if="breadth" :text="MEAN_HINT">
+        <div class="shrink-0 text-right">
+          <div class="text-xl font-semibold" :class="trendClass(breadth.meanChange)">
+            {{ formatPercent(breadth.meanChange) }}
+          </div>
+          <div class="text-2xs text-subtle-foreground">簡單平均 · 非指數</div>
         </div>
-        <div class="text-2xs text-subtle-foreground">簡單平均 · 非指數</div>
-      </div>
+      </Tooltip>
     </PageHeader>
     <GroupBreadthStrip v-if="breadth" :breadth="breadth" :total="rows.length" />
     <div class="flex h-9 items-center px-3">

@@ -14,6 +14,7 @@ import {
 import { useAlerts } from '@/stores/alerts'
 import { cn } from '@/ui/cn'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 /**
  * Alerts that cover this instrument: its own, plus those on several instruments or a group that
@@ -120,47 +121,49 @@ const iconButton =
         </button>
         <span class="shrink-0 text-2xs text-subtle-foreground">{{ row.state }}</span>
         <template v-if="row.own">
-          <button
-            v-if="row.spent"
-            type="button"
-            aria-label="重新啟用"
-            title="重新啟用"
-            :class="iconButton"
-            @click="store.rearm(row.alert.id, instrumentId)"
-          >
-            <RotateCcw class="size-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="刪除提醒"
-            title="刪除"
-            :class="iconButton"
-            @click="remove(row.alert)"
-          >
-            <X class="size-3.5" />
-          </button>
+          <Tooltip v-if="row.spent" text="重新啟用">
+            <button
+              type="button"
+              aria-label="重新啟用"
+              :class="iconButton"
+              @click="store.rearm(row.alert.id, instrumentId)"
+            >
+              <RotateCcw class="size-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip text="刪除">
+            <button
+              type="button"
+              aria-label="刪除提醒"
+              :class="iconButton"
+              @click="remove(row.alert)"
+            >
+              <X class="size-3.5" />
+            </button>
+          </Tooltip>
         </template>
         <template v-else>
-          <button
-            v-if="row.spent"
-            type="button"
-            aria-label="這一檔重新啟用"
-            title="這一檔重新啟用"
-            :class="iconButton"
-            @click="store.rearm(row.alert.id, instrumentId)"
-          >
-            <RotateCcw class="size-3.5" />
-          </button>
-          <button
-            type="button"
-            :aria-label="row.muted ? '這一檔恢復檢查' : '這一檔暫停'"
-            :title="row.muted ? '這一檔恢復檢查' : '這一檔暫停'"
-            :class="iconButton"
-            @click="store.setMuted(row.alert.id, instrumentId, !row.muted)"
-          >
-            <Bell v-if="row.muted" class="size-3.5" />
-            <BellOff v-else class="size-3.5" />
-          </button>
+          <Tooltip v-if="row.spent" text="這一檔重新啟用">
+            <button
+              type="button"
+              aria-label="這一檔重新啟用"
+              :class="iconButton"
+              @click="store.rearm(row.alert.id, instrumentId)"
+            >
+              <RotateCcw class="size-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip :text="row.muted ? '這一檔恢復檢查' : '這一檔暫停'">
+            <button
+              type="button"
+              :aria-label="row.muted ? '這一檔恢復檢查' : '這一檔暫停'"
+              :class="iconButton"
+              @click="store.setMuted(row.alert.id, instrumentId, !row.muted)"
+            >
+              <Bell v-if="row.muted" class="size-3.5" />
+              <BellOff v-else class="size-3.5" />
+            </button>
+          </Tooltip>
         </template>
       </li>
     </ul>

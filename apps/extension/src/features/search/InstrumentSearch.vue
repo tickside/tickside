@@ -31,6 +31,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { FlagTag } from '@/ui/flag-tag'
 import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { groupOfValue, groupValue, matchGroups, searchRows } from './search-rows'
 
@@ -216,16 +217,16 @@ function onEscape(event: KeyboardEvent) {
         @keydown.esc="onEscape"
         @blur="emit('blur')"
       />
-      <button
-        v-if="term"
-        type="button"
-        aria-label="清除"
-        title="清除"
-        class="text-muted-foreground hover:text-foreground"
-        @click="term = ''"
-      >
-        <X class="size-3.5" />
-      </button>
+      <Tooltip v-if="term" text="清除">
+        <button
+          type="button"
+          aria-label="清除"
+          class="text-muted-foreground hover:text-foreground"
+          @click="term = ''"
+        >
+          <X class="size-3.5" />
+        </button>
+      </Tooltip>
     </ComboboxAnchor>
 
     <ComboboxContent
@@ -240,20 +241,23 @@ function onEscape(event: KeyboardEvent) {
         </ComboboxEmpty>
         <template v-for="row in view" :key="row.key">
           <!-- A group: its kind where a code goes, › where ＋ goes (it opens; nothing to add). -->
-          <ComboboxItem
+          <Tooltip
             v-if="row.group"
-            :value="row.key"
-            class="flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent-raised"
-            :title="`打開${GROUP_NOUN[row.group.kind]}「${row.group.name}」的成分股`"
+            :text="`打開${GROUP_NOUN[row.group.kind]}「${row.group.name}」的成分股`"
           >
-            <span class="w-16 shrink-0 text-muted-foreground">{{
-              GROUP_NOUN[row.group.kind]
-            }}</span>
-            <span class="min-w-0 flex-1 truncate">{{ row.group.name }}</span>
-            <span class="grid size-7 shrink-0 place-items-center text-subtle-foreground">
-              <ChevronRight class="size-3.5" aria-hidden="true" />
-            </span>
-          </ComboboxItem>
+            <ComboboxItem
+              :value="row.key"
+              class="flex h-8 cursor-pointer items-center gap-2 rounded-md pr-0.5 pl-2 data-highlighted:bg-accent-raised"
+            >
+              <span class="w-16 shrink-0 text-muted-foreground">{{
+                GROUP_NOUN[row.group.kind]
+              }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ row.group.name }}</span>
+              <span class="grid size-7 shrink-0 place-items-center text-subtle-foreground">
+                <ChevronRight class="size-3.5" aria-hidden="true" />
+              </span>
+            </ComboboxItem>
+          </Tooltip>
           <ComboboxItem
             v-else-if="row.entry"
             :value="row.entry.id"
@@ -263,36 +267,41 @@ function onEscape(event: KeyboardEvent) {
             <!-- 注意、處置 after the name, which truncates first. -->
             <span class="flex min-w-0 flex-1 items-center gap-1.5">
               <span class="truncate">{{ row.entry.name }}</span>
-              <FlagTag v-if="row.flags" :tag="row.flags.primary" :title="row.flags.hint" />
+              <Tooltip v-if="row.flags" :text="row.flags.hint">
+                <FlagTag :tag="row.flags.primary" />
+              </Tooltip>
             </span>
             <span class="shrink-0 text-2xs text-subtle-foreground">
               {{ MARKETS[venueOf(row.entry.id)].label }}
             </span>
-            <button
-              type="button"
-              tabindex="-1"
-              :aria-label="
-                inTarget.has(row.entry.id)
-                  ? `把 ${row.entry.name} 移出「${target?.name}」`
-                  : `把 ${row.entry.name} 加入「${target?.name}」`
-              "
-              :title="
+            <Tooltip
+              :text="
                 inTarget.has(row.entry.id)
                   ? `移出「${target?.name}」`
                   : `加入「${target?.name}」（Shift+Enter）`
               "
-              :class="
-                cn(
-                  'grid size-7 shrink-0 place-items-center rounded-md hover:bg-background hover:text-foreground',
-                  inTarget.has(row.entry.id) ? 'text-primary' : 'text-muted-foreground',
-                )
-              "
-              @mousedown.prevent
-              @click.stop="toggle(row.entry)"
             >
-              <Check v-if="inTarget.has(row.entry.id)" class="size-3.5" />
-              <Plus v-else class="size-3.5" />
-            </button>
+              <button
+                type="button"
+                tabindex="-1"
+                :aria-label="
+                  inTarget.has(row.entry.id)
+                    ? `把 ${row.entry.name} 移出「${target?.name}」`
+                    : `把 ${row.entry.name} 加入「${target?.name}」`
+                "
+                :class="
+                  cn(
+                    'grid size-7 shrink-0 place-items-center rounded-md hover:bg-background hover:text-foreground',
+                    inTarget.has(row.entry.id) ? 'text-primary' : 'text-muted-foreground',
+                  )
+                "
+                @mousedown.prevent
+                @click.stop="toggle(row.entry)"
+              >
+                <Check v-if="inTarget.has(row.entry.id)" class="size-3.5" />
+                <Plus v-else class="size-3.5" />
+              </button>
+            </Tooltip>
           </ComboboxItem>
         </template>
       </ComboboxViewport>
@@ -301,7 +310,9 @@ function onEscape(event: KeyboardEvent) {
         class="flex h-9 items-center gap-1 border-t px-2 text-2xs text-subtle-foreground"
         @mousedown.prevent
       >
-        <span class="shrink-0 pr-1" title="Alt+↑↓ 切換">目前群組</span>
+        <Tooltip text="Alt+↑↓ 切換">
+          <span class="shrink-0 pr-1">目前群組</span>
+        </Tooltip>
         <div
           ref="chips"
           class="relative flex min-w-0 flex-1 [scrollbar-width:none] gap-1 overflow-x-auto"

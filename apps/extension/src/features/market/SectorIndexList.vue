@@ -9,6 +9,7 @@ import { formatCompact, formatPercent, formatPrice, trendClass } from '@/ui/form
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 /** The sector indices of one market, best first, with each one's share of the turnover. */
 const props = defineProps<{ market: 'tse' | 'otc' }>()
@@ -54,7 +55,9 @@ const sharePercent = (share: number | null) => {
     >
       <span class="w-20 shrink-0">類股</span>
       <span class="flex-1 text-center">漲跌幅</span>
-      <span class="w-14 shrink-0 text-right" :title="shareHint">成交比重</span>
+      <Tooltip :text="shareHint">
+        <span class="w-14 shrink-0 text-right">成交比重</span>
+      </Tooltip>
       <span class="w-3.5 shrink-0" />
     </div>
     <ul v-if="rows.length > 0" class="divide-y">
@@ -82,12 +85,14 @@ const sharePercent = (share: number | null) => {
           <span class="w-12 shrink-0 text-right text-xs font-medium" :class="trendClass(row.ratio)">
             {{ formatPercent(row.ratio) }}
           </span>
-          <span class="w-14 shrink-0 text-right" :title="shareHint">
-            <span class="block text-xs">{{ sharePercent(row.share) }}</span>
-            <span class="block text-2xs text-muted-foreground">{{
-              formatCompact(row.quote.turnover)
-            }}</span>
-          </span>
+          <Tooltip :text="shareHint">
+            <span class="w-14 shrink-0 text-right">
+              <span class="block text-xs">{{ sharePercent(row.share) }}</span>
+              <span class="block text-2xs text-muted-foreground">{{
+                formatCompact(row.quote.turnover)
+              }}</span>
+            </span>
+          </Tooltip>
           <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" />
         </button>
       </li>

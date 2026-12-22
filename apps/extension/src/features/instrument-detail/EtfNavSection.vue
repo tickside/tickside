@@ -11,6 +11,7 @@ import { formatCompact, formatPercent, formatPriceOf } from '@/ui/format'
 import HelpTip from '@/ui/help/HelpTip.vue'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { ETF_NAV_HELP } from './chart-help'
 import { fullStamp, stampLabel } from './stamps'
@@ -95,30 +96,29 @@ const rows = computed(() => {
         <span id="detail-etf-nav">淨值</span>
         <HelpTip :help="ETF_NAV_HELP" />
       </span>
-      <span v-if="stamp" class="truncate font-normal text-subtle-foreground" :title="stamp.hint">{{
-        stamp.label
-      }}</span>
+      <Tooltip v-if="stamp" :text="stamp.hint">
+        <span class="truncate font-normal text-subtle-foreground">{{ stamp.label }}</span>
+      </Tooltip>
     </h2>
     <div class="@container px-3 pb-3">
       <dl
         v-if="rows.length > 0"
         class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
       >
-        <div
-          v-for="row in rows"
-          :key="row.label"
-          class="flex justify-between gap-2"
-          :title="row.hint"
-        >
-          <dt class="shrink-0 text-muted-foreground">{{ row.label }}</dt>
-          <dd class="whitespace-nowrap">
-            {{ row.value }}
-            <!-- Same as 價差: the word waits for room, the hover says it anyway. -->
-            <span v-if="row.note" class="hidden text-2xs text-subtle-foreground @[22rem]:inline">{{
-              row.note
-            }}</span>
-          </dd>
-        </div>
+        <Tooltip v-for="row in rows" :key="row.label" :text="row.hint">
+          <div class="flex justify-between gap-2">
+            <dt class="shrink-0 text-muted-foreground">{{ row.label }}</dt>
+            <dd class="whitespace-nowrap">
+              {{ row.value }}
+              <!-- Same as 價差: the word waits for room, the hover says it anyway. -->
+              <span
+                v-if="row.note"
+                class="hidden text-2xs text-subtle-foreground @[22rem]:inline"
+                >{{ row.note }}</span
+              >
+            </dd>
+          </div>
+        </Tooltip>
       </dl>
       <ErrorState
         v-else-if="nav.isError.value"

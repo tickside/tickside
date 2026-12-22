@@ -49,6 +49,8 @@ import { cn } from '@/ui/cn'
 import { PAGE_SEARCH } from '@/ui/page/search-key'
 import { toast } from '@/ui/toast/toast'
 import ToastHost from '@/ui/toast/ToastHost.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
+import TooltipHost from '@/ui/tooltip/TooltipHost.vue'
 
 import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
 
@@ -407,71 +409,75 @@ const statusText = computed(() => {
       class="@container/footer flex h-9 shrink-0 items-center gap-1 border-t px-1.5 text-2xs @[22rem]/footer:gap-2"
     >
       <nav class="flex items-center gap-0.5" aria-label="區塊" data-onboarding="tour-sections">
-        <button
-          v-for="s in SECTIONS"
-          :key="s.id"
-          type="button"
-          :aria-current="s.id === section && !top ? 'page' : undefined"
-          :class="
-            cn(
-              'h-6 rounded-md px-1.5 text-xs transition-colors @[22rem]/footer:px-2.5',
-              s.id === section
-                ? 'bg-accent font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-            )
-          "
-          :title="working ? s.label : undefined"
-          @click="selectSection(s.id)"
-        >
-          {{ working ? s.terminal : s.label }}
-        </button>
+        <Tooltip v-for="s in SECTIONS" :key="s.id" :text="working ? s.label : undefined">
+          <button
+            type="button"
+            :aria-current="s.id === section && !top ? 'page' : undefined"
+            :class="
+              cn(
+                'h-6 rounded-md px-1.5 text-xs transition-colors @[22rem]/footer:px-2.5',
+                s.id === section
+                  ? 'bg-accent font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )
+            "
+            @click="selectSection(s.id)"
+          >
+            {{ working ? s.terminal : s.label }}
+          </button>
+        </Tooltip>
       </nav>
       <!-- The warning hue goes on the icon: as 11 px text it is 2.7:1 on the light background. -->
-      <span
-        class="flex min-w-0 flex-1 items-center justify-end gap-1 truncate"
-        :class="status.failing ? 'text-foreground' : 'text-subtle-foreground'"
-        role="status"
-        :title="
+      <Tooltip
+        :text="
           status.failing ? '連線失敗，畫面上是最後一次成功取得的資料' : (skippedNote ?? undefined)
         "
       >
-        <TriangleAlert
-          v-if="status.failing || skippedNote"
-          class="size-3 shrink-0 text-warning"
-          aria-hidden="true"
-        />
-        <span v-if="!status.failing && skippedNote" class="sr-only">{{ skippedNote }}</span>
         <span
-          class="truncate"
-          :title="status.failing ? statusText : (skippedNote ?? (statusText || undefined))"
+          class="flex min-w-0 flex-1 items-center justify-end gap-1 truncate"
+          :class="status.failing ? 'text-foreground' : 'text-subtle-foreground'"
+          role="status"
         >
-          <template v-if="status.failing || !status.updatedAt">{{ statusText }}</template>
-          <template v-else
-            >{{ timeFormat.format(status.updatedAt)
-            }}<span class="hidden @[22rem]/footer:inline"> 更新</span></template
-          >
+          <TriangleAlert
+            v-if="status.failing || skippedNote"
+            class="size-3 shrink-0 text-warning"
+            aria-hidden="true"
+          />
+          <span v-if="!status.failing && skippedNote" class="sr-only">{{ skippedNote }}</span>
+          <Tooltip :text="status.failing ? statusText : (skippedNote ?? (statusText || undefined))">
+            <span class="truncate">
+              <template v-if="status.failing || !status.updatedAt">{{ statusText }}</template>
+              <template v-else
+                >{{ timeFormat.format(status.updatedAt)
+                }}<span class="hidden @[22rem]/footer:inline"> 更新</span></template
+              >
+            </span>
+          </Tooltip>
         </span>
-      </span>
+      </Tooltip>
       <!-- One target for the tour's last stop; the gap matches the footer's own. -->
       <span
         class="flex shrink-0 items-center gap-1 @[22rem]/footer:gap-2"
         data-onboarding="tour-tools"
       >
-        <button
-          type="button"
-          :aria-label="alertLog.unread.value > 0 ? `提醒，${alertLog.unread.value} 則未讀` : '提醒'"
-          title="提醒"
-          :aria-current="top?.kind === 'alerts' ? 'page' : undefined"
-          class="relative grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
-          @click="openAlerts"
-        >
-          <Bell class="size-3.5" />
-          <span
-            v-if="alertLog.unread.value > 0"
-            class="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
-            aria-hidden="true"
-          />
-        </button>
+        <Tooltip text="提醒">
+          <button
+            type="button"
+            :aria-label="
+              alertLog.unread.value > 0 ? `提醒，${alertLog.unread.value} 則未讀` : '提醒'
+            "
+            :aria-current="top?.kind === 'alerts' ? 'page' : undefined"
+            class="relative grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+            @click="openAlerts"
+          >
+            <Bell class="size-3.5" />
+            <span
+              v-if="alertLog.unread.value > 0"
+              class="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary ring-2 ring-background"
+              aria-hidden="true"
+            />
+          </button>
+        </Tooltip>
         <FooterMenu
           :surface="props.surface"
           @groups="nav.push({ kind: 'groups' })"
@@ -481,30 +487,31 @@ const statusText = computed(() => {
         />
         <!-- The popup offers the side panel here; the side panel, where work mode is wanted, puts
              its switch here instead (改回彈出視窗 is in ⋯ there). -->
-        <button
-          v-if="props.surface === 'popup'"
-          type="button"
-          aria-label="在側邊欄開啟"
-          title="在側邊欄開啟"
-          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-          data-onboarding="side-panel"
-          @click="switchTo('sidepanel')"
-        >
-          <PanelRight class="size-3.5" />
-        </button>
-        <button
-          v-else
-          type="button"
-          aria-label="低調模式"
-          :aria-pressed="working"
-          title="低調模式（Alt+Shift+L）"
-          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background"
-          @click="toggleWorkMode"
-        >
-          <SquareTerminal class="size-3.5" />
-        </button>
+        <Tooltip v-if="props.surface === 'popup'" text="在側邊欄開啟">
+          <button
+            type="button"
+            aria-label="在側邊欄開啟"
+            class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+            data-onboarding="side-panel"
+            @click="switchTo('sidepanel')"
+          >
+            <PanelRight class="size-3.5" />
+          </button>
+        </Tooltip>
+        <Tooltip v-else text="低調模式（Alt+Shift+L）">
+          <button
+            type="button"
+            aria-label="低調模式"
+            :aria-pressed="working"
+            class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background"
+            @click="toggleWorkMode"
+          >
+            <SquareTerminal class="size-3.5" />
+          </button>
+        </Tooltip>
       </span>
     </footer>
+    <TooltipHost />
     <OnboardingLayer v-if="showOnboarding" :home="!top" :surface="props.surface" />
     <!-- inert: nothing under the pointer's absence can be focused or typed into, and assistive
          technology skips it. -->

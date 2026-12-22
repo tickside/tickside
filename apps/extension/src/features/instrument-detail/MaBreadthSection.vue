@@ -19,6 +19,7 @@ import {
 import { useUi } from '@/stores/ui'
 import { trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { MA_BREADTH_HELP } from './chart-help'
 import {
@@ -156,7 +157,9 @@ const newestFirst = computed(() => days.value.toReversed())
         <span />
         <span class="text-right">站上</span>
         <span class="text-right">跌破</span>
-        <span class="text-right" title="站上 ÷（站上 + 跌破）">站上比例</span>
+        <Tooltip text="站上 ÷（站上 + 跌破）">
+          <span class="text-right">站上比例</span>
+        </Tooltip>
       </div>
       <div v-for="row in rows" :key="row.period" :class="CHIPS_GRID" class="h-6 text-xs">
         <span class="text-muted-foreground">{{ row.period }}日線</span>
@@ -173,9 +176,9 @@ const newestFirst = computed(() => days.value.toReversed())
           </div>
           <span class="text-right font-medium text-up">{{ formatCount(row.counts.above) }}</span>
           <span class="text-right font-medium text-down">{{ formatCount(row.counts.below) }}</span>
-          <span class="text-right" :title="row.counts.hint">{{
-            formatShare(row.counts.share)
-          }}</span>
+          <Tooltip :text="row.counts.hint">
+            <span class="text-right">{{ formatShare(row.counts.share) }}</span>
+          </Tooltip>
         </template>
         <span v-else class="col-span-4 text-right text-2xs text-subtle-foreground">
           還差 {{ row.short }} 天的收盤，載入後顯示
@@ -230,23 +233,24 @@ const newestFirst = computed(() => days.value.toReversed())
       <template v-if="showDays">
         <div :class="CHIPS_GRID" class="h-6 text-2xs text-subtle-foreground">
           <span>收盤日</span>
-          <span class="text-right" title="上漲家數 − 下跌家數">漲跌差</span>
-          <span
+          <Tooltip text="上漲家數 − 下跌家數">
+            <span class="text-right">漲跌差</span>
+          </Tooltip>
+          <Tooltip
             v-for="period in BREADTH_PERIODS"
             :key="period"
-            class="text-right"
-            :title="`收盤站上 ${period} 日線的比例`"
-            >{{ period }}日線</span
+            :text="`收盤站上 ${period} 日線的比例`"
           >
+            <span class="text-right">{{ period }}日線</span>
+          </Tooltip>
         </div>
         <div v-for="day in newestFirst" :key="day.date" :class="CHIPS_GRID" class="h-6 text-xs">
           <span class="text-muted-foreground">{{ datedIn(day.date, year) }}</span>
-          <span
-            class="text-right"
-            :class="trendClass(netMoves(day))"
-            :title="day.moves ? `上漲 ${day.moves.up}、下跌 ${day.moves.down}` : undefined"
-            >{{ formatSignedCount(netMoves(day)) }}</span
-          >
+          <Tooltip :text="day.moves ? `上漲 ${day.moves.up}、下跌 ${day.moves.down}` : undefined">
+            <span class="text-right" :class="trendClass(netMoves(day))">{{
+              formatSignedCount(netMoves(day))
+            }}</span>
+          </Tooltip>
           <span v-for="(line, i) in day.lines" :key="i" class="text-right">{{
             formatShare(aboveShare(line))
           }}</span>

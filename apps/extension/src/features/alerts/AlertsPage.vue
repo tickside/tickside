@@ -14,6 +14,7 @@ import { Button } from '@/ui/button'
 import { cn } from '@/ui/cn'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import {
   describeConditions,
@@ -231,36 +232,40 @@ const iconButton =
           <span class="shrink-0 text-2xs text-subtle-foreground">{{
             STATUS_TEXT[row.status]
           }}</span>
-          <button
-            v-if="row.status === 'spent'"
-            type="button"
-            aria-label="重新啟用"
-            title="重新啟用"
-            :class="iconButton"
-            @click="store.rearm(row.alert.id)"
-          >
-            <RotateCcw class="size-3.5" />
-          </button>
-          <button
+          <Tooltip v-if="row.status === 'spent'" text="重新啟用">
+            <button
+              type="button"
+              aria-label="重新啟用"
+              :class="iconButton"
+              @click="store.rearm(row.alert.id)"
+            >
+              <RotateCcw class="size-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip
             v-else-if="row.status !== 'orphaned'"
-            type="button"
-            :aria-label="row.alert.enabled ? '暫停' : '繼續'"
-            :title="row.alert.enabled ? '暫停' : '繼續'"
-            :class="iconButton"
-            @click="store.setEnabled(row.alert.id, !row.alert.enabled)"
+            :text="row.alert.enabled ? '暫停' : '繼續'"
           >
-            <Pause v-if="row.alert.enabled" class="size-3.5" />
-            <Play v-else class="size-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="刪除提醒"
-            title="刪除"
-            :class="iconButton"
-            @click="remove(row.alert)"
-          >
-            <X class="size-3.5" />
-          </button>
+            <button
+              type="button"
+              :aria-label="row.alert.enabled ? '暫停' : '繼續'"
+              :class="iconButton"
+              @click="store.setEnabled(row.alert.id, !row.alert.enabled)"
+            >
+              <Pause v-if="row.alert.enabled" class="size-3.5" />
+              <Play v-else class="size-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip text="刪除">
+            <button
+              type="button"
+              aria-label="刪除提醒"
+              :class="iconButton"
+              @click="remove(row.alert)"
+            >
+              <X class="size-3.5" />
+            </button>
+          </Tooltip>
         </li>
       </ul>
     </section>

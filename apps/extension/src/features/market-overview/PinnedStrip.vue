@@ -30,6 +30,7 @@ import {
   startInstrumentDrag,
 } from '@/ui/instrument-drag'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 // Loaded on the first right-click (reka's menu lives in a shared lazy chunk).
 const PinnedMenu = defineAsyncComponent(() => import('./PinnedMenu.vue'))
@@ -273,78 +274,80 @@ function onKeydown(event: KeyboardEvent, tile: { id: InstrumentId; label: string
       :class="COLUMNS[tiles.length]"
       @dragleave="leftArea($event) && (dropAt = insertBefore = null)"
     >
-      <button
-        v-for="(tile, index) in tiles"
-        :key="tile.id"
-        type="button"
-        draggable="true"
-        :class="[
-          // Left 12 px keeps the text on the app's left edge; right 8 px leaves the price room.
-          '@container/tile relative min-w-0 bg-background py-2 pr-2 pl-3 text-left transition-colors hover:bg-accent',
-          dragFrom === index && 'opacity-50',
-        ]"
-        :title="tileTitle(tile)"
-        @dragstart="onDragStart($event, index, tile)"
-        @dragover="onDragOver($event, index)"
-        @drop.prevent="onDrop"
-        @dragend="onDragEnd"
-        @click="emit('open', tile.id)"
-        @contextmenu.prevent="openMenuAt($event, tile)"
-        @keydown="onKeydown($event, tile)"
-      >
-        <span
-          v-if="dropEdge(index)"
-          class="absolute inset-y-0 w-0.5 bg-primary"
-          :class="dropEdge(index) === 'left' ? 'left-0' : 'right-0'"
-        />
-        <div class="flex items-baseline justify-between gap-1 text-2xs">
-          <span class="truncate font-medium text-muted-foreground">{{ tile.label }}</span>
-          <!-- 注意、處置 takes the market status's place: a narrow tile has room for the name and
+      <Tooltip v-for="(tile, index) in tiles" :key="tile.id" :text="tileTitle(tile)">
+        <button
+          type="button"
+          draggable="true"
+          :class="[
+            // Left 12 px keeps the text on the app's left edge; right 8 px leaves the price room.
+            '@container/tile relative min-w-0 bg-background py-2 pr-2 pl-3 text-left transition-colors hover:bg-accent',
+            dragFrom === index && 'opacity-50',
+          ]"
+          @dragstart="onDragStart($event, index, tile)"
+          @dragover="onDragOver($event, index)"
+          @drop.prevent="onDrop"
+          @dragend="onDragEnd"
+          @click="emit('open', tile.id)"
+          @contextmenu.prevent="openMenuAt($event, tile)"
+          @keydown="onKeydown($event, tile)"
+        >
+          <span
+            v-if="dropEdge(index)"
+            class="absolute inset-y-0 w-0.5 bg-primary"
+            :class="dropEdge(index) === 'left' ? 'left-0' : 'right-0'"
+          />
+          <div class="flex items-baseline justify-between gap-1 text-2xs">
+            <span class="truncate font-medium text-muted-foreground">{{ tile.label }}</span>
+            <!-- 注意、處置 takes the market status's place: a narrow tile has room for the name and
                one of them, and the status is the same as the index tiles' (the hover has it).
                Where the name and the tag do not fit (注意累計 in four columns of a popup), the
                status comes back and the tag is left to the hover and screen readers. -->
-          <span v-if="tile.flags" :class="['shrink-0 self-center', TAG_ROOM[tile.flags.room].tag]">
-            <FlagTag :tag="tile.flags.primary" />
-          </span>
-          <span
-            class="shrink-0"
-            :class="[
-              tile.phase.trading ? 'text-muted-foreground' : 'text-subtle-foreground',
-              tile.flags && TAG_ROOM[tile.flags.room].phase,
-            ]"
-          >
-            {{ tile.phase.label }}
-          </span>
-        </div>
-        <template v-if="tile.quote">
-          <div class="mt-0.5 truncate text-base font-semibold">
-            {{ formatPriceOf(tile.id, tile.quote.price) }}
-          </div>
-          <div class="truncate text-xs" :class="trendClass(change(tile.quote))">
-            {{ formatPercent(changeRatio(tile.quote)) }}
-            <span class="hidden @[36rem]/strip:inline">
-              {{ formatChangeOf(tile.id, change(tile.quote), tile.quote.prevClose) }}
+            <span
+              v-if="tile.flags"
+              :class="['shrink-0 self-center', TAG_ROOM[tile.flags.room].tag]"
+            >
+              <FlagTag :tag="tile.flags.primary" />
+            </span>
+            <span
+              class="shrink-0"
+              :class="[
+                tile.phase.trading ? 'text-muted-foreground' : 'text-subtle-foreground',
+                tile.flags && TAG_ROOM[tile.flags.room].phase,
+              ]"
+            >
+              {{ tile.phase.label }}
             </span>
           </div>
-          <!-- US extended hours: the session and its move from the close; the price is in the
+          <template v-if="tile.quote">
+            <div class="mt-0.5 truncate text-base font-semibold">
+              {{ formatPriceOf(tile.id, tile.quote.price) }}
+            </div>
+            <div class="truncate text-xs" :class="trendClass(change(tile.quote))">
+              {{ formatPercent(changeRatio(tile.quote)) }}
+              <span class="hidden @[36rem]/strip:inline">
+                {{ formatChangeOf(tile.id, change(tile.quote), tile.quote.prevClose) }}
+              </span>
+            </div>
+            <!-- US extended hours: the session and its move from the close; the price is in the
                hover (DESIGN.md 美股延長時段). -->
-          <div v-if="tile.extended" class="truncate text-2xs text-subtle-foreground">
-            {{ tile.extended.session }}
-            <span :class="tile.extended.tone">{{ tile.extended.percent }}</span>
+            <div v-if="tile.extended" class="truncate text-2xs text-subtle-foreground">
+              {{ tile.extended.session }}
+              <span :class="tile.extended.tone">{{ tile.extended.percent }}</span>
+            </div>
+          </template>
+          <div v-else-if="tile.failed" class="mt-0.5 text-sm leading-9 text-subtle-foreground">
+            無法取得
           </div>
-        </template>
-        <div v-else-if="tile.failed" class="mt-0.5 text-sm leading-9 text-subtle-foreground">
-          無法取得
-        </div>
-        <div v-else class="mt-1.5 space-y-2" aria-label="載入中">
-          <div
-            class="h-3.5 w-16 animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none"
-          />
-          <div
-            class="h-2.5 w-10 animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none"
-          />
-        </div>
-      </button>
+          <div v-else class="mt-1.5 space-y-2" aria-label="載入中">
+            <div
+              class="h-3.5 w-16 animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none"
+            />
+            <div
+              class="h-2.5 w-10 animate-pulse rounded-sm bg-surface-sunken motion-reduce:animate-none"
+            />
+          </div>
+        </button>
+      </Tooltip>
     </div>
   </section>
   <!-- No tiles: while a row is dragged, a drop target floats over the top of the page instead of

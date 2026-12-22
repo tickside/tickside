@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import type { GroupBreadth } from '@tickside/core/compute/group-breadth'
 import { formatPercent, trendClass } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { breadthParts, MEAN_HINT, MEDIAN_HINT } from './group-summary'
 
@@ -48,24 +49,28 @@ const untraded = computed(() => Math.max(0, props.total - props.breadth.traded))
     <div class="mt-1.5 flex justify-between gap-2 text-2xs text-subtle-foreground">
       <span class="truncate">
         <template v-if="showMean">
-          <span :title="MEAN_HINT"
-            >簡單平均
-            <span :class="trendClass(breadth.meanChange)">{{
-              formatPercent(breadth.meanChange)
-            }}</span></span
-          >
+          <Tooltip :text="MEAN_HINT">
+            <span
+              >簡單平均
+              <span :class="trendClass(breadth.meanChange)">{{
+                formatPercent(breadth.meanChange)
+              }}</span></span
+            >
+          </Tooltip>
           ·
         </template>
-        <span :title="MEDIAN_HINT"
-          >中位數
-          <span :class="trendClass(breadth.medianChange)">{{
-            formatPercent(breadth.medianChange)
-          }}</span></span
-        >
+        <Tooltip :text="MEDIAN_HINT">
+          <span
+            >中位數
+            <span :class="trendClass(breadth.medianChange)">{{
+              formatPercent(breadth.medianChange)
+            }}</span></span
+          >
+        </Tooltip>
       </span>
-      <span v-if="untraded > 0" class="shrink-0" title="今天還沒有成交，不算在漲跌家數與平均裡"
-        >未成交 {{ untraded }} 檔</span
-      >
+      <Tooltip v-if="untraded > 0" text="今天還沒有成交，不算在漲跌家數與平均裡">
+        <span class="shrink-0">未成交 {{ untraded }} 檔</span>
+      </Tooltip>
     </div>
   </component>
 </template>

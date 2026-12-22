@@ -11,6 +11,7 @@ import {
 } from 'reka-ui'
 
 import { useWatchlist } from '@/stores/watchlist'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 /**
  * The managed group's name as the page title, opening a list of the groups to manage another
@@ -27,13 +28,14 @@ const item =
 
 <template>
   <DropdownMenuRoot>
-    <DropdownMenuTrigger
-      class="-mx-1 flex max-w-full min-w-0 items-center gap-0.5 rounded-md px-1 hover:bg-accent data-[state=open]:bg-accent"
-      title="切換要管理的群組"
-    >
-      <span class="truncate">{{ name }}</span>
-      <ChevronDown class="size-4 shrink-0 text-subtle-foreground" />
-    </DropdownMenuTrigger>
+    <Tooltip text="切換要管理的群組">
+      <DropdownMenuTrigger
+        class="-mx-1 flex max-w-full min-w-0 items-center gap-0.5 rounded-md px-1 hover:bg-accent data-[state=open]:bg-accent"
+      >
+        <span class="truncate">{{ name }}</span>
+        <ChevronDown class="size-4 shrink-0 text-subtle-foreground" />
+      </DropdownMenuTrigger>
+    </Tooltip>
     <DropdownMenuPortal>
       <DropdownMenuContent
         align="start"

@@ -7,6 +7,7 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
 import { useDividendHistory } from '@/queries/company-history'
 import { formatPercent, formatPriceOf } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import ChipsState from '../chips/ChipsState.vue'
 import { CHIPS_GRID as grid, CHIPS_MORE, CHIPS_SUBHEADING } from '../chips/grid'
@@ -172,21 +173,23 @@ const announcedYears = computed(
         :key="`${payout.fiscalYear}-${payout.period}-${i}`"
       >
         <div :class="grid" class="h-6 text-xs">
-          <span class="col-span-2 truncate" :title="`${payoutLabel(payout)}的${word}`">
-            <span :class="payout.upcoming ? 'font-medium' : 'text-muted-foreground'">{{
-              slashDate(exDateOf(payout))
-            }}</span>
-            <!-- Below 22rem only the date fits; the fiscal period moves to the hover and the reader. -->
-            <span class="ml-1.5 hidden text-2xs text-subtle-foreground @[22rem]:inline">{{
-              payoutLabel(payout)
-            }}</span>
-            <span class="sr-only @[22rem]:hidden">{{ payoutLabel(payout) }}</span>
-          </span>
+          <Tooltip :text="`${payoutLabel(payout)}的${word}`">
+            <span class="col-span-2 truncate">
+              <span :class="payout.upcoming ? 'font-medium' : 'text-muted-foreground'">{{
+                slashDate(exDateOf(payout))
+              }}</span>
+              <!-- Below 22rem only the date fits; the fiscal period moves to the hover and the reader. -->
+              <span class="ml-1.5 hidden text-2xs text-subtle-foreground @[22rem]:inline">{{
+                payoutLabel(payout)
+              }}</span>
+              <span class="sr-only @[22rem]:hidden">{{ payoutLabel(payout) }}</span>
+            </span>
+          </Tooltip>
           <span class="text-right">{{ formatDollars(payout.cash?.amount ?? null) }}</span>
           <span class="text-right">{{ percent(payout.cashYield) }}</span>
-          <span class="text-right" :class="fillTone(payout)" :title="fillTitle(payout)">{{
-            fill(payout)
-          }}</span>
+          <Tooltip :text="fillTitle(payout)">
+            <span class="text-right" :class="fillTone(payout)">{{ fill(payout) }}</span>
+          </Tooltip>
         </div>
         <p v-if="payout.stock" class="-mt-1 h-5 px-3 text-2xs text-subtle-foreground">
           {{ stockLine(payout) }}

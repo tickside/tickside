@@ -6,6 +6,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useCompanyProfile } from '@/queries/company-profile'
 import { formatCompact } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { formatRatio } from '../chips/chips-format'
 import ChipsState from '../chips/ChipsState.vue'
@@ -116,15 +117,12 @@ const updated = computed(() => {
         <dl
           class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
         >
-          <div
-            v-for="fact in facts"
-            :key="fact.label"
-            class="flex justify-between gap-2"
-            :title="fact.hint"
-          >
-            <dt class="shrink-0 text-muted-foreground">{{ fact.label }}</dt>
-            <dd class="truncate">{{ fact.value }}</dd>
-          </div>
+          <Tooltip v-for="fact in facts" :key="fact.label" :text="fact.hint">
+            <div class="flex justify-between gap-2">
+              <dt class="shrink-0 text-muted-foreground">{{ fact.label }}</dt>
+              <dd class="truncate">{{ fact.value }}</dd>
+            </div>
+          </Tooltip>
         </dl>
       </div>
       <template v-if="paragraphs.length > 0">

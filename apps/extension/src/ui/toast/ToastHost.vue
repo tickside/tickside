@@ -2,6 +2,7 @@
 import { X } from '@lucide/vue'
 
 import { cn } from '../cn'
+import Tooltip from '../tooltip/Tooltip'
 import { currentToast, dismissToast } from './toast'
 
 function runAction() {
@@ -40,15 +41,16 @@ function runAction() {
       >
         {{ currentToast.action.label }}
       </button>
-      <button
-        type="button"
-        aria-label="關閉"
-        title="關閉"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent-raised hover:text-foreground"
-        @click="dismissToast"
-      >
-        <X class="size-3.5" />
-      </button>
+      <Tooltip text="關閉">
+        <button
+          type="button"
+          aria-label="關閉"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent-raised hover:text-foreground"
+          @click="dismissToast"
+        >
+          <X class="size-3.5" />
+        </button>
+      </Tooltip>
     </div>
   </div>
 </template>

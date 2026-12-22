@@ -7,6 +7,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { revealInStrip, wheelToHorizontal } from '@/ui/scroll'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { attempt, useGroupDeletion } from './actions'
 import { useWorkAlias } from './use-work-alias'
@@ -152,37 +153,38 @@ async function settleDeletion(confirmed: boolean) {
           @keydown.esc.prevent="editingId = null"
           @blur="commitRename"
         />
-        <button
-          v-else
-          type="button"
-          :class="
-            cn(
-              'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',
-              group.id === activeId
-                ? 'bg-accent font-medium text-foreground'
-                : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-            )
-          "
-          :data-active="group.id === activeId || undefined"
-          :title="hiding ? group.name : undefined"
-          :aria-label="hiding ? group.name : undefined"
-          @click="watchlist.setActiveGroup(group.id)"
-          @dblclick="group.id === activeId && startRename()"
-          @contextmenu.prevent="openContextMenu($event, group.id)"
-          @keydown="onTabKeydown($event, group.id)"
-        >
-          {{ hiding ? `${index}:${group.id === activeId ? '*' : '-'}` : group.name }}
-        </button>
+        <Tooltip v-else :text="hiding ? group.name : undefined">
+          <button
+            type="button"
+            :class="
+              cn(
+                'h-6 shrink-0 rounded-md px-2 text-xs transition-colors',
+                group.id === activeId
+                  ? 'bg-accent font-medium text-foreground'
+                  : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+              )
+            "
+            :data-active="group.id === activeId || undefined"
+            :aria-label="hiding ? group.name : undefined"
+            @click="watchlist.setActiveGroup(group.id)"
+            @dblclick="group.id === activeId && startRename()"
+            @contextmenu.prevent="openContextMenu($event, group.id)"
+            @keydown="onTabKeydown($event, group.id)"
+          >
+            {{ hiding ? `${index}:${group.id === activeId ? '*' : '-'}` : group.name }}
+          </button>
+        </Tooltip>
       </template>
-      <button
-        type="button"
-        aria-label="新增群組"
-        title="新增群組"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="addGroup"
-      >
-        <Plus class="size-3.5" />
-      </button>
+      <Tooltip text="新增群組">
+        <button
+          type="button"
+          aria-label="新增群組"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+          @click="addGroup"
+        >
+          <Plus class="size-3.5" />
+        </button>
+      </Tooltip>
     </div>
     <ViewMenu />
     <GroupMenu

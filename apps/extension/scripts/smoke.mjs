@@ -281,7 +281,7 @@ for (const { name, label = name, viewport } of PAGES) {
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
   await page.waitForLoadState('networkidle')
-  await page.locator('[title="提醒"]').first().click()
+  await page.locator('[data-tooltip="提醒"]').first().click()
   await page.getByRole('button', { name: /新增/ }).first().click()
   const group = page.getByRole('radiogroup', { name: '頻率' })
   await group.waitFor({ timeout: 15000 })

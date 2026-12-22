@@ -6,6 +6,7 @@ import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import Spinner from '@/ui/loading/Spinner.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { rememberGroup, SECTOR_VIEWS, sectorViewOf, type SectorView } from './group-view'
 import SectorIndexList from './SectorIndexList.vue'
@@ -66,15 +67,16 @@ const tab = (active: boolean) =>
           class="mx-1 h-4 w-px shrink-0 bg-border"
           aria-hidden="true"
         />
-        <button
-          type="button"
-          :aria-pressed="v.id === view"
-          :class="tab(v.id === view)"
-          :title="v.hint"
-          @click="choose(v.id)"
-        >
-          {{ v.label }}
-        </button>
+        <Tooltip :text="v.hint">
+          <button
+            type="button"
+            :aria-pressed="v.id === view"
+            :class="tab(v.id === view)"
+            @click="choose(v.id)"
+          >
+            {{ v.label }}
+          </button>
+        </Tooltip>
       </template>
     </nav>
     <SectorIndexList

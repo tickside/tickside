@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
 import { useAlertLog } from '@/stores/alert-log'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { useWorkAlias } from './use-work-alias'
 
@@ -43,9 +44,9 @@ const lines = computed(() => {
 
 <template>
   <div class="mt-2 border-t px-3 py-1 text-xs leading-5 whitespace-pre text-muted-foreground">
-    <div v-for="line in lines" :key="line.id" :title="line.hint">
-      {{ line.time }} <span class="text-foreground">WARN</span> {{ line.name }} threshold
-    </div>
+    <Tooltip v-for="line in lines" :key="line.id" :text="line.hint">
+      <div>{{ line.time }} <span class="text-foreground">WARN</span> {{ line.name }} threshold</div>
+    </Tooltip>
     <div v-if="lines.length === 0" class="text-subtle-foreground">-- no events today --</div>
   </div>
 </template>

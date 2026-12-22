@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 
 import { formatCompact } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 /**
  * 內盤 (sold into the bid) against 外盤 (bought at the ask) as shares of their sum: one line of
@@ -29,18 +30,21 @@ const HOW_COUNTED =
 </script>
 
 <template>
-  <div v-if="pressure" aria-label="內外盤" :title="HOW_COUNTED">
-    <div class="flex justify-between text-2xs">
-      <span class="text-down">
-        內盤 {{ formatCompact(pressure.inside) }} {{ unit }} · {{ percent(pressure.insideShare) }}
-      </span>
-      <span class="text-up">
-        {{ percent(pressure.outsideShare) }} · {{ formatCompact(pressure.outside) }} {{ unit }} 外盤
-      </span>
+  <Tooltip v-if="pressure" :text="HOW_COUNTED">
+    <div aria-label="內外盤">
+      <div class="flex justify-between text-2xs">
+        <span class="text-down">
+          內盤 {{ formatCompact(pressure.inside) }} {{ unit }} · {{ percent(pressure.insideShare) }}
+        </span>
+        <span class="text-up">
+          {{ percent(pressure.outsideShare) }} · {{ formatCompact(pressure.outside) }}
+          {{ unit }} 外盤
+        </span>
+      </div>
+      <div class="mt-1 flex h-1 gap-px overflow-hidden rounded-sm">
+        <div class="bg-down" :style="{ width: percent(pressure.insideShare) }" />
+        <div class="flex-1 bg-up" />
+      </div>
     </div>
-    <div class="mt-1 flex h-1 gap-px overflow-hidden rounded-sm">
-      <div class="bg-down" :style="{ width: percent(pressure.insideShare) }" />
-      <div class="flex-1 bg-up" />
-    </div>
-  </div>
+  </Tooltip>
 </template>

@@ -6,6 +6,11 @@ import tseslint from 'typescript-eslint'
 
 const vueFiles = ['**/*.vue']
 
+const NATIVE_TITLE = {
+  element: '/^([a-z].*|FlagTag|Button|(DropdownMenu|Popover|Tabs|Combobox|Select).+)$/',
+  message: 'Wrap it in <Tooltip text="…"> instead of the browser’s title.',
+}
+
 export default [
   { ignores: ['node_modules/**', '.output/**', '.wxt/**', 'research/**'] },
   ...pluginVue.configs['flat/recommended'].map((config) => ({ ...config, files: vueFiles })),
@@ -22,6 +27,10 @@ export default [
       'vue/multiline-html-element-content-newline': 'off',
       // Optional TS props are `undefined` by design; forcing defaults adds noise.
       'vue/require-default-prop': 'off',
+      // Hints go through `ui/tooltip/Tooltip.ts`. A component may have a `title` prop of its own;
+      // these pass theirs on to the element.
+      'vue/no-restricted-static-attribute': ['error', { key: 'title', ...NATIVE_TITLE }],
+      'vue/no-restricted-v-bind': ['error', { argument: 'title', ...NATIVE_TITLE }],
     },
   },
   {

@@ -10,6 +10,7 @@ import { useAlerts } from '@/stores/alerts'
 import { cn } from '@/ui/cn'
 import { formatPriceOf } from '@/ui/format'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { priceForReturn } from './holdings-view'
 import {
@@ -173,9 +174,9 @@ const textButton =
         :class="cn(line, 'transition-colors hover:bg-accent')"
         @click="open = !open"
       >
-        <span id="holding-stops" class="shrink-0 text-muted-foreground" :title="definition"
-          >停損停利</span
-        >
+        <Tooltip :text="definition">
+          <span id="holding-stops" class="shrink-0 text-muted-foreground">停損停利</span>
+        </Tooltip>
         <span v-if="rows.length > 0" class="min-w-0 flex-1 truncate text-right">
           <template v-for="(row, i) in rows" :key="row.alert.id">
             <span v-if="i > 0" class="text-subtle-foreground"> · </span>
@@ -191,12 +192,14 @@ const textButton =
       </button>
     </h2>
     <!-- Nothing to open: the line says why, its hover in full. -->
-    <div v-else :class="line" :title="unavailable.reason">
-      <h2 id="holding-stops" class="shrink-0 font-normal text-muted-foreground">停損停利</h2>
-      <span class="min-w-0 flex-1 truncate text-right text-subtle-foreground">
-        {{ unavailable.label || unavailable.reason }}
-      </span>
-    </div>
+    <Tooltip v-else :text="unavailable.reason">
+      <div :class="line">
+        <h2 id="holding-stops" class="shrink-0 font-normal text-muted-foreground">停損停利</h2>
+        <span class="min-w-0 flex-1 truncate text-right text-subtle-foreground">
+          {{ unavailable.label || unavailable.reason }}
+        </span>
+      </div>
+    </Tooltip>
 
     <div v-if="open && openable" id="holding-stops-panel" class="pb-2">
       <ul v-if="rows.length > 0">
@@ -220,15 +223,16 @@ const textButton =
             </span>
           </button>
           <span class="shrink-0 text-2xs text-subtle-foreground">{{ row.state }}</span>
-          <button
-            type="button"
-            aria-label="刪除提醒"
-            title="刪除提醒"
-            class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger"
-            @click="remove(row.alert)"
-          >
-            <X class="size-3.5" />
-          </button>
+          <Tooltip text="刪除提醒">
+            <button
+              type="button"
+              aria-label="刪除提醒"
+              class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger"
+              @click="remove(row.alert)"
+            >
+              <X class="size-3.5" />
+            </button>
+          </Tooltip>
         </li>
       </ul>
       <div v-if="position && rows.length > 0 && !adding" class="px-1.5 pt-1">

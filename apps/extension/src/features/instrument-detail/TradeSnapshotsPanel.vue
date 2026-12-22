@@ -6,6 +6,7 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { describeFailure } from '@/queries/errors'
 import { SNAPSHOT_PAGE, useTradeSnapshots } from '@/queries/trade-detail'
 import { cn } from '@/ui/cn'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import ChipsState from './chips/ChipsState.vue'
 import { formatCount } from './chips/chips-format'
@@ -57,40 +58,47 @@ const heading =
       <div role="table" :aria-label="`${day ? `${day} 的` : ''}成交明細，${HINT}`" class="text-xs">
         <!-- The day stays in view with the column heads: scrolled down, nothing else says it. -->
         <div role="rowgroup" class="sticky top-0 z-10 bg-background">
-          <p
-            v-if="day"
-            aria-hidden="true"
-            class="flex h-6 items-center px-3 text-2xs text-subtle-foreground"
-            :title="DAY_HINT"
-          >
-            {{ day }} 的成交明細
-          </p>
-          <div role="row" :class="GRID" class="h-6 text-2xs text-subtle-foreground" :title="HINT">
-            <span role="columnheader">每 5 秒一列</span>
-            <span role="columnheader" class="text-right">成交</span>
-            <span role="columnheader" class="text-right">漲跌</span>
-            <span role="columnheader" class="text-right">量（張）</span>
-          </div>
+          <Tooltip v-if="day" :text="DAY_HINT">
+            <p
+              aria-hidden="true"
+              class="flex h-6 items-center px-3 text-2xs text-subtle-foreground"
+            >
+              {{ day }} 的成交明細
+            </p>
+          </Tooltip>
+          <Tooltip :text="HINT">
+            <div role="row" :class="GRID" class="h-6 text-2xs text-subtle-foreground">
+              <span role="columnheader">每 5 秒一列</span>
+              <span role="columnheader" class="text-right">成交</span>
+              <span role="columnheader" class="text-right">漲跌</span>
+              <span role="columnheader" class="text-right">量（張）</span>
+            </div>
+          </Tooltip>
         </div>
         <div v-for="row in rows" :key="row.key" role="row" :class="GRID" class="h-5">
-          <span role="cell" class="text-muted-foreground" :title="row.timeHint">
-            {{ row.time }}
-          </span>
-          <span role="cell" class="text-right">
-            <span
-              :class="
-                cn(
-                  row.priceTone,
-                  row.limit === 'up' &&
-                    '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
-                  row.limit === 'down' &&
-                    '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
-                )
-              "
-              :title="row.limit === 'up' ? '漲停價' : row.limit === 'down' ? '跌停價' : undefined"
-            >
-              {{ row.price }}
+          <Tooltip :text="row.timeHint">
+            <span role="cell" class="text-muted-foreground">
+              {{ row.time }}
             </span>
+          </Tooltip>
+          <span role="cell" class="text-right">
+            <Tooltip
+              :text="row.limit === 'up' ? '漲停價' : row.limit === 'down' ? '跌停價' : undefined"
+            >
+              <span
+                :class="
+                  cn(
+                    row.priceTone,
+                    row.limit === 'up' &&
+                      '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
+                    row.limit === 'down' &&
+                      '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+                  )
+                "
+              >
+                {{ row.price }}
+              </span>
+            </Tooltip>
           </span>
           <span role="cell" class="text-right" :class="row.priceTone">{{ row.change }}</span>
           <span role="cell" class="text-right">{{ row.volume }}</span>
@@ -118,13 +126,9 @@ const heading =
       </p>
     </template>
 
-    <p
-      v-if="day && !hasRows"
-      class="flex h-6 items-center px-3 text-2xs text-subtle-foreground"
-      :title="DAY_HINT"
-    >
-      {{ day }} 的成交明細
-    </p>
+    <Tooltip v-if="day && !hasRows" :text="DAY_HINT">
+      <p class="flex h-6 items-center px-3 text-2xs text-subtle-foreground">{{ day }} 的成交明細</p>
+    </Tooltip>
     <ChipsState
       v-if="!hasRows"
       :pending="latest.isPending.value"

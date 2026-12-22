@@ -1,6 +1,8 @@
 <script lang="ts">
 import { ref } from 'vue'
 
+import Tooltip from '@/ui/tooltip/Tooltip'
+
 /** Kept while the page lives, so coming back from a security finds the list as it was left. */
 const open = ref(false)
 </script>
@@ -108,33 +110,34 @@ function show(id: InstrumentId, target: ChangeTarget) {
 
 <template>
   <section aria-label="這組的異常" class="border-t">
-    <button
-      type="button"
-      class="flex h-7 w-full items-center gap-2 px-3 text-left text-2xs transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
-      :aria-expanded="open"
-      :title="open ? '收合' : '展開每一檔的異常'"
-      @click="open = !open"
-    >
-      <template v-if="view.changed > 0">
-        <span class="shrink-0 font-medium"
-          >{{ view.isToday ? '' : when }}{{ view.changed }} 檔異常</span
-        >
-        <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ briefs }}</span>
-        <span
-          v-if="view.checking || view.gaps.length > 0"
-          class="shrink-0 text-subtle-foreground"
-          >{{ view.checking ? '檢查中' : '有缺漏' }}</span
-        >
-      </template>
-      <span v-else class="min-w-0 flex-1 truncate text-subtle-foreground">{{ quiet }}</span>
-      <span v-if="view.following.length > 0" class="shrink-0 text-subtle-foreground"
-        >{{ view.changed > 0 ? '另 ' : '' }}{{ view.following.length }} 檔跟著盤勢</span
+    <Tooltip :text="open ? '收合' : '展開每一檔的異常'">
+      <button
+        type="button"
+        class="flex h-7 w-full items-center gap-2 px-3 text-left text-2xs transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
+        :aria-expanded="open"
+        @click="open = !open"
       >
-      <ChevronDown
-        aria-hidden="true"
-        :class="cn('size-3.5 shrink-0 text-subtle-foreground', open && 'rotate-180')"
-      />
-    </button>
+        <template v-if="view.changed > 0">
+          <span class="shrink-0 font-medium"
+            >{{ view.isToday ? '' : when }}{{ view.changed }} 檔異常</span
+          >
+          <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ briefs }}</span>
+          <span
+            v-if="view.checking || view.gaps.length > 0"
+            class="shrink-0 text-subtle-foreground"
+            >{{ view.checking ? '檢查中' : '有缺漏' }}</span
+          >
+        </template>
+        <span v-else class="min-w-0 flex-1 truncate text-subtle-foreground">{{ quiet }}</span>
+        <span v-if="view.following.length > 0" class="shrink-0 text-subtle-foreground"
+          >{{ view.changed > 0 ? '另 ' : '' }}{{ view.following.length }} 檔跟著盤勢</span
+        >
+        <ChevronDown
+          aria-hidden="true"
+          :class="cn('size-3.5 shrink-0 text-subtle-foreground', open && 'rotate-180')"
+        />
+      </button>
+    </Tooltip>
     <div v-if="open" class="border-t">
       <section v-for="(section, i) in sections" :key="i" :class="i > 0 && 'border-t'">
         <h3 v-if="section.title" class="px-3 pt-1.5 text-2xs text-subtle-foreground">
@@ -142,38 +145,40 @@ function show(id: InstrumentId, target: ChangeTarget) {
         </h3>
         <ul class="divide-y">
           <li v-for="stock in section.stocks" :key="stock.id" class="flex text-xs">
-            <button
-              type="button"
-              class="w-24 shrink-0 self-start truncate py-1 pr-2 pl-3 text-left font-medium hover:underline focus-visible:outline-offset-[-2px]"
-              :title="stock.name"
-              @click="emit('open', stock.id)"
-            >
-              {{ stock.name }}
-              <span v-if="stock.held" class="block text-2xs font-normal text-subtle-foreground"
-                >持有</span
+            <Tooltip :text="stock.name">
+              <button
+                type="button"
+                class="w-24 shrink-0 self-start truncate py-1 pr-2 pl-3 text-left font-medium hover:underline focus-visible:outline-offset-[-2px]"
+                @click="emit('open', stock.id)"
               >
-            </button>
+                {{ stock.name }}
+                <span v-if="stock.held" class="block text-2xs font-normal text-subtle-foreground"
+                  >持有</span
+                >
+              </button>
+            </Tooltip>
             <ul class="min-w-0 flex-1">
               <li v-for="row in stock.rows" :key="`${row.date}|${row.title}`">
-                <button
-                  type="button"
-                  :class="
-                    cn(
-                      'min-h-6 w-full py-1 pr-3 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]',
-                      (row.earlier || section.title) && 'text-muted-foreground',
-                    )
-                  "
-                  :title="row.target === 'candles' ? '看日 K 線' : '看每天的買賣與餘額'"
-                  @click="show(stock.id, row.target)"
-                >
-                  <span v-if="row.date" class="mr-1 text-subtle-foreground">{{
-                    shortDate(row.date)
-                  }}</span
-                  >{{ row.title }}
-                  <span class="block text-2xs whitespace-pre-line text-subtle-foreground">{{
-                    row.detail
-                  }}</span>
-                </button>
+                <Tooltip :text="row.target === 'candles' ? '看日 K 線' : '看每天的買賣與餘額'">
+                  <button
+                    type="button"
+                    :class="
+                      cn(
+                        'min-h-6 w-full py-1 pr-3 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]',
+                        (row.earlier || section.title) && 'text-muted-foreground',
+                      )
+                    "
+                    @click="show(stock.id, row.target)"
+                  >
+                    <span v-if="row.date" class="mr-1 text-subtle-foreground">{{
+                      shortDate(row.date)
+                    }}</span
+                    >{{ row.title }}
+                    <span class="block text-2xs whitespace-pre-line text-subtle-foreground">{{
+                      row.detail
+                    }}</span>
+                  </button>
+                </Tooltip>
               </li>
             </ul>
           </li>

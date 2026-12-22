@@ -46,7 +46,7 @@ const rowsOf = (wrapper: ReturnType<typeof mount>) =>
   wrapper.findAll('dl > div').map((row) => ({
     label: row.get('dt').text(),
     value: row.get('dd').text(),
-    hint: row.attributes('title'),
+    hint: row.attributes('data-tooltip'),
   }))
 
 describe('SpreadSection', () => {

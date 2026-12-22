@@ -19,6 +19,7 @@ import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { formatPercent, formatPrice, formatPriceOf, trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { adjustmentName, ratioText } from './adjustment-form'
 import { removeHoldingWithUndo } from './holding-actions'
@@ -352,47 +353,43 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
   <article class="@container/holding">
     <PageHeader :title="name" @back="emit('back')">
       <template #subtitle>
-        <span
-          class="min-w-0 truncate"
-          :title="subtitle.days ? `${subtitle.text} · ${subtitle.days}` : subtitle.text"
-          >{{ subtitle.text
-          }}<span v-if="subtitle.days" class="hidden @[30rem]/holding:inline">
-            · {{ subtitle.days }}</span
-          ></span
-        >
+        <Tooltip :text="subtitle.days ? `${subtitle.text} · ${subtitle.days}` : subtitle.text">
+          <span class="min-w-0 truncate"
+            >{{ subtitle.text
+            }}<span v-if="subtitle.days" class="hidden @[30rem]/holding:inline">
+              · {{ subtitle.days }}</span
+            ></span
+          >
+        </Tooltip>
       </template>
       <!-- The page's one figure, where the detail page has its price. -->
-      <div
-        v-if="headline"
-        role="group"
-        :aria-label="headline.label"
-        class="shrink-0 text-right"
-        :title="headline.hint"
-      >
-        <div
-          v-if="headline.value === null && headlineLoading"
-          class="space-y-1.5"
-          role="status"
-          aria-label="計算中"
-        >
-          <Skeleton class="ml-auto h-5 w-20" />
-          <Skeleton class="ml-auto h-3 w-14" />
+      <Tooltip v-if="headline" :text="headline.hint">
+        <div role="group" :aria-label="headline.label" class="shrink-0 text-right">
+          <div
+            v-if="headline.value === null && headlineLoading"
+            class="space-y-1.5"
+            role="status"
+            aria-label="計算中"
+          >
+            <Skeleton class="ml-auto h-5 w-20" />
+            <Skeleton class="ml-auto h-3 w-14" />
+          </div>
+          <template v-else>
+            <div :class="cn('text-xl font-semibold', trendClass(headline.value))">
+              {{ formatSignedMoney(headline.value)
+              }}<span class="ml-0.5 text-xs font-normal text-muted-foreground">元</span>
+            </div>
+            <div class="text-xs">
+              <span class="text-muted-foreground">{{ headline.label }}</span>
+              <span
+                v-if="headline.ratio !== null"
+                :class="cn('ml-1 font-medium', trendClass(headline.ratio))"
+                >{{ formatPercent(headline.ratio) }}</span
+              >
+            </div>
+          </template>
         </div>
-        <template v-else>
-          <div :class="cn('text-xl font-semibold', trendClass(headline.value))">
-            {{ formatSignedMoney(headline.value)
-            }}<span class="ml-0.5 text-xs font-normal text-muted-foreground">元</span>
-          </div>
-          <div class="text-xs">
-            <span class="text-muted-foreground">{{ headline.label }}</span>
-            <span
-              v-if="headline.ratio !== null"
-              :class="cn('ml-1 font-medium', trendClass(headline.ratio))"
-              >{{ formatPercent(headline.ratio) }}</span
-            >
-          </div>
-        </template>
-      </div>
+      </Tooltip>
       <div
         v-else-if="row?.state === 'pending'"
         class="shrink-0 space-y-1.5"
@@ -402,14 +399,15 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
         <Skeleton class="ml-auto h-5 w-20" />
         <Skeleton class="ml-auto h-3 w-14" />
       </div>
-      <button
-        type="button"
-        class="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
-        title="報價、K 線與籌碼"
-        @click="emit('openInstrument')"
-      >
-        詳情<ChevronRight class="size-3" />
-      </button>
+      <Tooltip text="報價、K 線與籌碼">
+        <button
+          type="button"
+          class="inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          @click="emit('openInstrument')"
+        >
+          詳情<ChevronRight class="size-3" />
+        </button>
+      </Tooltip>
       <MoneyRevealButton />
     </PageHeader>
 
@@ -468,18 +466,86 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
           <!-- Held: the figure's parts and the day, then the prices to sell against. -->
           <template v-if="held">
             <dl :class="figureLine">
-              <div :class="figure" title="持有股數的市值，依現價">
-                <dt :class="figureLabel">市值</dt>
+              <Tooltip text="持有股數的市值，依現價">
+                <div :class="figure">
+                  <dt :class="figureLabel">市值</dt>
+                  <dd>
+                    <Skeleton v-if="quoting" class="h-3 w-16" />
+                    <template v-else>{{ formatMoney(row.value?.marketValue) }} 元</template>
+                  </dd>
+                </div>
+              </Tooltip>
+              <Tooltip text="持有股數的成本，含買進手續費">
+                <div :class="figure">
+                  <dt :class="figureLabel">成本</dt>
+                  <dd>{{ formatMoney(row.ledger.cost) }} 元</dd>
+                </div>
+              </Tooltip>
+              <Tooltip v-if="reducedCost !== null" :text="REDUCED_COST_HINT">
+                <div :class="figure">
+                  <dt :class="figureLabel">攤低成本</dt>
+                  <dd>
+                    {{ formatMoney(reducedCost) }} 元<span
+                      class="ml-1 text-2xs text-subtle-foreground"
+                      >預估</span
+                    >
+                  </dd>
+                </div>
+              </Tooltip>
+              <Tooltip
+                :text="
+                  dayName === '今日'
+                    ? '和昨收比：昨天以前持有的股數依昨收，今天的買賣依成交價，扣手續費與稅'
+                    : `今天不是交易日，這是 ${dayName} 那一天的損益`
+                "
+              >
+                <div :class="figure">
+                  <dt :class="figureLabel">
+                    {{ dayName === '今日' ? '今日' : `${dayName} 損益` }}
+                  </dt>
+                  <dd :class="trendClass(row.day)">
+                    <Skeleton v-if="quoting" class="h-3 w-12" />
+                    <template v-else>{{ formatSignedMoney(row.day) }} 元</template>
+                  </dd>
+                </div>
+              </Tooltip>
+            </dl>
+            <dl :class="figureLine">
+              <div :class="figure">
+                <dt :class="figureLabel">股數</dt>
+                <dd>{{ sharesText(row.ledger.shares) }}</dd>
+              </div>
+              <Tooltip text="移動平均，含買進手續費">
+                <div :class="figure">
+                  <dt :class="figureLabel">平均成本</dt>
+                  <dd>{{ formatPrice(row.ledger.averageCost) }}</dd>
+                </div>
+              </Tooltip>
+              <Tooltip text="賣出後扣手續費與證交稅不賠的最低價（對齊升降單位）">
+                <div :class="figure">
+                  <dt :class="figureLabel">兩平價</dt>
+                  <dd>{{ breakEven === null ? '—' : formatPriceOf(id, breakEven) }}</dd>
+                </div>
+              </Tooltip>
+            </dl>
+          </template>
+          <!-- Closed: what it came to besides the sales (the figure in the title row). -->
+          <dl v-else :class="figureLine">
+            <Tooltip
+              text="依除權息資料與持股推算的現金股利合計，未扣二代健保補充保費與匯費；和「年度」的各年相加相同"
+            >
+              <div :class="figure">
+                <dt :class="figureLabel">股利</dt>
                 <dd>
-                  <Skeleton v-if="quoting" class="h-3 w-16" />
-                  <template v-else>{{ formatMoney(row.value?.marketValue) }} 元</template>
+                  {{ formatMoney(received?.income) }} 元<span
+                    class="ml-1 text-2xs text-subtle-foreground"
+                    >預估</span
+                  >
                 </dd>
               </div>
-              <div :class="figure" title="持有股數的成本，含買進手續費">
-                <dt :class="figureLabel">成本</dt>
-                <dd>{{ formatMoney(row.ledger.cost) }} 元</dd>
-              </div>
-              <div v-if="reducedCost !== null" :class="figure" :title="REDUCED_COST_HINT">
+            </Tooltip>
+            <Tooltip v-if="reducedCost !== null" :text="REDUCED_COST_HINT">
+              <div :class="figure">
                 <dt :class="figureLabel">攤低成本</dt>
                 <dd>
                   {{ formatMoney(reducedCost) }} 元<span
@@ -488,58 +554,7 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
                   >
                 </dd>
               </div>
-              <div
-                :class="figure"
-                :title="
-                  dayName === '今日'
-                    ? '和昨收比：昨天以前持有的股數依昨收，今天的買賣依成交價，扣手續費與稅'
-                    : `今天不是交易日，這是 ${dayName} 那一天的損益`
-                "
-              >
-                <dt :class="figureLabel">{{ dayName === '今日' ? '今日' : `${dayName} 損益` }}</dt>
-                <dd :class="trendClass(row.day)">
-                  <Skeleton v-if="quoting" class="h-3 w-12" />
-                  <template v-else>{{ formatSignedMoney(row.day) }} 元</template>
-                </dd>
-              </div>
-            </dl>
-            <dl :class="figureLine">
-              <div :class="figure">
-                <dt :class="figureLabel">股數</dt>
-                <dd>{{ sharesText(row.ledger.shares) }}</dd>
-              </div>
-              <div :class="figure" title="移動平均，含買進手續費">
-                <dt :class="figureLabel">平均成本</dt>
-                <dd>{{ formatPrice(row.ledger.averageCost) }}</dd>
-              </div>
-              <div :class="figure" title="賣出後扣手續費與證交稅不賠的最低價（對齊升降單位）">
-                <dt :class="figureLabel">兩平價</dt>
-                <dd>{{ breakEven === null ? '—' : formatPriceOf(id, breakEven) }}</dd>
-              </div>
-            </dl>
-          </template>
-          <!-- Closed: what it came to besides the sales (the figure in the title row). -->
-          <dl v-else :class="figureLine">
-            <div
-              :class="figure"
-              title="依除權息資料與持股推算的現金股利合計，未扣二代健保補充保費與匯費；和「年度」的各年相加相同"
-            >
-              <dt :class="figureLabel">股利</dt>
-              <dd>
-                {{ formatMoney(received?.income) }} 元<span
-                  class="ml-1 text-2xs text-subtle-foreground"
-                  >預估</span
-                >
-              </dd>
-            </div>
-            <div v-if="reducedCost !== null" :class="figure" :title="REDUCED_COST_HINT">
-              <dt :class="figureLabel">攤低成本</dt>
-              <dd>
-                {{ formatMoney(reducedCost) }} 元<span class="ml-1 text-2xs text-subtle-foreground"
-                  >預估</span
-                >
-              </dd>
-            </div>
+            </Tooltip>
           </dl>
           <!-- A split left out reads as a loss of most of the value (0050 after 1 拆 4). -->
           <p v-if="askSplit" class="flex items-start gap-1 pt-2 text-2xs text-muted-foreground">
@@ -617,12 +632,14 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
                 <!-- The row reads as it shows (its warning and effect too), after the action. -->
                 <span class="sr-only">編輯</span>
                 <span class="text-xs">{{ shortDate(item.record.date, today) }}</span>
-                <span class="min-w-0 truncate text-xs" :title="item.label">
-                  <span class="font-medium">{{ adjustmentName(item.record) }}</span>
-                  <span class="text-muted-foreground">
-                    每 1 股變成 {{ ratioText(item.record.ratio) }} 股</span
-                  >
-                </span>
+                <Tooltip :text="item.label">
+                  <span class="min-w-0 truncate text-xs">
+                    <span class="font-medium">{{ adjustmentName(item.record) }}</span>
+                    <span class="text-muted-foreground">
+                      每 1 股變成 {{ ratioText(item.record.ratio) }} 股</span
+                    >
+                  </span>
+                </Tooltip>
                 <span class="text-right text-xs">
                   <template v-if="item.effect"
                     >{{ sharesText(item.effect.sharesBefore) }} →
@@ -632,13 +649,15 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
                 </span>
 
                 <span />
-                <span class="min-w-0 truncate text-2xs text-subtle-foreground" :title="item.detail">
-                  <template v-if="item.record.cashPerShare"
-                    >每股退還 {{ item.record.cashPerShare }} 元</template
-                  >
-                  <template v-else>股數調整，成本不變</template>
-                  <template v-if="item.record.note"> · {{ item.record.note }}</template>
-                </span>
+                <Tooltip :text="item.detail">
+                  <span class="min-w-0 truncate text-2xs text-subtle-foreground">
+                    <template v-if="item.record.cashPerShare"
+                      >每股退還 {{ item.record.cashPerShare }} 元</template
+                    >
+                    <template v-else>股數調整，成本不變</template>
+                    <template v-if="item.record.note"> · {{ item.record.note }}</template>
+                  </span>
+                </Tooltip>
                 <span class="text-right text-2xs text-subtle-foreground">
                   <template v-if="item.effect === null">當時沒有持股</template>
                   <template v-else-if="item.effect && item.effect.cashReturned > 0"
@@ -660,28 +679,32 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
               >
                 <span class="sr-only">編輯</span>
                 <span class="text-xs">{{ shortDate(item.trade.date, today) }}</span>
-                <span class="min-w-0 truncate text-xs" :title="item.label">
-                  <span class="font-medium">{{ KIND_LABEL[item.tradeKind] }}</span>
-                  {{ sharesText(item.trade.shares) }}
-                  <span class="text-muted-foreground"
-                    >× {{ formatPriceOf(id, item.trade.price) }}</span
-                  >
-                </span>
+                <Tooltip :text="item.label">
+                  <span class="min-w-0 truncate text-xs">
+                    <span class="font-medium">{{ KIND_LABEL[item.tradeKind] }}</span>
+                    {{ sharesText(item.trade.shares) }}
+                    <span class="text-muted-foreground"
+                      >× {{ formatPriceOf(id, item.trade.price) }}</span
+                    >
+                  </span>
+                </Tooltip>
                 <span class="text-right text-xs">{{ formatMoney(cashOf(item.trade)) }}</span>
 
                 <span class="text-2xs text-subtle-foreground">{{
                   item.trade.dayTrade ? '當沖' : ''
                 }}</span>
-                <span class="min-w-0 truncate text-2xs text-subtle-foreground" :title="item.detail">
-                  <template v-if="item.tradeKind === 'opening'">每股成本，含手續費</template>
-                  <template v-else>
-                    手續費 {{ formatMoney(item.trade.fee)
-                    }}<template v-if="item.tradeKind === 'sell'">
-                      · 稅 {{ formatMoney(item.trade.tax) }}</template
-                    >
-                  </template>
-                  <template v-if="item.trade.note"> · {{ item.trade.note }}</template>
-                </span>
+                <Tooltip :text="item.detail">
+                  <span class="min-w-0 truncate text-2xs text-subtle-foreground">
+                    <template v-if="item.tradeKind === 'opening'">每股成本，含手續費</template>
+                    <template v-else>
+                      手續費 {{ formatMoney(item.trade.fee)
+                      }}<template v-if="item.tradeKind === 'sell'">
+                        · 稅 {{ formatMoney(item.trade.tax) }}</template
+                      >
+                    </template>
+                    <template v-if="item.trade.note"> · {{ item.trade.note }}</template>
+                  </span>
+                </Tooltip>
                 <span
                   :class="
                     cn(
@@ -709,40 +732,42 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
         <TabsContent value="dividends" tabindex="-1">
           <template v-if="ok">
             <ul v-if="receipts.length > 0" class="divide-y">
-              <li
+              <Tooltip
                 v-for="receipt in receipts"
                 :key="`${receipt.kind}:${receipt.exDate}`"
-                :class="ledgerRow"
-                :title="receipt.text"
+                :text="receipt.text"
               >
-                <span class="text-xs">{{ shortDate(receipt.exDate, today) }}</span>
-                <span class="min-w-0 truncate text-xs">
-                  {{ receipt.kind === 'cash' ? '現金' : '股票' }}
-                  <span class="text-muted-foreground"
-                    >每股 {{ receipt.perShare }} 元 × {{ shareCount(receipt.sharesHeld) }} 股</span
-                  >
-                </span>
-                <span class="text-right text-xs">
-                  {{
-                    receipt.kind === 'cash'
-                      ? `${formatMoney(receipt.amount)} 元`
-                      : `${shareCount(receipt.shares)} 股`
-                  }}
-                </span>
-                <span class="text-2xs text-subtle-foreground">{{
-                  receipt.kind === 'cash' ? '除息' : '除權'
-                }}</span>
-                <span class="min-w-0 truncate text-2xs text-subtle-foreground">
-                  {{
-                    receipt.payDate ? `${shortDate(receipt.payDate, today)} 發放` : '發放日未公布'
-                  }}
-                  <template v-if="receipt.kind === 'cash' && receipt.reducedCost > 0">
-                    · 攤低成本 {{ formatMoney(receipt.reducedCost) }}</template
-                  >
-                  <template v-if="receipt.kind === 'stock'"> · 零成本加進部位</template>
-                </span>
-                <span />
-              </li>
+                <li :class="ledgerRow">
+                  <span class="text-xs">{{ shortDate(receipt.exDate, today) }}</span>
+                  <span class="min-w-0 truncate text-xs">
+                    {{ receipt.kind === 'cash' ? '現金' : '股票' }}
+                    <span class="text-muted-foreground"
+                      >每股 {{ receipt.perShare }} 元 ×
+                      {{ shareCount(receipt.sharesHeld) }} 股</span
+                    >
+                  </span>
+                  <span class="text-right text-xs">
+                    {{
+                      receipt.kind === 'cash'
+                        ? `${formatMoney(receipt.amount)} 元`
+                        : `${shareCount(receipt.shares)} 股`
+                    }}
+                  </span>
+                  <span class="text-2xs text-subtle-foreground">{{
+                    receipt.kind === 'cash' ? '除息' : '除權'
+                  }}</span>
+                  <span class="min-w-0 truncate text-2xs text-subtle-foreground">
+                    {{
+                      receipt.payDate ? `${shortDate(receipt.payDate, today)} 發放` : '發放日未公布'
+                    }}
+                    <template v-if="receipt.kind === 'cash' && receipt.reducedCost > 0">
+                      · 攤低成本 {{ formatMoney(receipt.reducedCost) }}</template
+                    >
+                    <template v-if="receipt.kind === 'stock'"> · 零成本加進部位</template>
+                  </span>
+                  <span />
+                </li>
+              </Tooltip>
             </ul>
             <p v-else :class="tabNote">持有期間還沒有除權息。</p>
             <p class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
@@ -761,12 +786,9 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
             >
               <span role="columnheader" class="shrink-0 whitespace-nowrap">年度（金額：元）</span>
               <span role="columnheader" class="min-w-0 flex-1 text-right">已實現</span>
-              <span
-                role="columnheader"
-                class="w-16 shrink-0 text-right"
-                title="現金股利，依發放日計入年度；預估"
-                >股利</span
-              >
+              <Tooltip text="現金股利，依發放日計入年度；預估">
+                <span role="columnheader" class="w-16 shrink-0 text-right">股利</span>
+              </Tooltip>
               <span role="columnheader" class="w-16 shrink-0 text-right">手續費與稅</span>
             </div>
             <!-- Across the years, first as in 庫存's list: the position's realized and paid so far. -->
@@ -786,12 +808,13 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
               <span role="cell" class="w-16 shrink-0 text-right font-semibold">{{
                 formatMoney(yearsSum.dividends)
               }}</span>
-              <span
-                role="cell"
-                class="w-16 shrink-0 text-right font-semibold"
-                :title="`手續費 ${formatMoney(yearsSum.fees)}、證交稅 ${formatMoney(yearsSum.taxes)}`"
-                >{{ formatMoney(yearsSum.fees + yearsSum.taxes) }}</span
+              <Tooltip
+                :text="`手續費 ${formatMoney(yearsSum.fees)}、證交稅 ${formatMoney(yearsSum.taxes)}`"
               >
+                <span role="cell" class="w-16 shrink-0 text-right font-semibold">{{
+                  formatMoney(yearsSum.fees + yearsSum.taxes)
+                }}</span>
+              </Tooltip>
             </div>
             <div
               v-for="year in years"
@@ -803,12 +826,14 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
                    at 320 px). -->
               <span role="cell" class="shrink-0 whitespace-nowrap">
                 {{ year.year }}
-                <span
+                <Tooltip
                   v-if="year.unpaid > 0"
-                  class="ml-1 text-2xs text-subtle-foreground"
-                  :title="`${formatMoney(year.unpaid)} 元的股利還沒發放，依發放日計入這一年`"
-                  >{{ year.unpaid === year.dividends ? '待發放' : '含待發放' }}</span
+                  :text="`${formatMoney(year.unpaid)} 元的股利還沒發放，依發放日計入這一年`"
                 >
+                  <span class="ml-1 text-2xs text-subtle-foreground">{{
+                    year.unpaid === year.dividends ? '待發放' : '含待發放'
+                  }}</span>
+                </Tooltip>
               </span>
               <span
                 role="cell"
@@ -818,12 +843,13 @@ const tabNote = 'px-3 py-3 text-xs text-muted-foreground'
               <span role="cell" class="w-16 shrink-0 text-right">{{
                 formatMoney(year.dividends)
               }}</span>
-              <span
-                role="cell"
-                class="w-16 shrink-0 text-right"
-                :title="`手續費 ${formatMoney(year.fees)}、證交稅 ${formatMoney(year.taxes)}`"
-                >{{ formatMoney(year.fees + year.taxes) }}</span
+              <Tooltip
+                :text="`手續費 ${formatMoney(year.fees)}、證交稅 ${formatMoney(year.taxes)}`"
               >
+                <span role="cell" class="w-16 shrink-0 text-right">{{
+                  formatMoney(year.fees + year.taxes)
+                }}</span>
+              </Tooltip>
             </div>
           </div>
           <p v-else :class="tabNote">{{ figuresMissing }}</p>

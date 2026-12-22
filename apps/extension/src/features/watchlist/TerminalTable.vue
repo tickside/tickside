@@ -12,6 +12,7 @@ import type { WatchlistSort } from '@/platform/user-data/ui-state-storage'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import type { ColumnDef } from './columns'
 import { nextSort } from './sort'
@@ -149,17 +150,19 @@ const sortMark = (id: string) =>
         class="shrink-0 text-right"
         :style="{ width: `${column.terminal.width}ch` }"
       >
-        <button
-          v-if="column.sortValue"
-          type="button"
-          class="hover:text-foreground"
-          :class="sort?.column === column.id && 'text-foreground'"
-          :title="column.label"
-          @click="watchlist.setSort(nextSort(sort, column.id))"
-        >
-          {{ sortMark(column.id) }}{{ column.terminal.label }}
-        </button>
-        <span v-else :title="column.label">{{ column.terminal.label }}</span>
+        <Tooltip v-if="column.sortValue" :text="column.label">
+          <button
+            type="button"
+            class="hover:text-foreground"
+            :class="sort?.column === column.id && 'text-foreground'"
+            @click="watchlist.setSort(nextSort(sort, column.id))"
+          >
+            {{ sortMark(column.id) }}{{ column.terminal.label }}
+          </button>
+        </Tooltip>
+        <Tooltip v-else :text="column.label">
+          <span>{{ column.terminal.label }}</span>
+        </Tooltip>
       </div>
     </div>
     <ul>
@@ -189,21 +192,24 @@ const sortMark = (id: string) =>
             >{{ row.name }} <span class="text-subtle-foreground">{{ row.code }}</span></template
           >
         </div>
-        <div
+        <Tooltip
           v-for="(text, index) in row.cells"
           :key="columns[index]!.id"
-          role="cell"
-          :title="cellTitle(columns[index]!, row.id)"
-          :class="
-            cn(
-              'shrink-0 text-right',
-              (text === '-' || columns[index]!.id === 'sparkline') && 'text-subtle-foreground',
-            )
-          "
-          :style="{ width: `${columns[index]!.terminal.width}ch` }"
+          :text="cellTitle(columns[index]!, row.id)"
         >
-          {{ text }}
-        </div>
+          <div
+            role="cell"
+            :class="
+              cn(
+                'shrink-0 text-right',
+                (text === '-' || columns[index]!.id === 'sparkline') && 'text-subtle-foreground',
+              )
+            "
+            :style="{ width: `${columns[index]!.terminal.width}ch` }"
+          >
+            {{ text }}
+          </div>
+        </Tooltip>
       </li>
     </ul>
     <RowMenu

@@ -77,10 +77,10 @@ describe('ZoneTabRow', () => {
 
   it('shows the zoom state on the selected tab itself', async () => {
     const { tab } = mountRow()
-    expect(tab('五檔').attributes('title')).toContain('再點一次放大')
-    expect(tab('報價').attributes('title')).toBeUndefined()
+    expect(tab('五檔').attributes('data-tooltip')).toContain('再點一次放大')
+    expect(tab('報價').attributes('data-tooltip')).toBeUndefined()
     await press(tab('五檔'))
-    expect(tab('五檔').attributes('title')).toContain('再點一次還原')
+    expect(tab('五檔').attributes('data-tooltip')).toContain('再點一次還原')
     expect(tab('五檔').text()).toContain('已放大')
   })
 })

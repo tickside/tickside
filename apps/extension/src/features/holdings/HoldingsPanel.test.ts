@@ -377,7 +377,7 @@ describe('HoldingsPanel: 已實現', () => {
     seed()
     const wrapper = await open()
     await showRealized(wrapper)
-    await wrapper.find(`button[aria-pressed][title^="${lastYear} 年"]`).trigger('click')
+    await wrapper.find(`button[aria-pressed][data-tooltip^="${lastYear} 年"]`).trigger('click')
     expect(realizedRows(wrapper)[0]!.text()).toContain('−2,000')
     expect(realizedRows(wrapper)).toHaveLength(2)
 
@@ -413,7 +413,7 @@ describe('HoldingsPanel: 已實現', () => {
       expect(line.text()).toContain('−90,000')
       expect(line.text()).toContain('報酬率賣出 +10.00%')
     }
-    expect(row!.attributes('title')).toContain('賣出的報酬率，不含分割減資')
+    expect(row!.attributes('data-tooltip')).toContain('賣出的報酬率，不含分割減資')
   })
 
   it('writes the return bare when the realized gain is the sales’ alone', async () => {

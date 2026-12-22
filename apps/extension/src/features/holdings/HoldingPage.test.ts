@@ -64,7 +64,7 @@ const stat = (wrapper: Wrapper, label: string) =>
 /** The page's one figure in the title row (`未實現` held, `已實现` closed): its text and hover. */
 const headline = (wrapper: Wrapper, label: '未實現' | '已實現') => {
   const group = wrapper.find(`header [role="group"][aria-label="${label}"]`)
-  return group.exists() ? { text: group.text(), hint: group.attributes('title') } : undefined
+  return group.exists() ? { text: group.text(), hint: group.attributes('data-tooltip') } : undefined
 }
 /** The 年度 rows by their first cell: 合計 or a year, with the realized, dividends, fees cells. */
 async function yearRows(wrapper: Wrapper) {

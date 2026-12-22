@@ -11,6 +11,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import PickerSearch from '@/ui/search/PickerSearch.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 /**
  * What an alert watches: instruments picked one by one (chips plus an inline search), or a
@@ -112,15 +113,16 @@ const KINDS = [
           class="flex h-6 items-center gap-0.5 rounded-md bg-accent pr-0.5 pl-2 text-xs"
         >
           {{ nameOf(id) }}
-          <button
-            type="button"
-            :aria-label="`移除${nameOf(id)}`"
-            :title="`移除${nameOf(id)}`"
-            class="grid size-5 place-items-center rounded text-subtle-foreground hover:bg-background hover:text-foreground"
-            @click="remove(id)"
-          >
-            <X class="size-3" />
-          </button>
+          <Tooltip :text="`移除${nameOf(id)}`">
+            <button
+              type="button"
+              :aria-label="`移除${nameOf(id)}`"
+              class="grid size-5 place-items-center rounded text-subtle-foreground hover:bg-background hover:text-foreground"
+              @click="remove(id)"
+            >
+              <X class="size-3" />
+            </button>
+          </Tooltip>
         </li>
         <li v-if="!adding && ids.length < MAX_TARGETS">
           <button

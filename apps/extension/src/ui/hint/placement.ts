@@ -29,16 +29,17 @@ export function placeBubble(
   target: Box,
   size: { width: number; height: number },
   viewport: { width: number; height: number },
+  gap = GAP,
 ): Placement {
-  const roomBelow = viewport.height - (target.top + target.height) - GAP - EDGE
-  const roomAbove = target.top - GAP - EDGE
+  const roomBelow = viewport.height - (target.top + target.height) - gap - EDGE
+  const roomAbove = target.top - gap - EDGE
   const side =
     roomBelow >= size.height
       ? 'below'
       : roomAbove >= size.height || roomAbove > roomBelow
         ? 'above'
         : 'below'
-  const top = side === 'below' ? target.top + target.height + GAP : target.top - GAP - size.height
+  const top = side === 'below' ? target.top + target.height + gap : target.top - gap - size.height
   const centre = target.left + target.width / 2
   const maxLeft = Math.max(EDGE, viewport.width - EDGE - size.width)
   const left = Math.min(Math.max(centre - size.width / 2, EDGE), maxLeft)

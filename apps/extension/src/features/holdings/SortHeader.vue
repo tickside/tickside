@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from '@lucide/vue'
 import { computed } from 'vue'
 
 import { cn } from '@/ui/cn'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { CODE_COLUMN, nextHoldingsSort, type HoldingsSort } from './holdings-sort'
 
@@ -32,25 +33,26 @@ const order = computed(() => {
 </script>
 
 <template>
-  <button
-    type="button"
-    :class="
-      cn(
-        'inline-flex max-w-full items-center gap-0.5 rounded-sm align-top hover:text-foreground',
-        active && 'font-medium text-foreground',
-      )
-    "
-    :title="`${hint ? `${hint}（` : ''}點一下依${name}排序${hint ? '）' : ''}`"
-    :aria-label="`依${name}排序${order}`"
-    @click="emit('sort', nextHoldingsSort(sort, column))"
-  >
-    <ArrowDown v-if="active && sort?.direction === 'desc'" class="size-3 shrink-0" />
-    <ArrowUp v-else-if="active" class="size-3 shrink-0" />
-    <ArrowUpDown
-      v-else
-      aria-hidden="true"
-      class="hidden size-3 shrink-0 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]/list:block"
-    />
-    <span class="truncate">{{ label }}</span>
-  </button>
+  <Tooltip :text="`${hint ? `${hint}（` : ''}點一下依${name}排序${hint ? '）' : ''}`">
+    <button
+      type="button"
+      :class="
+        cn(
+          'inline-flex max-w-full items-center gap-0.5 rounded-sm align-top hover:text-foreground',
+          active && 'font-medium text-foreground',
+        )
+      "
+      :aria-label="`依${name}排序${order}`"
+      @click="emit('sort', nextHoldingsSort(sort, column))"
+    >
+      <ArrowDown v-if="active && sort?.direction === 'desc'" class="size-3 shrink-0" />
+      <ArrowUp v-else-if="active" class="size-3 shrink-0" />
+      <ArrowUpDown
+        v-else
+        aria-hidden="true"
+        class="hidden size-3 shrink-0 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]/list:block"
+      />
+      <span class="truncate">{{ label }}</span>
+    </button>
+  </Tooltip>
 </template>

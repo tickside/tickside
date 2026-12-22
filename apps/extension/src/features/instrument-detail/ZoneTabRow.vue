@@ -3,6 +3,8 @@ import { Maximize2, Minimize2 } from '@lucide/vue'
 import { TabsList, TabsTrigger } from 'reka-ui'
 import { useTemplateRef } from 'vue'
 
+import Tooltip from '@/ui/tooltip/Tooltip'
+
 import type { TabDef, Zone } from './layout'
 
 /**
@@ -59,48 +61,51 @@ defineExpose({
       class="flex h-9 min-w-0 items-end gap-5 text-xs"
       :aria-label="`${where(zone)}分頁`"
     >
-      <TabsTrigger
+      <Tooltip
         v-for="tab in tabs"
         :key="tab.id"
-        :value="tab.id"
-        class="relative -mb-px flex h-9 shrink-0 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground"
-        :title="
+        :text="
           tab.id === selected
             ? expanded
               ? `再點一次還原（Esc 或 ${shortcut(zone)}）`
               : `再點一次放大${where(zone)}（${shortcut(zone)}）`
             : undefined
         "
-        :aria-keyshortcuts="tab.id === selected ? shortcut(zone) : undefined"
-        :data-onboarding="tab.id === selected ? `zone-${zone}` : undefined"
-        @pointerdown="onPointerDown(tab.id)"
-        @click="onClick(tab.id)"
-        @keydown.enter="onKey($event, tab.id)"
-        @keydown.space="onKey($event, tab.id)"
       >
-        {{ tab.label }}
-        <span
-          v-if="tab.id === 'alerts' && alerts"
-          class="text-2xs text-primary"
-          :aria-label="`${alerts} 個監看中`"
-          >{{ alerts }}</span
+        <TabsTrigger
+          :value="tab.id"
+          class="relative -mb-px flex h-9 shrink-0 items-center gap-1 border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-foreground data-[state=active]:font-medium data-[state=active]:text-foreground"
+          :aria-keyshortcuts="tab.id === selected ? shortcut(zone) : undefined"
+          :data-onboarding="tab.id === selected ? `zone-${zone}` : undefined"
+          @pointerdown="onPointerDown(tab.id)"
+          @click="onClick(tab.id)"
+          @keydown.enter="onKey($event, tab.id)"
+          @keydown.space="onKey($event, tab.id)"
         >
-        <!-- Out of the flow, in the gap after the tab: a tab keeps its width whether selected or
+          {{ tab.label }}
+          <span
+            v-if="tab.id === 'alerts' && alerts"
+            class="text-2xs text-primary"
+            :aria-label="`${alerts} 個監看中`"
+            >{{ alerts }}</span
+          >
+          <!-- Out of the flow, in the gap after the tab: a tab keeps its width whether selected or
              not, so the row does not shift under the pointer (owner, 2026-12-09). -->
-        <template v-if="tab.id === selected">
-          <Minimize2
-            v-if="expanded"
-            class="absolute top-1/2 left-full ml-0.5 size-3 -translate-y-1/2 text-foreground"
-            aria-hidden="true"
-          />
-          <Maximize2
-            v-else
-            class="absolute top-1/2 left-full ml-0.5 size-3 -translate-y-1/2 text-subtle-foreground"
-            aria-hidden="true"
-          />
-          <span class="sr-only">{{ expanded ? '，已放大' : '' }}</span>
-        </template>
-      </TabsTrigger>
+          <template v-if="tab.id === selected">
+            <Minimize2
+              v-if="expanded"
+              class="absolute top-1/2 left-full ml-0.5 size-3 -translate-y-1/2 text-foreground"
+              aria-hidden="true"
+            />
+            <Maximize2
+              v-else
+              class="absolute top-1/2 left-full ml-0.5 size-3 -translate-y-1/2 text-subtle-foreground"
+              aria-hidden="true"
+            />
+            <span class="sr-only">{{ expanded ? '，已放大' : '' }}</span>
+          </template>
+        </TabsTrigger>
+      </Tooltip>
     </TabsList>
   </div>
 </template>

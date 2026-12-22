@@ -24,6 +24,7 @@ import {
   leftArea,
   startInstrumentDrag,
 } from '@/ui/instrument-drag'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import type { ColumnDef } from './columns'
 import { dropIntoGroup } from './actions'
@@ -304,32 +305,35 @@ const indicator = computed(() => {
           "
           :class="cn('shrink-0 text-right', column.width)"
         >
-          <button
+          <Tooltip
             v-if="column.sortValue"
-            type="button"
-            :title="column.hint ? `${column.hint}（點一下排序）` : `依${column.label}排序`"
-            :class="
-              cn(
-                'inline-flex items-center gap-0.5 rounded-sm align-top hover:text-foreground',
-                sort?.column === column.id && 'font-medium text-foreground',
-              )
-            "
-            @click="watchlist.setSort(nextSort(sort, column.id))"
+            :text="column.hint ? `${column.hint}（點一下排序）` : `依${column.label}排序`"
           >
-            <ArrowDown
-              v-if="sort?.column === column.id && sort.direction === 'desc'"
-              class="size-3"
-            />
-            <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
-            <!-- Unsorted: a faint ⇅ on every sortable column, full on the header row's hover; a
+            <button
+              type="button"
+              :class="
+                cn(
+                  'inline-flex items-center gap-0.5 rounded-sm align-top hover:text-foreground',
+                  sort?.column === column.id && 'font-medium text-foreground',
+                )
+              "
+              @click="watchlist.setSort(nextSort(sort, column.id))"
+            >
+              <ArrowDown
+                v-if="sort?.column === column.id && sort.direction === 'desc'"
+                class="size-3"
+              />
+              <ArrowUp v-else-if="sort?.column === column.id" class="size-3" />
+              <!-- Unsorted: a faint ⇅ on every sortable column, full on the header row's hover; a
                  narrow table keeps it for the hover only (DESIGN.md 提示與可發現性). -->
-            <ArrowUpDown
-              v-else
-              aria-hidden="true"
-              class="hidden size-3 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]:block"
-            />
-            {{ column.label }}
-          </button>
+              <ArrowUpDown
+                v-else
+                aria-hidden="true"
+                class="hidden size-3 opacity-50 group-hover/header:block group-hover/header:opacity-100 @[22rem]:block"
+              />
+              {{ column.label }}
+            </button>
+          </Tooltip>
           <template v-else>{{ column.label }}</template>
         </div>
       </div>
@@ -391,82 +395,92 @@ const indicator = computed(() => {
           >
             <div class="min-w-0 flex-1">
               <div class="truncate text-sm font-medium">{{ row.name }}</div>
-              <div
-                class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
-                :title="row.extended?.hint ?? flagHint(row)"
-              >
-                <!-- Beside an extended trade the code gives way first in a narrow name cell: the
+              <Tooltip :text="row.extended?.hint ?? flagHint(row)">
+                <div
+                  class="flex gap-1.5 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+                >
+                  <!-- Beside an extended trade the code gives way first in a narrow name cell: the
                    name above still says which stock it is. -->
-                <span :class="row.extended && 'sr-only @[7.5rem]/name:not-sr-only'">{{
-                  row.code
-                }}</span>
-                <!-- 注意、處置 right after the code, ahead of the status. One tag fits: a
+                  <span :class="row.extended && 'sr-only @[7.5rem]/name:not-sr-only'">{{
+                    row.code
+                  }}</span>
+                  <!-- 注意、處置 right after the code, ahead of the status. One tag fits: a
                    disposition outranks attention; the hover and the detail page's header
                    have every notice. -->
-                <!-- Where the code and the tag do not both fit (a six-character code beside
+                  <!-- Where the code and the tag do not both fit (a six-character code beside
                    注意累計 in a 320 px panel), the tag gives way, never the code; the line's
                    hover keeps it. -->
-                <span
-                  v-if="flags?.[row.id]"
-                  class="shrink-0"
-                  :class="
-                    TAG_ROOM[tagRoomFor(leadAndTagWidth(row.code, flags[row.id]!.primary.text, 6))]
-                  "
-                >
-                  <FlagTag :tag="flags[row.id]!.primary" :title="flagHint(row)" />
-                </span>
-                <!-- Beside a tag, the status shows only where the code, the tag and the status all
+                  <span
+                    v-if="flags?.[row.id]"
+                    class="shrink-0"
+                    :class="
+                      TAG_ROOM[
+                        tagRoomFor(leadAndTagWidth(row.code, flags[row.id]!.primary.text, 6))
+                      ]
+                    "
+                  >
+                    <Tooltip :text="flagHint(row)">
+                      <FlagTag :tag="flags[row.id]!.primary" />
+                    </Tooltip>
+                  </span>
+                  <!-- Beside a tag, the status shows only where the code, the tag and the status all
                    fit (a 320 px panel has room for the first two); the tag's hover ends with it.
                    The inner span keeps it on one line: not-sr-only resets white-space. -->
-                <span
-                  v-if="row.status && !row.extended"
-                  :class="
-                    flags?.[row.id] && statusRoom(row.code, flags[row.id]!.primary.text, row.status)
-                  "
-                  ><span class="whitespace-nowrap">{{ row.status }}</span></span
-                >
-                <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
+                  <span
+                    v-if="row.status && !row.extended"
+                    :class="
+                      flags?.[row.id] &&
+                      statusRoom(row.code, flags[row.id]!.primary.text, row.status)
+                    "
+                    ><span class="whitespace-nowrap">{{ row.status }}</span></span
+                  >
+                  <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
                    move is what the line is for. On a wrapper: not-sr-only resets width and height,
                    which would draw the icon at its own 24 px. -->
-                <span
-                  v-if="alerts.watched.value.has(row.id)"
-                  :class="
-                    cn('shrink-0 self-center', row.extended && 'sr-only @[7.5rem]/name:not-sr-only')
-                  "
-                >
-                  <Bell class="size-3 text-primary" aria-label="有提醒" />
-                </span>
-                <!-- US extended hours (ADR 0016): the session the trade fell in (it stands in for
+                  <span
+                    v-if="alerts.watched.value.has(row.id)"
+                    :class="
+                      cn(
+                        'shrink-0 self-center',
+                        row.extended && 'sr-only @[7.5rem]/name:not-sr-only',
+                      )
+                    "
+                  >
+                    <Bell class="size-3 text-primary" aria-label="有提醒" />
+                  </span>
+                  <!-- US extended hours (ADR 0016): the session the trade fell in (it stands in for
                    the market status), its price and the move from the close in the price column,
                    a step below the regular figures. The price needs a 9.5rem name cell; the
                    line's hover text always has it. -->
-                <span v-if="row.extended" class="flex gap-1">
-                  <!-- Below 5rem (a 380 px panel with extra columns) only the move fits; the
+                  <span v-if="row.extended" class="flex gap-1">
+                    <!-- Below 5rem (a 380 px panel with extra columns) only the move fits; the
                      session stays for screen readers and in the hover text. -->
-                  <span class="sr-only @[5rem]/name:not-sr-only">{{ row.extended.session }}</span>
-                  <span class="sr-only text-muted-foreground @[9.5rem]/name:not-sr-only">{{
-                    row.extended.price
-                  }}</span>
-                  <span :class="row.extended.tone">{{ row.extended.percent }}</span>
-                </span>
-              </div>
+                    <span class="sr-only @[5rem]/name:not-sr-only">{{ row.extended.session }}</span>
+                    <span class="sr-only text-muted-foreground @[9.5rem]/name:not-sr-only">{{
+                      row.extended.price
+                    }}</span>
+                    <span :class="row.extended.tone">{{ row.extended.percent }}</span>
+                  </span>
+                </div>
+              </Tooltip>
             </div>
-            <button
-              type="button"
-              tabindex="-1"
-              :aria-label="`${row.name} 的選項`"
-              :title="`${row.name} 的選項`"
-              aria-haspopup="menu"
-              :class="
-                cn(
-                  'absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground',
-                  menu?.id === row.id && 'bg-background text-foreground opacity-100',
-                )
-              "
-              @click.stop="openMenuFrom($event, row)"
-            >
-              <Ellipsis class="size-3.5" />
-            </button>
+            <Tooltip :text="`${row.name} 的選項`">
+              <button
+                type="button"
+                tabindex="-1"
+                :aria-label="`${row.name} 的選項`"
+                aria-haspopup="menu"
+                :class="
+                  cn(
+                    'absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground',
+                    menu?.id === row.id && 'bg-background text-foreground opacity-100',
+                  )
+                "
+                @click.stop="openMenuFrom($event, row)"
+              >
+                <Ellipsis class="size-3.5" />
+              </button>
+            </Tooltip>
           </div>
           <WatchlistCell
             v-for="column in columns"

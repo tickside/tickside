@@ -15,6 +15,7 @@ import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import { formatPercent, formatPrice, formatPriceOf, trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import {
   dayLabel,
@@ -227,140 +228,140 @@ const ariaSort = (column: string) =>
         <!-- 合計, in the rows' columns (a table's total row): the whole's unrealized and day in
              their columns, 600 against the rows' 500; 市值 and 成本 are the denominators, in the
              second line or, from 30rem, 市值 in its column. -->
-        <li
-          v-if="totalShown"
-          role="row"
-          class="flex h-11 cursor-default items-center gap-2 px-3"
-          :title="totalTitle"
-        >
-          <div role="rowheader" class="min-w-0 flex-1">
-            <div class="text-sm font-medium">合計</div>
-            <div class="truncate text-2xs whitespace-nowrap text-subtle-foreground">
-              <template v-if="totalsLoading">…</template>
+        <Tooltip v-if="totalShown" :text="totalTitle">
+          <li role="row" class="flex h-11 cursor-default items-center gap-2 px-3">
+            <div role="rowheader" class="min-w-0 flex-1">
+              <div class="text-sm font-medium">合計</div>
+              <div class="truncate text-2xs whitespace-nowrap text-subtle-foreground">
+                <template v-if="totalsLoading">…</template>
+                <template v-else>
+                  <span :class="dayFirst ? 'hidden' : '@[22rem]/list:hidden'"
+                    ><span :class="trendClass(totals.day)"
+                      >{{ dayName }} {{ formatSignedMoney(totals.day) }}</span
+                    ><template v-if="totals.dayOther > 0"
+                      >（不含 {{ totals.dayOther }} 檔）</template
+                    >
+                    · 市值 {{ formatMoney(totals.marketValue) }}</span
+                  ><span
+                    :class="
+                      dayFirst
+                        ? '@[30rem]/list:hidden'
+                        : 'hidden @[22rem]/list:inline @[30rem]/list:hidden'
+                    "
+                    >市值 {{ formatMoney(totals.marketValue) }} · 成本
+                    {{ formatMoney(totals.cost) }}</span
+                  ><span class="hidden @[30rem]/list:inline"
+                    >成本 {{ formatMoney(totals.cost) }}</span
+                  >
+                </template>
+              </div>
+            </div>
+            <!-- The price column has no total: an empty cell for assistive technology, shown and
+               hidden with the column, so the sums sit under their headers. -->
+            <div role="cell" :class="dayFirst ? 'sr-only hidden @[22rem]/list:block' : 'sr-only'" />
+            <div role="cell" :class="cn(cell, 'w-20')">
+              <Skeleton v-if="totalsLoading" class="ml-auto h-4 w-14" />
               <template v-else>
-                <span :class="dayFirst ? 'hidden' : '@[22rem]/list:hidden'"
-                  ><span :class="trendClass(totals.day)"
-                    >{{ dayName }} {{ formatSignedMoney(totals.day) }}</span
-                  ><template v-if="totals.dayOther > 0">（不含 {{ totals.dayOther }} 檔）</template>
-                  · 市值 {{ formatMoney(totals.marketValue) }}</span
-                ><span
-                  :class="
-                    dayFirst
-                      ? '@[30rem]/list:hidden'
-                      : 'hidden @[22rem]/list:inline @[30rem]/list:hidden'
-                  "
-                  >市值 {{ formatMoney(totals.marketValue) }} · 成本
-                  {{ formatMoney(totals.cost) }}</span
-                ><span class="hidden @[30rem]/list:inline"
-                  >成本 {{ formatMoney(totals.cost) }}</span
+                <div
+                  :class="cn('text-base leading-5 font-semibold', trendClass(totals.unrealized))"
                 >
+                  {{ formatSignedMoney(totals.unrealized) }}
+                </div>
+                <div :class="cn('text-2xs', trendClass(totals.return))">
+                  {{ formatPercent(totals.return) }}
+                </div>
               </template>
             </div>
-          </div>
-          <!-- The price column has no total: an empty cell for assistive technology, shown and
-               hidden with the column, so the sums sit under their headers. -->
-          <div role="cell" :class="dayFirst ? 'sr-only hidden @[22rem]/list:block' : 'sr-only'" />
-          <div role="cell" :class="cn(cell, 'w-20')">
-            <Skeleton v-if="totalsLoading" class="ml-auto h-4 w-14" />
-            <template v-else>
-              <div :class="cn('text-base leading-5 font-semibold', trendClass(totals.unrealized))">
-                {{ formatSignedMoney(totals.unrealized) }}
-              </div>
-              <div :class="cn('text-2xs', trendClass(totals.return))">
-                {{ formatPercent(totals.return) }}
-              </div>
-            </template>
-          </div>
-          <div role="cell" :class="cn(cell, dayColumn)">
-            <Skeleton v-if="totalsLoading" class="ml-auto h-3 w-10" />
-            <template v-else>
-              <div :class="cn('text-sm font-semibold', trendClass(totals.day))">
-                {{ formatSignedMoney(totals.day) }}
-              </div>
-              <div v-if="totals.dayOther > 0" class="text-2xs text-subtle-foreground">
-                不含 {{ totals.dayOther }} 檔
-              </div>
-            </template>
-          </div>
-          <div role="cell" :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')">
-            <Skeleton v-if="totalsLoading" class="ml-auto h-3 w-14" />
-            <template v-else>{{ formatMoney(totals.marketValue) }}</template>
-          </div>
-        </li>
-        <li
-          v-for="row in open"
-          :key="row.id"
-          role="row"
-          tabindex="0"
-          :title="rowTitle(row, nameOf(row.id, row.code))"
-          class="flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
-          @click="emit('open', row.id)"
-          @keydown.enter.self="emit('open', row.id)"
-        >
-          <div role="cell" class="min-w-0 flex-1">
-            <div class="truncate text-sm font-medium">{{ nameOf(row.id, row.code) }}</div>
-            <div
-              class="flex items-center gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground"
-            >
-              <span>{{ row.code }}</span>
-              <span class="truncate">{{ sharesText(row.ledger.shares) }}</span>
-              <span
-                v-if="row.state === 'unavailable' || row.state === 'mismatch'"
-                class="flex items-center gap-0.5 truncate text-muted-foreground"
-              >
-                <TriangleAlert class="size-3 shrink-0 text-warning" aria-hidden="true" />
-                {{ row.state === 'mismatch' ? '紀錄對不上' : '除權息資料沒取到' }}
-              </span>
-            </div>
-          </div>
-          <template v-if="loadingRow(row)">
-            <div role="cell" :class="cn(cell, priceColumn)">
-              <Skeleton class="ml-auto h-4 w-12" />
-            </div>
-            <div role="cell" :class="cn(cell, 'w-20')"><Skeleton class="ml-auto h-4 w-14" /></div>
             <div role="cell" :class="cn(cell, dayColumn)">
-              <Skeleton class="ml-auto h-3 w-10" />
+              <Skeleton v-if="totalsLoading" class="ml-auto h-3 w-10" />
+              <template v-else>
+                <div :class="cn('text-sm font-semibold', trendClass(totals.day))">
+                  {{ formatSignedMoney(totals.day) }}
+                </div>
+                <div v-if="totals.dayOther > 0" class="text-2xs text-subtle-foreground">
+                  不含 {{ totals.dayOther }} 檔
+                </div>
+              </template>
             </div>
-            <div role="cell" :class="cn(cell, 'hidden w-20 @[30rem]/list:block')">
-              <Skeleton class="ml-auto h-3 w-14" />
+            <div role="cell" :class="cn(cell, 'hidden w-20 text-xs @[30rem]/list:block')">
+              <Skeleton v-if="totalsLoading" class="ml-auto h-3 w-14" />
+              <template v-else>{{ formatMoney(totals.marketValue) }}</template>
             </div>
-          </template>
-          <template v-else>
-            <div role="cell" :class="cn(cell, priceColumn)">
-              <div :class="cn('text-base leading-5 font-semibold', trendClass(row.changeRatio))">
-                {{ row.price === null ? '—' : formatPriceOf(row.id, row.price) }}
+          </li>
+        </Tooltip>
+        <Tooltip v-for="row in open" :key="row.id" :text="rowTitle(row, nameOf(row.id, row.code))">
+          <li
+            role="row"
+            tabindex="0"
+            class="flex h-11 cursor-default items-center gap-2 px-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
+            @click="emit('open', row.id)"
+            @keydown.enter.self="emit('open', row.id)"
+          >
+            <div role="cell" class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium">{{ nameOf(row.id, row.code) }}</div>
+              <div
+                class="flex items-center gap-1.5 text-2xs whitespace-nowrap text-subtle-foreground"
+              >
+                <span>{{ row.code }}</span>
+                <span class="truncate">{{ sharesText(row.ledger.shares) }}</span>
+                <span
+                  v-if="row.state === 'unavailable' || row.state === 'mismatch'"
+                  class="flex items-center gap-0.5 truncate text-muted-foreground"
+                >
+                  <TriangleAlert class="size-3 shrink-0 text-warning" aria-hidden="true" />
+                  {{ row.state === 'mismatch' ? '紀錄對不上' : '除權息資料沒取到' }}
+                </span>
               </div>
-              <div class="text-2xs text-subtle-foreground">
-                {{ row.state === 'ok' ? formatPrice(row.ledger.averageCost) : '—' }}
+            </div>
+            <template v-if="loadingRow(row)">
+              <div role="cell" :class="cn(cell, priceColumn)">
+                <Skeleton class="ml-auto h-4 w-12" />
               </div>
-            </div>
-            <div role="cell" :class="cn(cell, 'w-20')">
-              <div :class="cn('text-sm font-medium', trendClass(row.value?.unrealized))">
-                {{ formatSignedMoney(row.value?.unrealized) }}
+              <div role="cell" :class="cn(cell, 'w-20')"><Skeleton class="ml-auto h-4 w-14" /></div>
+              <div role="cell" :class="cn(cell, dayColumn)">
+                <Skeleton class="ml-auto h-3 w-10" />
               </div>
-              <div :class="cn('text-2xs', trendClass(row.value?.return))">
-                {{ formatPercent(row.value?.return) }}
+              <div role="cell" :class="cn(cell, 'hidden w-20 @[30rem]/list:block')">
+                <Skeleton class="ml-auto h-3 w-14" />
               </div>
-            </div>
-            <div
-              v-if="row.value && !inDayTotal(row, totals.session)"
-              role="cell"
-              :class="cn(cell, dayColumn, 'text-xs text-subtle-foreground')"
-              :title="`報價停在 ${dayLabel(row.session, today)}，那一天 ${formatSignedMoney(row.day)}；不算進${dayName}損益`"
-            >
-              —<span class="sr-only">，報價停在 {{ dayLabel(row.session, today) }}</span>
-            </div>
-            <div v-else role="cell" :class="cn(cell, dayColumn, 'text-xs', trendClass(row.day))">
-              {{ formatSignedMoney(row.day) }}
-            </div>
-            <div role="cell" :class="cn(cell, 'hidden w-20 @[30rem]/list:block')">
-              <div class="text-xs">{{ formatMoney(row.value?.marketValue) }}</div>
-              <div class="text-2xs text-subtle-foreground">
-                {{ row.weight === null ? '—' : `${(row.weight * 100).toFixed(1)}%` }}
+            </template>
+            <template v-else>
+              <div role="cell" :class="cn(cell, priceColumn)">
+                <div :class="cn('text-base leading-5 font-semibold', trendClass(row.changeRatio))">
+                  {{ row.price === null ? '—' : formatPriceOf(row.id, row.price) }}
+                </div>
+                <div class="text-2xs text-subtle-foreground">
+                  {{ row.state === 'ok' ? formatPrice(row.ledger.averageCost) : '—' }}
+                </div>
               </div>
-            </div>
-          </template>
-        </li>
+              <div role="cell" :class="cn(cell, 'w-20')">
+                <div :class="cn('text-sm font-medium', trendClass(row.value?.unrealized))">
+                  {{ formatSignedMoney(row.value?.unrealized) }}
+                </div>
+                <div :class="cn('text-2xs', trendClass(row.value?.return))">
+                  {{ formatPercent(row.value?.return) }}
+                </div>
+              </div>
+              <Tooltip
+                v-if="row.value && !inDayTotal(row, totals.session)"
+                :text="`報價停在 ${dayLabel(row.session, today)}，那一天 ${formatSignedMoney(row.day)}；不算進${dayName}損益`"
+              >
+                <div role="cell" :class="cn(cell, dayColumn, 'text-xs text-subtle-foreground')">
+                  —<span class="sr-only">，報價停在 {{ dayLabel(row.session, today) }}</span>
+                </div>
+              </Tooltip>
+              <div v-else role="cell" :class="cn(cell, dayColumn, 'text-xs', trendClass(row.day))">
+                {{ formatSignedMoney(row.day) }}
+              </div>
+              <div role="cell" :class="cn(cell, 'hidden w-20 @[30rem]/list:block')">
+                <div class="text-xs">{{ formatMoney(row.value?.marketValue) }}</div>
+                <div class="text-2xs text-subtle-foreground">
+                  {{ row.weight === null ? '—' : `${(row.weight * 100).toFixed(1)}%` }}
+                </div>
+              </div>
+            </template>
+          </li>
+        </Tooltip>
       </ul>
     </div>
     <p v-else class="border-t px-3 py-4 text-xs text-muted-foreground">

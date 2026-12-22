@@ -4,6 +4,7 @@ import { computed } from 'vue'
 
 import { useHighLowCounts } from '@/queries/high-low'
 import HelpTip from '@/ui/help/HelpTip.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { HIGH_LOW_HELP } from './chart-help'
 import ChipsState from './chips/ChipsState.vue'
@@ -51,26 +52,26 @@ const HINT =
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
       <span class="flex shrink-0 items-center gap-0.5">
-        <span id="detail-high-low" :title="HINT">新高、新低家數</span>
+        <Tooltip :text="HINT">
+          <span id="detail-high-low">新高、新低家數</span>
+        </Tooltip>
         <HelpTip :help="HIGH_LOW_HELP" />
       </span>
-      <span
-        v-if="stamp"
-        class="min-w-0 truncate font-normal text-subtle-foreground"
-        :title="stamp.hint"
-        >{{ stamp.label }}</span
-      >
+      <Tooltip v-if="stamp" :text="stamp.hint">
+        <span class="min-w-0 truncate font-normal text-subtle-foreground">{{ stamp.label }}</span>
+      </Tooltip>
     </h2>
     <div v-if="counts.length > 0" class="@container px-3 pb-3">
-      <dl
-        class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
-        :title="HINT"
-      >
-        <div v-for="item in counts" :key="item.label" class="flex justify-between gap-2">
-          <dt class="text-muted-foreground">{{ item.label }}</dt>
-          <dd class="font-medium" :class="item.tone">{{ count.format(item.value) }}</dd>
-        </div>
-      </dl>
+      <Tooltip :text="HINT">
+        <dl
+          class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
+        >
+          <div v-for="item in counts" :key="item.label" class="flex justify-between gap-2">
+            <dt class="text-muted-foreground">{{ item.label }}</dt>
+            <dd class="font-medium" :class="item.tone">{{ count.format(item.value) }}</dd>
+          </div>
+        </dl>
+      </Tooltip>
       <p class="mt-2 text-2xs text-subtle-foreground">
         上市、上櫃合計，加權與櫃買看到的是同一組數字。來自 Yahoo 選股器。
       </p>

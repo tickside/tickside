@@ -15,6 +15,7 @@ import { formatPriceOf, priceFormatterOf, trendClass } from '@/ui/format'
 import Spinner from '@/ui/loading/Spinner.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import IndicatorMenu from './IndicatorMenu.vue'
 import {
@@ -169,17 +170,18 @@ const tab = (active: boolean) =>
       </button>
       <div class="flex-1" />
       <IndicatorMenu />
-      <button
-        type="button"
-        :aria-pressed="fullscreen"
-        :aria-label="fullscreen ? '離開全螢幕' : '全螢幕'"
-        :title="fullscreen ? '離開全螢幕（Esc）' : '全螢幕（收起標題列與分頁列）'"
-        class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-        @click="fullscreen = !fullscreen"
-      >
-        <Minimize v-if="fullscreen" class="size-3.5" />
-        <Maximize v-else class="size-3.5" />
-      </button>
+      <Tooltip :text="fullscreen ? '離開全螢幕（Esc）' : '全螢幕（收起標題列與分頁列）'">
+        <button
+          type="button"
+          :aria-pressed="fullscreen"
+          :aria-label="fullscreen ? '離開全螢幕' : '全螢幕'"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+          @click="fullscreen = !fullscreen"
+        >
+          <Minimize v-if="fullscreen" class="size-3.5" />
+          <Maximize v-else class="size-3.5" />
+        </button>
+      </Tooltip>
     </nav>
 
     <div class="relative flex-1 border-t" :class="preview ? 'min-h-0' : 'min-h-72'">
@@ -245,13 +247,14 @@ const tab = (active: boolean) =>
             />
             <span class="text-muted-foreground">{{ line.label }}</span>
             <span>{{ price(valueAt(line.values)) }}</span>
-            <span
+            <Tooltip
               v-if="line.deduction != null && latestClose !== null"
-              :class="showDeduction ? trendClass(latestClose - line.deduction) : 'invisible'"
-              :title="`扣抵值：下一根 K 棒收盤高於 ${price(line.deduction)}，${line.label} 就會上升`"
+              :text="`扣抵值：下一根 K 棒收盤高於 ${price(line.deduction)}，${line.label} 就會上升`"
             >
-              扣 {{ price(line.deduction) }}
-            </span>
+              <span :class="showDeduction ? trendClass(latestClose - line.deduction) : 'invisible'">
+                扣 {{ price(line.deduction) }}
+              </span>
+            </Tooltip>
           </span>
         </div>
       </div>

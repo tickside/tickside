@@ -13,6 +13,7 @@ import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { describeFailure } from '@/queries/errors'
 import ErrorState from '@/ui/loading/ErrorState.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import GroupBreadthStrip from './GroupBreadthStrip.vue'
 import { constituentRows } from './group-view'
@@ -41,15 +42,12 @@ const breadth = computed(() =>
       <template #subtitle>
         {{ sector.market === 'tse' ? '上市' : '上櫃' }}類股 · {{ rows.length }} 檔
       </template>
-      <div
-        v-if="quote"
-        class="shrink-0 text-right"
-        :class="trendClass(indexRatio)"
-        title="類股指數（發行量加權，大型股的份量重）"
-      >
-        <div class="text-xl font-semibold">{{ formatPrice(quote.price) }}</div>
-        <div class="text-xs font-medium">{{ formatPercent(indexRatio) }}</div>
-      </div>
+      <Tooltip v-if="quote" text="類股指數（發行量加權，大型股的份量重）">
+        <div class="shrink-0 text-right" :class="trendClass(indexRatio)">
+          <div class="text-xl font-semibold">{{ formatPrice(quote.price) }}</div>
+          <div class="text-xs font-medium">{{ formatPercent(indexRatio) }}</div>
+        </div>
+      </Tooltip>
     </PageHeader>
     <!-- The index weighs by market value; the equal-weighted figures show how wide the move is. -->
     <GroupBreadthStrip v-if="breadth" :breadth="breadth" :total="rows.length" show-mean />

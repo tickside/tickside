@@ -20,6 +20,7 @@ import {
   trendClass,
 } from '@/ui/format'
 import { Sparkline } from '@/ui/sparkline'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import type { ColumnDef } from './columns'
 import { usePriceFlash } from './use-price-flash'
@@ -152,23 +153,25 @@ const { flash, tick } = usePriceFlash(() =>
       :class="trendClass(outsideTone(figures?.outsideShare))"
       >{{ wholePercent(figures?.outsideShare) }}</span
     >
-    <span
+    <Tooltip
       v-else-if="column.id === 'prevVolume'"
-      class="text-xs"
-      :class="figures?.prevVolume == null && 'text-subtle-foreground'"
-      :title="figures?.futuresNight ? '最近一個日盤的成交量（夜盤屬於下一個交易日）' : undefined"
-      >{{ formatCompact(figures?.prevVolume)
-      }}<span v-if="figures?.prevVolume != null" class="ml-0.5 text-2xs text-subtle-foreground">{{
-        volumeUnit
-      }}</span></span
+      :text="figures?.futuresNight ? '最近一個日盤的成交量（夜盤屬於下一個交易日）' : undefined"
     >
-    <span
+      <span class="text-xs" :class="figures?.prevVolume == null && 'text-subtle-foreground'"
+        >{{ formatCompact(figures?.prevVolume)
+        }}<span v-if="figures?.prevVolume != null" class="ml-0.5 text-2xs text-subtle-foreground">{{
+          volumeUnit
+        }}</span></span
+      >
+    </Tooltip>
+    <Tooltip
       v-else-if="column.id === 'volumeRatio'"
-      class="text-xs"
-      :class="figures?.volumeRatio == null && 'text-subtle-foreground'"
-      :title="figures?.futuresNight ? '夜盤只算夜盤的量，不和日盤的昨量比' : undefined"
-      >{{ wholePercent(figures?.volumeRatio) }}</span
+      :text="figures?.futuresNight ? '夜盤只算夜盤的量，不和日盤的昨量比' : undefined"
     >
+      <span class="text-xs" :class="figures?.volumeRatio == null && 'text-subtle-foreground'">{{
+        wholePercent(figures?.volumeRatio)
+      }}</span>
+    </Tooltip>
     <span v-else-if="column.id === 'range52w'" class="text-xs">{{
       technical?.range52w == null ? '—' : `${Math.round(technical.range52w * 100)}%`
     }}</span>

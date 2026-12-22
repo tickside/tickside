@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useEtfProfile } from '@/queries/company-history'
 import { formatCompact } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { formatSignedRatio, shortDate } from '../chips/chips-format'
 import ChipsState from '../chips/ChipsState.vue'
@@ -101,32 +102,27 @@ const NAV_HINT = '淨值的報酬。和市價報酬的差距來自折溢價的�
       <PostCloseHeading id="fund-etf-profile" title="基金資料" :note="sizeAsOf" />
       <div v-if="profile" class="px-3 pb-3">
         <p v-if="profile.fundName" class="text-xs">{{ profile.fundName }}</p>
-        <p
-          v-if="lineage.length > 0"
-          class="mt-0.5 text-2xs text-muted-foreground"
-          :title="lineageHint"
-        >
-          {{ lineage.join(' · ') }}
-        </p>
+        <Tooltip v-if="lineage.length > 0" :text="lineageHint">
+          <p class="mt-0.5 text-2xs text-muted-foreground">
+            {{ lineage.join(' · ') }}
+          </p>
+        </Tooltip>
         <dl
           class="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
         >
-          <div
-            v-for="fact in facts"
-            :key="fact.label"
-            class="flex justify-between gap-2"
-            :title="fact.hint"
-          >
-            <dt class="shrink-0 text-muted-foreground">{{ fact.label }}</dt>
-            <dd class="whitespace-nowrap">
-              {{ fact.value }}
-              <span
-                v-if="fact.note"
-                class="hidden text-2xs text-subtle-foreground @[22rem]:inline"
-                >{{ fact.note }}</span
-              >
-            </dd>
-          </div>
+          <Tooltip v-for="fact in facts" :key="fact.label" :text="fact.hint">
+            <div class="flex justify-between gap-2">
+              <dt class="shrink-0 text-muted-foreground">{{ fact.label }}</dt>
+              <dd class="whitespace-nowrap">
+                {{ fact.value }}
+                <span
+                  v-if="fact.note"
+                  class="hidden text-2xs text-subtle-foreground @[22rem]:inline"
+                  >{{ fact.note }}</span
+                >
+              </dd>
+            </div>
+          </Tooltip>
         </dl>
       </div>
       <ChipsState
@@ -144,8 +140,12 @@ const NAV_HINT = '淨值的報酬。和市價報酬的差距來自折溢價的�
       <PostCloseHeading id="fund-etf-returns" title="報酬" :note="returnsAsOf" />
       <div :class="[CHIPS_GRID, 'h-6 text-2xs text-subtle-foreground']" role="presentation">
         <span class="col-span-3">期間</span>
-        <span class="text-right" :title="PRICE_HINT">市價</span>
-        <span class="text-right" :title="NAV_HINT">淨值</span>
+        <Tooltip :text="PRICE_HINT">
+          <span class="text-right">市價</span>
+        </Tooltip>
+        <Tooltip :text="NAV_HINT">
+          <span class="text-right">淨值</span>
+        </Tooltip>
       </div>
       <ul class="text-xs">
         <li v-for="row in returns" :key="row.key" :class="[CHIPS_GRID, 'h-6']">

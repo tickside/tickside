@@ -9,6 +9,7 @@ import { useTaiwanDirectory, useUsTickers } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { addItems } from './batch-actions'
 import { exactUsMatch, importPreview, itemLabel, usCandidates, type UsLookup } from './group-items'
@@ -141,24 +142,27 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
           </span>
         </h2>
         <ul class="border-t">
-          <li
+          <Tooltip
             v-for="{ entry, present: there } in preview.rows"
             :key="entry.id"
-            class="flex h-7 items-center gap-2 border-b px-3"
-            :class="there && 'text-muted-foreground'"
-            :title="`${entry.name} ${entry.code} · ${itemLabel(entry.id, entry.name).market}`"
+            :text="`${entry.name} ${entry.code} · ${itemLabel(entry.id, entry.name).market}`"
           >
-            <span class="w-16 shrink-0 truncate text-sm font-medium">
-              {{ itemLabel(entry.id, entry.name).code }}
-            </span>
-            <span class="min-w-0 flex-1 truncate text-sm">
-              {{ itemLabel(entry.id, entry.name).name }}
-            </span>
-            <span v-if="there" class="shrink-0 text-2xs text-subtle-foreground">已在群組</span>
-            <span class="shrink-0 text-2xs text-subtle-foreground">
-              {{ itemLabel(entry.id, entry.name).market }}
-            </span>
-          </li>
+            <li
+              class="flex h-7 items-center gap-2 border-b px-3"
+              :class="there && 'text-muted-foreground'"
+            >
+              <span class="w-16 shrink-0 truncate text-sm font-medium">
+                {{ itemLabel(entry.id, entry.name).code }}
+              </span>
+              <span class="min-w-0 flex-1 truncate text-sm">
+                {{ itemLabel(entry.id, entry.name).name }}
+              </span>
+              <span v-if="there" class="shrink-0 text-2xs text-subtle-foreground">已在群組</span>
+              <span class="shrink-0 text-2xs text-subtle-foreground">
+                {{ itemLabel(entry.id, entry.name).market }}
+              </span>
+            </li>
+          </Tooltip>
         </ul>
       </section>
 
@@ -216,14 +220,15 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
           >
             取消
           </button>
-          <button
-            type="submit"
-            :disabled="!canAdd"
-            title="加入（Ctrl+Enter）"
-            class="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-          >
-            {{ preview.fresh.length > 0 ? `加入 ${preview.fresh.length} 檔` : '加入' }}
-          </button>
+          <Tooltip text="加入（Ctrl+Enter）">
+            <button
+              type="submit"
+              :disabled="!canAdd"
+              class="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {{ preview.fresh.length > 0 ? `加入 ${preview.fresh.length} 檔` : '加入' }}
+            </button>
+          </Tooltip>
         </div>
       </div>
     </form>

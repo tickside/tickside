@@ -11,6 +11,7 @@ import { useMarketPhases } from '@/queries/market-phase'
 import { formatChangeOf, formatSigned } from '@/ui/format'
 import HelpTip from '@/ui/help/HelpTip.vue'
 import Spinner from '@/ui/loading/Spinner.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { BASIS_HELP } from './chart-help'
 
@@ -118,22 +119,21 @@ const spotClosed = computed(() => {
     </p>
     <div v-else class="@container px-3 pb-3">
       <dl class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4">
-        <div
-          v-for="row in rows"
-          :key="row.label"
-          class="flex justify-between gap-2"
-          :title="row.hint"
-        >
-          <dt class="shrink-0 text-muted-foreground">{{ row.label }}</dt>
-          <dd class="whitespace-nowrap">
-            {{ row.value }}
-            <!-- The figure's name never truncates; the word after it waits for room (and the
+        <Tooltip v-for="row in rows" :key="row.label" :text="row.hint">
+          <div class="flex justify-between gap-2">
+            <dt class="shrink-0 text-muted-foreground">{{ row.label }}</dt>
+            <dd class="whitespace-nowrap">
+              {{ row.value }}
+              <!-- The figure's name never truncates; the word after it waits for room (and the
                  title says it). -->
-            <span v-if="row.note" class="hidden text-2xs text-subtle-foreground @[22rem]:inline">{{
-              row.note
-            }}</span>
-          </dd>
-        </div>
+              <span
+                v-if="row.note"
+                class="hidden text-2xs text-subtle-foreground @[22rem]:inline"
+                >{{ row.note }}</span
+              >
+            </dd>
+          </div>
+        </Tooltip>
       </dl>
       <p v-if="spotClosed" class="mt-2 text-2xs text-subtle-foreground">{{ spotClosed }}</p>
     </div>

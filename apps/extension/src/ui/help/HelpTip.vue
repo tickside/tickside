@@ -2,6 +2,8 @@
 import { CircleQuestionMark } from '@lucide/vue'
 import { PopoverClose, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
 
+import Tooltip from '../tooltip/Tooltip'
+
 import type { Help } from './types'
 
 /**
@@ -15,13 +17,14 @@ defineProps<{ help: Help }>()
 
 <template>
   <PopoverRoot>
-    <PopoverTrigger
-      class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
-      :aria-label="`${help.title}怎麼看`"
-      :title="`${help.title}怎麼看`"
-    >
-      <CircleQuestionMark class="size-3.5" aria-hidden="true" />
-    </PopoverTrigger>
+    <Tooltip :text="`${help.title}怎麼看`">
+      <PopoverTrigger
+        class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+        :aria-label="`${help.title}怎麼看`"
+      >
+        <CircleQuestionMark class="size-3.5" aria-hidden="true" />
+      </PopoverTrigger>
+    </Tooltip>
     <PopoverPortal>
       <PopoverContent
         align="start"

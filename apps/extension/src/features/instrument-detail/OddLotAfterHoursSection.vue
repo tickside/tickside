@@ -7,6 +7,7 @@ import { useOddLotAfterHours } from '@/queries/odd-lot'
 import { formatCompact, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { auctionMove } from './odd-lot-move'
 import { auctionNote } from './stamps'
@@ -68,27 +69,26 @@ const emptyText = computed(() =>
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
       盤後零股
-      <span v-if="auction" class="truncate font-normal text-subtle-foreground" :title="noteHint">{{
-        note.pending ? `${note.label} · ${note.pending}` : note.label
-      }}</span>
+      <Tooltip v-if="auction" :text="noteHint">
+        <span class="truncate font-normal text-subtle-foreground">{{
+          note.pending ? `${note.label} · ${note.pending}` : note.label
+        }}</span>
+      </Tooltip>
     </h2>
     <div class="@container px-3 pb-3">
       <dl
         v-if="auction"
         class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
       >
-        <div
-          v-for="stat in stats"
-          :key="stat.label"
-          class="flex justify-between gap-2"
-          :title="stat.hint"
-        >
-          <dt class="text-muted-foreground">{{ stat.label }}</dt>
-          <dd class="whitespace-nowrap" :class="stat.tone">
-            {{ stat.value }}
-            <span v-if="stat.change" class="text-2xs">{{ stat.change }}</span>
-          </dd>
-        </div>
+        <Tooltip v-for="stat in stats" :key="stat.label" :text="stat.hint">
+          <div class="flex justify-between gap-2">
+            <dt class="text-muted-foreground">{{ stat.label }}</dt>
+            <dd class="whitespace-nowrap" :class="stat.tone">
+              {{ stat.value }}
+              <span v-if="stat.change" class="text-2xs">{{ stat.change }}</span>
+            </dd>
+          </div>
+        </Tooltip>
       </dl>
       <ErrorState
         v-else-if="query.isError.value"

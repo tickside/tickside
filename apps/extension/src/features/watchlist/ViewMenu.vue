@@ -17,6 +17,7 @@ import {
 import { computed } from 'vue'
 
 import { useSettings } from '@/stores/settings'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { COLUMNS, resolveColumns, resolveView, VIEWS } from './columns'
 import { TERMINAL_COLUMNS } from './terminal-text'
@@ -47,32 +48,29 @@ const content =
 
 <template>
   <DropdownMenuRoot>
-    <DropdownMenuTrigger
-      aria-label="檢視模式"
-      :title="working ? `檢視：${view.label}` : undefined"
-      class="flex h-6 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
-    >
-      {{ working ? `view:${view.terminal}` : view.label }}
-      <ChevronDown class="size-3.5" />
-    </DropdownMenuTrigger>
+    <Tooltip :text="working ? `檢視：${view.label}` : undefined">
+      <DropdownMenuTrigger
+        aria-label="檢視模式"
+        class="flex h-6 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+      >
+        {{ working ? `view:${view.terminal}` : view.label }}
+        <ChevronDown class="size-3.5" />
+      </DropdownMenuTrigger>
+    </Tooltip>
     <DropdownMenuPortal>
       <DropdownMenuContent align="end" :side-offset="4" :collision-padding="8" :class="content">
         <DropdownMenuRadioGroup
           :model-value="view.id"
           @update:model-value="settings.set('watchlistView', String($event))"
         >
-          <DropdownMenuRadioItem
-            v-for="v in VIEWS"
-            :key="v.id"
-            :value="v.id"
-            :class="item"
-            :title="working ? v.label : undefined"
-          >
-            <DropdownMenuItemIndicator class="absolute left-2">
-              <Check class="size-3.5" />
-            </DropdownMenuItemIndicator>
-            {{ working ? v.terminal : v.label }}
-          </DropdownMenuRadioItem>
+          <Tooltip v-for="v in VIEWS" :key="v.id" :text="working ? v.label : undefined">
+            <DropdownMenuRadioItem :value="v.id" :class="item">
+              <DropdownMenuItemIndicator class="absolute left-2">
+                <Check class="size-3.5" />
+              </DropdownMenuItemIndicator>
+              {{ working ? v.terminal : v.label }}
+            </DropdownMenuRadioItem>
+          </Tooltip>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator class="my-1 h-px bg-border" />
         <DropdownMenuSub>
@@ -86,20 +84,23 @@ const content =
               :collision-padding="8"
               :class="[content, 'scroll-y max-h-(--reka-dropdown-menu-content-available-height)']"
             >
-              <DropdownMenuCheckboxItem
+              <Tooltip
                 v-for="column in COLUMNS"
                 :key="column.id"
-                :model-value="custom.has(column.id)"
-                :class="item"
-                :title="working ? column.label : undefined"
-                @select.prevent
-                @update:model-value="toggle(column.id, $event)"
+                :text="working ? column.label : undefined"
               >
-                <DropdownMenuItemIndicator class="absolute left-2">
-                  <Check class="size-3.5" />
-                </DropdownMenuItemIndicator>
-                {{ columnLabel(column) }}
-              </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  :model-value="custom.has(column.id)"
+                  :class="item"
+                  @select.prevent
+                  @update:model-value="toggle(column.id, $event)"
+                >
+                  <DropdownMenuItemIndicator class="absolute left-2">
+                    <Check class="size-3.5" />
+                  </DropdownMenuItemIndicator>
+                  {{ columnLabel(column) }}
+                </DropdownMenuCheckboxItem>
+              </Tooltip>
             </DropdownMenuSubContent>
           </DropdownMenuPortal>
         </DropdownMenuSub>

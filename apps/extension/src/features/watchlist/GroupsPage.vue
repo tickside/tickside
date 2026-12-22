@@ -7,6 +7,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
 import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { attempt, useGroupDeletion } from './actions'
 
@@ -152,7 +153,9 @@ function edgeOf(index: number) {
               @blur="commitRename"
             />
             <template v-else>
-              <div class="truncate text-sm font-medium" :title="group.name">{{ group.name }}</div>
+              <Tooltip :text="group.name">
+                <div class="truncate text-sm font-medium">{{ group.name }}</div>
+              </Tooltip>
               <div class="text-2xs text-subtle-foreground">
                 {{ group.items.length }} 檔<template v-if="group.id === activeId">
                   · 目前群組</template
@@ -160,27 +163,29 @@ function edgeOf(index: number) {
               </div>
             </template>
           </div>
-          <button
-            type="button"
-            tabindex="-1"
-            :aria-label="`重新命名「${group.name}」`"
-            title="重新命名"
-            class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-background hover:text-foreground"
-            @click.stop="startRename(group)"
-          >
-            <Pencil class="size-3.5" />
-          </button>
-          <button
-            type="button"
-            tabindex="-1"
-            :disabled="!canDelete"
-            :aria-label="`刪除「${group.name}」`"
-            :title="canDelete ? '刪除' : '至少要保留一個群組'"
-            class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle-foreground"
-            @click.stop="deletion.request(group.id)"
-          >
-            <Trash2 class="size-3.5" />
-          </button>
+          <Tooltip text="重新命名">
+            <button
+              type="button"
+              tabindex="-1"
+              :aria-label="`重新命名「${group.name}」`"
+              class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-background hover:text-foreground"
+              @click.stop="startRename(group)"
+            >
+              <Pencil class="size-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip :text="canDelete ? '刪除' : '至少要保留一個群組'">
+            <button
+              type="button"
+              tabindex="-1"
+              :disabled="!canDelete"
+              :aria-label="`刪除「${group.name}」`"
+              class="grid size-7 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-danger-soft hover:text-danger disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle-foreground"
+              @click.stop="deletion.request(group.id)"
+            >
+              <Trash2 class="size-3.5" />
+            </button>
+          </Tooltip>
           <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
         </li>
       </template>

@@ -7,6 +7,7 @@ import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { useMarketPhases } from '@/queries/market-phase'
 import { useConceptsOf } from '@/queries/sectors'
 import { formatPercent, trendClass } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import ChipsState from '../chips/ChipsState.vue'
 
@@ -57,12 +58,9 @@ const MONTH_HINT = '近20日：成分股收盤對 20 個交易日前收盤漲跌
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
       <span class="shrink-0">所屬概念</span>
-      <span
-        v-if="note"
-        class="min-w-0 truncate font-normal text-subtle-foreground"
-        :title="complete ? undefined : SCOPE_HINT"
-        >{{ note }}</span
-      >
+      <Tooltip v-if="note" :text="complete ? undefined : SCOPE_HINT">
+        <span class="min-w-0 truncate font-normal text-subtle-foreground">{{ note }}</span>
+      </Tooltip>
     </h2>
     <template v-if="concepts.length > 0">
       <div
@@ -70,31 +68,37 @@ const MONTH_HINT = '近20日：成分股收盤對 20 個交易日前收盤漲跌
         aria-hidden="true"
       >
         <span class="min-w-0 flex-1">概念</span>
-        <span class="w-14 shrink-0 text-right" :title="DAY_HINT">今日</span>
-        <span class="w-14 shrink-0 text-right" :title="MONTH_HINT">近20日</span>
+        <Tooltip :text="DAY_HINT">
+          <span class="w-14 shrink-0 text-right">今日</span>
+        </Tooltip>
+        <Tooltip :text="MONTH_HINT">
+          <span class="w-14 shrink-0 text-right">近20日</span>
+        </Tooltip>
         <span class="w-3.5 shrink-0" />
       </div>
       <ul class="divide-y border-y">
         <li v-for="entry in concepts" :key="entry.group.name">
-          <button
-            type="button"
-            class="flex h-8 w-full items-center gap-2 px-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
-            :title="`打開概念「${entry.group.name}」的成分股`"
-            @click="emit('select', entry.group)"
-          >
-            <span class="min-w-0 flex-1 truncate text-sm">{{ entry.group.name }}</span>
-            <span
-              class="w-14 shrink-0 text-right text-xs font-medium"
-              :class="trendClass(entry.changeRatio)"
-              ><span class="sr-only">今日</span>{{ formatPercent(entry.changeRatio) }}</span
+          <Tooltip :text="`打開概念「${entry.group.name}」的成分股`">
+            <button
+              type="button"
+              class="flex h-8 w-full items-center gap-2 px-3 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
+              @click="emit('select', entry.group)"
             >
-            <span
-              class="w-14 shrink-0 text-right text-xs"
-              :class="trendClass(entry.monthChangeRatio)"
-              ><span class="sr-only">近20日</span>{{ formatPercent(entry.monthChangeRatio) }}</span
-            >
-            <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
-          </button>
+              <span class="min-w-0 flex-1 truncate text-sm">{{ entry.group.name }}</span>
+              <span
+                class="w-14 shrink-0 text-right text-xs font-medium"
+                :class="trendClass(entry.changeRatio)"
+                ><span class="sr-only">今日</span>{{ formatPercent(entry.changeRatio) }}</span
+              >
+              <span
+                class="w-14 shrink-0 text-right text-xs"
+                :class="trendClass(entry.monthChangeRatio)"
+                ><span class="sr-only">近20日</span
+                >{{ formatPercent(entry.monthChangeRatio) }}</span
+              >
+              <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
+            </button>
+          </Tooltip>
         </li>
       </ul>
       <p class="px-3 pt-2 pb-3 text-2xs text-subtle-foreground">

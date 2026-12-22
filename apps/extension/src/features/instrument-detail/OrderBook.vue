@@ -5,6 +5,7 @@ import type { PriceLevel, Quote } from '@tickside/core/domain/quote'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { cn } from '@/ui/cn'
 import { formatCompact, formatPriceOf, trendClass } from '@/ui/format'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { formatCount, inWan } from './chips/chips-format'
 import { levelLimit } from './order-book'
@@ -78,15 +79,15 @@ const totals = computed(() => ({
       <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 right-0 bg-up-soft" :style="{ width: row.bidWidth }" />
         <span class="relative text-muted-foreground">{{ row.bidSize }}</span>
-        <span class="relative" :class="row.bidTone" :title="row.bidHint">{{
-          row.bid ? priceText(row.bid) : ''
-        }}</span>
+        <Tooltip :text="row.bidHint">
+          <span class="relative" :class="row.bidTone">{{ row.bid ? priceText(row.bid) : '' }}</span>
+        </Tooltip>
       </div>
       <div class="relative flex h-6 items-center justify-between px-1.5">
         <div class="absolute inset-y-0 left-0 bg-down-soft" :style="{ width: row.askWidth }" />
-        <span class="relative" :class="row.askTone" :title="row.askHint">{{
-          row.ask ? priceText(row.ask) : ''
-        }}</span>
+        <Tooltip :text="row.askHint">
+          <span class="relative" :class="row.askTone">{{ row.ask ? priceText(row.ask) : '' }}</span>
+        </Tooltip>
         <span class="relative text-muted-foreground">{{ row.askSize }}</span>
       </div>
     </div>

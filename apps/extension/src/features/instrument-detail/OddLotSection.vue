@@ -8,6 +8,7 @@ import { useOddLotIntraday } from '@/queries/odd-lot'
 import { formatCompact, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import OrderBook from './OrderBook.vue'
 import { fullStamp, stampLabel } from './stamps'
@@ -68,24 +69,21 @@ const hasDepth = computed(() => (book.value?.bids.length ?? 0) + (book.value?.as
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
       盤中零股
-      <span v-if="stamp" class="truncate font-normal text-subtle-foreground" :title="stamp.hint">{{
-        stamp.label
-      }}</span>
+      <Tooltip v-if="stamp" :text="stamp.hint">
+        <span class="truncate font-normal text-subtle-foreground">{{ stamp.label }}</span>
+      </Tooltip>
     </h2>
     <div class="@container px-3 pb-3">
       <template v-if="book">
         <dl
           class="grid grid-cols-2 gap-x-6 gap-y-1.5 text-xs @[30rem]:grid-cols-4 @[30rem]:gap-x-4"
         >
-          <div
-            v-for="stat in stats"
-            :key="stat.label"
-            class="flex justify-between gap-2"
-            :title="stat.hint"
-          >
-            <dt class="text-muted-foreground">{{ stat.label }}</dt>
-            <dd :class="stat.tone">{{ stat.value }}</dd>
-          </div>
+          <Tooltip v-for="stat in stats" :key="stat.label" :text="stat.hint">
+            <div class="flex justify-between gap-2">
+              <dt class="text-muted-foreground">{{ stat.label }}</dt>
+              <dd :class="stat.tone">{{ stat.value }}</dd>
+            </div>
+          </Tooltip>
         </dl>
         <OrderBook
           v-if="hasDepth"

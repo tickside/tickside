@@ -3,6 +3,8 @@ import { computed } from 'vue'
 
 import type { MarketBreadth } from '@tickside/core/domain/fundamentals'
 
+import Tooltip from '@/ui/tooltip/Tooltip'
+
 /** 漲跌家數 of a headline index, with one bar split into up / unchanged / down. */
 const props = defineProps<{ breadth: MarketBreadth }>()
 
@@ -50,13 +52,15 @@ const LOCKED_HINT =
         <span>未成交 {{ count.format(breadth.noTrade) }} 家</span>
         <!-- Not a part of 漲停／跌停 (TPEx once had 6 locked down beside 4 limit-down), so it sits
              apart from those counts. -->
-        <span
+        <Tooltip
           v-if="breadth.lockedLimitUp !== null || breadth.lockedLimitDown !== null"
-          :title="LOCKED_HINT"
+          :text="LOCKED_HINT"
         >
-          鎖漲停 <span class="text-up">{{ locked(breadth.lockedLimitUp) }}</span> · 鎖跌停
-          <span class="text-down">{{ locked(breadth.lockedLimitDown) }}</span>
-        </span>
+          <span>
+            鎖漲停 <span class="text-up">{{ locked(breadth.lockedLimitUp) }}</span> · 鎖跌停
+            <span class="text-down">{{ locked(breadth.lockedLimitDown) }}</span>
+          </span>
+        </Tooltip>
       </div>
     </div>
   </section>

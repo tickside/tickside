@@ -4,6 +4,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 
 import type { StockGroup, StockGroupKind } from '@tickside/core/domain/stock-groups'
 import { useUi } from '@/stores/ui'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { GROUP_NOUN } from './group-summary'
 import ConceptRanking from './ConceptRanking.vue'
@@ -69,16 +70,16 @@ const nameCell =
           class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground"
           @keydown="onFilterKey"
         />
-        <button
-          v-if="filter"
-          type="button"
-          aria-label="清除篩選"
-          title="清除篩選（Esc）"
-          class="text-muted-foreground hover:text-foreground"
-          @click="filter = ''"
-        >
-          <X class="size-3.5" />
-        </button>
+        <Tooltip v-if="filter" text="清除篩選（Esc）">
+          <button
+            type="button"
+            aria-label="清除篩選"
+            class="text-muted-foreground hover:text-foreground"
+            @click="filter = ''"
+          >
+            <X class="size-3.5" />
+          </button>
+        </Tooltip>
       </label>
     </div>
 
@@ -87,15 +88,12 @@ const nameCell =
         <h2 id="groups-recent" :class="subheading">最近看過</h2>
         <ul class="grid grid-cols-2 border-t @[32rem]:grid-cols-3">
           <li v-for="group in recent" :key="group.name" class="min-w-0">
-            <button
-              type="button"
-              :class="nameCell"
-              :title="group.name"
-              @click="emit('select', group)"
-            >
-              <span class="truncate">{{ group.name }}</span>
-              <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
-            </button>
+            <Tooltip :text="group.name">
+              <button type="button" :class="nameCell" @click="emit('select', group)">
+                <span class="truncate">{{ group.name }}</span>
+                <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
+              </button>
+            </Tooltip>
           </li>
           <li
             v-for="(filler, i) in gridFillers(recent.length)"

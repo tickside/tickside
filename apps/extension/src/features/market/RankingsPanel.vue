@@ -17,6 +17,7 @@ import ErrorState from '@/ui/loading/ErrorState.vue'
 
 import HistoryFooter from '@/features/instrument-detail/chips/HistoryFooter.vue'
 import { CHIPS_MORE } from '@/features/instrument-detail/chips/grid'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 import { RANKING_STEP, rankingFooter } from './ranking-pages'
@@ -191,17 +192,16 @@ const tab = (active: boolean) =>
 <template>
   <section aria-label="排行" class="@container">
     <div class="flex h-10 items-center gap-1 px-3">
-      <button
-        v-for="m in MARKETS"
-        :key="m.id"
-        type="button"
-        :aria-pressed="m.id === market"
-        :class="tab(m.id === market)"
-        :title="m.hint"
-        @click="ui.set('twMarket', m.id)"
-      >
-        {{ m.label }}
-      </button>
+      <Tooltip v-for="m in MARKETS" :key="m.id" :text="m.hint">
+        <button
+          type="button"
+          :aria-pressed="m.id === market"
+          :class="tab(m.id === market)"
+          @click="ui.set('twMarket', m.id)"
+        >
+          {{ m.label }}
+        </button>
+      </Tooltip>
       <span class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
       <button
         v-for="f in FAMILIES"
@@ -231,12 +231,12 @@ const tab = (active: boolean) =>
         </button>
       </nav>
       <span class="flex-1" />
-      <span
-        v-if="asOf"
-        class="flex h-6 shrink-0 items-center text-2xs whitespace-nowrap text-subtle-foreground"
-        :title="asOf.hint"
-        >{{ asOf.time }}<span class="ml-1 hidden @[21rem]:inline">{{ asOf.suffix }}</span></span
-      >
+      <Tooltip v-if="asOf" :text="asOf.hint">
+        <span
+          class="flex h-6 shrink-0 items-center text-2xs whitespace-nowrap text-subtle-foreground"
+          >{{ asOf.time }}<span class="ml-1 hidden @[21rem]:inline">{{ asOf.suffix }}</span></span
+        >
+      </Tooltip>
     </div>
     <template v-if="rows.length > 0">
       <QuoteRows :rows="rows" :extra-label="kind.extra" numbered @open="emit('open', $event)" />

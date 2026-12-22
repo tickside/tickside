@@ -38,6 +38,7 @@ import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/f
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { detailKeyAction, type DetailKeyState } from './keys'
 import {
@@ -283,63 +284,60 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
     <div v-show="!fullscreen" ref="head" class="@container/header shrink-0 bg-background pt-2">
       <PageHeader :title="label.name" @back="emit('back')">
         <template #marks>
-          <button
-            v-if="flags"
-            type="button"
-            class="relative -mx-1 flex shrink-0 items-center gap-1 rounded-sm px-1 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-accent"
-            :class="flagsOpen && 'bg-accent'"
-            :aria-expanded="flagsOpen"
-            aria-controls="trading-flags"
-            :title="`${flags.hint}\n${flagsOpen ? '點一下收起' : '點一下展開'}`"
-            @click="flagsOpen = !flagsOpen"
-          >
-            <!-- A narrow header shows the first tag only (a disposition outranks attention) and
+          <Tooltip v-if="flags" :text="`${flags.hint}\n${flagsOpen ? '點一下收起' : '點一下展開'}`">
+            <button
+              type="button"
+              class="relative -mx-1 flex shrink-0 items-center gap-1 rounded-sm px-1 before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] hover:bg-accent"
+              :class="flagsOpen && 'bg-accent'"
+              :aria-expanded="flagsOpen"
+              aria-controls="trading-flags"
+              @click="flagsOpen = !flagsOpen"
+            >
+              <!-- A narrow header shows the first tag only (a disposition outranks attention) and
                  a count of the rest; screen readers, the hover and the details have them all.
                  The ::before stretches the hit area to 24 px without making the row taller. -->
-            <span
-              v-for="(tag, index) in flags.tags"
-              :key="tag.kind"
-              :class="
-                index > 0 ? 'sr-only @[22rem]/header:not-sr-only @[22rem]/header:flex' : 'flex'
-              "
-            >
-              <FlagTag :tag="tag" />
-            </span>
-            <span
-              v-if="flags.tags.length > 1"
-              class="text-2xs text-subtle-foreground @[22rem]/header:hidden"
-              aria-hidden="true"
-              >+{{ flags.tags.length - 1 }}</span
-            >
-          </button>
+              <span
+                v-for="(tag, index) in flags.tags"
+                :key="tag.kind"
+                :class="
+                  index > 0 ? 'sr-only @[22rem]/header:not-sr-only @[22rem]/header:flex' : 'flex'
+                "
+              >
+                <FlagTag :tag="tag" />
+              </span>
+              <span
+                v-if="flags.tags.length > 1"
+                class="text-2xs text-subtle-foreground @[22rem]/header:hidden"
+                aria-hidden="true"
+                >+{{ flags.tags.length - 1 }}</span
+              >
+            </button>
+          </Tooltip>
           <!-- Beside the tags too: a 注意累計 list can fail while the market's other lists
                arrived. -->
-          <span
-            v-if="flagsUnknown"
-            class="flex shrink-0 items-center"
-            role="img"
-            :aria-label="flagsUnknown"
-            :title="flagsUnknown"
-          >
-            <TriangleAlert class="size-3 text-warning" aria-hidden="true" />
-          </span>
+          <Tooltip v-if="flagsUnknown" :text="flagsUnknown">
+            <span class="flex shrink-0 items-center" role="img" :aria-label="flagsUnknown">
+              <TriangleAlert class="size-3 text-warning" aria-hidden="true" />
+            </span>
+          </Tooltip>
         </template>
         <template #subtitle>
           <!-- Beside a wide price (a limit move, an extended-hours line) the status gives way
                first, truncated with its hover; the code and the market keep their width. -->
           <span class="shrink-0">{{ label.code }}</span>
-          <span class="shrink-0" :title="extras.data.value?.sector ?? undefined">{{
-            market.label
-          }}</span>
+          <Tooltip :text="extras.data.value?.sector ?? undefined">
+            <span class="shrink-0">{{ market.label }}</span>
+          </Tooltip>
           <!-- The sector gives way in a narrow header (the market's hover keeps it) and
                truncates where it shows. -->
-          <span
-            v-if="extras.data.value?.sector"
-            class="hidden min-w-0 truncate @[22rem]/header:block"
-            :title="extras.data.value.sector"
-            >{{ extras.data.value.sector }}</span
-          >
-          <span class="min-w-0 truncate" :title="phase.label">{{ phase.label }}</span>
+          <Tooltip v-if="extras.data.value?.sector" :text="extras.data.value.sector">
+            <span class="hidden min-w-0 truncate @[22rem]/header:block">{{
+              extras.data.value.sector
+            }}</span>
+          </Tooltip>
+          <Tooltip :text="phase.label">
+            <span class="min-w-0 truncate">{{ phase.label }}</span>
+          </Tooltip>
         </template>
         <div v-if="quote" class="shrink-0 text-right" :class="trendClass(change(quote))">
           <div class="text-xl font-semibold">{{ formatPriceOf(instrumentId, quote.price) }}</div>
@@ -349,16 +347,14 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           </div>
           <!-- Extended hours: 11 px and 400 against the regular 20 px and 12 px 500; only the move
                keeps a trend colour. The trade time shows only where the name is not squeezed (the hover has it). -->
-          <div
-            v-if="extended"
-            class="flex justify-end gap-1 text-2xs whitespace-nowrap text-subtle-foreground"
-            :title="extended.hint"
-          >
-            <span>{{ extended.session }}</span>
-            <span class="hidden @[30rem]/header:inline">{{ extended.stamp }}</span>
-            <span class="text-muted-foreground">{{ extended.price }}</span>
-            <span :class="extended.tone">{{ extended.percent }}</span>
-          </div>
+          <Tooltip v-if="extended" :text="extended.hint">
+            <div class="flex justify-end gap-1 text-2xs whitespace-nowrap text-subtle-foreground">
+              <span>{{ extended.session }}</span>
+              <span class="hidden @[30rem]/header:inline">{{ extended.stamp }}</span>
+              <span class="text-muted-foreground">{{ extended.price }}</span>
+              <span :class="extended.tone">{{ extended.percent }}</span>
+            </div>
+          </Tooltip>
         </div>
         <div v-else-if="!quotes.errors.value.tw && !quotes.errors.value.other" class="space-y-1.5">
           <Skeleton class="ml-auto h-5 w-20" />

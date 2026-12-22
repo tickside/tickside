@@ -16,6 +16,7 @@ import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
 import PageHeader from '@/ui/page/PageHeader.vue'
 
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import CmoneyAccessGate from './CmoneyAccessGate.vue'
 import GroupBreadthStrip from './GroupBreadthStrip.vue'
@@ -100,38 +101,40 @@ const unknownNote = computed(() => {
       <template #subtitle>
         CMoney {{ kindLabel }}{{ group ? ` · ${group.codes.length} 檔` : '' }}
       </template>
-      <div v-if="breadth" class="shrink-0 text-right" :title="MEAN_HINT">
-        <div class="text-xl font-semibold" :class="trendClass(breadth.meanChange)">
-          {{ formatPercent(breadth.meanChange) }}
+      <Tooltip v-if="breadth" :text="MEAN_HINT">
+        <div class="shrink-0 text-right">
+          <div class="text-xl font-semibold" :class="trendClass(breadth.meanChange)">
+            {{ formatPercent(breadth.meanChange) }}
+          </div>
+          <div class="text-2xs text-subtle-foreground">簡單平均 · 非指數</div>
         </div>
-        <div class="text-2xs text-subtle-foreground">簡單平均 · 非指數</div>
-      </div>
+      </Tooltip>
     </PageHeader>
 
     <CmoneyAccessGate v-if="needsAccess" />
     <template v-else-if="group">
-      <section
-        v-if="indexFigures.length"
-        aria-label="CMoney 族群指數"
-        class="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t px-3 py-1 text-2xs"
-        :title="INDEX_HINT"
-      >
-        <span class="text-subtle-foreground">
-          <span class="font-medium text-muted-foreground">族群指數</span> ·
-          <span :class="dated?.behind ? 'text-foreground' : undefined">{{ dated?.text }}</span>
-          <template v-if="dated?.behind"> · {{ dated.behind }}</template>
-        </span>
-        <span class="flex items-baseline gap-2.5">
-          <span v-for="figure in indexFigures" :key="figure.label">
-            <span class="text-subtle-foreground">{{ figure.label }}</span>
-            <span
-              class="ml-1 text-xs"
-              :class="figure.value === null ? 'text-subtle-foreground' : trendClass(figure.value)"
-              >{{ formatPercent(figure.value) }}</span
-            >
+      <Tooltip v-if="indexFigures.length" :text="INDEX_HINT">
+        <section
+          aria-label="CMoney 族群指數"
+          class="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 border-t px-3 py-1 text-2xs"
+        >
+          <span class="text-subtle-foreground">
+            <span class="font-medium text-muted-foreground">族群指數</span> ·
+            <span :class="dated?.behind ? 'text-foreground' : undefined">{{ dated?.text }}</span>
+            <template v-if="dated?.behind"> · {{ dated.behind }}</template>
           </span>
-        </span>
-      </section>
+          <span class="flex items-baseline gap-2.5">
+            <span v-for="figure in indexFigures" :key="figure.label">
+              <span class="text-subtle-foreground">{{ figure.label }}</span>
+              <span
+                class="ml-1 text-xs"
+                :class="figure.value === null ? 'text-subtle-foreground' : trendClass(figure.value)"
+                >{{ formatPercent(figure.value) }}</span
+              >
+            </span>
+          </span>
+        </section>
+      </Tooltip>
       <GroupBreadthStrip
         v-if="breadth"
         :class="indexFigures.length ? undefined : 'border-t'"

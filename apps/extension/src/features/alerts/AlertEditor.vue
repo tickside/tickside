@@ -48,6 +48,7 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
 import { toast } from '@/ui/toast/toast'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import TargetPicker from './TargetPicker.vue'
 import {
@@ -716,16 +717,16 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
                 <p v-else class="flex h-8 min-w-0 flex-1 items-center truncate text-sm">
                   {{ describeConditions([conditionOf(view.row)]) }}
                 </p>
-                <button
-                  v-if="rows.length > 1"
-                  type="button"
-                  :aria-label="`移除第 ${index + 1} 個條件`"
-                  :title="`移除第 ${index + 1} 個條件`"
-                  class="grid size-8 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
-                  @click="removeCondition(index)"
-                >
-                  <X class="size-3.5" />
-                </button>
+                <Tooltip v-if="rows.length > 1" :text="`移除第 ${index + 1} 個條件`">
+                  <button
+                    type="button"
+                    :aria-label="`移除第 ${index + 1} 個條件`"
+                    class="grid size-8 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+                    @click="removeCondition(index)"
+                  >
+                    <X class="size-3.5" />
+                  </button>
+                </Tooltip>
               </div>
               <p :class="hint">
                 {{
@@ -743,11 +744,11 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('actionBar'))
               >
                 <!-- The value keeps its one line; the name gives way, its hover whole. -->
                 <li v-for="target in evaluated" :key="target.id" class="flex items-center gap-2">
-                  <span
-                    class="min-w-0 flex-1 truncate text-muted-foreground"
-                    :title="target.name"
-                    >{{ target.name }}</span
-                  >
+                  <Tooltip :text="target.name">
+                    <span class="min-w-0 flex-1 truncate text-muted-foreground">{{
+                      target.name
+                    }}</span>
+                  </Tooltip>
                   <span
                     v-if="target.each[index]?.value != null"
                     :class="[

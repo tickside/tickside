@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import { useEtfHolders } from '@/queries/company-history'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import ChipsState from '../chips/ChipsState.vue'
 import { CHIPS_MORE } from '../chips/grid'
@@ -42,35 +43,40 @@ const row = 'grid grid-cols-[minmax(0,1fr)_3.5rem_4rem_0.875rem] items-center ga
     <template v-if="holders.length > 0">
       <div :class="[row, 'h-6 border-t text-2xs text-subtle-foreground']" aria-hidden="true">
         <span>ETF</span>
-        <span class="text-right" :title="WEIGHT_HINT">比重</span>
-        <span class="text-right" :title="SIZE_HINT">規模 億元</span>
+        <Tooltip :text="WEIGHT_HINT">
+          <span class="text-right">比重</span>
+        </Tooltip>
+        <Tooltip :text="SIZE_HINT">
+          <span class="text-right">規模 億元</span>
+        </Tooltip>
         <span />
       </div>
       <ul class="divide-y border-y text-xs">
         <li v-for="h in shown" :key="h.etf">
-          <button
-            type="button"
-            :class="[
-              row,
-              'h-7 w-full text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
-            ]"
-            :title="`打開 ${h.name}；${formatWeight(h.weight)} 是這檔在它裡面的比重`"
-            @click="emit('open', h.etf)"
-          >
-            <span class="flex min-w-0 items-baseline gap-1.5">
-              <span class="truncate">{{ h.name }}</span>
-              <span class="shrink-0 text-2xs text-subtle-foreground">{{
-                parseInstrumentId(h.etf).code
-              }}</span>
-            </span>
-            <span class="text-right"
-              ><span class="sr-only">比重</span>{{ formatWeight(h.weight) }}</span
+          <Tooltip :text="`打開 ${h.name}；${formatWeight(h.weight)} 是這檔在它裡面的比重`">
+            <button
+              type="button"
+              :class="[
+                row,
+                'h-7 w-full text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]',
+              ]"
+              @click="emit('open', h.etf)"
             >
-            <span class="text-right"
-              ><span class="sr-only">規模</span>{{ formatYiColumn(h.totalAssets) }}</span
-            >
-            <ChevronRight class="size-3.5 text-subtle-foreground" aria-hidden="true" />
-          </button>
+              <span class="flex min-w-0 items-baseline gap-1.5">
+                <span class="truncate">{{ h.name }}</span>
+                <span class="shrink-0 text-2xs text-subtle-foreground">{{
+                  parseInstrumentId(h.etf).code
+                }}</span>
+              </span>
+              <span class="text-right"
+                ><span class="sr-only">比重</span>{{ formatWeight(h.weight) }}</span
+              >
+              <span class="text-right"
+                ><span class="sr-only">規模</span>{{ formatYiColumn(h.totalAssets) }}</span
+              >
+              <ChevronRight class="size-3.5 text-subtle-foreground" aria-hidden="true" />
+            </button>
+          </Tooltip>
         </li>
       </ul>
       <button

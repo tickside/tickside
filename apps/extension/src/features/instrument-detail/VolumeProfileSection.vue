@@ -10,6 +10,7 @@ import { useVolumeProfile } from '@/queries/trade-detail'
 import { cn } from '@/ui/cn'
 import { formatPriceOf } from '@/ui/format'
 import HelpTip from '@/ui/help/HelpTip.vue'
+import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { VOLUME_PROFILE_HELP } from './chart-help'
 import ChipsState from './chips/ChipsState.vue'
@@ -203,79 +204,78 @@ const grid = computed(() =>
         </button>
         <HelpTip :help="VOLUME_PROFILE_HELP" />
       </div>
-      <span v-if="note" class="truncate text-2xs text-subtle-foreground" :title="note.hint">
-        {{ note.label }}
-      </span>
+      <Tooltip v-if="note" :text="note.hint">
+        <span class="truncate text-2xs text-subtle-foreground">
+          {{ note.label }}
+        </span>
+      </Tooltip>
     </div>
 
     <template v-if="profile && rows.length > 0">
       <ul ref="list" class="text-xs" :aria-label="note?.hint">
-        <li
-          v-for="line in beyond('above')"
-          :key="`beyond-${line.name}`"
-          :class="cn(grid, 'h-5')"
-          :title="line.hint"
-        >
-          <span class="text-right text-muted-foreground">{{ line.text }}</span>
-          <span class="relative self-stretch" aria-hidden="true">
-            <span
-              class="absolute inset-x-0 top-1/2 border-t border-dashed border-muted-foreground"
-            />
-          </span>
-          <span />
-          <span class="text-right text-2xs text-subtle-foreground">{{ line.name }}</span>
-        </li>
-        <li
+        <Tooltip v-for="line in beyond('above')" :key="`beyond-${line.name}`" :text="line.hint">
+          <li :class="cn(grid, 'h-5')">
+            <span class="text-right text-muted-foreground">{{ line.text }}</span>
+            <span class="relative self-stretch" aria-hidden="true">
+              <span
+                class="absolute inset-x-0 top-1/2 border-t border-dashed border-muted-foreground"
+              />
+            </span>
+            <span />
+            <span class="text-right text-2xs text-subtle-foreground">{{ line.name }}</span>
+          </li>
+        </Tooltip>
+        <Tooltip
           v-for="(row, index) in rows"
           :key="row.key"
-          :class="cn(grid, 'h-5', row.current && 'bg-accent')"
-          :data-current="row.current || undefined"
-          :title="[row.hint, ...linesAt(index).map((line) => line.hint)].join('\n')"
+          :text="[row.hint, ...linesAt(index).map((line) => line.hint)].join('\n')"
         >
-          <span class="text-right" :class="row.current && 'font-medium'">
-            <span
-              :class="
-                cn(
-                  row.tone,
-                  row.limit === 'up' &&
-                    '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
-                  row.limit === 'down' &&
-                    '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
-                )
-              "
-              >{{ row.label }}</span
-            >
-            <span v-if="row.current" class="sr-only">（現價）</span>
-          </span>
-          <span class="relative flex items-center self-stretch">
-            <span class="h-3 rounded-xs" :class="row.bar" :style="{ width: row.width }" />
-            <!-- Over the bar: the quarter's bars are border-strong, and the heaviest fills the row. -->
-            <span
-              v-for="line in linesAt(index)"
-              :key="line.label"
-              class="absolute inset-x-0 border-t border-dashed border-muted-foreground"
-              :class="LINE_AT[line.at]"
-              aria-hidden="true"
-            />
-          </span>
-          <span class="text-right">{{ row.volume }}</span>
-          <span class="text-right text-2xs text-subtle-foreground">{{ row.share }}</span>
-        </li>
-        <li
-          v-for="line in beyond('below')"
-          :key="`beyond-${line.name}`"
-          :class="cn(grid, 'h-5')"
-          :title="line.hint"
-        >
-          <span class="text-right text-muted-foreground">{{ line.text }}</span>
-          <span class="relative self-stretch" aria-hidden="true">
-            <span
-              class="absolute inset-x-0 top-1/2 border-t border-dashed border-muted-foreground"
-            />
-          </span>
-          <span />
-          <span class="text-right text-2xs text-subtle-foreground">{{ line.name }}</span>
-        </li>
+          <li
+            :class="cn(grid, 'h-5', row.current && 'bg-accent')"
+            :data-current="row.current || undefined"
+          >
+            <span class="text-right" :class="row.current && 'font-medium'">
+              <span
+                :class="
+                  cn(
+                    row.tone,
+                    row.limit === 'up' &&
+                      '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
+                    row.limit === 'down' &&
+                      '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+                  )
+                "
+                >{{ row.label }}</span
+              >
+              <span v-if="row.current" class="sr-only">（現價）</span>
+            </span>
+            <span class="relative flex items-center self-stretch">
+              <span class="h-3 rounded-xs" :class="row.bar" :style="{ width: row.width }" />
+              <!-- Over the bar: the quarter's bars are border-strong, and the heaviest fills the row. -->
+              <span
+                v-for="line in linesAt(index)"
+                :key="line.label"
+                class="absolute inset-x-0 border-t border-dashed border-muted-foreground"
+                :class="LINE_AT[line.at]"
+                aria-hidden="true"
+              />
+            </span>
+            <span class="text-right">{{ row.volume }}</span>
+            <span class="text-right text-2xs text-subtle-foreground">{{ row.share }}</span>
+          </li>
+        </Tooltip>
+        <Tooltip v-for="line in beyond('below')" :key="`beyond-${line.name}`" :text="line.hint">
+          <li :class="cn(grid, 'h-5')">
+            <span class="text-right text-muted-foreground">{{ line.text }}</span>
+            <span class="relative self-stretch" aria-hidden="true">
+              <span
+                class="absolute inset-x-0 top-1/2 border-t border-dashed border-muted-foreground"
+              />
+            </span>
+            <span />
+            <span class="text-right text-2xs text-subtle-foreground">{{ line.name }}</span>
+          </li>
+        </Tooltip>
       </ul>
       <div class="space-y-1 px-3 pt-2 pb-3 text-2xs text-subtle-foreground">
         <p v-if="around">{{ around }}</p>
