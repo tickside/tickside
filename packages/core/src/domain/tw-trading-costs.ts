@@ -46,17 +46,21 @@ export function commission(amount: number, shares: number, fees: FeeSchedule): n
  * 0020「範圍」): indices, non-Taiwan ids, and the other Taiwan securities taxed as "other
  * securities" at 0.1 % (ETNs 020xxx, REITs 01xxxT, TDRs 91xx, warrants), left out for now.
  */
-export type TaxKind = 'stock' | 'etf' | 'bond-etf'
+export type TaxKind = 'stock' | 'etf' | 'bond-etf' | 'active-bond-etf'
 
 /**
  * Stocks are four digits not starting `0` or `91` (TDRs), with an optional letter (preferred
- * shares, 2881A); ETFs are the `00` codes (as `isEtf`); bond ETFs end in `B` (00679B). [Inference]
- * These are how TWSE and TPEx assign codes; nothing checks them against each listing.
+ * shares, 2881A); ETFs are the `00` codes (as `isEtf`). Bond ETFs end in `B` (00679B), active ones
+ * in `D` (00981D); leveraged and inverse bond ETFs end in `L`/`R` and are taxed as any ETF. These
+ * are how TWSE and TPEx assign codes; nothing checks them against each listing.
  */
 export function taxKind(id: InstrumentId): TaxKind | null {
   const { venue, code } = parseInstrumentId(id)
   if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) return null
-  if (code.startsWith('00')) return code.endsWith('B') ? 'bond-etf' : 'etf'
+  if (code.startsWith('00')) {
+    if (code.endsWith('B')) return 'bond-etf'
+    return code.endsWith('D') ? 'active-bond-etf' : 'etf'
+  }
   return /^[1-9]\d{3}[A-Z]?$/.test(code) && !code.startsWith('91') ? 'stock' : null
 }
 
@@ -78,14 +82,15 @@ interface Period {
 }
 
 /**
- * Rates by kind, the first period covering the trade date wins. Sources (checked 2026-12-15):
+ * Rates by kind, the first period covering the trade date wins. Sources (checked 2026-12-22):
  *
  * - Stocks 0.3 %; day trades (現股當沖) halved to 0.15 % since 2017-04-28, extended through
  *   2027-12-31 (the third extension, passed 2024-12-31).
  * - ETFs 0.1 %. [Inference] Day trades are not halved: the halving covers 股票, and the financial
  *   press says so; the Ministry of Finance's own text was not read.
- * - Bond ETFs exempt 2017-01-01 through 2026-12-31. An extension through 2036 passed committee
- *   review; [unverified] whether it passed its third reading. Until it does, 0.1 % from 2027.
+ * - Bond ETFs exempt 2017-01-01 through 2036-12-31, active ones only from 2027-01-01; never the
+ *   leveraged and inverse ones. The extension passed its third reading on 2026-12-22 (證券交易稅
+ *   條例 §2-1, from press reports; the promulgated text was not read).
  */
 const TAX_RATES: Record<TaxKind, { normal: Period[]; dayTrade?: Period[] }> = {
   stock: {
@@ -94,7 +99,10 @@ const TAX_RATES: Record<TaxKind, { normal: Period[]; dayTrade?: Period[] }> = {
   },
   etf: { normal: [{ rate: 0.001 }] },
   'bond-etf': {
-    normal: [{ rate: 0, from: '2017-01-01', to: '2026-12-31' }, { rate: 0.001 }],
+    normal: [{ rate: 0, from: '2017-01-01', to: '2036-12-31' }, { rate: 0.001 }],
+  },
+  'active-bond-etf': {
+    normal: [{ rate: 0, from: '2027-01-01', to: '2036-12-31' }, { rate: 0.001 }],
   },
 }
 

@@ -5,6 +5,7 @@
 ## 目前狀態與下一步
 
 - **目前版本**：1.1.0，2026-12-21 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
+- **待發版 1.1.1**：債券 ETF 證交稅停徵延長（2026-12-22 三讀）。要在 2027-01-04（明年第一個交易日）前上架，否則舊版從 2027-01-01 起會對債券 ETF 多算 0.1%。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：回到 [market-wide-frontier.md](research/market-wide-frontier.md) §5.3 第 3 項 **全市場收盤資料**（上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求）。
   - 動手前先寫儲存架構 ADR（`chrome.storage.local` 目前僅用 ~0.61 MB／10 MB，但 240 日全市場收盤達 3–13 MB，提議改放 IndexedDB）。
@@ -79,5 +80,4 @@
 |---|---|---|
 | 是否支援 Firefox | 產品決策 | [vision.md](vision.md) |
 | 全市場收盤資料改放 IndexedDB（待寫 ADR） | 技術 | [market-wide-frontier.md](research/market-wide-frontier.md) |
-| 債券 ETF 證交稅停徵延長是否三讀 | 外部規則（未驗證） | [ADR 0020](decisions/0020-holdings.md) |
 | `USDTWD=X`、`ES=F` 所屬 venue | 技術 | [data-sources.md](research/data-sources.md) §8.1.1 |

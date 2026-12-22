@@ -36,6 +36,9 @@ describe('transaction tax', () => {
     expect(taxKind('tse:0050')).toBe('etf')
     expect(taxKind('tse:00981A')).toBe('etf')
     expect(taxKind('otc:00679B')).toBe('bond-etf')
+    expect(taxKind('otc:00981D')).toBe('active-bond-etf')
+    expect(taxKind('otc:00688L')).toBe('etf') // leveraged and inverse bond ETFs are taxed
+    expect(taxKind('otc:00689R')).toBe('etf')
     expect(taxKind('tse:2881A')).toBe('stock') // preferred shares are stock
     // Taxed as other securities (0.1 %), outside these rules: ETN, REIT, TDR, warrant.
     expect(taxKind('tse:020020')).toBeNull()
@@ -57,9 +60,21 @@ describe('transaction tax', () => {
     expect(transactionTaxRate('tse:0050', '2026-12-15', { dayTrade: true })).toBe(0.001)
   })
 
-  it('exempts bond ETFs through 2026-12-31 and charges 0.1 % after, until a law says otherwise', () => {
+  it('exempts bond ETFs through 2036, across the 2026 extension, and charges 0.1 % after', () => {
+    expect(transactionTaxRate('otc:00679B', '2016-12-30')).toBe(0.001)
     expect(transactionTaxRate('otc:00679B', '2026-12-31')).toBe(0)
-    expect(transactionTaxRate('otc:00679B', '2027-01-04')).toBe(0.001)
+    expect(transactionTaxRate('otc:00679B', '2027-01-04')).toBe(0)
+    expect(transactionTaxRate('otc:00679B', '2036-12-31')).toBe(0)
+    expect(transactionTaxRate('otc:00679B', '2037-01-02')).toBe(0.001)
+  })
+
+  it('exempts active bond ETFs only from 2027, and never leveraged or inverse ones', () => {
+    expect(transactionTaxRate('otc:00981D', '2026-12-31')).toBe(0.001)
+    expect(transactionTaxRate('otc:00981D', '2027-01-01')).toBe(0)
+    expect(transactionTaxRate('otc:00981D', '2036-12-31')).toBe(0)
+    expect(transactionTaxRate('otc:00981D', '2037-01-02')).toBe(0.001)
+    expect(transactionTaxRate('otc:00688L', '2027-01-04')).toBe(0.001)
+    expect(transactionTaxRate('otc:00689R', '2027-01-04')).toBe(0.001)
   })
 
   it('rounds the tax down to the dollar', () => {

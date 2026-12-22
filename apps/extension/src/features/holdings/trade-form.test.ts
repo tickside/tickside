@@ -19,7 +19,8 @@ import {
 
 const TSMC = 'tse:2330' as InstrumentId
 const ETF = 'tse:0050' as InstrumentId
-const BOND_ETF = 'otc:00679B' as InstrumentId
+/** An active bond ETF: 0.1 % through 2026, exempt from 2027. */
+const ACTIVE_BOND_ETF = 'otc:00981D' as InstrumentId
 const fees = { discount: 0.28, minFee: 20, minFeeOddLot: 1 }
 
 describe('sharesFrom: 張 and 股', () => {
@@ -68,9 +69,10 @@ describe('defaults of a trade’s fee and tax', () => {
   })
 
   it('takes the rate of the trade’s own date', () => {
-    expect(defaultTax(BOND_ETF, 'sell', 1000, 30, '2026-12-15', false)).toBe(0)
-    expect(defaultTax(BOND_ETF, 'sell', 1000, 30, '2027-01-04', false)).toBe(30)
-    expect(taxRateLabel(BOND_ETF, '2026-12-15', false)).toBe('免徵')
+    expect(defaultTax(ACTIVE_BOND_ETF, 'sell', 1000, 30, '2026-12-31', false)).toBe(30)
+    expect(defaultTax(ACTIVE_BOND_ETF, 'sell', 1000, 30, '2027-01-04', false)).toBe(0)
+    expect(taxRateLabel(ACTIVE_BOND_ETF, '2026-12-31', false)).toBe('0.1%')
+    expect(taxRateLabel(ACTIVE_BOND_ETF, '2027-01-04', false)).toBe('免徵')
     expect(taxRateLabel(TSMC, '2026-12-15', true)).toBe('0.15%')
     expect(taxRateLabel(TSMC, '2026-12-15', false)).toBe('0.3%')
   })
