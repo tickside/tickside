@@ -9,7 +9,10 @@ import { monthPairOf, spotIndexOf } from '@tickside/core/domain/futures'
 import { basisLabel } from '@/queries/futures-basis'
 import { useMarketPhases } from '@/queries/market-phase'
 import { formatChangeOf, formatSigned } from '@/ui/format'
+import HelpTip from '@/ui/help/HelpTip.vue'
 import Spinner from '@/ui/loading/Spinner.vue'
+
+import { BASIS_HELP } from './chart-help'
 
 /**
  * 價差 of a futures contract: against its index (期現價差, TAIEX family only) and between the near
@@ -103,11 +106,9 @@ const spotClosed = computed(() => {
 
 <template>
   <section aria-labelledby="detail-spread" class="border-t">
-    <h2
-      id="detail-spread"
-      class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
-    >
-      價差
+    <h2 class="flex h-8 items-center gap-0.5 px-3 text-2xs font-medium text-muted-foreground">
+      <span id="detail-spread">價差</span>
+      <HelpTip :help="BASIS_HELP" />
     </h2>
     <Spinner v-if="rows.length === 0 && loading" class="h-24" />
     <p v-else-if="rows.length === 0" class="px-3 pb-3 text-xs text-muted-foreground">

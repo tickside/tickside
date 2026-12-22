@@ -8,6 +8,7 @@ import { taipeiDate } from '@tickside/core/domain/market'
 import { firstWeekWith, useMajorHolderHistory, type HolderMetric } from '@/queries/holder-history'
 import LineSparkline from '@/ui/sparkline/LineSparkline.vue'
 
+import { FOREIGN_HOLDING_HELP, HOLDERS_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import { datedIn, formatCount, formatRatio, shortDate, slashDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_SUBHEADING } from './grid'
@@ -141,6 +142,7 @@ const loadMore = () => {
     <PostCloseHeading
       id="chips-holder-history"
       title="大戶與持股比例"
+      :help="metrics.length > 0 && !hasMajor ? FOREIGN_HOLDING_HELP : HOLDERS_HELP"
       :note="weeks[0] ? { date: shortDate(weeks[0].date), note: null, late: false } : null"
       cadence="每週更新"
     />

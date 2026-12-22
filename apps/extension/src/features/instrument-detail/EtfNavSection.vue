@@ -8,9 +8,11 @@ import { describeFailure } from '@/queries/errors'
 import { navPremium } from '@tickside/core/compute/quote-metrics'
 import { useEtfNav } from '@/queries/etf-nav'
 import { formatCompact, formatPercent, formatPriceOf } from '@/ui/format'
+import HelpTip from '@/ui/help/HelpTip.vue'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
+import { ETF_NAV_HELP } from './chart-help'
 import { fullStamp, stampLabel } from './stamps'
 
 /**
@@ -87,10 +89,12 @@ const rows = computed(() => {
 <template>
   <section aria-labelledby="detail-etf-nav" class="border-t">
     <h2
-      id="detail-etf-nav"
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
-      淨值
+      <span class="flex shrink-0 items-center gap-0.5">
+        <span id="detail-etf-nav">淨值</span>
+        <HelpTip :help="ETF_NAV_HELP" />
+      </span>
       <span v-if="stamp" class="truncate font-normal text-subtle-foreground" :title="stamp.hint">{{
         stamp.label
       }}</span>

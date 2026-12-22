@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
+
+import HelpTip from '@/ui/help/HelpTip.vue'
 
 import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
 
@@ -67,6 +70,9 @@ function mouse(button: number) {
   return event
 }
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const panel = () => document.querySelector('[role="dialog"]')
+
 describe('bindNavigationInputs', () => {
   let unbind: (() => void) | undefined
   afterEach(() => {
@@ -99,6 +105,26 @@ describe('bindNavigationInputs', () => {
     window.removeEventListener('keydown', reka)
     expect(sawPrevented).toBe(false)
     expect(nav.top.value).toEqual(stock('tse:2330'))
+  })
+
+  it('Esc closes an open explanation first, then leaves the page', async () => {
+    const nav = createNavigation()
+    nav.push({ kind: 'about' })
+    unbind = bindNavigationInputs(nav)
+    const help = { title: '分價', answers: '', readings: [], caution: '' }
+    const wrapper = mount(HelpTip, { props: { help }, attachTo: document.body })
+    await wrapper.get('button').trigger('click')
+    await settle()
+    expect(panel()).not.toBeNull()
+
+    // Prevented, so Chrome does not close the popup either.
+    expect(press('Escape').defaultPrevented).toBe(true)
+    await settle()
+    expect(panel()).toBeNull()
+    expect(nav.stack.value).toHaveLength(1)
+    press('Escape')
+    expect(nav.stack.value).toHaveLength(0)
+    wrapper.unmount()
   })
 
   it('Esc in a text field leaves the field instead of navigating', () => {

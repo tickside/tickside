@@ -16,6 +16,9 @@ import {
 import { useMarketCalendars } from '@/queries/calendars'
 import { useMarketPhases } from '@/queries/market-phase'
 import { formatCompact } from '@/ui/format'
+import HelpTip from '@/ui/help/HelpTip.vue'
+
+import { ORDER_FLOW_HELP } from './chart-help'
 
 /**
  * 委買委賣: cumulative orders of a whole market (an index, in lots) or of one futures contract
@@ -119,10 +122,12 @@ const percent = (value: number) => `${(value * 100).toFixed(1)}%`
 <template>
   <section aria-labelledby="detail-order-flow" class="border-t">
     <h2
-      id="detail-order-flow"
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
-      委買委賣
+      <span class="flex shrink-0 items-center gap-0.5">
+        <span id="detail-order-flow">委買委賣</span>
+        <HelpTip :help="ORDER_FLOW_HELP" />
+      </span>
       <span class="truncate font-normal text-subtle-foreground" :title="scope.hint">{{
         scope.label
       }}</span>

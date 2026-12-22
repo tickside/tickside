@@ -19,6 +19,7 @@ import { useUi } from '@/stores/ui'
 import { trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
+import { MA_BREADTH_HELP } from './chart-help'
 import {
   datedIn,
   formatCount,
@@ -134,6 +135,7 @@ const newestFirst = computed(() => days.value.toReversed())
     <PostCloseHeading
       id="detail-ma-breadth"
       title="站上均線家數"
+      :help="MA_BREADTH_HELP"
       :note="note"
       :cadence="exchange.market"
     />

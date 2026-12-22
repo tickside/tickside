@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { expiryLabel, useOptionsStructure } from '@/queries/market-chips'
 import { cn } from '@/ui/cn'
 
+import { OPTIONS_STRUCTURE_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import { formatCount, formatRatio, shortDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_MORE } from './grid'
@@ -46,6 +47,7 @@ const strike = (value: number | null | undefined) => formatCount(value)
     <PostCloseHeading
       id="market-structure"
       title="選擇權未平倉結構"
+      :help="OPTIONS_STRUCTURE_HELP"
       :note="
         structure.data.value
           ? { date: shortDate(structure.data.value.date), note: null, late: false }

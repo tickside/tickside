@@ -5,6 +5,7 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useMarketCalendars } from '@/queries/calendars'
 import { useStockMargin } from '@/queries/chips'
 
+import { MARGIN_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import { formatCount, formatRatio, formatSignedCount, inWan, postCloseNote } from './chips-format'
 import { CHIPS_GRID as grid } from './grid'
@@ -60,7 +61,7 @@ const wan = computed(() => ({
 
 <template>
   <section aria-labelledby="chips-margin">
-    <PostCloseHeading id="chips-margin" title="融資融券" :note="note" />
+    <PostCloseHeading id="chips-margin" title="融資融券" :note="note" :help="MARGIN_HELP" />
     <template v-if="margin.data.value">
       <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
         <span>單位 張</span>

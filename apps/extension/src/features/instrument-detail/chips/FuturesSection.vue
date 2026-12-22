@@ -5,8 +5,10 @@ import { TAIEX, TX_NEAR } from '@tickside/core/domain/instrument'
 import { useFuturesPositioning } from '@/queries/market-chips'
 import { useQuotes } from '@/queries/quotes'
 import { formatPriceOf, formatSigned, trendClass } from '@/ui/format'
+import HelpTip from '@/ui/help/HelpTip.vue'
 import BaselineSparkline from '@/ui/sparkline/BaselineSparkline.vue'
 
+import { BASIS_HELP, FUTURES_POSITIONS_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import {
   formatChangeStreak,
@@ -71,6 +73,7 @@ const historyFrom = computed(() => {
     <PostCloseHeading
       id="market-futures"
       title="台指期法人"
+      :help="FUTURES_POSITIONS_HELP"
       :note="view ? { date: shortDate(view.summary.date), note: null, late: false } : null"
     />
     <template v-if="view">
@@ -165,7 +168,10 @@ const historyFrom = computed(() => {
 
     <!-- Live, unlike the positions above: its own sub-heading so their date does not cover it. -->
     <template v-if="basis">
-      <h3 :class="CHIPS_SUBHEADING" class="mt-2">期現價差</h3>
+      <h3 :class="CHIPS_SUBHEADING" class="mt-2 gap-0.5">
+        期現價差
+        <HelpTip :help="BASIS_HELP" />
+      </h3>
       <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
         <span class="col-span-2">單位 點</span>
         <span class="text-right">台指期近月</span>

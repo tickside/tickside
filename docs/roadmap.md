@@ -7,7 +7,7 @@
 - **目前版本**：1.1.0，2026-12-21 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **待發版 1.1.1**：債券 ETF 證交稅停徵延長（2026-12-22 三讀）。要在 2027-01-04（明年第一個交易日）前上架，否則舊版從 2027-01-01 起會對債券 ETF 多算 0.1%。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
-- **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）。
+- **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）；需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
 ## 已完成里程碑摘要

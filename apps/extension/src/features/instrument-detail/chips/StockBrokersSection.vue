@@ -11,6 +11,7 @@ import {
 } from '@/queries/chips'
 import { trendClass } from '@/ui/format'
 
+import { BROKERS_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import { formatCount, formatSignedCount, formatSignedRatio, inWan, shortDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_MORE, CHIPS_SEGMENT, CHIPS_SUBHEADING } from './grid'
@@ -73,6 +74,7 @@ const rowWan = computed(() => {
     <PostCloseHeading
       id="chips-brokers"
       title="主力進出"
+      :help="BROKERS_HELP"
       :note="latestDate ? { date: shortDate(latestDate), note: null, late: false } : null"
     />
     <template v-if="brokers.data.value">

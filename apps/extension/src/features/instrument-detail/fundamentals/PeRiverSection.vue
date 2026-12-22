@@ -7,6 +7,7 @@ import { usePeRiver } from '@/queries/company-history'
 import { formatPriceOf } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 
+import { PE_RIVER_HELP } from '../chart-help'
 import ChipsState from '../chips/ChipsState.vue'
 import PostCloseHeading from '../chips/PostCloseHeading.vue'
 import { formatDollars, monthLabel, riverGeometry, riverLabels } from './fundamentals-format'
@@ -119,7 +120,12 @@ const summary = computed(() => {
 
 <template>
   <section aria-labelledby="fund-river">
-    <PostCloseHeading id="fund-river" title="本益比河流" :cadence="geometry ? range : undefined" />
+    <PostCloseHeading
+      id="fund-river"
+      title="本益比河流"
+      :cadence="geometry ? range : undefined"
+      :help="PE_RIVER_HELP"
+    />
     <template v-if="geometry && readout">
       <div class="flex h-6 items-center gap-2 px-3 text-2xs whitespace-nowrap">
         <span :class="hovered === null ? 'text-subtle-foreground' : 'text-foreground'">{{

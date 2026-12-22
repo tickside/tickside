@@ -9,7 +9,9 @@ import type { VolumeProfilePeriod } from '@tickside/core/domain/trade-detail'
 import { useVolumeProfile } from '@/queries/trade-detail'
 import { cn } from '@/ui/cn'
 import { formatPriceOf } from '@/ui/format'
+import HelpTip from '@/ui/help/HelpTip.vue'
 
+import { VOLUME_PROFILE_HELP } from './chart-help'
 import ChipsState from './chips/ChipsState.vue'
 import { formatCount } from './chips/chips-format'
 import { CHIPS_SEGMENT } from './chips/grid'
@@ -199,6 +201,7 @@ const grid = computed(() =>
         >
           {{ p.label }}
         </button>
+        <HelpTip :help="VOLUME_PROFILE_HELP" />
       </div>
       <span v-if="note" class="truncate text-2xs text-subtle-foreground" :title="note.hint">
         {{ note.label }}

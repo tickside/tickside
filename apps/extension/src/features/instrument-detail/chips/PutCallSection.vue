@@ -6,6 +6,7 @@ import { taipeiDate } from '@tickside/core/domain/market'
 import { usePutCallHistory } from '@/queries/market-chips'
 import LineSparkline from '@/ui/sparkline/LineSparkline.vue'
 
+import { PUT_CALL_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import { formatCount, formatRatio, formatRemaining, shortDate, slashDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_SUBHEADING } from './grid'
@@ -105,6 +106,7 @@ const loadMore = () => {
     <PostCloseHeading
       id="market-putcall"
       title="選擇權 Put/Call 比"
+      :help="PUT_CALL_HELP"
       :note="view ? { date: shortDate(view.latest.date), note: null, late: false } : null"
     />
     <template v-if="view">

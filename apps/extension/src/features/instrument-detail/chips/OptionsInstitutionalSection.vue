@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useOptionsPositioning, type OptionsBiasDay } from '@/queries/market-chips'
 import { trendClass } from '@/ui/format'
 
+import { OPTIONS_POSITIONS_HELP } from '../chart-help'
 import ChipsState from './ChipsState.vue'
 import { formatSignedCount, formatSignedYi, shortDate } from './chips-format'
 import { CHIPS_GRID as grid, CHIPS_MORE, CHIPS_SUBHEADING } from './grid'
@@ -40,6 +41,7 @@ const dayCount = computed(() => positioning.data.value?.days.length ?? 0)
     <PostCloseHeading
       id="market-options"
       title="台指選擇權法人"
+      :help="OPTIONS_POSITIONS_HELP"
       :note="latest ? { date: shortDate(latest.date), note: null, late: false } : null"
     />
     <template v-if="latest">

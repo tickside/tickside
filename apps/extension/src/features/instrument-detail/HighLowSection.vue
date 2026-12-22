@@ -3,7 +3,9 @@ import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed } from 'vue'
 
 import { useHighLowCounts } from '@/queries/high-low'
+import HelpTip from '@/ui/help/HelpTip.vue'
 
+import { HIGH_LOW_HELP } from './chart-help'
 import ChipsState from './chips/ChipsState.vue'
 import { fullStamp, stampLabel } from './stamps'
 
@@ -46,10 +48,12 @@ const HINT =
 <template>
   <section aria-labelledby="detail-high-low" class="mt-3 border-t">
     <h2
-      id="detail-high-low"
       class="flex h-8 items-center justify-between gap-2 px-3 text-2xs font-medium text-muted-foreground"
     >
-      <span class="shrink-0" :title="HINT">新高、新低家數</span>
+      <span class="flex shrink-0 items-center gap-0.5">
+        <span id="detail-high-low" :title="HINT">新高、新低家數</span>
+        <HelpTip :help="HIGH_LOW_HELP" />
+      </span>
       <span
         v-if="stamp"
         class="min-w-0 truncate font-normal text-subtle-foreground"

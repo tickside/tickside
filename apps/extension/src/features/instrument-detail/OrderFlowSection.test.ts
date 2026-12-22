@@ -38,7 +38,7 @@ function scopeAt(id: InstrumentId, at: Date, asOf?: Date): string {
   const wrapper = mount(OrderFlowSection, {
     props: { instrumentId: id, flow, asOf: asOf?.getTime() },
   })
-  return wrapper.get('h2 span').text()
+  return wrapper.get('h2 > span:last-child').text()
 }
 
 afterEach(() => {
