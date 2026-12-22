@@ -23,7 +23,10 @@ const timeFormat = new Intl.DateTimeFormat('zh-TW', {
  */
 export function describeFailure(error: unknown, lastSuccessAt?: number): string {
   let what = '連線失敗'
-  if (isSourceError(error)) {
+  if (error instanceof DOMException) {
+    // IndexedDB (platform/market-days-db.ts): a full disk, a database the browser cannot open.
+    what = '這台電腦存的資料暫時讀寫不了'
+  } else if (isSourceError(error)) {
     const name = SOURCE_NAMES[error.source] ?? error.source
     what =
       // The source is up but does not know the instrument, e.g. one delisted today that the

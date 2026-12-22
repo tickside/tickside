@@ -45,6 +45,15 @@ export function lineGeometry(
   const span = max - min || 1
   const x = (i: number) => (i / (values.length - 1)) * width
   const y = (v: number) => pad + (1 - (v - min) / span) * (height - pad * 2)
+  return { segments: lineSegments(values, x, y), referenceY: y(reference), x, min, max }
+}
+
+/** {@link LineGeometry.segments} for values placed by `x` (their index) and `y`. */
+export function lineSegments(
+  values: readonly (number | null)[],
+  x: (i: number) => number,
+  y: (v: number) => number,
+): string[] {
   const segments: string[] = []
   let run: string[] = []
   const close = () => {
@@ -57,5 +66,5 @@ export function lineGeometry(
     else run.push(`${x(i).toFixed(2)},${y(v).toFixed(2)}`)
   })
   close()
-  return { segments, referenceY: y(reference), x, min, max }
+  return segments
 }

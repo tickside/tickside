@@ -12,6 +12,10 @@ describe('describeFailure', () => {
     )
     expect(describeFailure(new SourceError('http', 'mis', 'x'))).toBe('證交所即時報價暫時有問題')
     expect(describeFailure(new Error('boom'))).toBe('連線失敗')
+    // IndexedDB: nothing to do with the connection.
+    expect(describeFailure(new DOMException('full', 'QuotaExceededError'))).toBe(
+      '這台電腦存的資料暫時讀寫不了',
+    )
   })
 
   it('says an instrument the source does not know may be delisted, rather than a passing problem', () => {

@@ -6,7 +6,7 @@ import { realignFuturesNights } from '@tickside/core/compute/futures-night'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { activeSession, MARKETS, zonedClock } from '@tickside/core/domain/market'
+import { activeSession, MARKETS, taipeiDate, zonedClock } from '@tickside/core/domain/market'
 
 import { useMarketCalendars, type MarketCalendars } from './calendars'
 import { usePollWhileOpen } from './poll'
@@ -91,4 +91,35 @@ export function useIntradayCandles(
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   return useCandles(ids, '1m', enabled)
+}
+
+/**
+ * A Taiwan index's daily closes by date (`YYYY-MM-DD`), to line up with other daily figures. The
+ * daily chart's query and cache; it does not poll, since a past close does not change: it asks
+ * again only while `wanted`, the latest day shown beside it, has no bar yet.
+ */
+export function useDailyCloses(
+  id: MaybeRefOrGetter<InstrumentId>,
+  wanted: MaybeRefOrGetter<string | null>,
+) {
+  const missing = ref(false)
+  const query = useQuery({
+    queryKey: computed(() => candleKeys.list('d', [toValue(id)])),
+    queryFn: ({ signal }) => fetchYahooCandles([toValue(id)], 'd', signal),
+    staleTime: CANDLE_POLL_MS,
+    refetchInterval: computed(() => (missing.value ? CANDLE_POLL_MS : false)),
+  })
+  const closes = computed(
+    () =>
+      new Map(
+        (query.data.value?.[toValue(id)] ?? []).map(
+          (bar) => [taipeiDate(new Date(bar.time * 1000)), bar.close] as const,
+        ),
+      ),
+  )
+  watchEffect(() => {
+    const date = toValue(wanted)
+    missing.value = date !== null && query.data.value !== undefined && !closes.value.has(date)
+  })
+  return closes
 }

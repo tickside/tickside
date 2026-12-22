@@ -15,6 +15,8 @@ defineProps<{
   loadLabel: string
   /** Progress text while loading, or the start notice. */
   status: string
+  /** Progress that changes every few seconds: the caller announces it itself, less often. */
+  quiet?: boolean
 }>()
 const emit = defineEmits<{ toggle: []; load: [] }>()
 </script>
@@ -36,7 +38,7 @@ const emit = defineEmits<{ toggle: []; load: [] }>()
     <p
       v-else
       class="flex min-h-7 flex-1 items-center justify-center px-3 py-1 text-center text-2xs text-subtle-foreground"
-      aria-live="polite"
+      :aria-live="quiet ? 'off' : 'polite'"
     >
       {{ status }}
     </p>

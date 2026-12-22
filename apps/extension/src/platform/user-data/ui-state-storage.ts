@@ -54,6 +54,11 @@ export interface UiState {
   chartPeriod: string | null
   /** Period of the market institutional history (`d`, `w`, `m`). */
   institutionalPeriod: string | null
+  /**
+   * Trading days of 站上均線家數 asked for per exchange (載入更早): filling them takes minutes and
+   * stops when the page closes, so the next visit has to know how far to go on.
+   */
+  breadthDays: Readonly<Record<string, number>> | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
   /**
@@ -91,6 +96,7 @@ export const DEFAULT_UI_STATE: UiState = {
   detailLayout: null,
   chartPeriod: null,
   institutionalPeriod: null,
+  breadthDays: null,
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
   holdingsPage: null,
@@ -128,6 +134,7 @@ const uiSchema = z.object({
   detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
   institutionalPeriod: text,
+  breadthDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
   holdingsPage: text,
@@ -157,6 +164,7 @@ export async function loadUiState(): Promise<UiState> {
     detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,
+    breadthDays: stored.breadthDays ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
     holdingsPage: stored.holdingsPage ?? null,

@@ -7,10 +7,7 @@
 - **目前版本**：1.1.0，2026-12-21 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **待發版 1.1.1**：債券 ETF 證交稅停徵延長（2026-12-22 三讀）。要在 2027-01-04（明年第一個交易日）前上架，否則舊版從 2027-01-01 起會對債券 ETF 多算 0.1%。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
-- **下一步主線**：回到 [market-wide-frontier.md](research/market-wide-frontier.md) §5.3 第 3 項 **全市場收盤資料**（上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求）。
-  - 儲存與回補的做法已定（[ADR 0025](decisions/0025-market-days-indexeddb.md)）：IndexedDB、打開畫面時才補抓、計算時還原除權息與減資。資料來源與口徑已用 62 天實際資料和 Yahoo 對照過。
-  - 接著做：core 的端點與計算 → IndexedDB 與回補 → 大盤「漲跌家數」分頁的廣度走勢。
-  - 使用者回饋（2026-12-15）：目前的單日站上均線家數單純只是一個數字、幾乎沒用，等全市場收盤資料補齊完整歷史後再做更有用的廣度分析。
+- **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
 ## 已完成里程碑摘要
@@ -34,7 +31,8 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 全市場收盤資料：上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求（ADR 0025）；先做市場廣度的歷史走勢，再做全市場排序。
+- [ ] 全市場排序與條件選股：資料已備妥（每日收盤的回補與還原，ADR 0025）。
+- [ ] 量測每日收盤的公布與定稿時刻，校正 `PUBLISHED_BY` 的 `marketDays`（15:00）與 `marketDaysFinal`（17:30）。
 - [ ] 盤中明細累積：詳情頁開著時每檔每分鐘 1 頁，累積整天 5 秒明細與大量成交。
 - [ ] 期貨逐筆：期交所前 30 日每筆成交（2.66 MB 壓縮檔／日），做昨日分價、大單、時段分布與 MCP 工具。
 

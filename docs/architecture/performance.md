@@ -19,7 +19,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 - **首屏以外一律延遲載入**：詳情頁、K 線圖（lightweight-charts ~55 KB gzip）、設定頁、帳務（庫存／已實現分拆）、群組管理、類股與排行、搜尋 Combobox、分組名稱（201 組約 2 KB gzip）、自選整組漲跌等，全部拆獨立 chunk。
 - **開啟先顯示快取**（`queries/persistence.ts`）：mount 前還原上次資料並保留原 `updatedAt`，由正常輪詢接續更新；資料更新後 2 秒合併寫入，頁面隱藏時立即寫入。
   - 持久化的 query 改動資料形狀時，**必須調高該 query key 版本號或 `CACHE_VERSION`**，避免舊形狀直接進 `select`／元件。
-  - `PERSISTED` 涵蓋：`quotes`、`candles`、`extras`、`ma-breadth`、`concept-ranking`、`notices`（24h）；`directory`、`technical`、`company`（12h）；`calendars`（7d）。大型整表（本益比／除權息全市場表、籌碼歷史、CMoney 整頁）不進 `query-cache` 快照，避免每次報價更新整份重寫。
+  - `PERSISTED` 涵蓋：`quotes`、`candles`、`extras`、`concept-ranking`、`notices`（24h）；`directory`、`technical`、`company`（12h）；`calendars`（7d）。大型整表（本益比／除權息全市場表、籌碼歷史、CMoney 整頁）不進 `query-cache` 快照，避免每次報價更新整份重寫。
 - **不下載網路字型**：只用系統字型，避免公司網路擋 CDN。
 - **依賴體積控管**：驗證用 `zod/mini`，引入大型套件前先跑 `pnpm analyze`。
 
@@ -47,7 +47,8 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 | CMoney 族群 | 切到族群且有權限 | 未拿最新收盤時最多 30 分重抓 | 獨立存 `cmoney-groups`（~70 KB） |
 | 公司歷史／ETF 資料卡／本益比表 | 對應基本子分頁或報價統計可見 | 不輪詢（股利 key 帶台北日期） | 12h（本益比表 6h）/ 公司歷史持久化 |
 | 注意／處置／注意累計名單 | 畫面有台股證券（各頁共用一份） | 公布時刻後至雙所皆更新前每 30 分（失敗 5 分重試） | 依日期與時段 / 持久化 24h |
-| 新高新低／站上均線家數 | 漲跌家數分頁可見 | 新高新低 5 分；站上均線不輪詢（每日快照限 `dateConfirmed`） | 5 分／30 分 / 均線存 `ma-breadth-history` |
+| 新高新低家數 | 漲跌家數分頁可見 | 5 分 | 5 分 / 不持久化 |
+| 站上均線家數（全市場每日收盤） | 漲跌家數分頁**捲到這一區**（`WhenSeen`：預設分頁裡要等幾分鐘的下載，看到才開始） | 不輪詢；缺的交易日逐日補（每天 1 個請求，約 2.5 秒），當天未公布時 10 分重問 | IndexedDB（ADR 0025）；要載入幾天存 `ui.breadthDays` |
 | 籌碼（法人、資券、主力、期權、P/C） | 該籌碼子分頁可見 | 30 分（TXO 未平倉 ~600 KB 為 60 分） | 30／60 分 / 定案歷史存分桶 |
 | 集保（CSV＋歷史分級） | 集保子分頁可見（完整分級需授權） | 不輪詢（CSV 6 天內用切片；完整分級逐週按需查） | 切片存 `holders-cache`、週別存 `tdcc-weeks:*` |
 | 帳務（庫存／已實現） | 帳務區塊或單檔頁可見 | 庫存報價 5 秒；已實現不輪詢報價；股利沿用公司歷史 key | 除權息 12h 持久化 |
@@ -64,7 +65,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 
 - 大型檔案（TDCC 2.4 MB CSV、全市場 OpenAPI 表）**不在首屏路徑抓取**，解析後僅保留單檔切片或精簡摘要，原始文字用完即丟。
 - 歷史資料（大盤法人 `insti-reports:*`、集保週別 `tdcc-weeks:*`）走 `bucket-store.ts` 分桶存入 `chrome.storage.local`（1 秒合併寫入，寫前重讀合併以降低 popup／側欄互蓋）；跨頁共享寫入以 Web Lock（`takeTurn`）序列化。
-- `chrome.storage.local` 預設上限 **10 MB**（2026-12-11 實測使用 ~0.61 MB；證交所日法人全載約 2.7 MB）。全市場收盤歷史改用 IndexedDB（[ADR 0025](../decisions/0025-market-days-indexeddb.md)，尚未實作）。
+- `chrome.storage.local` 預設上限 **10 MB**（2026-12-11 實測使用 ~0.61 MB；證交所日法人全載約 2.7 MB）。全市場收盤歷史改用 IndexedDB（[ADR 0025](../decisions/0025-market-days-indexeddb.md)）。
 
 ## 開發模式（`pnpm dev`）與排錯
 

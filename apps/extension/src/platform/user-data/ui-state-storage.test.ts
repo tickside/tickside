@@ -34,6 +34,11 @@ describe('saveUiState', () => {
     expect((await loadUiState()).detailLayout).toEqual(detailLayout)
   })
 
+  it('keeps how many days of breadth each exchange was asked for', async () => {
+    await saveUiState({ ...DEFAULT_UI_STATE, breadthDays: { tse: 180 } })
+    expect((await loadUiState()).breadthDays).toEqual({ tse: 180 })
+  })
+
   it('keeps 帳務’s page and 已實現’s period', async () => {
     await saveUiState({
       ...DEFAULT_UI_STATE,

@@ -3,12 +3,13 @@ import { computed, defineAsyncComponent, h } from 'vue'
 
 import type { IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import type { QuoteExtras } from '@tickside/core/domain/fundamentals'
-import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
 import { cn } from '@/ui/cn'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import Spinner from '@/ui/loading/Spinner.vue'
+import WhenSeen from '@/ui/loading/WhenSeen.vue'
 
 import AlertsSection from './AlertsSection.vue'
 import BreadthSection from './BreadthSection.vue'
@@ -38,7 +39,7 @@ const HighLowSection = defineAsyncComponent({
 
 const MaBreadthSection = defineAsyncComponent({
   loader: () => import('./MaBreadthSection.vue'),
-  loadingComponent: () => h(Spinner, { class: 'h-24' }),
+  loadingComponent: () => h(Spinner, { class: 'h-80' }),
   delay: 0,
 })
 
@@ -73,6 +74,10 @@ const unit = computed(() => marketOf(props.instrumentId).volumeUnit)
 const hasBook = computed(
   () => (props.quote?.bids.length ?? 0) > 0 || (props.quote?.asks.length ?? 0) > 0,
 )
+const breadthVenue = computed(() => {
+  const venue = venueOf(props.instrumentId)
+  return venue === 'tse' || venue === 'otc' ? venue : null
+})
 const scroll = computed(() => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT))
 const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground'
 </script>
@@ -149,7 +154,16 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
       </p>
       <Spinner v-else class="h-24" />
       <HighLowSection />
-      <MaBreadthSection />
+      <!-- Its first visit loads for minutes, and this tab is an index's default: only when seen. -->
+      <WhenSeen v-if="breadthVenue" :key="breadthVenue">
+        <template #placeholder>
+          <section aria-labelledby="detail-ma-breadth" class="mt-3 border-t">
+            <h2 id="detail-ma-breadth" :class="heading">站上均線家數</h2>
+            <p class="px-3 text-2xs text-subtle-foreground">往下捲就會開始載入</p>
+          </section>
+        </template>
+        <MaBreadthSection :index-id="instrumentId" :venue="breadthVenue" :expanded="expanded" />
+      </WhenSeen>
     </template>
 
     <SpreadSection
