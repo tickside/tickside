@@ -118,4 +118,4 @@ packages/core/src/data/
 
 ## 開放問題
 
-- 目前無未驗證的資料層阻斷項目；全市場收盤資料的本機儲存架構待寫 IndexedDB ADR（見 [roadmap.md](../roadmap.md)）。
+- 目前無未驗證的資料層阻斷項目。

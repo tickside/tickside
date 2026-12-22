@@ -818,6 +818,25 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 - **日期**：頁面沒有任何日期。盤中顯示前一交易日的值（[已驗證 2026-12-11 12:3x，frontier]），收盤後換成當天：[已驗證 2026-12-15，09:07–15:56 每 30 分鐘記錄 ABF、水泥、水資源] 13:56 仍是 12/14 的值，14:26 已是 12/15 的值（ABF −6.70%），之後不再變；盤中完全不動（只看過一天）。core 用上一點推日期：各組隱含的加權漲跌（`increase − relativeIncrease`）比對加權日 K 最近 3 個交易日的漲跌（容許 CMoney 兩位小數的誤差），取最新相符的一天（`compute/session-by-change.ts`）；對不到就是 `null`。
 - 資料量：每天約 1 MB（HTML 960 KB，狀態腳本 364 KB）。限流每 10 秒 2 個。
 
+## 19. 全市場每日收盤與還原事件（證交所、櫃買 RWD）
+
+- **誰在用**：尚未接上。用途與儲存見 [ADR 0025](../decisions/0025-market-days-indexeddb.md)。
+- 以下 [已驗證 2026-12-22]，查 2026-12-21 與往前 62 個交易日。
+
+| 內容 | 端點 | 事實 |
+|---|---|---|
+| 上市收盤 | `www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=YYYYMMDD&type=ALLBUT0999&response=json` | 約 250 KB；`tables` 裡列數最多的那張是個股（約 1,400 列）。沒成交的價格是 `--` |
+| 上櫃收盤 | `www.tpex.org.tw/www/zh-tw/afterTrading/otc?date=YYYY/MM/DD&type=EW&response=json` | 約 147 KB，約 1,020 列。沒成交的價格是 `----` |
+| 上市除權息 | `rwd/zh/exRight/TWT49U?startDate=YYYYMMDD&endDate=…&response=json` | 一次可查一段期間；有除權息前收盤價與參考價。日期是 `115年09月01日` |
+| 上櫃除權息 | `www/zh-tw/bulletin/exDailyQ?startDate=YYYY/MM/DD&endDate=…&response=json` | 同上，日期是 `115/09/01` |
+| 上市減資 | `rwd/zh/reducation/TWTAUU?startDate=…&endDate=…`（路徑就是這個拼法） | 停止買賣前收盤價與恢復買賣參考價 |
+| 上櫃減資 | `www/zh-tw/bulletin/revivt?startDate=…&endDate=…` | 同上，日期是 `1150630` |
+| 上市面額變更、ETF 分割 | `rwd/zh/change/TWTB8U`、`rwd/zh/split/TWTCAU`（同樣的期間參數） | 同上 |
+| 上櫃面額變更、ETF 分割 | `www/zh-tw/bulletin/pvChgRslt`、`etfSplitRslt` | 同上；查 2025 年起上櫃 ETF 分割是 0 列，欄位未對照過實際資料 |
+
+- **沒有資料的日子**：證交所 `stat` 是「很抱歉，沒有符合條件的資料!」且沒有 `tables`；櫃買是 `stat: ok`、0 列。休市、當天尚未公布、臨時停市都長這樣，要靠日期分辨。2026-10-23 兩所都沒有資料，但不在證交所的休市日清單裡（[推論] 臨時停市）。
+- **證交所漲跌欄的 `X` 是「不比價」，不只是除權息**：62 個交易日裡，股票與 ETF 的 `X` 不是當天除權息，就是前一個交易日沒有成交或沒有列出，沒有例外。櫃買除權息日的漲跌欄寫「除息」等文字。
+
 ## 風險整理
 
 | 風險 | 程度 | 對策 |

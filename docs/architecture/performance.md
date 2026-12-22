@@ -64,7 +64,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 
 - 大型檔案（TDCC 2.4 MB CSV、全市場 OpenAPI 表）**不在首屏路徑抓取**，解析後僅保留單檔切片或精簡摘要，原始文字用完即丟。
 - 歷史資料（大盤法人 `insti-reports:*`、集保週別 `tdcc-weeks:*`）走 `bucket-store.ts` 分桶存入 `chrome.storage.local`（1 秒合併寫入，寫前重讀合併以降低 popup／側欄互蓋）；跨頁共享寫入以 Web Lock（`takeTurn`）序列化。
-- `chrome.storage.local` 預設上限 **10 MB**（2026-12-11 實測使用 ~0.61 MB；證交所日法人全載約 2.7 MB）。未來的全市場收盤歷史預計改用 IndexedDB（配額 ~10 GB，動手前寫 ADR）。
+- `chrome.storage.local` 預設上限 **10 MB**（2026-12-11 實測使用 ~0.61 MB；證交所日法人全載約 2.7 MB）。全市場收盤歷史改用 IndexedDB（[ADR 0025](../decisions/0025-market-days-indexeddb.md)，尚未實作）。
 
 ## 開發模式（`pnpm dev`）與排錯
 
