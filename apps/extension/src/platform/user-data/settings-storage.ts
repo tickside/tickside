@@ -16,7 +16,7 @@ export interface Settings {
   watchlistView: string | null
   /** Columns of the custom view; `null` = the app's default set. Ids are validated by the feature. */
   watchlistColumns: string[] | null
-  /** The line above the watchlist saying what is out of the ordinary; off, it fetches nothing. */
+  /** What is out of the ordinary, above the watchlist and under a security's header; off, it fetches nothing. */
   watchlistChanges: boolean
   /** Indicators drawn on the candles (ids validated by the feature); `null` = default set. */
   chartOverlays: string[] | null

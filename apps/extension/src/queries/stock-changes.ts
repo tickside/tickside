@@ -274,7 +274,7 @@ export function useStockChanges(
       wanted.value.map(({ id, dataset, due }) => {
         const late = (data: ChipChanges | null | undefined) => !!data && data.date < due
         return {
-          queryKey: ['chip-changes', dataset, id, due] as const,
+          queryKey: ['chip-changes', 2, dataset, id, due] as const,
           queryFn: ({ signal }: { signal: AbortSignal }) =>
             paced(() => fetchChipChanges(dataset, id, signal), signal),
           // For minutes after publishing Yahoo alternates between two days (data-sources §11): the

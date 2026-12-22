@@ -7,8 +7,6 @@ import { useMarketCalendars } from '@/queries/calendars'
 import { useStockInstitutional } from '@/queries/chips'
 import { trendClass } from '@/ui/format'
 
-import { institutionalLine } from '../state-lines'
-import StateLine from '../StateLine.vue'
 import ChipsState from './ChipsState.vue'
 import {
   formatPointChange,
@@ -58,7 +56,7 @@ const DAILY_SHORT = 5
 const showAllDays = ref(false)
 const daily = computed(() => {
   const days = institutional.data.value?.days ?? []
-  // Newest first; the days before these only feed the sums and the sentence on top.
+  // Newest first; the days before these only feed the sums and the runs.
   const recent = days.slice(-20).toReversed()
   return showAllDays.value ? recent : recent.slice(0, DAILY_SHORT)
 })
@@ -85,7 +83,6 @@ const dailyWan = computed(() => {
   <section aria-labelledby="chips-institutional">
     <PostCloseHeading id="chips-institutional" title="三大法人" :note="note" />
     <template v-if="institutional.data.value">
-      <StateLine :text="institutionalLine(institutional.data.value.reading)" />
       <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
         <span>單位 張</span>
         <span class="text-right">買賣超</span>

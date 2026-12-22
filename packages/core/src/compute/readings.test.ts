@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import type { FuturesInstitutional, StockInstitutionalDay } from '../domain/chips'
+import type { FuturesInstitutional } from '../domain/chips'
 import type { BreadthDay } from './market-breadth'
-import { breadthReading, futuresReading, institutionalReading } from './readings'
+import { breadthReading, futuresReading } from './readings'
 
 const dateOf = (n: number) =>
   new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toISOString().slice(0, 10)
@@ -81,85 +81,6 @@ describe('futuresReading', () => {
       side: 'flat',
       level: null,
     })
-  })
-})
-
-const flow = (net: number) => ({ buy: 0, sell: 0, net })
-const flows = (foreign: readonly number[], trust: readonly number[] = foreign.map(() => 0)) =>
-  foreign.map((net, n): StockInstitutionalDay => ({
-    date: dateOf(n),
-    foreign: flow(net),
-    trust: flow(trust[n]!),
-    dealer: flow(0),
-    total: flow(0),
-    foreignHolding: null,
-  }))
-/** Alternating sides, so neither a run nor a record. */
-const ordinary = Array.from({ length: 60 }, (_, i) => (i % 2 ? 100 : -100))
-
-const last = (...nets: number[]) => institutionalReading(flows([...ordinary, ...nets]))!.flows
-
-describe('institutionalReading', () => {
-  it('adds up a run of three days, and not one of two', () => {
-    expect(institutionalReading(flows([...ordinary, -5, -20, -30, -40]))!.flows).toEqual([
-      {
-        group: 'foreign',
-        side: 'sell',
-        lots: 40,
-        run: { days: 4, lots: 95, whole: false },
-        ended: null,
-        record: false,
-      },
-    ])
-    expect(institutionalReading(flows([...ordinary, -5, 20, 30]))!.flows).toEqual([])
-  })
-
-  it('does not lose a run the day it ends, however small or short, or even flat, that day is', () => {
-    // Yesterday's fourth day of selling is in the table: silence would contradict it.
-    expect(last(-90, -90, -90, 5)).toMatchObject([
-      { side: 'buy', lots: 5, ended: { side: 'sell', days: 3, whole: false } },
-    ])
-    expect(last(-90, -90, -90, 0)).toMatchObject([
-      { side: 'none', lots: 0, run: { days: 0, lots: 0 }, ended: { side: 'sell', days: 3 } },
-    ])
-    expect(last(-90, -90, 5)).toEqual([])
-  })
-
-  it('counts an ended run over all the days given, and knows when it may be longer', () => {
-    const [foreign] = institutionalReading(
-      flows([...Array.from({ length: 64 }, () => 9), -9]),
-    )!.flows
-    expect(foreign!.ended).toEqual({ side: 'buy', days: 64, whole: true })
-  })
-
-  it('reports a turn and a record on a day without a run', () => {
-    const [foreign] = institutionalReading(flows([...ordinary, -9, -9, -9, -9, -9, 500]))!.flows
-    expect(foreign).toMatchObject({
-      side: 'buy',
-      lots: 500,
-      ended: { side: 'sell', days: 5 },
-      record: true,
-    })
-  })
-
-  it('calls the groups opposed only when both have something to say', () => {
-    const buying = [...ordinary, -1, 20, 30, 40]
-    const selling = buying.map((net) => -net)
-    expect(institutionalReading(flows(buying, selling))!.opposed).toBe(true)
-    expect(institutionalReading(flows(buying, buying))!.opposed).toBe(false)
-    const mixed = [...ordinary, 1, -20, 30, -40]
-    expect(institutionalReading(flows(buying, mixed))).toMatchObject({ opposed: false })
-  })
-
-  it('knows when a run may be longer than the days given, or the days too few for a record', () => {
-    const short = institutionalReading(flows([1, 2, 3]))!
-    expect(short).toMatchObject({ full: false, flows: [{ run: { days: 3, whole: true } }] })
-    expect(institutionalReading(flows(Array.from({ length: 65 }, () => 0)))).toEqual({
-      flows: [],
-      opposed: false,
-      full: true,
-    })
-    expect(institutionalReading([])).toBeNull()
   })
 })
 

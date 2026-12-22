@@ -59,6 +59,8 @@ const RESCALED_SHARES = 0.15
 
 const FLOW_DAYS = 60
 const FLOW_TURN_AFTER = 5
+/** Days in a row that make a run worth showing; five are an ordinary week for foreign investors. */
+const FLOW_RUN_DAYS = 8
 const MARGIN_SPAN = 5
 /** Days of chips the changes need: 60 five-day changes, and the five days before the first. */
 export const CHANGE_CHIP_DAYS = FLOW_DAYS + MARGIN_SPAN
@@ -373,10 +375,26 @@ export function isRescaled({ price, prevClose, limitUp, limitDown }: ChangeQuote
   return [up, down].some((away) => away > share + EPSILON || away < share - TICK_SLACK)
 }
 
+/** Net buying or selling `days` in a row, up to the latest day. */
+export interface FlowRun {
+  group: FlowGroup
+  side: 'buy' | 'sell'
+  days: number
+  /** The net of those days in lots, positive. */
+  lots: number
+  /** Every day given is in it, so it may have begun earlier. */
+  whole: boolean
+}
+
 /** Changes in a post-close dataset, and the day they are of. */
 export interface ChipChanges {
   date: string
   changes: StockChange[]
+  /**
+   * Long runs still going (institutional only). A standing state, so not one of the `changes`: the
+   * watchlist would repeat it every day, while a page about the one stock can show it.
+   */
+  runs?: FlowRun[]
 }
 
 const FLOW_GROUPS: readonly FlowGroup[] = ['foreign', 'trust']
@@ -386,7 +404,20 @@ export function institutionalChanges(days: readonly StockInstitutionalDay[]): Ch
   const last = days.at(-1)
   if (!last) return null
   const changes: StockChange[] = []
+  const runs: FlowRun[] = []
   for (const group of FLOW_GROUPS) {
+    const all = days.map((day) => day[group].net)
+    const streak = netStreak(all)
+    const length = Math.abs(streak)
+    if (length >= FLOW_RUN_DAYS) {
+      runs.push({
+        group,
+        side: streak > 0 ? 'buy' : 'sell',
+        days: length,
+        lots: Math.abs(sum(all.slice(-length))),
+        whole: length === all.length,
+      })
+    }
     const nets = days.slice(-FLOW_DAYS).map((day) => day[group].net)
     const net = nets.at(-1)!
     if (net === 0) continue
@@ -405,7 +436,7 @@ export function institutionalChanges(days: readonly StockInstitutionalDay[]): Ch
       changes.push({ kind: 'flow-record', group, side: direction, lots: Math.abs(net) })
     }
   }
-  return { date: last.date, changes }
+  return { date: last.date, changes, ...(runs.length > 0 && { runs }) }
 }
 
 /** The latest day's margin changes; `null` without days (oldest first). */

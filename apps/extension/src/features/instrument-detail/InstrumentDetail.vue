@@ -51,6 +51,8 @@ import {
 } from './layout'
 import LowerZone from './LowerZone.vue'
 import PinButton from './PinButton.vue'
+import type { SignalTarget } from './signals'
+import StockSignals from './StockSignals.vue'
 import UpperZone from './UpperZone.vue'
 import WatchlistMenu from './WatchlistMenu.vue'
 import ZoneTabRow from './ZoneTabRow.vue'
@@ -95,6 +97,16 @@ const upperSub = computed({
     if (sub) save({ sub, of: upperTab.value })
   },
 })
+
+/** From a tag under the header to what it comes from. */
+function showSignal(target: SignalTarget) {
+  const tab = target === 'candles' ? 'technical' : target === 'revenue' ? 'fundamentals' : 'chips'
+  if (target !== 'candles') save({ sub: target, of: tab })
+  // Signals are of daily bars: five-minute ones would not show them.
+  else ui.set('chartPeriod', 'd')
+  upperTab.value = tab
+  if (expanded.value === 'lower') expanded.value = null
+}
 
 // Expanding is not remembered: a page always opens with both zones.
 const expanded = ref<Zone | null>(null)
@@ -384,6 +396,12 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           來自{{ exchangeOf(instrumentId) }}的公告
         </p>
       </div>
+      <StockSignals
+        v-if="quote && settings.settings.value?.watchlistChanges"
+        :instrument-id="instrumentId"
+        :quote="quote"
+        @show="showSignal"
+      />
       <ErrorState
         v-if="quoteError"
         class="h-auto"

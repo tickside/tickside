@@ -39,6 +39,7 @@ const GROUPS = [
 ] as const
 
 const view = computed(() => positioning.data.value)
+const line = computed(() => view.value && futuresLine(view.value.reading))
 const yearSeries = computed(() => {
   const series = view.value?.series ?? []
   return Object.fromEntries(GROUPS.map(({ key }) => [key, series.map((p) => p[key])])) as Record<
@@ -79,7 +80,7 @@ const historyFrom = computed(() => {
       :note="view ? { date: shortDate(view.summary.date), note: null, late: false } : null"
     />
     <template v-if="view">
-      <StateLine v-if="view.reading" :text="futuresLine(view.reading)" />
+      <StateLine v-if="line" :text="line" />
       <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
         <span>單位 口</span>
         <span class="text-right">交易淨額</span>

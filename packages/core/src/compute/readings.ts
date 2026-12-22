@@ -1,8 +1,7 @@
-import type { FuturesInstitutional, StockInstitutionalDay } from '../domain/chips'
-import { changeOver, netStreak } from './chips'
+import type { FuturesInstitutional } from '../domain/chips'
+import { changeOver } from './chips'
 import { percentileRank } from './derivatives'
 import type { BreadthDay } from './market-breadth'
-import { CHANGE_CHIP_DAYS, institutionalChanges, type FlowGroup } from './stock-changes'
 
 /**
  * What a section's latest figures amount to, for a sentence above its table: the state, and how
@@ -81,79 +80,6 @@ export function futuresReading(history: readonly FuturesInstitutional[]): Future
     contracts: Math.abs(net),
     level: rank === null ? null : sizeLevel(rank),
     change5: change5(),
-  }
-}
-
-export interface FlowReading {
-  group: FlowGroup
-  /** The latest day's; `none` when buying and selling came out even. */
-  side: 'buy' | 'sell' | 'none'
-  lots: number
-  /** Days in a row on this side, and their sum in lots; every day given when `whole`. */
-  run: { days: number; lots: number; whole: boolean }
-  /**
-   * The run that ended the day before, whatever ended it: the table below shows it, so it cannot
-   * go unsaid (the watchlist's `flow-turn` is stricter). `whole`: it may have begun earlier.
-   */
-  ended: { side: 'buy' | 'sell'; days: number; whole: boolean } | null
-  /** The largest day of sixty. */
-  record: boolean
-}
-
-export interface InstitutionalReading {
-  /** The groups with something to say, foreign first. */
-  flows: FlowReading[]
-  /** Both groups have something to say, and are on opposite sides. */
-  opposed: boolean
-  /** Whether there is enough history to say that a day passed no earlier one. */
-  full: boolean
-}
-
-/** Days in a row that make a run worth saying. */
-const RUN_DAYS = 3
-
-/** What foreign investors and the trusts did in one stock lately; `null` without days. */
-export function institutionalReading(
-  days: readonly StockInstitutionalDay[],
-): InstitutionalReading | null {
-  const changes = institutionalChanges(days)?.changes
-  if (!changes) return null
-  const flows = (['foreign', 'trust'] as const).flatMap((group): FlowReading[] => {
-    const nets = days.map((day) => day[group].net)
-    const net = nets.at(-1)!
-    const before = netStreak(nets.slice(0, -1))
-    const over = before * net <= 0 && Math.abs(before) >= RUN_DAYS
-    const record = changes.some((c) => c.kind === 'flow-record' && c.group === group)
-    const run = Math.abs(netStreak(nets))
-    if (!over && !record && run < RUN_DAYS) return []
-    return [
-      {
-        group,
-        side: net > 0 ? 'buy' : net < 0 ? 'sell' : 'none',
-        lots: Math.abs(net),
-        run: {
-          days: run,
-          lots: Math.abs(nets.slice(nets.length - run).reduce((total, value) => total + value, 0)),
-          whole: run === nets.length,
-        },
-        ended: over
-          ? {
-              side: before > 0 ? 'buy' : 'sell',
-              days: Math.abs(before),
-              whole: Math.abs(before) === nets.length - 1,
-            }
-          : null,
-        record,
-      },
-    ]
-  })
-  return {
-    flows,
-    opposed:
-      flows.length === 2 &&
-      flows.every((flow) => flow.side !== 'none') &&
-      flows[0]!.side !== flows[1]!.side,
-    full: days.length >= CHANGE_CHIP_DAYS,
   }
 }
 

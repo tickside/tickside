@@ -226,6 +226,7 @@ const institutional = (foreign: readonly number[], trust: readonly number[] = []
     foreignHolding: null,
   }))
 
+const runs = (...nets: number[]) => institutionalChanges(institutional(nets))!.runs
 const foreignChanges = (nets: number[]) => institutionalChanges(institutional(nets))!.changes
 
 describe('institutionalChanges', () => {
@@ -255,6 +256,22 @@ describe('institutionalChanges', () => {
     expect(institutionalChanges(institutional(none, [-9, -5, -6, -4, -7, -5, 6]))!.changes).toEqual(
       [{ kind: 'flow-turn', group: 'trust', side: 'buy', after: 6 }],
     )
+  })
+
+  it('gives a run from its eighth day on, apart from the changes', () => {
+    const week = [-9, 5, 6, 4, 7, 5, 6, 4]
+    expect(runs(...week)).toBeUndefined()
+    expect(runs(...week, 3)).toEqual([
+      { group: 'foreign', side: 'buy', days: 8, lots: 40, whole: false },
+    ])
+    // It has ended, whatever the size of the day that ended it.
+    expect(runs(...week, 3, -1)).toBeUndefined()
+    expect(runs(...week, 3, 0)).toBeUndefined()
+    // Longer than the sixty days the changes look at, and maybe longer still.
+    expect(runs(...Array.from({ length: 65 }, () => -2))).toEqual([
+      { group: 'foreign', side: 'sell', days: 65, lots: 130, whole: true },
+    ])
+    expect(foreignChanges([...week, 3])).toEqual([])
   })
 
   it('has no answer without data', () => {

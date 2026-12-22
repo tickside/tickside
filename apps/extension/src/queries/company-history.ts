@@ -29,18 +29,21 @@ function useCompanyPart<T>(
   fetch: (id: InstrumentId, signal: AbortSignal) => Promise<T>,
   /** Extra key parts, e.g. the day a result depends on. */
   extra: () => string[] = () => [],
+  wanted: MaybeRefOrGetter<boolean> = true,
 ) {
   return useQuery({
     queryKey: computed(() => companyKeys.part(part, toValue(id), ...extra())),
     queryFn: ({ signal }) => fetch(toValue(id), signal),
-    enabled: computed(() => isTaiwanSecurity(toValue(id))),
+    enabled: computed(() => toValue(wanted) && isTaiwanSecurity(toValue(id))),
     staleTime: COMPANY_STALE_MS,
   })
 }
 
 /** Up to 60 months, newest first (an ETF has none). */
-export const useMonthlyRevenue = (id: MaybeRefOrGetter<InstrumentId>) =>
-  useCompanyPart('revenue', id, fetchYahooMonthlyRevenue)
+export const useMonthlyRevenue = (
+  id: MaybeRefOrGetter<InstrumentId>,
+  wanted?: MaybeRefOrGetter<boolean>,
+) => useCompanyPart('revenue', id, fetchYahooMonthlyRevenue, undefined, wanted)
 
 /** Up to 20 quarters, newest first (an ETF has none). */
 export const useQuarterlyResults = (id: MaybeRefOrGetter<InstrumentId>) =>

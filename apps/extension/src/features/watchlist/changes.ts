@@ -168,6 +168,7 @@ const targetOf = (change: StockChange): ChangeTarget =>
       : 'candles'
 
 export interface ChangeRow extends ChangeText {
+  change: StockChange
   target: ChangeTarget
   /** Of an earlier session than the market's latest: chips come out in the evening. */
   earlier: boolean
@@ -299,6 +300,7 @@ export function changesView(input: ChangesInput): ChangesView {
     if (missing) (open ? comparing : incomparable).push(id)
     const rowOf = (change: StockChange, date: string): ChangeRow => ({
       ...changeText(change, { open: open && date >= session }),
+      change,
       target: targetOf(change),
       earlier: date < session,
       date: date === day ? null : date,

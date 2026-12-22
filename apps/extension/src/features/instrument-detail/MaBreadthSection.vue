@@ -75,12 +75,13 @@ const closes = useDailyCloses(
   () => props.indexId,
   () => latest.value?.date ?? null,
 )
-const reading = computed(() =>
-  breadthReading(
+const stateLine = computed(() => {
+  const reading = breadthReading(
     days.value,
     days.value.map((day) => closes.value.get(day.date) ?? null),
-  ),
-)
+  )
+  return reading && breadthLine(reading, exchange.value.index)
+})
 const rows = computed(() => breadthRows(latest.value, BREADTH_PERIODS, days.value.length))
 
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -151,7 +152,7 @@ const newestFirst = computed(() => days.value.toReversed())
     />
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
     <template v-if="days.length > 0">
-      <StateLine v-if="reading" :text="breadthLine(reading, exchange.index)" />
+      <StateLine v-if="stateLine" :text="stateLine" />
       <div :class="CHIPS_GRID" class="h-6 text-2xs text-subtle-foreground">
         <span>單位 家</span>
         <span />
