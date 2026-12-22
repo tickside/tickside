@@ -48,6 +48,7 @@ async function coverAdjustments(
   { from, to }: { from: string; to: string },
   store: MarketDayStore,
   signal?: AbortSignal,
+  recheck = false,
 ): Promise<void> {
   const known = await store.adjustments(venue)
   // Nothing known yet: an empty period just before `from`, for the dates after it to extend.
@@ -65,6 +66,7 @@ async function coverAdjustments(
     await store.saveAdjustments(venue, next)
     return next
   }
+  if (recheck && known && known.to >= to) await add({ from: to, to })
   // Newer dates first, oldest to newest, so the record never has a hole in it.
   let newer = known ? known.to : from
   while (record.to < to) {
@@ -77,6 +79,21 @@ async function coverAdjustments(
     const start = shift(end, 1 - EVENT_SPAN_DAYS)
     record = await add({ from: start > from ? start : from, to: end })
   }
+}
+
+/**
+ * One exchange's price adjustments, known for `from` through `to` at least: what `store` holds,
+ * extended with what is missing. For whoever adjusts prices without needing the market's days.
+ * `recheck` asks for `to` again though it is covered: its events may have come out since.
+ */
+export async function fillAdjustments(
+  venue: ListingVenue,
+  span: { from: string; to: string },
+  store: MarketDayStore,
+  { signal, recheck }: { signal?: AbortSignal; recheck?: boolean } = {},
+): Promise<PriceAdjustment[]> {
+  await coverAdjustments(venue, span, store, signal, recheck)
+  return (await store.adjustments(venue))?.events ?? []
 }
 
 export interface FillProgress {

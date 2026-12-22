@@ -39,6 +39,7 @@ describe('user data written by 0.3.0', () => {
       trend: 'red-up',
       watchlistView: 'custom',
       watchlistColumns: ['price', 'change', 'volume'],
+      watchlistChanges: true,
       chartOverlays: ['ma5', 'ma20'],
       chartPanes: [
         { id: 'volume', weight: 1 },

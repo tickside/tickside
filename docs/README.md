@@ -54,12 +54,17 @@
 | [0023](decisions/0023-onboarding-hints.md) | 功能引導：首次導覽加上「需要時才出現」的提示 | accepted（owner）＋ provisional |
 | [0024](decisions/0024-entry-surface.md) | 工具列圖示開啟上次使用的介面 | accepted（owner）＋ provisional |
 | [0025](decisions/0025-market-days-indexeddb.md) | 全市場每日收盤：存 IndexedDB，打開時才回補 | provisional |
+| [0026](decisions/0026-watchlist-changes.md) | 自選清單的「今天的異常」：只報罕見的改變，放在清單上方一行 | provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 
 ## 進行中的計畫（暫存，收尾後刪除）
 
-目前沒有進行中的計畫檔。跨 session 工作需要暫存計畫時開 `docs/plans/<主題>.md`，完成後併入正式文件並刪除。
+| 文件 | 內容 |
+|---|---|
+| [plans/signalization-audit.md](plans/signalization-audit.md) | 訊號化稽核：每個畫面想辨識什麼變化、哪些可以由程式代勞、建議順序（第 1 步已實作） |
+
+跨 session 工作需要暫存計畫時開 `docs/plans/<主題>.md`，完成後併入正式文件並刪除。
 
 ## 外部調查
 

@@ -87,6 +87,22 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
         />
       </div>
     </section>
+    <section aria-labelledby="settings-watchlist" class="border-t">
+      <h2 id="settings-watchlist" :class="heading">自選</h2>
+      <label class="flex items-start gap-2 px-3 pb-3 text-xs">
+        <input
+          type="checkbox"
+          :checked="current.watchlistChanges"
+          class="mt-0.5 size-3.5 shrink-0 accent-primary scheme-light dark:scheme-dark"
+          @change="store.set('watchlistChanges', ($event.target as HTMLInputElement).checked)"
+        />
+        <span
+          >在清單上方顯示今天有哪幾檔異常<span class="block text-2xs text-muted-foreground"
+            >和每檔自己平常比，漲跌、成交量、法人、融資有沒有少見的情況；關掉就不會抓這些資料</span
+          ></span
+        >
+      </label>
+    </section>
     <section aria-labelledby="settings-work" class="border-t">
       <h2 id="settings-work" :class="heading">低調模式</h2>
       <div class="px-3 pb-3 text-xs">

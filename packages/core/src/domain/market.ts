@@ -325,6 +325,23 @@ function nextWeekday(date: string): string {
   return day.toISOString().slice(0, 10)
 }
 
+const HOUR_MS = 3_600_000
+/** Longer than any closure (Lunar New Year is about ten days). */
+const LONGEST_CLOSURE_HOURS = 31 * 24
+
+/**
+ * The trading date of the regular session running at `at`, or of the last one that ran: what the
+ * latest figures of an instrument that trades are of. Before the open it is the day before's.
+ */
+export function latestSessionDate(venue: Venue, at: Date, holidays?: HolidayCalendar): string {
+  // Every session is longer than an hour, so an hourly step back cannot pass over one.
+  for (let hours = 0; hours < LONGEST_CLOSURE_HOURS; hours++) {
+    const then = new Date(at.getTime() - hours * HOUR_MS)
+    if (activeSession(MARKETS[venue], then, { holidays })) return marketDate(venue, then)
+  }
+  return marketDate(venue, at)
+}
+
 /**
  * The futures session the latest figures describe: the one in progress, else the one that ended
  * last (日盤 between its close and the night open on a trading day, otherwise 夜盤: the weekend

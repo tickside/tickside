@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { TriangleAlert } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed, defineAsyncComponent, h, ref } from 'vue'
 
 import { intradayFigures, type IntradayFigures } from '@tickside/core/compute/quote-metrics'
 import { technicalSnapshot, type TechnicalSnapshot } from '@tickside/core/compute/technical'
@@ -40,6 +40,13 @@ const TerminalLog = defineAsyncComponent(() => import('./TerminalLog.vue'))
 
 // The group's breadth under the rows (Taiwan securities only), out of the first load.
 const WatchlistBreadth = defineAsyncComponent(() => import('./WatchlistBreadth.vue'))
+
+// What is out of the ordinary in the group today. Its row is held while the chunk loads.
+const WatchlistChanges = defineAsyncComponent({
+  loader: () => import('./WatchlistChanges.vue'),
+  loadingComponent: () => h('div', { class: 'h-7 border-t box-content' }),
+  delay: 0,
+})
 
 const emit = defineEmits<{ open: [id: InstrumentId]; manage: []; groups: [] }>()
 
@@ -171,6 +178,13 @@ function onEmptyDrop() {
     />
     <!-- Above the rows: under a long list it went unnoticed (owner 2026-12-08). -->
     <ExtendedHoursPrompt v-if="offerExtended && !terminal" />
+    <WatchlistChanges
+      v-if="settings.settings.value?.watchlistChanges && items.length > 0 && !terminal"
+      :items="items"
+      :quotes="quotes.data.value"
+      :quotes-pending="quotes.awaiting.value"
+      @open="emit('open', $event)"
+    />
     <p
       v-if="items.length === 0"
       class="px-3 py-10 text-center text-xs text-muted-foreground transition-colors"

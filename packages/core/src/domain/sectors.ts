@@ -70,6 +70,15 @@ export const SECTORS: readonly Sector[] = [
   { id: '97', market: 'otc', name: '綠能環保', symbol: 'IX0189.TWO' },
 ]
 
+/**
+ * The sector a quote names (`半導體`, and `櫃半導體` for an OTC stock); `null` for none, an ETF or
+ * the innovation board. All 53 checked against their members on 2026-12-22.
+ */
+export function sectorNamed(market: 'tse' | 'otc', name: string): Sector | null {
+  const plain = market === 'otc' ? name.replace(/^櫃/, '') : name
+  return SECTORS.find((sector) => sector.market === market && sector.name === plain) ?? null
+}
+
 export function sectorsOf(market: 'tse' | 'otc'): Sector[] {
   return SECTORS.filter((sector) => sector.market === market)
 }

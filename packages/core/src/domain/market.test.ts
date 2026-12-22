@@ -4,6 +4,7 @@ import {
   activeSession,
   regularSessions,
   isQuoteWindow,
+  latestSessionDate,
   marketDate,
   MARKETS,
   sessionBounds,
@@ -288,5 +289,33 @@ describe('marketDate', () => {
     // 20:00 is still the weekend's, dated Sunday.
     expect(marketDate('us', taipei('2026-12-07T10:00'))).toBe('2026-12-07')
     expect(marketDate('us', taipei('2026-12-07T09:00'))).toBe('2026-12-06')
+  })
+})
+
+describe('latestSessionDate', () => {
+  it('is today from the open on, and the trading day before until then', () => {
+    expect(latestSessionDate('tse', taipei('2026-12-22T08:59'))).toBe('2026-12-21')
+    expect(latestSessionDate('tse', taipei('2026-12-22T09:00'))).toBe('2026-12-22')
+    expect(latestSessionDate('tse', taipei('2026-12-22T23:00'))).toBe('2026-12-22')
+  })
+
+  it('steps over weekends and holidays', () => {
+    expect(latestSessionDate('tse', taipei('2026-12-20T12:00'))).toBe('2026-12-18')
+    const holidays = new Set(['2026-12-21', '2026-12-22'])
+    expect(latestSessionDate('tse', taipei('2026-12-22T12:00'), holidays)).toBe('2026-12-18')
+  })
+
+  it('dates futures as their bars: the night is the next trading day’s', () => {
+    // Between the day session's close (13:45) and the night's open (15:00).
+    expect(latestSessionDate('fut', taipei('2026-12-22T14:50'))).toBe('2026-12-22')
+    expect(latestSessionDate('fut', taipei('2026-12-22T15:00'))).toBe('2026-12-23')
+    // Saturday noon, after Friday's night.
+    expect(latestSessionDate('fut', taipei('2026-12-19T12:00'))).toBe('2026-12-21')
+  })
+
+  it('is the US regular session, by New York’s date', () => {
+    expect(latestSessionDate('us', taipei('2026-12-22T14:00'))).toBe('2026-12-21')
+    expect(latestSessionDate('us', taipei('2026-12-22T22:30'))).toBe('2026-12-22')
+    expect(latestSessionDate('us', taipei('2026-12-23T02:00'))).toBe('2026-12-22')
   })
 })

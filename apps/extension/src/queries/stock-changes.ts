@@ -1,0 +1,346 @@
+import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useIntervalFn, useNow } from '@vueuse/core'
+import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+
+import {
+  relativeReferenceOf,
+  type RelativeReference,
+  type SectorShares,
+} from '@tickside/core/compute/relative-move'
+import type { ChangeReference, ChipChanges } from '@tickside/core/compute/stock-changes'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { ListingVenue } from '@tickside/core/domain/market-day'
+import { SECTORS } from '@tickside/core/domain/sectors'
+import { latestDue } from '@tickside/core/domain/publication'
+import { latestMarketDay } from '@tickside/core/services/market-days'
+import {
+  CHIP_CHANGE_DATASETS,
+  fetchChangeReferences,
+  fetchChipChanges,
+  fetchCompanionMoves,
+  fetchMarketShares,
+  fetchSectorIds,
+  fetchSectorShares,
+  listingVenueOf,
+  refreshAdjustments,
+  type ChipChangeDataset,
+} from '@tickside/core/services/stock-changes'
+import { takeTurn } from '@/platform/exclusive'
+import { marketDaysDb } from '@/platform/market-days-db'
+
+import { useMarketCalendars } from './calendars'
+import { hasStockChips } from './chips-scope'
+import { usePollWhileOpen } from './poll'
+
+export { CHIP_CHANGE_DATASETS, listingVenueOf, type ChipChangeDataset }
+
+/** Without an exchange report to key them by, references are fetched again at this pace. */
+const REFERENCE_STALE_MS = 30 * 60_000
+/** A failed request, or a day that is due but not out: ask again, ever less often. */
+const RETRY_MS = 5 * 60_000
+const RETRY_MAX_MS = 2 * 60 * 60_000
+/** After `tries`: a delisted stock never answers, a day the market closed for never comes. */
+const retryAfter = (tries: number) => Math.min(RETRY_MS * 2 ** Math.max(0, tries - 1), RETRY_MAX_MS)
+/**
+ * Kept as long as `persistence.ts` keeps them: opening a security, or another group, drops these
+ * queries' observers, and collected ones would be fetched again (and leave the stored cache).
+ */
+const PRICES_KEPT_MS = 12 * 60 * 60_000
+/** Which sector a stock is in hardly ever changes. */
+const SECTOR_IDS_STALE_MS = 24 * 60 * 60_000
+/** A sector's shares take some ten requests and serve every group: until the next evening. */
+const SHARES_KEPT_MS = 24 * 60 * 60_000
+/** The market and up to 20 peers per stock: a median moves slowly, and quotes come first. */
+const COMPANION_POLL_MS = 60_000
+const CHIPS_KEPT_MS = 24 * 60 * 60_000
+/** Yahoo lets a page ask 12 times in 5 seconds; quotes need some of those. */
+export const CHIP_GAP_MS = 700
+
+/** Runs each task after every one before it has ended, and `gapMs` more. */
+function createQueue(gapMs: number) {
+  let last: Promise<unknown> = Promise.resolve()
+  return <T>(task: () => Promise<T>, signal: AbortSignal): Promise<T> => {
+    const turn = last.then(async () => {
+      signal.throwIfAborted()
+      try {
+        return await task()
+      } finally {
+        await new Promise((resolve) => setTimeout(resolve, gapMs))
+      }
+    })
+    last = turn.catch(() => {})
+    return turn
+  }
+}
+/** Yahoo's limiter is first come, first served: a whole group queued at once would hold up quotes. */
+const paced = createQueue(CHIP_GAP_MS)
+const oneSector = createQueue(0)
+
+export interface ChipAnswer {
+  id: InstrumentId
+  dataset: ChipChangeDataset
+  /** `undefined` until it is known; `null` when the source has nothing on the security. */
+  data: ChipChanges | null | undefined
+  failed: boolean
+}
+
+/**
+ * What `compute/stock-changes.ts` needs for a watchlist group. Prices: one candle request per
+ * exchange and the exchange's price adjustments, once a trading day; the live quote does the
+ * rest. For Taiwan stocks also what they share with their market and sector (each sector's daily
+ * bars once a trading day, one sector after another), and those companions' moves every minute of the session. Chips: two small requests per Taiwan security, one after another, once a day each.
+ * Nothing runs unless `enabled`.
+ */
+export function useStockChanges(
+  ids: MaybeRefOrGetter<readonly InstrumentId[]>,
+  enabled: MaybeRefOrGetter<boolean>,
+) {
+  const client = useQueryClient()
+  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+  const calendars = useMarketCalendars()
+  const holidays = computed(() => calendars.value.tse)
+
+  // Moves when the day's closes are due, and again in the evening, by when they are final.
+  const settled = computed(() =>
+    [
+      latestMarketDay(now.value, holidays.value),
+      latestDue('marketDaysFinal', now.value, holidays.value),
+    ].join('|'),
+  )
+
+  const venues = computed(() => {
+    const groups = new Map<ListingVenue | null, InstrumentId[]>()
+    if (!toValue(enabled)) return []
+    for (const id of toValue(ids)) {
+      const venue = listingVenueOf(id)
+      groups.set(venue, [...(groups.get(venue) ?? []), id])
+    }
+    return [...groups]
+  })
+  /**
+   * One round of adjustments serves every group. The popup and the side panel would ask for the
+   * same ones: one at a time.
+   */
+  const adjusted = (venue: ListingVenue) =>
+    client.fetchQuery({
+      queryKey: ['change-references', 'adjustments', venue, settled.value],
+      queryFn: ({ signal }) =>
+        takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, async () => {
+          await refreshAdjustments(venue, {
+            store: marketDaysDb,
+            holidays: holidays.value,
+            signal,
+          })
+          return true
+        }),
+      staleTime: Infinity,
+      gcTime: PRICES_KEPT_MS,
+    })
+  const prices = useQueries({
+    queries: computed(() =>
+      venues.value.map(([venue, list]) => ({
+        // Bars fetched during the session end with an unfinished one, which is good only until
+        // the next day: the day whose closes are due moves the key on.
+        queryKey: [
+          'change-references',
+          venue,
+          venue && settled.value,
+          list.toSorted().join('|'),
+        ] as const,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => {
+          const source = { store: marketDaysDb, holidays: holidays.value }
+          if (venue) await adjusted(venue)
+          signal.throwIfAborted()
+          return fetchChangeReferences(list, { venue, ...source, signal })
+        },
+        gcTime: PRICES_KEPT_MS,
+        staleTime: venue ? Infinity : REFERENCE_STALE_MS,
+        refetchInterval: ({ state }: { state: { status: string; errorUpdateCount: number } }) =>
+          state.status === 'error'
+            ? retryAfter(state.errorUpdateCount)
+            : venue
+              ? false
+              : REFERENCE_STALE_MS,
+      })),
+    ),
+  })
+
+  const listings = computed(() =>
+    venues.value.flatMap(([venue, list]) => (venue ? [{ venue, list }] : [])),
+  )
+  const sectorIds = useQueries({
+    queries: computed(() =>
+      listings.value.map(({ venue, list }) => ({
+        queryKey: ['stock-sectors', venue, list.toSorted().join('|')] as const,
+        queryFn: ({ signal }: { signal: AbortSignal }) => fetchSectorIds(list, venue, signal),
+        staleTime: SECTOR_IDS_STALE_MS,
+        gcTime: SHARES_KEPT_MS,
+        refetchInterval: ({ state }: { state: { status: string; errorUpdateCount: number } }) =>
+          state.status === 'error' ? retryAfter(state.errorUpdateCount) : false,
+      })),
+    ),
+  })
+  /** The sectors the list needs, each with its stocks here; per exchange those without one. */
+  const sharing = computed(() =>
+    listings.value.flatMap(({ venue, list }, i) => {
+      const known = sectorIds.value[i]?.data
+      if (!known) return []
+      const bySector = new Map<string | null, InstrumentId[]>()
+      for (const id of list) {
+        const sector = known[id] ?? null
+        bySector.set(sector, [...(bySector.get(sector) ?? []), id])
+      }
+      return [...bySector].map(([sector, members]) => ({ venue, sector, members }))
+    }),
+  )
+  // Once a day, when it is final: until then yesterday's fit is the one that judges today.
+  const fitted = computed(() => latestDue('marketDaysFinal', now.value, holidays.value))
+  const shares = useQueries({
+    queries: computed(() =>
+      sharing.value.map(({ venue, sector, members }) => ({
+        // A sector is fetched whole, so it is the same one whichever of its stocks are listed.
+        queryKey: [
+          'sector-shares',
+          1,
+          venue,
+          sector ?? members.toSorted().join('|'),
+          fitted.value,
+        ] as const,
+        queryFn: ({ signal }: { signal: AbortSignal }): Promise<SectorShares> =>
+          oneSector(async () => {
+            await adjusted(venue)
+            signal.throwIfAborted()
+            const source = { store: marketDaysDb, holidays: holidays.value, signal }
+            const listed = SECTORS.find(({ id }) => id === sector)
+            return listed
+              ? fetchSectorShares(listed, source)
+              : fetchMarketShares(members, venue, source)
+          }, signal),
+        staleTime: Infinity,
+        gcTime: SHARES_KEPT_MS,
+        refetchInterval: ({ state }: { state: { status: string; errorUpdateCount: number } }) =>
+          state.status === 'error' ? retryAfter(state.errorUpdateCount) : false,
+      })),
+    ),
+  })
+  const relativeReferences = computed(() => {
+    const all: Partial<Record<InstrumentId, RelativeReference>> = {}
+    for (const [i, { members }] of sharing.value.entries()) {
+      const known = shares.value[i]?.data
+      for (const id of known ? members : []) {
+        const reference = relativeReferenceOf(known!, id)
+        if (reference) all[id] = reference
+      }
+    }
+    return all
+  })
+  const companionIds = computed(() =>
+    [
+      ...new Set(
+        Object.values(relativeReferences.value).flatMap((reference) =>
+          reference ? [reference.index, ...reference.peers] : [],
+        ),
+      ),
+    ].toSorted(),
+  )
+  const companionPace = usePollWhileOpen(COMPANION_POLL_MS, () => companionIds.value.map(venueOf))
+  const companions = useQuery({
+    queryKey: computed(() => ['companion-moves', companionIds.value.join('|')] as const),
+    queryFn: ({ signal }) => fetchCompanionMoves(companionIds.value, signal),
+    enabled: computed(() => companionIds.value.length > 0),
+    staleTime: COMPANION_POLL_MS,
+    refetchInterval: computed(() => {
+      const pace = companionPace.value
+      return ({ state }: { state: { status: string; errorUpdateCount: number } }) =>
+        pace || (state.status === 'error' ? retryAfter(state.errorUpdateCount) : false)
+    }),
+  })
+
+  const wanted = computed(() =>
+    toValue(enabled)
+      ? CHIP_CHANGE_DATASETS.flatMap((dataset) =>
+          toValue(ids)
+            .filter(hasStockChips)
+            .map((id) => ({
+              id,
+              dataset,
+              due: latestDue(dataset, now.value, holidays.value),
+            })),
+        )
+      : [],
+  )
+  const chips = useQueries({
+    queries: computed(() =>
+      wanted.value.map(({ id, dataset, due }) => {
+        const late = (data: ChipChanges | null | undefined) => !!data && data.date < due
+        return {
+          queryKey: ['chip-changes', dataset, id, due] as const,
+          queryFn: ({ signal }: { signal: AbortSignal }) =>
+            paced(() => fetchChipChanges(dataset, id, signal), signal),
+          // For minutes after publishing Yahoo alternates between two days (data-sources §11): the
+          // day due is final, an older one is asked again.
+          staleTime: (query: { state: { data?: ChipChanges | null } }) =>
+            late(query.state.data) ? RETRY_MS : Infinity,
+          gcTime: CHIPS_KEPT_MS,
+          refetchInterval: ({
+            state,
+          }: {
+            state: {
+              status: string
+              data?: ChipChanges | null
+              errorUpdateCount: number
+              dataUpdateCount: number
+            }
+          }) =>
+            state.status === 'error' || late(state.data)
+              ? retryAfter(state.errorUpdateCount + state.dataUpdateCount)
+              : false,
+        }
+      }),
+    ),
+  })
+
+  return {
+    now,
+    calendars,
+    references: computed(() => {
+      const all: Partial<Record<InstrumentId, ChangeReference>> = {}
+      for (const query of prices.value) Object.assign(all, query.data)
+      return all
+    }),
+    /** Per exchange (`null`: everything else), what is still to come or did not. */
+    priceStates: computed(() =>
+      venues.value.map(([, list], i) => ({
+        ids: list,
+        pending: prices.value[i]?.data === undefined && !prices.value[i]?.isError,
+        failed: prices.value[i]?.data === undefined && prices.value[i]?.isError === true,
+      })),
+    ),
+    relatives: relativeReferences,
+    /** The companions' moves; those of the peers of a list just left never stand in for others'. */
+    companions: computed(() => companions.data.value ?? {}),
+    relativeStates: computed(() => [
+      ...listings.value.flatMap(({ list }, i) => {
+        const { data, isError } = sectorIds.value[i] ?? {}
+        return data ? [] : [{ ids: list, pending: !isError, failed: isError === true }]
+      }),
+      ...sharing.value.map(({ members }, i) => {
+        const { data, isError } = shares.value[i] ?? {}
+        const some = members.some((id) => relativeReferences.value[id])
+        return {
+          ids: members,
+          pending: data ? some && companions.isPending.value : !isError,
+          failed: data ? some && companions.isLoadingError.value : isError === true,
+        }
+      }),
+    ]),
+    chips: computed(() =>
+      wanted.value.map(({ id, dataset }, i): ChipAnswer => ({
+        id,
+        dataset,
+        data: chips.value[i]?.data,
+        failed: chips.value[i]?.data === undefined && chips.value[i]?.isError === true,
+      })),
+    ),
+  }
+}

@@ -16,6 +16,8 @@ export interface Settings {
   watchlistView: string | null
   /** Columns of the custom view; `null` = the app's default set. Ids are validated by the feature. */
   watchlistColumns: string[] | null
+  /** The line above the watchlist saying what is out of the ordinary; off, it fetches nothing. */
+  watchlistChanges: boolean
   /** Indicators drawn on the candles (ids validated by the feature); `null` = default set. */
   chartOverlays: string[] | null
   /**
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   trend: 'red-up',
   watchlistView: null,
   watchlistColumns: null,
+  watchlistChanges: true,
   chartOverlays: null,
   chartPanes: null,
   chartMainWeight: null,
@@ -90,6 +93,7 @@ const settingsSchema = z.object({
   trend: z.optional(z.enum(['red-up', 'green-up'])),
   watchlistView: z.optional(z.nullable(z.string())),
   watchlistColumns: z.optional(z.nullable(z.array(z.string()))),
+  watchlistChanges: z.optional(z.boolean()),
   chartOverlays: z.optional(z.nullable(z.array(z.string()))),
   chartPanes: z.optional(
     z.nullable(z.array(z.strictObject({ id: z.string(), weight: z.number().check(z.positive()) }))),

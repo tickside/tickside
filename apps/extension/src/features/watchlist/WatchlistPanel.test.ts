@@ -70,7 +70,12 @@ vi.mock('@tickside/core/data/sources/yahoo/stock-list', () => ({
   fetchYahooQuoteExtras: (ids: readonly InstrumentId[]) => fetchExtras(ids),
 }))
 vi.mock('@/queries/quotes', () => ({
-  useQuotes: () => ({ data: quotes, isLoading: ref(false), errors: ref({}) }),
+  useQuotes: () => ({
+    data: quotes,
+    isLoading: ref(false),
+    awaiting: ref(false),
+    errors: ref({}),
+  }),
 }))
 const access = vi.hoisted(() => ({ granted: false }))
 const requestHostAccess = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
@@ -89,6 +94,34 @@ vi.mock('@/queries/candles', () => ({
   },
 }))
 vi.mock('@/queries/technical', () => ({ useDailyReferences: () => ({ data: ref(undefined) }) }))
+// The changes above the rows: what they fetch is the query's own test.
+const changesOf = vi.hoisted(() => vi.fn<(ids: () => readonly string[]) => void>())
+vi.mock('@/queries/stock-changes', () => ({
+  listingVenueOf: () => null,
+  useStockChanges: (ids: () => readonly string[]) => {
+    changesOf(ids)
+    return {
+      now: ref(new Date('2026-12-22T18:00:00+08:00')),
+      calendars: ref({ tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() }),
+      references: ref({}),
+      priceStates: ref([]),
+      relatives: ref({}),
+      companions: ref({}),
+      relativeStates: ref([]),
+      chips: ref([
+        {
+          id: 'tse:2330',
+          dataset: 'institutional',
+          data: {
+            date: '2026-12-22',
+            changes: [{ kind: 'flow-turn', group: 'foreign', side: 'sell', after: 8 }],
+          },
+          failed: false,
+        },
+      ]),
+    }
+  },
+}))
 vi.mock('@/queries/calendars', () => ({
   useMarketCalendars: () =>
     computed(() => ({ tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() })),
@@ -394,6 +427,45 @@ describe('WatchlistPanel in work mode', () => {
     const row = wrapper.find('li[role="row"]')
     expect(row.attributes('aria-label')).toBe('台積電')
     expect(row.text()).not.toContain(aliasesFor(IDS).get('tse:2330'))
+    wrapper.unmount()
+  })
+})
+
+const changesLine = (wrapper: Awaited<ReturnType<typeof setUp>>) =>
+  wrapper.find('section[aria-label="這組的異常"]')
+
+describe('WatchlistPanel changes line', () => {
+  beforeEach(() => {
+    fakeBrowser.reset()
+    changesOf.mockClear()
+    useSettings().set('watchlistChanges', true)
+  })
+
+  it('says what happened without a click, and opens each change where it can be seen', async () => {
+    const wrapper = await setUp('trend')
+    await settle()
+    expect(changesLine(wrapper).text()).toContain('1 檔異常')
+    expect(changesLine(wrapper).text()).toContain('台積電 外資轉賣超')
+
+    await changesLine(wrapper).get('button').trigger('click')
+    await changesLine(wrapper)
+      .findAll('button')
+      .find((b) => b.text().startsWith('外資轉賣超'))!
+      .trigger('click')
+    expect(wrapper.emitted('open')).toEqual([['tse:2330']])
+    expect(useUi().state.value.detailLayout?.stock).toMatchObject({
+      upper: 'chips',
+      subs: { chips: 'institutional' },
+    })
+    wrapper.unmount()
+  })
+
+  it('is gone when turned off, with nothing asked for', async () => {
+    useSettings().set('watchlistChanges', false)
+    const wrapper = await setUp('trend')
+    await settle()
+    expect(changesLine(wrapper).exists()).toBe(false)
+    expect(changesOf).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

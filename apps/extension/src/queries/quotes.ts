@@ -137,6 +137,13 @@ export function useQuotes(
     errors: computed(() => ({ tw: tw.error.value, other: other.error.value })),
     /** First load in progress (disabled queries do not count). */
     isLoading: computed(() => tw.isLoading.value || other.isLoading.value),
+    /** The answer for these very ids is still to come (what shows may be another list's). */
+    awaiting: computed(() => {
+      const waiting = (group: QuoteGroupKey, query: typeof tw) =>
+        // Without ids the query is off, and keeps standing in for the last list forever.
+        byGroup.value[group].length > 0 && (query.isLoading.value || query.isPlaceholderData.value)
+      return waiting('tw', tw) || waiting('other', other)
+    }),
     refetch: () => Promise.all([tw.refetch(), other.refetch(), extended.refetch()]),
   }
 }

@@ -9,7 +9,7 @@ import type {
   MarketDayStore,
   SavedState,
 } from '../domain/market-day'
-import { fillMarketDays, loadMarketDays } from './market-days'
+import { fillAdjustments, fillMarketDays, loadMarketDays } from './market-days'
 
 // Four requests per ten seconds is the limiter's own test; here every request goes out at once.
 vi.mock('../data/http/rate-limiter', async (original) => ({
@@ -374,5 +374,23 @@ describe('loadMarketDays', () => {
       days: [],
       adjustments: [],
     })
+  })
+})
+
+describe('fillAdjustments', () => {
+  it('asks for what is missing only, and for the last day again when told to', async () => {
+    const { store } = memoryStore()
+    const span = { from: '2026-12-01', to: '2026-12-21' }
+    expect(await fillAdjustments('tse', span, store)).toEqual([])
+    expect(eventRequests()).toEqual(['2026-12-01..2026-12-21'])
+
+    // The day's events came out after it was asked for.
+    dividends = [['2330', '2026-12-21', '100', '95']]
+    expect(await fillAdjustments('tse', span, store)).toEqual([])
+    expect(eventRequests()).toHaveLength(1)
+    expect(await fillAdjustments('tse', span, store, { recheck: true })).toEqual([
+      { code: '2330', date: '2026-12-21', before: 100, reference: 95 },
+    ])
+    expect(eventRequests().slice(1)).toEqual(['2026-12-21..2026-12-21'])
   })
 })
