@@ -426,17 +426,16 @@ const indicator = computed(() => {
                   ><span class="whitespace-nowrap">{{ row.status }}</span></span
                 >
                 <!-- Beside an extended trade in a narrow name cell the bell gives way too: the
-                   move is what the line is for. -->
-                <Bell
+                   move is what the line is for. On a wrapper: not-sr-only resets width and height,
+                   which would draw the icon at its own 24 px. -->
+                <span
                   v-if="alerts.watched.value.has(row.id)"
                   :class="
-                    cn(
-                      'size-3 shrink-0 self-center text-primary',
-                      row.extended && 'sr-only @[7.5rem]/name:not-sr-only',
-                    )
+                    cn('shrink-0 self-center', row.extended && 'sr-only @[7.5rem]/name:not-sr-only')
                   "
-                  aria-label="有提醒"
-                />
+                >
+                  <Bell class="size-3 text-primary" aria-label="有提醒" />
+                </span>
                 <!-- US extended hours (ADR 0016): the session the trade fell in (it stands in for
                    the market status), its price and the move from the close in the price column,
                    a step below the regular figures. The price needs a 9.5rem name cell; the
