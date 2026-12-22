@@ -1,0 +1,110 @@
+import { z } from 'zod/mini'
+
+import type { MarketDay, PriceAdjustment } from '../../../domain/market-day'
+import { SourceError } from '../../http/errors'
+import { requestJson } from '../../http/request'
+import { isClosesTable, readAdjustments, readMarketDay } from '../market-day-table'
+import { TWSE_SOURCE, twseLimiter } from './client'
+
+const RWD = 'https://www.twse.com.tw/rwd/zh'
+
+/** TWSE's answer for a date or period it has nothing for: closed, or not yet published. */
+const NO_DATA = '沒有符合條件的資料'
+
+const cells = z.array(z.array(z.string()))
+
+// docs/research/data-sources.md §19 (MI_INDEX): ten tables, one of them every security's close.
+const closesSchema = z.object({
+  stat: z.string(),
+  date: z.optional(z.string()),
+  tables: z.optional(
+    z.array(z.object({ fields: z.optional(z.array(z.string())), data: z.optional(cells) })),
+  ),
+})
+export { closesSchema as twseClosesSchema }
+
+/** First day `MI_INDEX` answers with every security. */
+export const TWSE_MARKET_DAYS_FROM = '2011-01-03'
+
+const compact = (date: string) => date.replaceAll('-', '')
+
+export function normalizeTwseMarketDay(
+  response: z.infer<typeof closesSchema>,
+  date: string,
+): MarketDay | null {
+  const fail = (message: string): never => {
+    throw new SourceError('schema', TWSE_SOURCE, `MI_INDEX ${date} ${message}`)
+  }
+  if (response.stat.includes(NO_DATA)) return null
+  if (response.stat !== 'OK') {
+    throw new SourceError('upstream', TWSE_SOURCE, `MI_INDEX stat ${response.stat}`)
+  }
+  if (response.date !== compact(date)) fail(`answered for ${response.date}`)
+  const table = response.tables?.find((t) => isClosesTable(t.fields))
+  if (!table?.fields || !table.data?.length) return fail('has no closes table')
+  return readMarketDay({ venue: 'tse', date }, { fields: table.fields, data: table.data }, fail)
+}
+
+/** Every listed security on `date` (~250 KB); `null` when TWSE has nothing for that date. */
+export async function fetchTwseMarketDay(
+  date: string,
+  signal?: AbortSignal,
+): Promise<MarketDay | null> {
+  const response = await requestJson(
+    `${RWD}/afterTrading/MI_INDEX?date=${compact(date)}&type=ALLBUT0999&response=json`,
+    closesSchema,
+    { source: TWSE_SOURCE, signal, limiter: twseLimiter, timeoutMs: 20_000 },
+  )
+  return normalizeTwseMarketDay(response, date)
+}
+
+const eventsSchema = z.object({
+  stat: z.string(),
+  fields: z.optional(z.array(z.string())),
+  data: z.optional(cells),
+})
+export { eventsSchema as twseEventsSchema }
+
+/** Ex-rights and ex-dividends, capital reductions, par value changes, ETF splits. */
+const EVENT_REPORTS = [
+  'exRight/TWT49U',
+  'reducation/TWTAUU', // TWSE's spelling
+  'change/TWTB8U',
+  'split/TWTCAU',
+] as const
+
+export function normalizeTwseAdjustments(
+  response: z.infer<typeof eventsSchema>,
+  report: string,
+): PriceAdjustment[] {
+  if (response.stat.includes(NO_DATA)) return []
+  if (response.stat !== 'OK') {
+    throw new SourceError('upstream', TWSE_SOURCE, `${report} stat ${response.stat}`)
+  }
+  return readAdjustments(
+    { fields: response.fields ?? [], data: response.data ?? [] },
+    (message) => {
+      throw new SourceError('schema', TWSE_SOURCE, `${report} ${message}`)
+    },
+  )
+}
+
+/**
+ * Listed securities' price adjustments from `from` through `to`, four requests one after another.
+ * TWSE builds these on request, in 1 to over 20 seconds whatever the period (data-sources §19).
+ */
+export async function fetchTwseAdjustments(
+  { from, to }: { from: string; to: string },
+  signal?: AbortSignal,
+): Promise<PriceAdjustment[]> {
+  const events: PriceAdjustment[] = []
+  for (const report of EVENT_REPORTS) {
+    const response = await requestJson(
+      `${RWD}/${report}?startDate=${compact(from)}&endDate=${compact(to)}&response=json`,
+      eventsSchema,
+      { source: TWSE_SOURCE, signal, limiter: twseLimiter, timeoutMs: 60_000 },
+    )
+    events.push(...normalizeTwseAdjustments(response, report))
+  }
+  return events
+}

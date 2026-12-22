@@ -13,6 +13,13 @@ export const PUBLISHED_BY = {
   margin: 22 * 60 + 30,
   /** 注意、處置 announcements (data-sources §14): TWSE 17:41–17:46, TPEx 17:46–17:51 (2026-12-10, one day). */
   notices: 18 * 60 + 30,
+  /** Whole-market closes (data-sources §19): TWSE by 14:47 (2026-12-08, one day); TPEx unmeasured. */
+  marketDays: 15 * 60,
+  /**
+   * The same report's volume and turnover, final: they take in block trades, which end at 17:00,
+   * and foreign-currency trades at the 15:30 rate (the report's own notes; not measured).
+   */
+  marketDaysFinal: 17 * 60 + 30,
 } as const
 
 export type PostCloseDataset = keyof typeof PUBLISHED_BY
@@ -42,6 +49,18 @@ export function nextTaiwanTradingDate(date: string, holidays?: HolidayCalendar):
   return day
 }
 
+/** The latest trading day whose `dataset` should be out by `now`. */
+export function latestDue(
+  dataset: PostCloseDataset,
+  now: Date,
+  holidays?: HolidayCalendar,
+): string {
+  const { date: today, minutes } = zonedClock(now, 'Asia/Taipei')
+  return isTaiwanTradingDate(today, holidays) && minutes >= PUBLISHED_BY[dataset]
+    ? today
+    : previousTaiwanTradingDate(today, holidays)
+}
+
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
@@ -66,8 +85,7 @@ export function publicationStatus(
   const { date: today, minutes } = zonedClock(now, 'Asia/Taipei')
   const tradingToday = isTaiwanTradingDate(today, holidays)
   const dueBy = PUBLISHED_BY[dataset]
-  const expected =
-    tradingToday && minutes >= dueBy ? today : previousTaiwanTradingDate(today, holidays)
+  const expected = latestDue(dataset, now, holidays)
   const pending =
     tradingToday && minutes < dueBy && latest < today ? { date: today, dueBy: clock(dueBy) } : null
   return { latest, expected, upToDate: latest >= expected, pending }

@@ -39,6 +39,7 @@
     "@vitejs/plugin-vue": "6.1.1",
     "@vue/test-utils": "^2.6.0",
     "@wxt-dev/module-vue": "^1.0.3",
+    "fake-indexeddb": "^6.2.9",
     "happy-dom": "^21.0.4",
     "playwright": "^1.65.2",
     "source-map-explorer": "^2.5.3",

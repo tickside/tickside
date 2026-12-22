@@ -41,6 +41,10 @@ import { fetchTpexDirectory } from './tpex/mainboard-quotes'
 import { fetchTpexExRights, fetchTpexValuation } from './tpex/fundamentals'
 import { fetchTwseExRights, fetchTwseValuation } from './twse/fundamentals'
 import { fetchTwseHolidays } from './twse/holiday-schedule'
+import { fetchTwseAdjustments, fetchTwseMarketDay, TWSE_MARKET_DAYS_FROM } from './twse/market-day'
+import { fetchTpexAdjustments, fetchTpexMarketDay, TPEX_MARKET_DAYS_FROM } from './tpex/market-day'
+import { isCommonStockCode, type MarketDay } from '../../domain/market-day'
+import { taipeiDate } from '../../domain/market'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
 import { fetchYahooNews } from './yahoo/news'
@@ -633,4 +637,41 @@ describe('CMoney groups page', () => {
     )
     expect(implied.size).toBe(1)
   }, 30_000)
+})
+
+const daysAgo = (n: number) => taipeiDate(new Date(Date.now() - n * 86_400_000))
+const stockCount = (day: MarketDay | null) => day?.codes.filter(isCommonStockCode).length ?? 0
+async function latestDay(fetchDay: typeof fetchTwseMarketDay): Promise<MarketDay | null> {
+  for (let n = 1; n < 15; n++) {
+    const day = await fetchDay(daysAgo(n))
+    if (day) return day
+  }
+  return null
+}
+
+describe('whole-market closes and price adjustments (data-sources §19)', () => {
+  it('answers a recent day with every stock, and the first day each report has', async () => {
+    const [tse, otc, firstTse, firstOtc] = await Promise.all([
+      latestDay(fetchTwseMarketDay),
+      latestDay(fetchTpexMarketDay),
+      fetchTwseMarketDay(TWSE_MARKET_DAYS_FROM),
+      fetchTpexMarketDay(TPEX_MARKET_DAYS_FROM),
+    ])
+    expect(stockCount(tse)).toBeGreaterThan(1000)
+    expect(stockCount(otc)).toBeGreaterThan(800)
+    expect(stockCount(firstTse)).toBeGreaterThan(700)
+    expect(stockCount(firstOtc)).toBeGreaterThan(400)
+    expect(tse!.close[tse!.codes.indexOf('2330')]).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('has half a year of adjustments, asked for at once', async () => {
+    const span = { from: daysAgo(180), to: daysAgo(1) }
+    const [tse, otc] = await Promise.all([fetchTwseAdjustments(span), fetchTpexAdjustments(span)])
+    // Ex-dividends alone run to hundreds a year on each exchange.
+    expect(tse.length).toBeGreaterThan(200)
+    expect(otc.length).toBeGreaterThan(150)
+    for (const event of [...tse, ...otc]) {
+      expect(event.date >= span.from && event.date <= span.to).toBe(true)
+    }
+  }, 150_000)
 })
