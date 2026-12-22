@@ -3,6 +3,7 @@ import { ChevronRight } from '@lucide/vue'
 import { refDebounced, useIntervalFn, useNow, useOnline } from '@vueuse/core'
 import { computed, ref } from 'vue'
 
+import { breadthReading } from '@tickside/core/compute/readings'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
 import { useMarketCalendars } from '@/queries/calendars'
@@ -33,6 +34,8 @@ import HistoryFooter from './chips/HistoryFooter.vue'
 import PostCloseHeading from './chips/PostCloseHeading.vue'
 import { aboveShare, breadthRows, fillFooter, formatShare, netMoves } from './ma-breadth-view'
 import MaBreadthChart from './MaBreadthChart.vue'
+import { breadthLine } from './state-lines'
+import StateLine from './StateLine.vue'
 
 /**
  * 漲跌家數's 站上均線家數: how many of one exchange's common stocks closed above or below their 5-,
@@ -70,6 +73,12 @@ const latest = computed(() => days.value.at(-1))
 const closes = useDailyCloses(
   () => props.indexId,
   () => latest.value?.date ?? null,
+)
+const reading = computed(() =>
+  breadthReading(
+    days.value,
+    days.value.map((day) => closes.value.get(day.date) ?? null),
+  ),
 )
 const rows = computed(() => breadthRows(latest.value, BREADTH_PERIODS, days.value.length))
 
@@ -141,6 +150,7 @@ const newestFirst = computed(() => days.value.toReversed())
     />
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
     <template v-if="days.length > 0">
+      <StateLine v-if="reading" :text="breadthLine(reading, exchange.index)" />
       <div :class="CHIPS_GRID" class="h-6 text-2xs text-subtle-foreground">
         <span>單位 家</span>
         <span />

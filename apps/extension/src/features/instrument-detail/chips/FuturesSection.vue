@@ -17,6 +17,8 @@ import {
   formatSignedCount,
   shortDate,
 } from './chips-format'
+import { futuresLine } from '../state-lines'
+import StateLine from '../StateLine.vue'
 import { CHIPS_GRID as grid, CHIPS_SUBHEADING } from './grid'
 import PostCloseHeading from './PostCloseHeading.vue'
 
@@ -77,6 +79,7 @@ const historyFrom = computed(() => {
       :note="view ? { date: shortDate(view.summary.date), note: null, late: false } : null"
     />
     <template v-if="view">
+      <StateLine v-if="view.reading" :text="futuresLine(view.reading)" />
       <div :class="grid" class="h-6 text-2xs text-subtle-foreground">
         <span>單位 口</span>
         <span class="text-right">交易淨額</span>

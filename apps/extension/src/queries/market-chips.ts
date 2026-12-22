@@ -9,6 +9,7 @@ import {
   type OptionsGroupBias,
 } from '@tickside/core/compute/derivatives'
 import type { ExpirySummary } from '@tickside/core/compute/options'
+import { futuresReading, type FuturesReading } from '@tickside/core/compute/readings'
 import {
   fetchTaifexFuturesInstitutionalHistory,
   fetchTaifexOptionsInstitutionalHistory,
@@ -125,6 +126,8 @@ export interface FuturesPositioningView {
   /** The latest day's positions, as TAIFEX lists them. */
   latest: FuturesInstitutional
   summary: FuturesInstitutionalSummary
+  /** What foreign investors' position amounts to, for the sentence on top. */
+  reading: FuturesReading
   /** Each group's net open interest (contracts) over the window, oldest first. */
   series: NetOpenInterestPoint[]
 }
@@ -134,11 +137,13 @@ export function futuresPositioningView(
   history: readonly FuturesInstitutional[],
 ): FuturesPositioningView | null {
   const summary = summarizeFuturesInstitutional(history)
+  const reading = futuresReading(history)
   const latest = history.at(-1)
-  if (!summary || !latest) return null
+  if (!summary || !reading || !latest) return null
   return {
     latest,
     summary,
+    reading,
     series: history.map((day) => ({
       date: day.date,
       foreign: day.foreign.openNet,

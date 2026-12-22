@@ -13,6 +13,8 @@ import {
   type InstitutionalSummary,
   type MarginSummary,
 } from '@tickside/core/compute/chips'
+import { institutionalReading, type InstitutionalReading } from '@tickside/core/compute/readings'
+import { CHANGE_CHIP_DAYS } from '@tickside/core/compute/stock-changes'
 import { fetchTdccDistribution } from '@tickside/core/data/sources/tdcc/distribution'
 import {
   BROKER_HISTORY_MAX_DAYS,
@@ -53,8 +55,8 @@ import { hasStockChips } from './chips-scope'
  * the other two.
  */
 
-/** 20-day sums and changes need 20 days plus the one they start from. */
-export const CHIP_DAYS = 21
+/** 20-day changes need 20 days plus the one they start from. */
+const MARGIN_DAYS = 21
 /** Post-close data changes once a day; refetch at this pace while the tab is open. */
 const POST_CLOSE_STALE_MS = 30 * 60_000
 /** A table older than this is checked again once a newer week could exist. */
@@ -65,6 +67,8 @@ export interface InstitutionalView {
   /** Oldest first. */
   days: StockInstitutionalDay[]
   summary: InstitutionalSummary
+  /** What the latest days amount to, for the sentence on top. */
+  reading: InstitutionalReading
   /**
    * The latest foreign holding (ratio) Yahoo has, the day it describes and its change over the
    * trading day before. Yahoo posts the day's trading first and the holding later (data-sources
@@ -77,13 +81,15 @@ export interface InstitutionalView {
 
 export function institutionalView(days: StockInstitutionalDay[]): InstitutionalView | null {
   const summary = summarizeInstitutional(days)
-  if (!summary) return null
+  const reading = institutionalReading(days)
+  if (!summary || !reading) return null
   const at = days.findLastIndex((d) => d.foreignHolding !== null)
   const last = days[at]?.foreignHolding ?? null
   const previous = at > 0 ? (days[at - 1]?.foreignHolding ?? null) : null
   return {
     days,
     summary,
+    reading,
     foreignHolding: last,
     foreignHoldingDate: at >= 0 ? (days[at]?.date ?? null) : null,
     foreignHoldingChange: last !== null && previous !== null ? last - previous : null,
@@ -147,7 +153,9 @@ export function useStockInstitutional(id: MaybeRefOrGetter<InstrumentId>) {
     queryKey: computed(() => ['chips', 'institutional', toValue(id)] as const),
     queryFn: async ({ queryKey, signal }) =>
       noOlderThan(
-        institutionalView(await fetchYahooInstitutionalHistory(toValue(id), CHIP_DAYS, signal)),
+        institutionalView(
+          await fetchYahooInstitutionalHistory(toValue(id), CHANGE_CHIP_DAYS, signal),
+        ),
         client.getQueryData<InstitutionalView | null>(queryKey),
         institutionalDate,
       ),
@@ -163,7 +171,7 @@ export function useStockMargin(id: MaybeRefOrGetter<InstrumentId>) {
     queryKey: computed(() => ['chips', 'margin', toValue(id)] as const),
     queryFn: async ({ queryKey, signal }) =>
       noOlderThan(
-        marginView(await fetchYahooMarginHistory(toValue(id), CHIP_DAYS, signal)),
+        marginView(await fetchYahooMarginHistory(toValue(id), MARGIN_DAYS, signal)),
         client.getQueryData<MarginView | null>(queryKey),
         marginDate,
       ),
