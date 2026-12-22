@@ -4,15 +4,8 @@
 
 ## 目前狀態與下一步
 
-- **目前版本**：1.0.0，已於 2026-12-18 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`；最後一個試用版是 0.3.0）。打包與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
-- **已完成的 1.0.0 上架準備**：名稱定為「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16），對外文案、資料相容承諾（[ADR 0021](decisions/0021-user-data-compatibility.md)）與來源局部異常略過（[ADR 0022](decisions/0022-partial-source-failure.md)）皆已落地並開源於 `tickside/tickside`。
-- **已完成、尚未發佈（1.1.0，已上傳商店送審 2026-12-21；上架後依 distribution.md「發版」第 5 步收尾）**：
-  - 功能引導（[ADR 0023](decisions/0023-onboarding-hints.md)），包括首次導覽、三個情境提示、詳情頁的釘選按鈕、常駐的排序圖示，以及「置頂」改稱「釘選」。
-  - 排行不再只有前 30 名：每次多載 30 名，到 Yahoo 的總名次為止（上市櫃合併可以超過 100 名）；MCP `get_ranking` 可以翻頁。
-  - 已下市股票：K 線請求裡混了一檔 Yahoo 不認得的代號時，不再讓整批失敗；詳情頁改說「可能已下市或暫停交易」。證券清單晚一個交易日才移除下市股，不另外抓下市名單，只改說法（使用者 2026-12-21，data-sources §2.1、§4）。
-  - 低調模式（上班用，2026-12-21 依同事回饋「側邊欄掛著太明顯」）。整套換成 terminal 主題，自選首頁偽裝成程式輸出（代稱可選、游標所在列露出真名），其他頁面只套主題；可選游標離開時蓋上 terminal 自選；遮帳務金額、工具列不顯示數字並換中性圖示。設定只存在這台電腦。側邊欄頁尾的 `>_` 按鈕切換（「改回彈出視窗」因此移進側邊欄的「⋯」，使用者 2026-12-21 選定）；彈出視窗從「⋯」切換；也可用設定頁或 Alt+Shift+L。設計與不做的項目見 DESIGN.md「低調模式」。
-    - 工具列圖示改為開啟上次使用的介面，並有快捷鍵 Alt+Shift+K（[ADR 0024](decisions/0024-entry-surface.md)）。使用者 2026-12-21 實測確認，點圖示與快捷鍵都會開關側邊欄。
-    - 未決：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。
+- **目前版本**：1.1.0，2026-12-21 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
+- **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：回到 [market-wide-frontier.md](research/market-wide-frontier.md) §5.3 第 3 項 **全市場收盤資料**（上市 `MI_INDEX`、上櫃 `afterTrading/otc`，回補 60 天後每天 2 個請求）。
   - 動手前先寫儲存架構 ADR（`chrome.storage.local` 目前僅用 ~0.61 MB／10 MB，但 240 日全市場收盤達 3–13 MB，提議改放 IndexedDB）。
   - 使用者回饋（2026-12-15）：目前的單日站上均線家數單純只是一個數字、幾乎沒用，等全市場收盤資料補齊完整歷史後再做更有用的廣度分析。
@@ -32,6 +25,8 @@
 - **詳情頁重構與報價切換**（2026-12-08–12-10）：上下雙區與分頁登錄表（ADR 0017）；台股報價改以 Yahoo 為主、MIS 備援，開盤前試撮不觸發提醒（ADR 0018）；台指期 14:41–15:00 空窗補期交所日盤收盤（維持現狀，使用者 2026-12-15）。
 - **高頻畫面深化**（2026-12-08–12-14）：基本分頁（營收、EPS、股利、行事曆、本益比河流、公司資料、ETF 概況與成分，ADR 0019）、盤中／盤後零股與 ETF 淨值、注意／處置／注意累計標籤、分價量表與 5 秒成交明細、Yahoo 概念／集團／電子產業排行與 CMoney 族群（選用權限）、新高新低與站上均線家數。
 - **群組管理改版與帳務**（2026-12-15）：單欄三層群組管理（批次搬移／複製／排序／貼上代號）；「帳務」區塊拆〔庫存〕與〔已實現〕兩頁（2026-12-16 加表頭排序，只存本機）、交易制跨電腦同步、分割減資調整與停損停利提醒（ADR 0020，使用者 2026-12-15 實測確認）。
+- **1.0.0 公開上架**（2026-12-18）：名稱「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16）、資料相容承諾（ADR 0021）、來源局部異常略過（ADR 0022），開源於 `tickside/tickside`。
+- **1.1.0**（2026-12-21 上架）：功能引導（ADR 0023）、排行可載入到 Yahoo 的最後一名、已下市股票不再拖垮整批 K 線、低調模式（terminal 主題，設定只存在這台電腦）、工具列圖示開啟上次的介面與快捷鍵（ADR 0024）。
 
 ## 待辦里程碑
 
