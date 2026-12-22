@@ -716,7 +716,6 @@ describe('runTick with post-close chip conditions', () => {
     await runTick(h.deps)
     expect(h.deps.notify).toHaveBeenCalledOnce()
     expect(h.deps.notify.mock.calls[0]![2]).toContain('12/3 盤後')
-    expect(h.deps.fetchQuotes).not.toHaveBeenCalledWith(expect.arrayContaining(['tse:2330']))
     now = new Date(now.getTime() + 25 * 60_000)
     await runTick(h.deps)
     expect(h.deps.notify).toHaveBeenCalledOnce()
@@ -724,6 +723,77 @@ describe('runTick with post-close chip conditions', () => {
       'chips|tse:2330': judgedMark('2026-12-03', buyStreak),
       'chips|tse:2317': judgedMark('2026-12-03', buyStreak),
     })
+  })
+
+  it('names the stock, though it is judged without a quote', async () => {
+    const h = harness(
+      [buyStreak],
+      () => thursday('20:00'),
+      () => ({ 'tse:2330': quote('tse:2330', 100), 'tse:2317': quote('tse:2317', 100) }),
+      [],
+      undefined,
+      () => ({ 'tse:2330': buying('2026-12-03') }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify.mock.calls[0]![1]).toBe('台積電 2330')
+    expect(h.log.map((entry) => entry.name)).toEqual(['台積電 2330'])
+  })
+
+  it('names all of several, and the ones its title leads with', async () => {
+    const h = harness(
+      [
+        {
+          ...buyStreak,
+          target: { kind: 'instruments', ids: ['tse:2303', 'tse:2330', 'tse:2317'] },
+        },
+      ],
+      () => thursday('20:00'),
+      () => ({
+        'tse:2303': quote('tse:2303', 50, { name: '聯電' }),
+        'tse:2330': quote('tse:2330', 100),
+        'tse:2317': quote('tse:2317', 100),
+      }),
+      [],
+      undefined,
+      () => ({ 'tse:2330': buying('2026-12-03'), 'tse:2317': buying('2026-12-03') }),
+    )
+    await runTick(h.deps)
+    const [, title, message] = h.deps.notify.mock.calls[0]!
+    expect(title).toBe('聯電 2303等 3 檔：2 檔符合')
+    expect(message).toContain('台積電 2330、鴻海 2317')
+  })
+
+  it('asks for no names it already has the quotes of', async () => {
+    const h = harness(
+      [alert({ target: { kind: 'instruments', ids: ['tse:2303', 'tse:2330', 'tse:2317'] } })],
+      () => IN_SESSION,
+      () => ({
+        'tse:2303': quote('tse:2303', 50, { name: '聯電' }),
+        'tse:2330': quote('tse:2330', 106),
+        'tse:2317': quote('tse:2317', 107),
+      }),
+    )
+    await runTick(h.deps)
+    expect(h.deps.notify.mock.calls[0]![1]).toBe('聯電 2303等 3 檔：2 檔符合')
+    expect(h.deps.fetchQuotes).toHaveBeenCalledOnce()
+  })
+
+  it('still notifies, by code, when the names cannot be fetched', async () => {
+    const h = harness(
+      [buyStreak],
+      () => thursday('20:00'),
+      () => ({}),
+      [],
+      undefined,
+      () => ({ 'tse:2330': buying('2026-12-03') }),
+    )
+    h.deps.fetchQuotes.mockImplementation(async (ids) => {
+      if (ids.includes('tse:2330')) throw new Error('offline')
+      return {}
+    })
+    await runTick(h.deps)
+    expect(h.deps.notify.mock.calls[0]![1]).toBe('2330')
+    expect(h.log).toHaveLength(1)
   })
 
   it('asks one instrument until the day is out, then the rest', async () => {
@@ -788,6 +858,8 @@ describe('runTick with post-close chip conditions', () => {
     await runTick(h.deps)
     expect(h.deps.notify).not.toHaveBeenCalled()
     expect(h.state().history).toBe(true)
+    // Nothing to tell, so no names are asked for.
+    expect(h.deps.fetchQuotes).not.toHaveBeenCalledWith(expect.arrayContaining(['tse:2330']))
     await h.deps.saveAlerts([alert()], h.alerts())
     await runTick(h.deps)
     expect(h.deps.clearHistory).toHaveBeenCalledOnce()

@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { hasExtendedHours } from '@/compute/alert-metrics'
 import { MAX_ALERTS, type Alert } from '@/domain/alerts'
-import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import { useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuotes } from '@/queries/quotes'
 import { useAlertLog } from '@/stores/alert-log'
@@ -66,13 +67,16 @@ const timeFormat = new Intl.DateTimeFormat('zh-TW', {
   hourCycle: 'h23',
 })
 
-// Names come with quotes: only the instruments a row names (the first two of each alert).
+// Names come with quotes: only the instruments a row names (the first two of each alert), and
+// those a notification was recorded for without a name.
+const nameless = (entry: AlertLogEntry) => entry.name === parseInstrumentId(entry.instrumentId).code
 const named = computed(() => [
-  ...new Set(
-    store.alerts.value.flatMap((alert) =>
+  ...new Set([
+    ...store.alerts.value.flatMap((alert) =>
       alert.target.kind === 'instruments' ? alert.target.ids.slice(0, 2) : [],
     ),
-  ),
+    ...recent.value.filter(nameless).map((entry) => entry.instrumentId),
+  ]),
 ])
 const quotes = useQuotes(named)
 const nameOf = (id: InstrumentId) => instrumentName(id, quotes.data.value[id]?.name)
@@ -151,7 +155,9 @@ const iconButton =
             />
             <span class="min-w-0 flex-1">
               <span class="flex items-baseline gap-2 text-xs">
-                <span class="truncate font-medium">{{ entry.name }}</span>
+                <span class="truncate font-medium">{{
+                  nameless(entry) ? nameOf(entry.instrumentId) : entry.name
+                }}</span>
                 <span class="truncate text-muted-foreground">{{ entry.condition }}</span>
               </span>
               <span class="block truncate text-2xs text-subtle-foreground">{{ entry.detail }}</span>

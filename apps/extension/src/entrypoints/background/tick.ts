@@ -243,7 +243,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
     intraday: dataOf(kLine.intraday),
     positions,
   })
-  if (firings.length > 0) await deliver(deps, firings, groups, at)
+  if (firings.length > 0) await deliver(deps, firings, groups, at, fetched)
 
   // Samples only for instruments an alert still watches.
   const samples: BackgroundState['samples'] = {}
@@ -259,7 +259,7 @@ export async function runTick(deps: TickDeps): Promise<void> {
 
   // Post-close alerts last: a long first fetch of their data does not hold up the session's.
   const post = await postClose(deps, state, store, alerts, members, held, now, tw)
-  if (post.firings.length > 0) await deliver(deps, post.firings, groups, at)
+  if (post.firings.length > 0) await deliver(deps, post.firings, groups, at, fetched)
   await store.finish()
   await deps.saveState({
     samples,
@@ -273,21 +273,52 @@ export async function runTick(deps: TickDeps): Promise<void> {
   })
 }
 
+/**
+ * Names come with quotes, which post-close alerts are judged without: ask for those missing. A
+ * failure costs the names, never the notification.
+ */
+async function namesOf(
+  deps: TickDeps,
+  firings: readonly Firing[],
+  fetched: Partial<Record<InstrumentId, Quote>>,
+) {
+  const names = new Map(
+    Object.values(fetched).flatMap((quote) => (quote ? [[quote.id, quote.name]] : [])),
+  )
+  // A notification about several is titled by its alert's first two instruments, fired or not.
+  const wanted = [...Map.groupBy(firings, (firing) => firing.alert).entries()].flatMap(
+    ([{ target }, mine]) => [
+      ...mine.map((firing) => firing.instrumentId),
+      ...(mine.length > 1 && target.kind === 'instruments' ? target.ids.slice(0, 2) : []),
+    ],
+  )
+  const missing = [...new Set(wanted)].filter((id) => !names.has(id))
+  if (missing.length > 0) {
+    const quotes = await deps.fetchQuotes(missing).catch(() => ({}))
+    for (const quote of Object.values<Quote | undefined>(quotes)) {
+      if (quote) names.set(quote.id, quote.name)
+    }
+  }
+  return (id: InstrumentId) => instrumentName(id, names.get(id))
+}
+
 /** Notifies, logs and records firings (one notification per alert). */
 async function deliver(
   deps: TickDeps,
   firings: readonly Firing[],
   groups: GroupMembers[],
   at: number,
+  fetched: Partial<Record<InstrumentId, Quote>> = {},
 ) {
-  await notifyFirings(deps, firings, groups)
+  const nameOf = await namesOf(deps, firings, fetched)
+  await notifyFirings(deps, firings, groups, nameOf)
   await deps.appendLog(
     firings.map((firing, i) => ({
       id: `${at.toString(36)}-${firing.dataDate ? 'p' : ''}${i}`,
       alertId: firing.alert.id,
       instrumentId: firing.instrumentId,
       at,
-      name: instrumentName(firing.instrumentId, firing.quote?.name),
+      name: nameOf(firing.instrumentId),
       condition: describeConditions(firing.alert.conditions, firing.instrumentId),
       detail: firingDetail(firing),
     })),
@@ -514,7 +545,12 @@ async function postClose(
   }
 }
 
-async function notifyFirings(deps: TickDeps, firings: readonly Firing[], groups: GroupMembers[]) {
+async function notifyFirings(
+  deps: TickDeps,
+  firings: readonly Firing[],
+  groups: GroupMembers[],
+  nameOf: (id: InstrumentId) => string,
+) {
   const byAlert = Map.groupBy(firings, (firing) => firing.alert.id)
   for (const [alertId, mine] of byAlert) {
     const alert = mine[0]!.alert
@@ -522,14 +558,12 @@ async function notifyFirings(deps: TickDeps, firings: readonly Firing[], groups:
       const firing = mine[0]!
       await deps.notify(
         notificationId(alertId, firing.instrumentId),
-        instrumentName(firing.instrumentId, firing.quote?.name),
+        nameOf(firing.instrumentId),
         `${describeConditions(alert.conditions, firing.instrumentId)}：${firingDetail(firing)}`,
       )
       continue
     }
     const ids = mine.map((firing) => firing.instrumentId)
-    const names = new Map(mine.map((firing) => [firing.instrumentId, firing.quote?.name]))
-    const nameOf = (id: InstrumentId) => instrumentName(id, names.get(id))
     const listed = ids.slice(0, NAMES_IN_NOTIFICATION).map(nameOf).join('、')
     // Post-close: the data date, when they share one (a lagging stock may have the day before).
     const dates = new Set(mine.map((firing) => firing.dataDate))
