@@ -1,4 +1,4 @@
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 
 import {
@@ -162,7 +162,11 @@ const EMPTY_BATCH: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
 const isTaiwanSecurity = (id: InstrumentId) =>
   (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
-async function holidaysFor(data: MarketData, venue: Venue, now: Date): Promise<HolidayCalendar> {
+export async function holidaysFor(
+  data: Pick<MarketData, 'holidays'>,
+  venue: Venue,
+  now: Date,
+): Promise<HolidayCalendar> {
   const year = Number(dateInZone(now.getTime(), MARKETS[venue].timeZone).slice(0, 4))
   return data.holidays(venue, year)
 }

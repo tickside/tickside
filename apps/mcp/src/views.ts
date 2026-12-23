@@ -81,7 +81,7 @@ import { dateInZone, isoInZone } from './time'
 export const round = (value: number | null, digits = 4): number | null =>
   value === null || !Number.isFinite(value) ? null : Number(value.toFixed(digits))
 
-const percent = (ratio: number | null): number | null =>
+export const percent = (ratio: number | null): number | null =>
   round(ratio === null ? null : ratio * 100, 2)
 
 const INDEX_VOLUME = '來源自己的單位，不可與個股的量比較'

@@ -11,11 +11,12 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@tickside/core": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^26.6.11",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.1",

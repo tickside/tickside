@@ -26,7 +26,7 @@
 | 現在做到哪、下一步是什麼、還有哪些未決事項 | `docs/roadmap.md` | **進度唯一來源** |
 | 系統怎麼分層、目錄放什麼 | `docs/architecture/overview.md` | 現況描述 |
 | 資料來源模組怎麼寫、怎麼新增來源 | `docs/architecture/data-layer.md` | 現況描述 |
-| MCP 的工具、給 LLM 的格式規則、怎麼註冊到 Claude | `docs/architecture/mcp.md` | 現況描述 |
+| MCP 的工具與事件、給 LLM 的格式規則、怎麼註冊到 Claude | `docs/architecture/mcp.md` | 現況描述 |
 | 效能預算、K 線與大量資料的做法 | `docs/architecture/performance.md` | 現況描述加預算 |
 | Vue、UI 元件、樣式慣例 | `docs/architecture/frontend.md` | 現況描述 |
 | 為什麼選這個技術、這個做法 | `docs/decisions/NNNN-*.md` | 決策紀錄（ADR） |

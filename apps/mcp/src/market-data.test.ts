@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cached } from './market-data'
+import { fetchTaiwanHolidays } from '@tickside/core/services/calendars'
+
+import { cached, liveMarketData } from './market-data'
+
+vi.mock('@tickside/core/services/calendars', { spy: true })
 
 afterEach(() => vi.useRealTimers())
 
@@ -42,4 +46,18 @@ describe('cached', () => {
     await expect(get()).rejects.toThrow('down')
     expect(await get()).toBe('ok')
   })
+})
+
+it('keeps a failed holiday calendar for a few minutes, then asks again', async () => {
+  vi.useFakeTimers()
+  const upstream = vi.mocked(fetchTaiwanHolidays)
+  upstream.mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(['2026-12-25'])
+  const data = liveMarketData()
+  // Every weekday counts as open meanwhile, and repeated checks do not repeat the request.
+  expect(await data.holidays('tse', 2026)).toEqual(new Set())
+  expect(await data.holidays('tse', 2026)).toEqual(new Set())
+  expect(upstream).toHaveBeenCalledTimes(1)
+  vi.advanceTimersByTime(6 * 60_000)
+  expect(await data.holidays('tse', 2026)).toEqual(new Set(['2026-12-25']))
+  expect(upstream).toHaveBeenCalledTimes(2)
 })
