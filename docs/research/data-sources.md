@@ -631,7 +631,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
     - 法人：0050 16:45、2330 16:50 第一次出現 12/9（12/07 那次在 16:41 已有）。**剛公布的幾分鐘會新舊交替**：0050 在 16:45 是 12/9、16:50 又回到 12/8、17:00 再變成 12/9，之後穩定。[推論] Yahoo 後端或快取節點的更新時間不一致。`PUBLISHED_BY.institutional` 是 17:30。
     - `foreignHoldPercent`：當天值 17:50（2330 67.49%）、17:55（0050 2.71%）補上，17:25–18:05 間 0050 也在「有值／`null`」之間交替；**23:25–23:30 又改了一次**（2330 → 67.51%、0050 → 2.82%），12/10 早上仍是改過的值。[推論] 傍晚的是暫估值，晚上才換成正式值；沒有和證交所外資持股報表核對。
     - 資券、借券（`creditsWithQuoteStats`）：2330 21:15、0050 21:45。`PUBLISHED_BY.margin` 是 22:30。
-    - 影響：公布後的幾分鐘內，同一個網址可能先拿到新的、下一次又拿到舊的。擴充功能的處理：詳情頁的法人、資券、主力查詢與背景提醒的補抓，都只接受「日期不比現在舊」的回應（`queries/chips.ts` 的 `noOlderThan`、`background/history.ts`），同一天的修正照收。MCP 每次呼叫都直接問來源，沒有前一次的結果可比，所以在這幾分鐘內仍可能回傳舊的一天。
+    - 影響：公布後的幾分鐘內，同一個網址可能先拿到新的、下一次又拿到舊的。擴充功能的處理：詳情頁的法人、資券、主力查詢與背景提醒的補抓，都只接受「日期不比現在舊」的回應（`platform/post-close-db.ts` 的 `newerAnswer`、`background/history.ts`），同一天的修正照收。MCP 每次呼叫都直接問來源，沒有前一次的結果可比，所以在這幾分鐘內仍可能回傳舊的一天。
   - [已驗證 2026-12-07 16:41] **不同的 `limit` 更新時間不同**：同一時間 `limit=2` 最新是 12/04，`limit=30` 已有 12/07。[推論] 回應依完整 URL 各自快取。所以「Yahoo 幾點有當天資料」要以實際使用的 URL 量測。
   - [推論] 外資欄位等於 `T86` 的「外陸資（不含外資自營商）」。兩檔的外資自營商都是 0，所以還分不出 Yahoo 有沒有把外資自營商算進去。
 - Yahoo「大戶籌碼」頁的每週千張大戶資料，JSON 資源是 `StockServices.holderStats`，見 §7.3。
@@ -657,7 +657,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
 - 期交所 `dlPcRatioDown`（Put/Call 比歷史）：`fetchTaifexPutCallHistory`，由 `services/derivatives.ts` 的 `fetchPutCallHistory` 切段。
   - [已驗證 2026-12-07] 一次最多 30 天：超過時錯誤頁寫「查詢區間不可超過30日!」。資料從 2001-12-24（臺指選擇權上市日）開始，2005、2010 年也都有（reviewer 實測）。只含週末的區間回只有表頭的 CSV。CSV 欄位與 OpenAPI `PutCallRatio` 相同，但比 OpenAPI 新：16:30 已有 12/07，OpenAPI 還是 12/04。
 - Yahoo `StockServices.brokerTrades`：`packages/core/src/data/sources/yahoo/broker-trades.ts`。
-  - [已驗證 2026-12-09，經 `get_stock_chips`，每 5 分鐘一次，單日觀測] 當天的資料 17:20–17:30 出現（0050 17:25、2330 17:30）。
+  - [已驗證 2026-12-09，經 `get_stock_chips`，每 5 分鐘一次，單日觀測] 當天的資料 17:20–17:30 出現（0050 17:25、2330 17:30）。`PUBLISHED_BY.brokers` 是 18:00。之後會不會修正沒有量過。
   - 賣超分點的 `volume` 是正數（賣超量）；tickside 一律換成「淨額 = 買 − 賣」，賣超為負。
   - 集中度的分母用 Yahoo 日 K 的成交量（張），在 `services/stock-chips.ts` 組合；12/04 的 2330 算出 −8.27%，和 Yahoo 的 `tradeVolumeRate` 0.0827 一致（Yahoo 不帶正負號）。
 

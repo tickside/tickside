@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient, type QueryKey } from '@tanstack/vue-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -35,6 +35,7 @@ import { useMarketCalendars } from './calendars'
 import { institutionalDays, marginDays } from './chip-days'
 import { hasStockChips } from './chips-scope'
 import { usePollWhileOpen } from './poll'
+import { askPostClose } from './post-close'
 
 export { listingVenueOf }
 
@@ -299,11 +300,13 @@ export function useStockChanges(
   const fetchSeries = async (
     dataset: ChipDataset,
     id: InstrumentId,
-    key: QueryKey,
-  ): Promise<ChipSeries | null> =>
-    dataset === 'institutional'
-      ? institutionalSeries(await institutionalDays(client, id, key, { unhurried: !atOnce }))
-      : marginSeries(await marginDays(client, id, key, { unhurried: !atOnce }))
+    due: string,
+  ): Promise<ChipSeries | null> => {
+    const options = { holidays: holidays.value, needs: due, unhurried: !atOnce }
+    return dataset === 'institutional'
+      ? institutionalSeries(await askPostClose(client, institutionalDays, id, options))
+      : marginSeries(await askPostClose(client, marginDays, id, options))
+  }
   const wanted = computed(() =>
     toValue(enabled)
       ? CHIP_DATASETS.flatMap((dataset) =>
@@ -323,10 +326,10 @@ export function useStockChanges(
         const late = (data: ChipSeries | null | undefined) => !!data && data.date.at(-1)! < due
         return {
           queryKey: ['chip-series', dataset, id, due] as const,
-          queryFn: ({ signal, queryKey }: { signal: AbortSignal; queryKey: QueryKey }) =>
+          queryFn: ({ signal }: { signal: AbortSignal }) =>
             atOnce
-              ? fetchSeries(dataset, id, queryKey)
-              : paced(() => fetchSeries(dataset, id, queryKey), signal),
+              ? fetchSeries(dataset, id, due)
+              : paced(() => fetchSeries(dataset, id, due), signal),
           // For minutes after publishing Yahoo alternates between two days (data-sources §11): the
           // day due is final, an older one is asked again.
           staleTime: (query: { state: { data?: ChipSeries | null } }) =>

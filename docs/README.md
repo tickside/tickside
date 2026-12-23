@@ -57,6 +57,7 @@
 | [0026](decisions/0026-watchlist-changes.md) | 自選清單的「今日焦點」：只報罕見的改變，放在清單上方一行 | provisional，部分被 0027 取代 |
 | [0027](decisions/0027-features-and-signals.md) | 特徵與信號：一套定義，供標籤、清單、總結、提醒與選股共用 | accepted（owner）＋ provisional |
 | [0028](decisions/0028-mcp-events.md) | MCP Events：由 server 看價，到價才通知 agent | accepted（owner）＋ provisional |
+| [0029](decisions/0029-post-close-store.md) | 盤後資料：存到下一筆該公布為止 | provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

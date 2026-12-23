@@ -11,6 +11,8 @@ export const PUBLISHED_BY = {
   institutional: 17 * 60 + 30,
   /** 融資融券、借券: 21:15 for 2330, 21:45 for 0050 (2026-12-09, one day). */
   margin: 22 * 60 + 30,
+  /** 主力進出: 17:25 for 0050, 17:30 for 2330 (2026-12-09, one day; data-sources §12). */
+  brokers: 18 * 60,
   /** 注意、處置 announcements (data-sources §14): TWSE 17:41–17:46, TPEx 17:46–17:51 (2026-12-10, one day). */
   notices: 18 * 60 + 30,
   /** Whole-market closes (data-sources §19): TWSE by 14:47 (2026-12-08, one day); TPEx unmeasured. */
@@ -23,6 +25,19 @@ export const PUBLISHED_BY = {
 } as const
 
 export type PostCloseDataset = keyof typeof PUBLISHED_BY
+
+/**
+ * Not worth asking for the day before this: a little earlier than it was ever seen. A day that is
+ * out sooner is only shown this much later. Same observations as {@link PUBLISHED_BY}.
+ */
+const NOT_BEFORE = {
+  institutional: 16 * 60 + 30,
+  margin: 20 * 60 + 30,
+  brokers: 17 * 60,
+} as const
+
+/** A security's own daily datasets, which `postCloseDue` knows when to ask for. */
+export type DailyChipDataset = keyof typeof NOT_BEFORE
 
 const DAY_MS = 86_400_000
 
@@ -89,4 +104,47 @@ export function publicationStatus(
   const pending =
     tradingToday && minutes < dueBy && latest < today ? { date: today, dueBy: clock(dueBy) } : null
   return { latest, expected, upToDate: latest >= expected, pending }
+}
+
+const MINUTE_MS = 60_000
+/** While a new day may come out any minute. */
+const EXPECTING_MS = 5 * MINUTE_MS
+/** While the day it has may still be corrected, or one that should be out is not. */
+const UNSETTLED_MS = 30 * MINUTE_MS
+/**
+ * A day is final once asked for after 06:00 of the next. Yahoo was seen to correct the foreign
+ * holding at 23:25–23:30 (2026-12-09, one day); whether anything else is corrected was never
+ * measured, so every dataset waits out the night.
+ */
+const FINAL_AFTER_MS = 30 * 60 * MINUTE_MS
+
+export interface PostCloseAnswer {
+  /** The latest trading day it has. */
+  latest: string
+  /** When the source gave it (epoch ms). */
+  at: number
+  /** When the source was last asked, whatever it answered (epoch ms). */
+  asked: number
+}
+
+/**
+ * Whether to ask the source again for a dataset last answered with `known`: not while the latest
+ * day that can be out is there and final; otherwise at a pace that follows how likely news is.
+ */
+export function postCloseDue(
+  dataset: DailyChipDataset,
+  known: PostCloseAnswer,
+  now: Date,
+  holidays?: HolidayCalendar,
+): boolean {
+  const { date: today, minutes } = zonedClock(now, 'Asia/Taipei')
+  const outToday = isTaiwanTradingDate(today, holidays) && minutes >= NOT_BEFORE[dataset]
+  const possible = outToday ? today : previousTaiwanTradingDate(today, holidays)
+  const waited = now.getTime() - known.asked
+  if (known.latest < possible) {
+    const expecting = outToday && minutes < PUBLISHED_BY[dataset]
+    return waited >= (expecting ? EXPECTING_MS : UNSETTLED_MS)
+  }
+  const final = known.at >= Date.parse(`${known.latest}T00:00:00+08:00`) + FINAL_AFTER_MS
+  return !final && waited >= UNSETTLED_MS
 }

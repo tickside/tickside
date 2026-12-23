@@ -29,6 +29,7 @@ import type {
 } from '@tickside/core/domain/chips'
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
+import { postCloseDue } from '@tickside/core/domain/publication'
 import {
   loadHolderSlice,
   saveHolderSlice,
@@ -38,20 +39,20 @@ import {
 import { CANDLE_POLL_MS, candleKeys } from './candles'
 import { institutionalDays, marginDays } from './chip-days'
 import { hasStockChips } from './chips-scope'
+import { usePostClose, type PostCloseSource } from './post-close'
 
 /**
- * A Taiwan security's 籌碼 for the detail page's chips tab, as three queries so each section
- * shows as soon as its own source answers: institutional trading and margin balances (Yahoo, one
- * small request each) and the weekly TDCC distribution (a ~2.4 MB whole-market CSV, cached per
- * code in storage). Nothing here runs until the tab mounts.
+ * A Taiwan security's 籌碼 for the detail page's chips tab, a query each so every section shows as
+ * soon as its own source answers: institutional trading, margin balances and broker branches
+ * (Yahoo, one small request each, kept until the next day is due: `post-close.ts`) and the weekly
+ * TDCC distribution (a ~2.4 MB whole-market CSV, cached per code in storage). Nothing here runs
+ * until the tab mounts.
  *
- * `services/stock-chips` composes the same three for the MCP server; the extension splits them
+ * `services/stock-chips` composes the same for the MCP server; the extension splits them
  * because TanStack Query owns caching here (ADR 0013) and the TDCC download should not hold back
  * the other two.
  */
 
-/** Post-close data changes once a day; refetch at this pace while the tab is open. */
-const POST_CLOSE_STALE_MS = 30 * 60_000
 /** A table older than this is checked again once a newer week could exist. */
 const HOLDERS_RECHECK_MS = 12 * 60 * 60_000
 const DAY_MS = 86_400_000
@@ -115,58 +116,11 @@ export function marginView(days: StockMarginDay[]): MarginView | null {
   }
 }
 
-/**
- * For a few minutes after publishing, Yahoo answers with the new day and the previous one in turn
- * (data-sources §11, observed 2026-12-09). A refetch keeps what is shown unless its answer is at
- * least as recent, so the shown day never goes back; a same-day answer replaces it, because Yahoo
- * revises a day's foreign holding in the evening.
- */
-export function noOlderThan<T>(
-  next: T | null,
-  shown: T | null | undefined,
-  dateOf: (view: T) => string,
-): T | null {
-  if (shown === null || shown === undefined) return next
-  return next === null || dateOf(next) < dateOf(shown) ? shown : next
-}
+export const useStockInstitutional = (id: MaybeRefOrGetter<InstrumentId>) =>
+  usePostClose(institutionalDays, id, institutionalView)
 
-/** The day the trading describes, then the day of the foreign holding (which lags behind). */
-export const institutionalDate = (view: InstitutionalView) =>
-  `${view.summary.date}|${view.foreignHoldingDate ?? ''}`
-const marginDate = (view: MarginView) => view.summary.date
-const brokersDate = (view: BrokersView) => view.days.at(-1)?.date ?? ''
-
-export function useStockInstitutional(id: MaybeRefOrGetter<InstrumentId>) {
-  const client = useQueryClient()
-  return useQuery({
-    queryKey: computed(() => ['chips', 'institutional', toValue(id)] as const),
-    queryFn: async ({ queryKey }) =>
-      noOlderThan(
-        institutionalView(await institutionalDays(client, toValue(id), queryKey)),
-        client.getQueryData<InstitutionalView | null>(queryKey),
-        institutionalDate,
-      ),
-    enabled: computed(() => hasStockChips(toValue(id))),
-    staleTime: POST_CLOSE_STALE_MS,
-    refetchInterval: POST_CLOSE_STALE_MS,
-  })
-}
-
-export function useStockMargin(id: MaybeRefOrGetter<InstrumentId>) {
-  const client = useQueryClient()
-  return useQuery({
-    queryKey: computed(() => ['chips', 'margin', toValue(id)] as const),
-    queryFn: async ({ queryKey }) =>
-      noOlderThan(
-        marginView(await marginDays(client, toValue(id), queryKey)),
-        client.getQueryData<MarginView | null>(queryKey),
-        marginDate,
-      ),
-    enabled: computed(() => hasStockChips(toValue(id))),
-    staleTime: POST_CLOSE_STALE_MS,
-    refetchInterval: POST_CLOSE_STALE_MS,
-  })
-}
+export const useStockMargin = (id: MaybeRefOrGetter<InstrumentId>) =>
+  usePostClose(marginDays, id, marginView)
 
 const shiftDate = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
@@ -317,39 +271,42 @@ export function brokerRanking(
   }
 }
 
+interface BrokerDays {
+  days: StockBrokerDay[]
+  /** All trading of those days, lots; `null` when it could not be fetched. */
+  volumes: ReadonlyMap<string, number> | null
+}
+
 /**
  * Yahoo 主力進出 for the last 30 trading days (one request), with the daily volumes the
  * concentration divides by. The volumes come from the daily bars the 技術 tab caches under the same
  * key, so a recently opened chart costs nothing; a failure there only blanks the concentration.
  */
-export function useStockBrokers(id: MaybeRefOrGetter<InstrumentId>) {
-  const client = useQueryClient()
-  return useQuery({
-    queryKey: computed(() => ['chips', 'brokers', toValue(id)] as const),
-    queryFn: async ({ queryKey, signal }) => {
-      const instrument = toValue(id)
-      const [days, volumes] = await Promise.all([
-        fetchYahooBrokerTrades(instrument, BROKER_HISTORY_MAX_DAYS, signal),
-        client
-          .fetchQuery({
-            queryKey: candleKeys.list('d', [instrument]),
-            queryFn: ({ signal: barsSignal }) => fetchYahooCandles([instrument], 'd', barsSignal),
-            // A bar fetched mid-session lacks the close: reuse only a fresh one.
-            staleTime: CANDLE_POLL_MS,
-          })
-          .then(
-            (bars) => volumeByDate(bars[instrument] ?? []),
-            () => null,
-          ),
-      ])
-      return noOlderThan(
-        brokersView(days, volumes),
-        client.getQueryData<BrokersView | null>(queryKey),
-        brokersDate,
-      )
-    },
-    enabled: computed(() => hasStockChips(toValue(id))),
-    staleTime: POST_CLOSE_STALE_MS,
-    refetchInterval: POST_CLOSE_STALE_MS,
-  })
+const brokerDays: PostCloseSource<BrokerDays> = {
+  name: 'brokers',
+  shape: 1,
+  fetch: async (client, id, signal) => {
+    const [days, all] = await Promise.all([
+      fetchYahooBrokerTrades(id, BROKER_HISTORY_MAX_DAYS, signal),
+      client
+        .fetchQuery({
+          queryKey: candleKeys.list('d', [id]),
+          queryFn: ({ signal: barsSignal }) => fetchYahooCandles([id], 'd', barsSignal),
+          // A bar fetched mid-session lacks the close: reuse only a fresh one.
+          staleTime: CANDLE_POLL_MS,
+        })
+        .then(
+          (bars) => volumeByDate(bars[id] ?? []),
+          () => null,
+        ),
+    ])
+    const volumes =
+      all && new Map(days.flatMap(({ date }) => (all.has(date) ? [[date, all.get(date)!]] : [])))
+    return { data: { days, volumes }, partial: volumes === null }
+  },
+  asOf: ({ days }) => days.at(-1)?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('brokers', known, now, holidays),
 }
+
+export const useStockBrokers = (id: MaybeRefOrGetter<InstrumentId>) =>
+  usePostClose(brokerDays, id, ({ days, volumes }) => brokersView(days, volumes))

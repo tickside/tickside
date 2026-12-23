@@ -36,13 +36,15 @@ import { takeTurn } from '@/platform/exclusive'
 import { loadWeek, saveWeek } from '@/platform/user-data/tdcc-weeks-storage'
 
 import { holdersKey, type HoldersView } from './chips'
+import { usePostClose, type PostCloseSource } from './post-close'
 
 /**
  * The weekly history behind the 集保 sub-tab (docs/research/tdcc-history-frontier.md), in two
  * parts that cost very differently:
  *
  * - Major holders and holding ratios from Yahoo: two years per request, back to 2019-11. The first
- *   two years load with the sub-tab; older pages on request. Cheap, so only kept in memory.
+ *   two years load with the sub-tab and are kept on disk (`post-close.ts`); older pages on request,
+ *   only kept in memory.
  * - TDCC's full 15 levels from its query form: one week per request at one request per three
  *   seconds, about three years back. Behind an optional host permission (ADR 0014) and an explicit
  *   request per code; each week is one query, so rows fill in as TDCC answers and leaving the tab
@@ -63,8 +65,22 @@ const mondayOf = (date: string) => {
 
 /** Days one Yahoo page spans, as core's `fetchMajorHolderHistory` cuts them. */
 const HOLDER_PAGE_DAYS = 730
-/** A new week comes once a week; the newest page is checked again at this pace. */
-const HOLDER_LIVE_STALE_MS = 12 * 60 * 60_000
+/** A new week comes once a week, at a time never measured: checked at this pace. */
+const HOLDER_CHECK_MS = 12 * 60 * 60_000
+
+/**
+ * The newest page, ending on the day it was fetched. One kept from days ago reaches further back
+ * than today's would, so it overlaps the page before it rather than leaving a gap.
+ */
+const holderWeeks: PostCloseSource<HolderWeek[]> = {
+  name: 'holder-weeks',
+  shape: 1,
+  fetch: async (_client, id, signal) => ({
+    data: (await fetchMajorHolderHistory(id, { signal })).weeks,
+  }),
+  asOf: (weeks) => weeks[0]?.date ?? '',
+  due: ({ asked }, now) => now.getTime() - asked >= HOLDER_CHECK_MS,
+}
 
 export interface HolderPage {
   /** The page's last day; the newest page ends today. */
@@ -149,19 +165,29 @@ export function useMajorHolderHistory(
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
   const today = computed(() => taipeiDate(now.value))
   const pages = computed(() => holderPages(today.value, 1 + toValue(more)))
-  const results = useQueries({
+  const newest = usePostClose(holderWeeks, id, (weeks) => weeks)
+  const older = useQueries({
     queries: computed(() => {
       const instrument = toValue(id)
-      return pages.value.map((page) => ({
-        queryKey: ['chips', 'holder-history', instrument, page.live ? 'live' : page.to] as const,
+      return pages.value.slice(1).map(({ to }) => ({
+        queryKey: ['chips', 'holder-history', instrument, to] as const,
         queryFn: async ({ signal }: { signal: AbortSignal }) =>
-          (await fetchMajorHolderHistory(instrument, { to: page.to, signal })).weeks,
-        // Past weeks do not change; only the newest page gains a week.
-        staleTime: page.live ? HOLDER_LIVE_STALE_MS : Infinity,
+          (await fetchMajorHolderHistory(instrument, { to, signal })).weeks,
+        // Past weeks do not change.
+        staleTime: Infinity,
         gcTime: 30 * 60_000,
       }))
     }),
   })
+  const results = computed(() => [
+    {
+      data: newest.data.value,
+      isError: newest.isError.value,
+      error: newest.error.value,
+      refetch: newest.refetch,
+    },
+    ...older.value,
+  ])
   const refetchFailed = () => {
     for (const result of results.value) if (result.isError) void result.refetch()
   }

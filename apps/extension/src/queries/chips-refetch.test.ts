@@ -2,7 +2,7 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { computed, defineComponent } from 'vue'
 
 import type { StockInstitutionalDay, StockMarginDay } from '@tickside/core/domain/chips'
 
@@ -24,6 +24,10 @@ vi.mock('@tickside/core/data/sources/yahoo/chips', () => ({
   fetchYahooMarginHistory: vi.fn<() => Promise<StockMarginDay[]>>(async () =>
     yahoo.margin.shift()!,
   ),
+}))
+
+vi.mock('./calendars', () => ({
+  useMarketCalendars: () => computed(() => ({ tse: new Set() })),
 }))
 
 const flow = (net: number) => ({ buy: Math.max(net, 0), sell: Math.max(-net, 0), net })
