@@ -8,13 +8,18 @@ export const YAHOO_RESOURCE = 'https://tw.stock.yahoo.com/_td-stock/api/resource
 /**
  * One budget for every Yahoo request from every extension page. No known threshold; requests are
  * batched (one per poll per resource), so this mostly guards against bugs and dev reload loops.
- * 12 since Taiwan quotes moved here from MIS (ADR 0018): MIS's 4 plus Yahoo's former 8, so the
- * same traffic goes out no faster than before. The home page alone polls up to four quote
- * groups (pinned and watchlist, Taiwan and other) per page every 5 s.
+ *
+ * - The home page alone polls up to four quote groups (pinned and watchlist, Taiwan and other) per
+ *   page every 5 s, and opening a stock's 籌碼 asks for eight at once: 18 lets both through.
+ * - What nobody waits for (`background`: a sector's peers, a whole group's chips) has 4 of its own:
+ *   enough to get on beside the polls of two pages, and room left for a click.
+ * - Eight at a time, so that those of one stock come in together: one after another took 3 s.
  */
 export const yahooLimiter = createRateLimiter({
-  limit: 12,
+  limit: 18,
+  backgroundLimit: 4,
   windowMs: 5_000,
+  concurrency: 8,
   store: sharedLimiterStore('tickside:limiter:yahoo'),
 })
 

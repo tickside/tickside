@@ -29,6 +29,7 @@ const emit = defineEmits<{ show: [target: FeatureTarget] }>()
 const data = useStockChanges(
   () => [props.instrumentId],
   () => true,
+  { atOnce: true },
 )
 const revenue = useMonthlyRevenue(
   () => props.instrumentId,
@@ -63,16 +64,36 @@ const found = computed(() =>
     today: taipeiDate(data.now.value),
   }),
 )
+const checking = computed(() => view.value.checking || revenue.isLoading.value)
 /**
- * Held back until everything is checked, so the tags come once, in their order, instead of moving
- * under the pointer as each request answers; but not for long, when one of them is slow.
+ * Held back until the stock's own data is in, so that its tags come together; but not for long,
+ * when a part is slow. The comparison with the market can take half a minute the first time a
+ * sector is met: it joins at the end, and nothing already there moves under the pointer.
  */
-const PATIENCE_MS = 8000
+const PATIENCE_MS = 3000
 const ready = ref(false)
 useTimeoutFn(() => (ready.value = true), PATIENCE_MS)
-const checking = computed(() => view.value.checking || revenue.isLoading.value)
-watch(checking, (busy) => !busy && (ready.value = true), { immediate: true })
-const tags = computed(() => (ready.value ? found.value : []))
+const waiting = computed(
+  () =>
+    revenue.isLoading.value ||
+    data.priceStates.value.some((state) => state.pending) ||
+    data.chips.value.some((chip) => chip.data === undefined && !chip.failed),
+)
+watch(waiting, (busy) => !busy && (ready.value = true), { immediate: true })
+/** The keys in the order they came; one that is gone keeps its place, for a price that wavers. */
+const order = ref<string[]>([])
+watch(
+  [ready, found],
+  ([isReady, all]) => {
+    if (!isReady) return
+    const came = all.map(({ key }) => key).filter((key) => !order.value.includes(key))
+    if (came.length > 0) order.value = [...order.value, ...came]
+  },
+  { immediate: true },
+)
+const tags = computed(() =>
+  order.value.flatMap((key) => found.value.find((tag) => tag.key === key) ?? []),
+)
 /** Something was asked for and did not come: no tags is then not the same as nothing to say. */
 const failed = computed(
   () =>
@@ -109,7 +130,12 @@ const TONES = {
 </script>
 
 <template>
-  <section v-if="tags.length > 0 || failed" aria-label="這檔的特徵">
+  <!-- The row's height while its tags are on their way: most stocks have some. -->
+  <div v-if="!ready" class="h-7" aria-hidden="true" />
+  <p v-else-if="tags.length === 0 && waiting" class="h-7 px-3 text-2xs text-subtle-foreground">
+    檢查中…
+  </p>
+  <section v-else-if="tags.length > 0 || failed" aria-label="這檔的特徵">
     <div ref="row" class="flex h-7 items-center gap-1 px-3 pb-1">
       <span v-if="tags.length === 0" class="truncate text-2xs text-subtle-foreground"
         >有些資料沒讀到，標籤可能不完整</span

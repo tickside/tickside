@@ -28,7 +28,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 ### 硬規則
 
 - **只在可能變動時輪詢**：由 `domain/market.ts` 的 `isQuoteWindow` 分市場判斷。一律用 `queries/poll.ts` 的 `usePollWhileOpen`（每分鐘重算的反應式值，**不可寫成函式**——TanStack Query 在休市回傳 `false` 後不會在開盤時自動重算函式型 `refetchInterval`）。
-- **合併請求與共用限流**：同畫面同來源代號批次查詢；同一主機共用限流器，頁面透過 `localStorage` 跨 popup／side panel 共享額度（MIS 5 秒 4 次、Yahoo 5 秒 12 次、期交所 3 秒 2 次、證交所／櫃買 10 秒 4 次、集保查詢 3 秒 1 次）。
+- **合併請求與共用限流**：同畫面同來源代號批次查詢；同一主機共用限流器，頁面透過 `localStorage` 跨 popup／side panel 共享額度（MIS 5 秒 4 次、Yahoo 5 秒 18 次、期交所 3 秒 2 次、證交所／櫃買 10 秒 4 次、集保查詢 3 秒 1 次）。
 - **`staleTime` 至少等於輪詢間隔**，避免 HMR 或反覆切換分頁重發請求。
 - **雙開取捨**：popup 與 side panel 同時開著時各自輪詢，超量由限流器排隊（[ADR 0005](../decisions/0005-polling-in-pages.md)）。
 

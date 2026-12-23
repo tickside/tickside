@@ -1,11 +1,16 @@
 import { QueryClient } from '@tanstack/vue-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createRateLimiter } from '@tickside/core/data/http/rate-limiter'
+
 import { institutionalDays, marginDays } from './chip-days'
 
+/** One background start a minute, and plenty for the rest. */
+const limiter = createRateLimiter({ limit: 99, backgroundLimit: 1, windowMs: 60_000 })
 const asked = vi.hoisted(() => ({ institutional: 0, margin: 0 }))
 vi.mock('@tickside/core/data/sources/yahoo/chips', () => ({
-  fetchYahooInstitutionalHistory: async () => [{ answer: ++asked.institutional }],
+  fetchYahooInstitutionalHistory: async (_id: string, _days: number, signal: AbortSignal) =>
+    limiter.schedule(async () => [{ answer: ++asked.institutional }], signal),
   fetchYahooMarginHistory: async () => [{ answer: ++asked.margin }],
 }))
 
@@ -40,5 +45,17 @@ describe('chip days', () => {
     await institutionalDays(client, 'tse:2317', ['b'])
     await marginDays(client, 'tse:2330', ['c'])
     expect(asked).toEqual({ institutional: 2, margin: 1 })
+  })
+
+  it('do not keep one who opens a stock behind the group it is queued with', async () => {
+    const client = new QueryClient()
+    const quietly = { unhurried: true }
+    await institutionalDays(client, 'tse:1101', ['group', 1], quietly)
+    const queued = institutionalDays(client, 'tse:2330', ['group', 2], quietly)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(asked.institutional).toBe(1)
+    // The same request, which now goes out at once instead of in a minute.
+    await expect(institutionalDays(client, 'tse:2330', ['page'])).resolves.toEqual([{ answer: 2 }])
+    await expect(queued).resolves.toEqual([{ answer: 2 }])
   })
 })

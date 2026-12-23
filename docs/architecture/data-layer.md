@@ -9,7 +9,7 @@ packages/core/src/data/
   http/
     errors.ts        SourceError（kind: network | timeout | http | parse | schema | upstream）
     request.ts       requestJson / requestText：逾時、限流、JSON 解析、zod 驗證
-    rate-limiter.ts  滑動視窗限流、單一 FIFO 佇列、可共用的計數儲存
+    rate-limiter.ts  滑動視窗限流、同時進行數、背景工作讓路、可共用的計數儲存
   sources/
     mis/             證交所 MIS：client.ts（host、misLimiter）、stock-info.ts（台股報價的備援、盤後零股）
     yahoo/           Yahoo 股市：client.ts（yahooLimiter、{raw} 數字解析）、
@@ -64,6 +64,8 @@ packages/core/src/data/
   2. 更新 schema、fixture、data-sources.md。
 - `requestJson` 預設逾時 10 秒，不會自動重試。重試交給輪詢的下一次執行。
 - core 不印任何東西。擴充功能的 dev build 透過 `setRequestObserver()`（`platform/dev-request-log.ts`）用 `console.debug` 印出每個請求，見 [performance.md](performance.md)「開發模式」。MCP 不掛 observer，因為 stdout 是協定通道。
+- **同時進行數**預設是 1（前一個回來才送下一個），適合證交所、集保這類會擋或有 session 的主機。Yahoo 是 8，剛好讓一檔籌碼需要的請求同一輪回來。
+- **使用者正在等的先走**：沒有人在等的工作（同族群資料、整組自選的籌碼）用 `background(signal)` 包住 signal，會排在其他請求之後，用自己的份額（Yahoo 每 5 秒 4 個，仍算在總數 18 個之內），所以畫面再忙也輪得到。使用者後來點到正在排隊的那一筆時，用 `hurry(signal)` 升級。
 - 限流計數：擴充功能的頁面共用 `localStorage`；service worker 與 MCP（Node）沒有 `localStorage`，各自用記憶體計數，所以每個 MCP 程序各有一份額度。
 - **Yahoo 的回應用請求的 ids 對回 id**（`yahooLookup`），不要解析 Yahoo 代號。回應順序也不保證和請求一致。
 

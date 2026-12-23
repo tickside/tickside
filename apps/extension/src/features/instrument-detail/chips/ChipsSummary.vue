@@ -57,6 +57,6 @@ const text = computed(() => {
 
 <template>
   <!-- Its height while the parts come in: most stocks have something to say. -->
-  <div v-if="checking" class="h-7" aria-hidden="true" />
+  <div v-if="checking" class="h-9" aria-hidden="true" />
   <StateLine v-else-if="text" :text="text" class="pt-2" />
 </template>

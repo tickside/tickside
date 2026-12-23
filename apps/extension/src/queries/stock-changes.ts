@@ -61,7 +61,7 @@ const SHARES_KEPT_MS = 24 * 60 * 60_000
 /** The market and up to 20 peers per stock: a median moves slowly, and quotes come first. */
 const COMPANION_POLL_MS = 60_000
 const CHIPS_KEPT_MS = 24 * 60 * 60_000
-/** Yahoo lets a page ask 12 times in 5 seconds; quotes need some of those. */
+/** One after another with a gap, so that a group's never fill the queue (`yahooLimiter`). */
 export const CHIP_GAP_MS = 700
 
 /** Runs each task after every one before it has ended, and `gapMs` more. */
@@ -80,7 +80,6 @@ function createQueue(gapMs: number) {
     return turn
   }
 }
-/** Yahoo's limiter is first come, first served: a whole group queued at once would hold up quotes. */
 const paced = createQueue(CHIP_GAP_MS)
 const oneSector = createQueue(0)
 
@@ -132,6 +131,8 @@ async function storedHistories(
 export function useStockChanges(
   ids: MaybeRefOrGetter<readonly InstrumentId[]>,
   enabled: MaybeRefOrGetter<boolean>,
+  /** The user is waiting for these few: not one after another, nor behind a group's. */
+  { atOnce = false }: { atOnce?: boolean } = {},
 ) {
   const client = useQueryClient()
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
@@ -301,8 +302,8 @@ export function useStockChanges(
     key: QueryKey,
   ): Promise<ChipSeries | null> =>
     dataset === 'institutional'
-      ? institutionalSeries(await institutionalDays(client, id, key))
-      : marginSeries(await marginDays(client, id, key))
+      ? institutionalSeries(await institutionalDays(client, id, key, { unhurried: !atOnce }))
+      : marginSeries(await marginDays(client, id, key, { unhurried: !atOnce }))
   const wanted = computed(() =>
     toValue(enabled)
       ? CHIP_DATASETS.flatMap((dataset) =>
@@ -323,7 +324,9 @@ export function useStockChanges(
         return {
           queryKey: ['chip-series', dataset, id, due] as const,
           queryFn: ({ signal, queryKey }: { signal: AbortSignal; queryKey: QueryKey }) =>
-            paced(() => fetchSeries(dataset, id, queryKey), signal),
+            atOnce
+              ? fetchSeries(dataset, id, queryKey)
+              : paced(() => fetchSeries(dataset, id, queryKey), signal),
           // For minutes after publishing Yahoo alternates between two days (data-sources §11): the
           // day due is final, an older one is asked again.
           staleTime: (query: { state: { data?: ChipSeries | null } }) =>

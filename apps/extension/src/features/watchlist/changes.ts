@@ -51,12 +51,12 @@ export interface ChangeRow extends FeatureText {
 export interface ChangedStock {
   id: InstrumentId
   name: string
-  /** The latest session's, then earlier ones. */
+  /** The latest session's, then the chips of the one before: they come out after its close. */
   rows: ChangeRow[]
+  /** The most telling one that is its own rather than the market's, for the closed line. */
+  brief: ChangeRow
   /** The user holds it: told first. */
   held: boolean
-  /** The rarest of the latest session, or `null` when it had none. */
-  brief: Pick<ChangeRow, 'brief' | 'date'> | null
 }
 
 export interface ChangesView {
@@ -64,10 +64,8 @@ export interface ChangesView {
   day: string
   isToday: boolean
   stocks: ChangedStock[]
-  /** Those whose changes of the session are all mostly their market's and sector's. */
+  /** Those whose changes are all mostly their market's and sector's. */
   following: ChangedStock[]
-  /** How many of `stocks` have something of their market's latest session. */
-  changed: number
   /** Something is still being fetched. */
   checking: boolean
   /** What did not arrive or cannot be compared, and whose. */
@@ -159,7 +157,7 @@ export function changesView(input: ChangesInput): ChangesView {
   const unknown: InstrumentId[] = []
   const comparing: InstrumentId[] = []
   const incomparable: InstrumentId[] = []
-  const found: (ChangedStock & { rank: number; follows: boolean })[] = []
+  const found: (ChangedStock & { rank: number; earlier: boolean; follows: boolean })[] = []
   for (const id of ids) {
     const venue = venueOf(id)
     const session = sessions.get(venue)!
@@ -220,10 +218,11 @@ export function changesView(input: ChangesInput): ChangesView {
         id,
         name: nameOf(id),
         rows,
-        brief: latest.length > 0 ? { brief: rows[0]!.brief, date: rows[0]!.date } : null,
+        brief: rows.find(({ found: one }) => !followsMarket(one, history)) ?? rows[0]!,
         held: input.held.has(id),
-        rank: latest[0]?.rank ?? wanted.length,
-        follows: latest.length > 0 && latest.every((one) => followsMarket(one, history)),
+        rank: rows[0]!.found.rank,
+        earlier: rows[0]!.earlier,
+        follows: news.every((one) => followsMarket(one, history)),
       })
     }
   }
@@ -258,21 +257,17 @@ export function changesView(input: ChangesInput): ChangesView {
   // What happened today before what only did yesterday, then the user's own, then the rarest.
   const told = found.toSorted(
     (a, b) =>
-      Number(a.brief === null) - Number(b.brief === null) ||
-      Number(b.held) - Number(a.held) ||
-      a.rank - b.rank,
+      Number(a.earlier) - Number(b.earlier) || Number(b.held) - Number(a.held) || a.rank - b.rank,
   )
   const listOf = (follows: boolean): ChangedStock[] =>
     told
       .filter((stock) => stock.follows === follows)
       .map(({ id, name, rows, brief, held }) => ({ id, name, rows, brief, held }))
-  const stocks = listOf(false)
   return {
     day,
     isToday: day === marketDate(primary, now),
-    stocks,
+    stocks: listOf(false),
     following: listOf(true),
-    changed: stocks.filter((stock) => stock.brief !== null).length,
     checking:
       pricePending.size > 0 ||
       relativePending.size > 0 ||

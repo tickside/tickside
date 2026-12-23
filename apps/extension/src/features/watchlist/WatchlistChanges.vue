@@ -76,19 +76,33 @@ const dated = (date: string | null) => (date ? `${shortDate(date)} ` : '')
 const title = computed(() =>
   view.value.isToday ? '今日焦點' : `${shortDate(view.value.day)} 焦點`,
 )
+/** Each stock's most telling change, its day said when it is not the line's. */
 const briefs = computed(() =>
   view.value.stocks
-    .flatMap(({ name, brief }) => (brief ? [`${name} ${dated(brief.date)}${brief.brief}`] : []))
+    .map(({ name, brief }) => `${name} ${dated(brief.date)}${brief.brief}`)
     .join('、'),
 )
-/** With nothing to report: whether that is the answer, or only what is known so far. */
-const quiet = computed(() =>
-  view.value.checking
+const followers = computed(() => view.value.following.map(({ name }) => name).join('、'))
+/** The line itself: never 「沒有」 above a list that has something. */
+const line = computed(() => {
+  const { stocks, following, checking, gaps } = view.value
+  if (stocks.length > 0) {
+    return {
+      count: stocks.length,
+      text: briefs.value,
+      rest: following.length > 0 ? `另 ${following.length} 檔跟著盤勢` : null,
+    }
+  }
+  if (following.length > 0) {
+    return { count: following.length, text: `${followers.value} 跟著盤勢變動`, rest: null }
+  }
+  const none = checking
     ? '檢查中…'
-    : view.value.gaps.length > 0
+    : gaps.length > 0
       ? '目前沒有，但有些資料沒讀到'
-      : '這組沒有特別的變化',
-)
+      : '這組沒有特別的變化'
+  return { count: 0, text: none, rest: null }
+})
 /** The open list: what is each security's own, then what mostly came with the market. */
 const sections = computed(() =>
   [
@@ -120,20 +134,19 @@ function show(id: InstrumentId, target: FeatureTarget) {
         @click="open = !open"
       >
         <span class="shrink-0 font-medium">{{
-          view.changed > 0 ? `${title} ${view.changed} 檔` : title
+          line.count > 0 ? `${title} ${line.count} 檔` : title
         }}</span>
-        <template v-if="view.changed > 0">
-          <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ briefs }}</span>
-          <span
-            v-if="view.checking || view.gaps.length > 0"
-            class="shrink-0 text-subtle-foreground"
-            >{{ view.checking ? '檢查中' : '有缺漏' }}</span
-          >
-        </template>
-        <span v-else class="min-w-0 flex-1 truncate text-subtle-foreground">{{ quiet }}</span>
-        <span v-if="view.following.length > 0" class="shrink-0 text-subtle-foreground"
-          >{{ view.changed > 0 ? '另 ' : '' }}{{ view.following.length }} 檔跟著盤勢</span
+        <span
+          class="min-w-0 flex-1 truncate"
+          :class="line.count > 0 ? 'text-muted-foreground' : 'text-subtle-foreground'"
+          >{{ line.text }}</span
         >
+        <span
+          v-if="line.count > 0 && (view.checking || view.gaps.length > 0)"
+          class="shrink-0 text-subtle-foreground"
+          >{{ view.checking ? '檢查中' : '有缺漏' }}</span
+        >
+        <span v-if="line.rest" class="shrink-0 text-subtle-foreground">{{ line.rest }}</span>
         <ChevronDown
           aria-hidden="true"
           :class="cn('size-3.5 shrink-0 text-subtle-foreground', open && 'rotate-180')"
@@ -167,7 +180,7 @@ function show(id: InstrumentId, target: FeatureTarget) {
                     :class="
                       cn(
                         'min-h-6 w-full py-1 pr-3 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]',
-                        (row.earlier || section.title) && 'text-muted-foreground',
+                        section.title && 'text-muted-foreground',
                       )
                     "
                     @click="show(stock.id, row.target)"
@@ -194,7 +207,7 @@ function show(id: InstrumentId, target: FeatureTarget) {
         <p v-for="note in view.notYet" :key="note">{{ note }}</p>
         <p v-for="gap in view.gaps" :key="gap">{{ gap }}</p>
         <p>
-          列出今天才出現的變化：漲跌和平常的反應差很多、站上或跌破均線、創新高新低、爆量、法人轉買或轉賣、法人或融資大進大出。不代表之後會漲或跌。
+          列出最新一天才出現的變化（法人與融資是最近公布的那一天）：漲跌和平常的反應差很多、站上或跌破均線、創新高新低、爆量、法人轉買或轉賣、法人或融資大進大出。不代表之後會漲或跌。
         </p>
         <p>
           只是跟著大盤或同族群漲跌的台股另外列。<template v-if="view.priceOnly"

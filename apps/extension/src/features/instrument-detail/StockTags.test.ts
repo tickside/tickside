@@ -25,6 +25,7 @@ const now = ref(EVENING)
 const histories = ref<Partial<Record<InstrumentId, DailyHistory>>>({})
 const priceStates = ref([state()])
 const chips = ref<Chip[]>([])
+const relativeStates = ref<ReturnType<typeof state>[]>([])
 const revenue = {
   data: ref<MonthlyRevenue[]>(),
   isLoading: ref(false),
@@ -40,7 +41,7 @@ vi.mock('@/queries/stock-changes', () => ({
     priceStates,
     relatives: ref({}),
     companions: ref({}),
-    relativeStates: ref([]),
+    relativeStates,
     chips,
   }),
 }))
@@ -98,6 +99,7 @@ beforeEach(() => {
   now.value = EVENING
   histories.value = { [ID]: reference }
   priceStates.value = [state()]
+  relativeStates.value = []
   chips.value = chip(bought('2026-12-22'))
   revenue.isLoadingError.value = false
 })
@@ -125,7 +127,7 @@ describe('StockTags', () => {
     chips.value = chip()
     const wrapper = show()
     await flushPromises()
-    vi.advanceTimersByTime(7900)
+    vi.advanceTimersByTime(2900)
     await nextTick()
     expect(line(wrapper)).toBeNull()
     vi.advanceTimersByTime(200)
@@ -139,6 +141,39 @@ describe('StockTags', () => {
     chips.value = chip(bought('2026-12-22'))
     await nextTick()
     expect(line(wrapper)).toMatch(/大漲.*外資連買/)
+  })
+
+  it('does not wait for the market, whose word joins behind what is there', async () => {
+    relativeStates.value = [{ ...state(), pending: true }]
+    const wrapper = show()
+    expect(line(wrapper)).toBe('外資連買')
+    // It could not be compared after all, so the move is told against the stock's own past.
+    relativeStates.value = [state()]
+    await nextTick()
+    expect(line(wrapper)).toMatch(/^外資連買\s*大漲$/)
+  })
+
+  it('says it is still checking rather than nothing, when a part takes long', async () => {
+    histories.value = {}
+    priceStates.value = [{ ...state(), pending: true }]
+    chips.value = chip(none)
+    const wrapper = show()
+    vi.advanceTimersByTime(3100)
+    await nextTick()
+    expect(wrapper.text()).toBe('檢查中…')
+    priceStates.value = [state()]
+    histories.value = { [ID]: reference }
+    await nextTick()
+    expect(line(wrapper)).toBe('大漲')
+  })
+
+  it('gives a tag its place back when the price wavers', async () => {
+    const wrapper = show(105)
+    expect(line(wrapper)).toMatch(/^大漲\s*外資連買$/)
+    await wrapper.setProps({ quote: quote(100.5) })
+    expect(line(wrapper)).toBe('外資連買')
+    await wrapper.setProps({ quote: quote(105) })
+    expect(line(wrapper)).toMatch(/^大漲\s*外資連買$/)
   })
 
   it('does not pass off a failure as an ordinary day', async () => {

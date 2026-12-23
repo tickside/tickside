@@ -163,7 +163,6 @@ describe('changesView', () => {
       isToday: true,
       stocks: [],
       following: [],
-      changed: 0,
       checking: false,
       gaps: [],
       priceOnly: false,
@@ -178,8 +177,7 @@ describe('changesView', () => {
         [MEGA]: quote(MEGA, '兆豐金', { high: 101.5, volume: 300 }),
       },
     })
-    expect(result.changed).toBe(2)
-    expect(result.stocks.map(({ name, brief }) => [name, brief?.brief])).toEqual([
+    expect(result.stocks.map(({ name, rows }) => [name, rows[0]!.brief])).toEqual([
       ['兆豐金', '創一年新高'],
       ['台積電', '量 2.7 倍'],
     ])
@@ -189,7 +187,6 @@ describe('changesView', () => {
   describe('against the market and the sector', () => {
     it('tells the stock that went its own way from the one that fell with the rest', () => {
       const result = both(103.02, 97.97, { companions: moved(-0.02, -0.03) })
-      expect(result.changed).toBe(1)
       expect(result.stocks.map(({ name }) => name)).toEqual(['台積電'])
       expect(result.stocks[0]!.rows[0]).toMatchObject({
         brief: '逆勢漲 2.00%',
@@ -203,8 +200,8 @@ describe('changesView', () => {
 
     it('says a stock left behind by a rise is weak, though it rose', () => {
       const result = both(101, 101.303, { companions: moved(0.02, 0.03) })
-      expect(result.stocks.find(({ id }) => id === MEGA)!.brief!.brief).toBe('只漲 0.30%')
-      expect(result.stocks.find(({ id }) => id === TSMC)!.brief!.brief).toBe('平盤 平常會漲')
+      expect(result.stocks.find(({ id }) => id === MEGA)!.rows[0]!.brief).toBe('只漲 0.30%')
+      expect(result.stocks.find(({ id }) => id === TSMC)!.rows[0]!.brief).toBe('平盤 平常會漲')
     })
 
     it('keeps a stock with a change of its own out of the followers', () => {
@@ -241,7 +238,7 @@ describe('changesView', () => {
       const first = gapDown(yesterday, true)
       expect(first).toMatchObject({ checking: true, gaps: [] })
       expect(briefs(first)).not.toContain('跌 5.00%')
-      expect(gapDown(moved(-0.05, -0.05), true)).toMatchObject({ checking: false, changed: 0 })
+      expect(gapDown(moved(-0.05, -0.05), true)).toMatchObject({ checking: false, stocks: [] })
       // Still none after the close: said, not awaited forever.
       const after = gapDown(yesterday, false)
       expect(after.checking).toBe(false)
@@ -271,17 +268,26 @@ describe('changesView', () => {
     ])
   })
 
-  it('shows chips of an earlier day dated, without counting them as today’s', () => {
+  it('tells the chips of the evening before, dated: they came out after its close', () => {
     const result = view({ chips: [chip(TSMC, turned('2026-12-21'))] })
-    expect(result.changed).toBe(0)
     expect(result.stocks).toMatchObject([
       {
         name: '台積電',
-        brief: null,
         rows: [{ earlier: true, date: '2026-12-21', target: 'institutional' }],
       },
     ])
     expect(result.notYet).toEqual(['今天的法人 17:30 後公布，還沒算進來'])
+  })
+
+  it('does not put a stock with chips of its own among those that went with the market', () => {
+    const fell = { companions: moved(-0.02, -0.03) }
+    expect(both(101, 97.97, fell).following).toHaveLength(1)
+    const result = both(101, 97.97, { ...fell, chips: [chip(MEGA, turned('2026-12-21'))] })
+    expect(result.following).toEqual([])
+    const mega = result.stocks.find(({ id }) => id === MEGA)!
+    expect(mega.rows).toHaveLength(2)
+    // What put it there, not the low it made with the rest.
+    expect(mega.brief).toMatchObject({ brief: '外資轉賣超', date: '2026-12-21' })
   })
 
   it('counts chips of the day the prices are of', () => {
@@ -289,10 +295,9 @@ describe('changesView', () => {
       chips: [chip(TSMC, turned('2026-12-22'))],
       now: new Date('2026-12-22T18:00:00+08:00'),
     })
-    expect(result).toMatchObject({ changed: 1, notYet: [] })
+    expect(result.notYet).toEqual([])
     expect(result.stocks[0]).toMatchObject({
-      brief: { brief: '外資轉賣超', date: null },
-      rows: [{ earlier: false }],
+      rows: [{ earlier: false, brief: '外資轉賣超', date: null }],
     })
   })
 
@@ -353,7 +358,6 @@ describe('changesView', () => {
     it('does not tell the last trade’s changes again while there is no trade', () => {
       const result = view({ ...untraded, now: new Date('2026-12-22T10:30:00+08:00') })
       expect(result).toMatchObject({
-        changed: 0,
         stocks: [],
         gaps: [],
         notYet: ['還沒有成交：台積電'],
@@ -362,7 +366,12 @@ describe('changesView', () => {
 
     it('before the open speaks of the day before, by its date', () => {
       const result = view({ ...untraded, now: new Date('2026-12-22T08:00:00+08:00') })
-      expect(result).toMatchObject({ day: '2026-12-21', isToday: false, changed: 1, gaps: [] })
+      expect(result).toMatchObject({
+        day: '2026-12-21',
+        isToday: false,
+        stocks: [{ id: TSMC }],
+        gaps: [],
+      })
     })
 
     it('on a weekend speaks of Friday', () => {
@@ -385,8 +394,8 @@ describe('changesView', () => {
         },
         histories: { [TSMC]: history(), [NVDA]: history() },
       })
-      expect(result).toMatchObject({ day: '2026-12-22', isToday: true, changed: 1 })
-      expect(result.stocks[0]!.brief).toEqual({ brief: '創一年新高', date: '2026-12-21' })
+      expect(result).toMatchObject({ day: '2026-12-22', isToday: true })
+      expect(result.stocks[0]!.rows[0]).toMatchObject({ brief: '創一年新高', date: '2026-12-21' })
     })
   })
 

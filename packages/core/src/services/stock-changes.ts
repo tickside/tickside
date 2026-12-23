@@ -11,6 +11,7 @@ import {
   type SectorShares,
 } from '../compute/relative-move'
 import { SourceError } from '../data/http/errors'
+import { background } from '../data/http/rate-limiter'
 import { fetchYahooSectorConstituents } from '../data/sources/yahoo/sectors'
 import { fetchYahooQuoteExtras } from '../data/sources/yahoo/stock-list'
 import { isIndex, parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
@@ -174,8 +175,10 @@ export async function fetchSectorIds(
  */
 export async function fetchSectorShares(
   sector: Sector,
-  source: HistorySource,
+  given: HistorySource,
 ): Promise<SectorShares> {
+  // Some ten requests, once a day, while the user looks at something else.
+  const source = { ...given, signal: background(given.signal ?? new AbortController().signal) }
   const members = await fetchYahooSectorConstituents(sector, source.signal)
   return fetchShares(
     members.map((quote) => quote.id),

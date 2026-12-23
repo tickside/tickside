@@ -20,32 +20,26 @@ const flows = (...foreign: number[]): Found[] =>
     { institutional: { date: dates(foreign.length), foreign, trust: foreign.map(() => 0) } },
     TAGS,
   )
-const viewOf = (found: Found[], over: Partial<ChangeRow> = {}): ChangesView => ({
-  day: TODAY,
-  isToday: true,
-  stocks: [
-    {
-      id: ID,
-      name: '台積電',
-      held: false,
-      brief: null,
-      rows: found.map((one) => ({
-        ...featureText(one),
-        found: one,
-        target: 'institutional',
-        earlier: false,
-        date: null,
-        ...over,
-      })),
-    },
-  ],
-  following: [],
-  changed: 0,
-  checking: false,
-  gaps: [],
-  priceOnly: false,
-  notYet: [],
-})
+const viewOf = (found: Found[], over: Partial<ChangeRow> = {}): ChangesView => {
+  const rows = found.map((one): ChangeRow => ({
+    ...featureText(one),
+    found: one,
+    target: 'institutional',
+    earlier: false,
+    date: null,
+    ...over,
+  }))
+  return {
+    day: TODAY,
+    isToday: true,
+    stocks: rows[0] ? [{ id: ID, name: '台積電', held: false, brief: rows[0], rows }] : [],
+    following: [],
+    checking: false,
+    gaps: [],
+    priceOnly: false,
+    notYet: [],
+  }
+}
 const tags = (over: Partial<TagsInput>) =>
   tagsOf({ id: ID, view: viewOf([]), revenue: [], today: TODAY, ...over })
 

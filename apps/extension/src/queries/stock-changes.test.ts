@@ -102,12 +102,13 @@ async function sharesFor(name: string): Promise<SectorShares> {
 function setUp(
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   ids: readonly InstrumentId[] = IDS,
+  options?: Parameters<typeof useStockChanges>[2],
 ) {
   let result!: ReturnType<typeof useStockChanges>
   const wrapper = mount(
     defineComponent({
       setup() {
-        result = useStockChanges(ids, enabled)
+        result = useStockChanges(ids, enabled, options)
         return () => null
       },
     }),
@@ -235,6 +236,25 @@ describe('useStockChanges', () => {
     wrapper.unmount()
   })
 
+  it('asks for the chips of the stock on the page at once, ahead of the group’s', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const list = setUp(client, ['tse:1101', 'tse:1102', 'tse:1103', 'tse:2330'])
+    await vi.advanceTimersByTimeAsync(10)
+    // As when a row is pressed: the page takes the list's place.
+    list.wrapper.unmount()
+    const page = setUp(client, ['tse:2330'], { atOnce: true })
+    await vi.advanceTimersByTimeAsync(10)
+    expect([...of('institutional'), ...of('margin')].toSorted()).toEqual([
+      'institutional tse:1101',
+      'institutional tse:2330',
+      'margin tse:2330',
+    ])
+    await vi.advanceTimersByTimeAsync(150)
+    expect(page.result.chips.value.every((one) => one.data)).toBe(true)
+    page.wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(60_000)
+  })
+
   it('asks again for a day that is due but not out, and leaves a settled one alone', async () => {
     answer.mockImplementation((_, id) => (id === 'tse:2330' ? '2026-12-21' : '2026-12-22'))
     const { wrapper } = setUp()
@@ -272,6 +292,21 @@ describe('useStockChanges', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     // Except where the market and the peers are now: one small request.
     expect(calls).toEqual(['companions tse:1102 tse:t00'])
+    again.wrapper.unmount()
+  })
+
+  it('does not ask for the adjustments again in the next popup of the same day', async () => {
+    const { wrapper, client } = setUp(undefined, ['tse:2330'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    const kept = snapshotQueries(client).find(({ key }) => key[0] === 'price-adjustments')
+    wrapper.unmount()
+    calls.length = 0
+    const next = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    next.setQueryData(kept!.key, kept!.data, { updatedAt: kept!.updatedAt })
+    const again = setUp(next, ['tse:1101'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(of('adjustments')).toEqual([])
+    expect(of('prices')).toEqual(['prices tse tse:1101'])
     again.wrapper.unmount()
   })
 

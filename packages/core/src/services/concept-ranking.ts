@@ -24,9 +24,9 @@ const byChange = (a: GroupChange, b: GroupChange) =>
   (b.changeRatio ?? Number.NEGATIVE_INFINITY) - (a.changeRatio ?? Number.NEGATIVE_INFINITY)
 
 /**
- * Witness requests queued at once. Yahoo's limiter runs one request at a time from a FIFO queue
- * shared with the quotes, so queueing all 41 would hold a watchlist refresh back for the whole
- * ~15 s; a few at a time lets other requests in between.
+ * Witness requests queued at once. Yahoo's limiter starts them in the order asked, the quotes'
+ * among them, so queueing all 41 would hold a watchlist refresh back until the last of them; a few
+ * at a time lets other requests in between.
  */
 const IN_FLIGHT = 4
 
