@@ -107,6 +107,7 @@ domain → data / compute → services → platform → queries / stores → ui 
 | `pnpm build` | 每個套件都 build：擴充功能產出 `.output/chrome-mv3/`（在根目錄，原因見 overview.md「Workspace」），MCP 產出 `apps/mcp/dist/server.js` |
 | `pnpm verify` | **交付前必跑**：全部套件的 typecheck、lint、format 檢查、單元測試、build、bundle 預算 |
 | `pnpm test:live` | 打真實端點的契約測試（修改資料來源時要跑） |
+| `pnpm backtest` | 用全市場歷史檢驗特徵之後的走勢，第一次要抓約 3 分鐘資料（改特徵的定義或想新增信號時跑，結果寫進 `docs/research/feature-backtest.md`） |
 | `pnpm mcp` | build 後以 stdio 啟動 MCP server；註冊到 Claude 的方式見 `docs/architecture/mcp.md` |
 | `pnpm smoke` / `pnpm smoke:dark` | 在 Chromium 載入 build 結果，對 popup 與 side panel 截圖，存到 `.output/smoke/`（UI 變更時要看截圖）。每次執行的檔名都不同，因為讀圖工具可能依路徑快取，**不要重複讀同一路徑的舊截圖** |
 | `pnpm seed:dev` | 在 dev 瀏覽器補一份完整的自選、提醒與庫存資料，會先備份原有資料（見 performance.md「開發模式」） |

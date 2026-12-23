@@ -35,7 +35,7 @@
   },
   "overrides": [
     {
-      "files": ["apps/extension/scripts/**", "**/*.config.ts"],
+      "files": ["apps/extension/scripts/**", "packages/core/scripts/**", "**/*.config.ts"],
       "rules": {
         "no-console": "off"
       }
