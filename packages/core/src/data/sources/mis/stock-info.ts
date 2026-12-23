@@ -37,10 +37,25 @@ const misQuoteSchema = z.object({
   ot: z.optional(z.string()),
 })
 
+/**
+ * MIS answers a code it does not know with a row of its own, empty but for `c: ""` (§1.1). That is
+ * "no such instrument", not a row that cannot be read: alone, it would fail the whole response.
+ */
+const isUnknownCode = (row: unknown) =>
+  typeof row === 'object' && row !== null && 'c' in row && row.c === ''
+
 export const stockInfoResponseSchema = z.object({
   rtcode: z.string(),
   rtmessage: z.optional(z.string()),
-  msgArray: z.optional(rowsOf(misQuoteSchema, { source: MIS_SOURCE, list: 'msgArray' })),
+  msgArray: z.optional(
+    z.pipe(
+      z.pipe(
+        z.array(z.unknown()),
+        z.transform((rows: unknown[]) => rows.filter((row) => !isUnknownCode(row))),
+      ),
+      rowsOf(misQuoteSchema, { source: MIS_SOURCE, list: 'msgArray' }),
+    ),
+  ),
 })
 
 export type StockInfoResponse = z.infer<typeof stockInfoResponseSchema>

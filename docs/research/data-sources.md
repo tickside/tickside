@@ -17,6 +17,7 @@ GET https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=tse_2330.tw|otc_648
 - **tickside 的用法**：只在 Yahoo 失敗時用它報台股（[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）。
 - **驗證**：[已驗證 2026-12-03] 上市、上櫃個股、加權指數 `tse_t00.tw`、櫃買指數 `otc_o00.tw`、寶島指數 `tse_FRMSA.tw` 都有回應。多檔股票用 `|` 串在同一個請求。
 - **代號格式**：`{tse|otc}_{代號}.tw`。
+- **代號不存在**：[已驗證 2026-12-23] 不是空陣列，而是一列佔位資料 `{"tv":"-","s":"-","c":"","z":"-"}`，沒有 `ex`、`ch`；`rtcode` 仍是 `0000`。core 把 `c` 是空字串的列當成查無此檔，不算讀不懂。Yahoo `stockList` 則是直接少回那一檔，單獨查時回 `[]`。
 - **回應**：`msgArray[]`，每檔一個物件。常用欄位如下（含意依實際回應比對）：
 
 | 欄位 | 意義 | 備註 |

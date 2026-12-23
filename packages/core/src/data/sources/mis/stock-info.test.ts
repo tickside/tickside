@@ -122,6 +122,24 @@ describe('fetchMisQuotes', () => {
   })
 })
 
+describe('a code MIS does not know', () => {
+  // Recorded 2026-12-23 for tse_9999.tw, alone and beside a real one.
+  const unknown = { tv: '-', s: '-', c: '', z: '-' }
+  afterEach(() => setSkippedRowObserver(null))
+
+  it('is no quote, not a failed response, and nothing to report', () => {
+    const skipped: SkippedRow[] = []
+    setSkippedRowObserver((row) => skipped.push(row))
+    const alone = { rtcode: '0000', msgArray: [unknown] }
+    expect(normalizeStockInfo(stockInfoResponseSchema.parse(alone))).toEqual({})
+    const beside = { ...fixture, msgArray: [unknown, ...fixture.msgArray] }
+    expect(normalizeStockInfo(stockInfoResponseSchema.parse(beside))).toEqual(
+      normalizeStockInfo(stockInfoResponseSchema.parse(fixture)),
+    )
+    expect(skipped).toEqual([])
+  })
+})
+
 describe('a row it cannot read (ADR 0022)', () => {
   afterEach(() => setSkippedRowObserver(null))
 
