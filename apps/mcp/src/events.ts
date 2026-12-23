@@ -206,11 +206,12 @@ export function createEvents(data: EventData, now: () => Date): EventsExtension 
       const holidays = await openCalendar(data, id, at)
       if (from === null) {
         // Asked even while the market is closed: an instrument nobody quotes is refused here
-        // rather than watched in silence. A source that is down is no reason to refuse.
+        // rather than watched in silence. The fallback's word is enough for that, though not for
+        // a price; when no source answers, that is no reason to refuse.
         const { batch, fetched } = await quotes(id)
         const quote = batch.quotes[id]
         const blind = outage(batch, id)
-        if (!quote && !blind) {
+        if (!quote && !batch.failed.some((f) => f.ids.includes(id))) {
           throw new EventsError('invalidParams', `來源沒有 ${id} 的報價：代號可能不存在。`)
         }
         // The SDK sends no events of this first call, so a price already there stays unjudged for

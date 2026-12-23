@@ -371,6 +371,15 @@ describe('when the quote cannot be had', () => {
     ).rejects.toThrow('venue:code')
   })
 
+  it('refuses it too when only the fallback answers, and does not know it either', async () => {
+    const m = market({})
+    m.state.override = {
+      fallbacks: [{ from: 'yahoo', to: 'mis', reason: 'HTTP 403', ids: ['tse:9999'] }],
+    }
+    const { poll } = await connect(m.data)
+    await expect(poll({ ...BELOW, id: 'tse:9999' }, null)).rejects.toThrow('tse:9999')
+  })
+
   it('accepts a subscription while the source is down, then reports the failure', async () => {
     const m = market({ 'tse:3017': 2190 })
     m.state.override = failed

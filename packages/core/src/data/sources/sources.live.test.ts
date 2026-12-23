@@ -106,6 +106,16 @@ describe('MIS getStockInfo', () => {
   })
 })
 
+describe('a code that does not exist', () => {
+  // An answer without it, never an error: what tells an unknown instrument from a source down.
+  it('is left out by MIS and Yahoo, alone or beside a real one', async () => {
+    expect(await fetchMisQuotes(['tse:9999'])).toEqual({})
+    expect(Object.keys(await fetchMisQuotes(['tse:9999', 'tse:2330']))).toEqual(['tse:2330'])
+    expect(await fetchYahooQuotes(['tse:9999'])).toEqual({})
+    expect(Object.keys(await fetchYahooQuotes(['tse:9999', 'tse:2330']))).toEqual(['tse:2330'])
+  })
+})
+
 describe('MIS odd lots', () => {
   it('returns the intraday odd-lot book in shares for a stock and an ETF', async () => {
     const books = await fetchMisOddLots(['tse:2330', 'tse:0050'])
