@@ -49,7 +49,7 @@
 - 內容有名稱、門檻、成交價、漲跌幅（百分比）、市場狀態、成交時間與取得報價的時間。
 - 交易時段每 15 秒檢查一次；收盤、休市與開盤前試撮不檢查、不打上游（訂閱當下會查一次），`nextPollMs` 是 60 秒。
 - **會漏掉的情況**：兩次檢查之間或斷線期間，到價又離開。
-- 沒有報價的代號在訂閱時就拒絕（`invalidParams`）；所有來源都失敗時分不出代號存不存在，會先接受。來源失敗，或台股只剩備援報價時（可能過時，不拿來判斷），poll 回錯誤，stream 送 `notifications/events/error` 後繼續檢查。
+- 沒有報價的代號在訂閱時就拒絕（`invalidParams`）；所有來源都失敗時分不出代號存不存在，回一般錯誤，讓 client 重試。來源失敗，或台股只剩備援報價時（可能過時，不拿來判斷），poll 回錯誤，stream 送 `notifications/events/error` 後繼續檢查。
 - 狀態都在 cursor 裡，server 重啟後可以接續；cursor 不屬於這個訂閱時回 `truncated: true` 並重新開始。
 
 在 Claude Code 使用要開啟 beta，條件見[官方文件](https://code.claude.com/docs/en/mcp#mcp-events)。
@@ -89,6 +89,7 @@ claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 ```
 
 - 其他 MCP client（例如 Claude Desktop）設定 `command: node`、`args: ["<repo>/apps/mcp/dist/server.js"]`。
+- **需要 proxy 的環境**：自己用 SDK 的 `StdioClientTransport` 啟動時，它預設只傳少數環境變數給 server，proxy 設定（`HTTPS_PROXY`、`NODE_USE_ENV_PROXY`、`NODE_EXTRA_CA_CERTS` 等）會被濾掉，所有來源因此失敗，常見訊息是 `ERR_SSL_WRONG_VERSION_NUMBER`。要在 `env` 明確傳入（[issue #2](https://github.com/tickside/tickside/issues/2)）。
 - 根目錄的 `pnpm mcp` 會先 build 再以 stdio 啟動，適合手動測試。
 
 ## 測試

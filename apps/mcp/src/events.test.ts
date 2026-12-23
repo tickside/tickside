@@ -380,14 +380,45 @@ describe('when the quote cannot be had', () => {
     await expect(poll({ ...BELOW, id: 'tse:9999' }, null)).rejects.toThrow('tse:9999')
   })
 
-  it('accepts a subscription while the source is down, then reports the failure', async () => {
+  it('does not accept a subscription it cannot check, as a failure to retry, not a refusal', async () => {
     const m = market({ 'tse:3017': 2190 })
     m.state.override = failed
+    const { poll } = await connect(m.data)
+    // -32603: an Events refusal (-32602 here) would tell the client not to try again.
+    await expect(poll(BELOW, null)).rejects.toMatchObject({
+      code: -32603,
+      message: expect.stringContaining('[yahoo] network: down'),
+    })
+  })
+
+  it('is subscribed by the client’s own retry once the source is back', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: MONDAY_11AM })
+    const m = market({ 'tse:3017': 2210 })
+    m.state.override = failed
+    const { client, extension } = await connect(m.data)
+    const errors: string[] = []
+    // oxlint-disable-next-line unicorn/prefer-add-event-listener -- the SDK client has no event target
+    client.onerror = (error) => errors.push(error.message)
+    const subscription = await extension.subscribe({ name: 'price.reached', arguments: BELOW })
+    expect(errors.join()).toContain('[yahoo] network: down')
+    const first = subscription[Symbol.asyncIterator]().next()
+
+    m.state.override = undefined
+    await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS)
+    m.state.prices['tse:3017'] = 2190
+    await vi.advanceTimersByTimeAsync(2 * CHECK_INTERVAL_MS)
+    expect((await first).value).toMatchObject({ data: { price: 2190, alreadyReached: false } })
+    await subscription.cancel()
+  })
+
+  it('reports a failed check, and still has the crossing to report afterwards', async () => {
+    const m = market({ 'tse:3017': 2210 })
     const server = await connect(m.data)
     const { cursor } = await server.poll(BELOW, null)
+    m.state.prices['tse:3017'] = 2190
+    m.state.override = failed
     vi.setSystemTime(Date.now() + CHECK_INTERVAL_MS)
     await expect(server.poll(BELOW, cursor)).rejects.toThrow('[yahoo] network: down')
-    // The failed check moved nothing: the crossing is still there to report.
     m.state.override = undefined
     vi.setSystemTime(Date.now() + CHECK_INTERVAL_MS)
     expect((await server.poll(BELOW, cursor)).events).toHaveLength(1)
