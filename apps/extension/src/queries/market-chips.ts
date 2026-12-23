@@ -96,12 +96,15 @@ export type { ListingMarket }
 const marketTotals: PostCloseSource<InstitutionalTotals | null, ListingMarket> = {
   name: 'market-institutional',
   shape: 1,
-  fetch: async (_client, market, signal) => {
+  fetch: async (client, market, signal) => {
     // Before today's totals are out this shows the previous trading day's, labelled by date.
     const totals = await fetchLatestInstitutionalTotals(market, { signal })
     // The daily history keeps final reports for good, so only what was asked for just now may go
     // there: a day read from disk may be yesterday evening's, before its correction.
-    if (totals && isFinalReport(totals)) await saveReport(market, 'd', totals.date, totals)
+    if (totals) {
+      client.setQueryData(reportKey(market, 'd', totals.date), totals)
+      if (isFinalReport(totals)) await saveReport(market, 'd', totals.date, totals)
+    }
     return { data: totals }
   },
   asOf: (totals) => totals?.date ?? '',
@@ -111,8 +114,9 @@ const marketTotals: PostCloseSource<InstitutionalTotals | null, ListingMarket> =
 export function useMarketInstitutional(market: MaybeRefOrGetter<ListingMarket>) {
   const client = useQueryClient()
   const query = usePostClose(marketTotals, market, (totals) => totals)
-  // The daily history starts at this day: hand it today's report instead of asking again. It has
-  // its own of the days before (`saveReport` above). Before the history below is rendered.
+  // The daily history starts at this day: hand it today's report, read from disk too, instead of
+  // asking again. Not an earlier day's: only what `fetch` just got is sure to be corrected.
+  // Before the history below is rendered.
   watch(
     [query.data, query.dataUpdatedAt],
     ([totals]) => {

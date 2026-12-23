@@ -6,7 +6,7 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import { taipeiDate } from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
-import { useExRights, useValuation } from '@/queries/fundamentals'
+import { useExRights, useValuation } from '@/queries/exchange-tables'
 
 import EtfNavSection from './EtfNavSection.vue'
 import CompanyCalendarSection from './fundamentals/CompanyCalendarSection.vue'

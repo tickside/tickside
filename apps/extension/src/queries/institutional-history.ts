@@ -2,7 +2,7 @@ import { useQueries } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { Flow } from '@tickside/core/domain/chips'
-import type { HolidayCalendar } from '@tickside/core/domain/market'
+import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
 import {
   periodAnchors,
   periodBounds,
@@ -148,7 +148,7 @@ export function reportDetail(report: InstitutionalReport): ReportDetail {
   }
 }
 
-type ReportQuery = { state: { data?: InstitutionalReport | null } }
+type ReportQuery = { state: { data?: InstitutionalReport | null; dataUpdatedAt: number } }
 
 /**
  * One period's query: a final report comes from storage when it is there; a fetched report is
@@ -168,8 +168,11 @@ export function reportQueryOptions({
   today: string
   holidays?: HolidayCalendar
 }) {
-  const unchanging = (query: ReportQuery) =>
-    isUnchanging(query.state.data, period, anchor, today, holidays)
+  // What was read while the period still ran may have been corrected since, however long ago the
+  // period ended by now: a panel left open overnight still holds the afternoon's figures.
+  const unchanging = ({ state }: ReportQuery) =>
+    (state.data === null || hasEnded(period, anchor, taipeiDate(new Date(state.dataUpdatedAt)))) &&
+    isUnchanging(state.data, period, anchor, today, holidays)
   return {
     queryKey: reportKey(market, period, anchor),
     queryFn: async ({ signal }: { signal: AbortSignal }): Promise<InstitutionalReport | null> => {

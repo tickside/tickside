@@ -7,7 +7,7 @@ import { computed, defineComponent, type Ref } from 'vue'
 
 import { taipeiDate } from '@tickside/core/domain/market'
 
-import { useExRights, useValuation } from './fundamentals'
+import { useExRights, useValuation } from './exchange-tables'
 import { reportKey } from './institutional-history'
 import {
   putCallPages,
