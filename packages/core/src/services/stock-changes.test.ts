@@ -11,6 +11,7 @@ import type { Quote } from '../domain/quote'
 import { sectorNamed } from '../domain/sectors'
 import {
   fetchCompanionMoves,
+  fetchDailyHistories,
   fetchMarketShares,
   fetchSectorIds,
   fetchSectorShares,
@@ -92,6 +93,39 @@ beforeEach(() => {
       ]),
     ),
   )
+})
+
+describe('fetchDailyHistories', () => {
+  const event = { code: '0056', date: '2026-12-15', before: 100, reference: 95 }
+
+  it('gives each security its own price adjustments', async () => {
+    const other = { ...event, code: '0050', date: '2026-12-16' }
+    const source = { store: storeOf([event, other]), now: NOW }
+    const found = await fetchDailyHistories(['tse:0056', 'tse:2330'], { venue: 'tse', ...source })
+    expect(found['tse:0056']!.rescales).toEqual([{ date: '2026-12-15', factor: 0.95 }])
+    expect(found['tse:2330']!.rescales).toEqual([])
+    // Not an exchange's security: no report to go by.
+    expect(
+      (await fetchDailyHistories(['us:AAPL'], { venue: null, ...source }))['us:AAPL']!.rescales,
+    ).toEqual([])
+  })
+
+  it('makes do with what is known when told to, asking for nothing', async () => {
+    const save = vi.fn<MarketDayStore['saveAdjustments']>(async () => {})
+    const old: MarketDayStore = {
+      ...storeOf(),
+      adjustments: async () => ({ from: '2025-01-01', to: '2026-12-16', events: [event] }),
+      saveAdjustments: save,
+    }
+    const found = await fetchDailyHistories(['tse:0056'], {
+      venue: 'tse',
+      store: old,
+      now: NOW,
+      knownOnly: true,
+    })
+    expect(found['tse:0056']!.rescales).toHaveLength(1)
+    expect(save).not.toHaveBeenCalled()
+  })
 })
 
 describe('fetchSectorIds', () => {

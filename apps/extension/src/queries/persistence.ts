@@ -22,14 +22,12 @@ const PERSISTED: Record<string, number> = {
   technical: 12 * 60 * 60_000,
   // The watchlist's 盤中 columns (queries/fundamentals.ts `extrasKeys`), a few KB per group.
   extras: 24 * 60 * 60_000,
-  // What the watchlist's changes compare with (queries/stock-changes.ts): ~1 KB per security.
-  'change-references': 12 * 60 * 60_000,
   // What a sector's stocks share with it and the market: up to ~20 KB for some ten requests, keyed
   // by the day fitted through. Each is kept as it comes, for a popup closed before the last.
   'sector-shares': 24 * 60 * 60_000,
   'stock-sectors': 24 * 60 * 60_000,
-  // One security's chip changes, keyed by the day due: tens of bytes for a request each.
-  'chip-changes': 24 * 60 * 60_000,
+  // One security's daily chips, keyed by the day due: 1–2 KB for a request each.
+  'chip-series': 24 * 60 * 60_000,
   // 基本's company history (queries/company-history.ts `companyKeys`): 5–20 KB per part shown.
   company: 12 * 60 * 60_000,
   // 注意、處置 lists (queries/trading-notices.ts `noticeKeys`), keyed by day: ~10–20 KB.

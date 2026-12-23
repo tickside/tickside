@@ -51,7 +51,7 @@ import {
   refreshDividends,
   refreshHistory,
   type ChipFetchers,
-  type FetchCandles,
+  type HistoryFetchers,
   type FetchDividends,
 } from './history'
 
@@ -75,8 +75,8 @@ export interface TickDeps {
     options?: { extendedHours?: boolean },
   ) => Promise<Partial<Record<InstrumentId, Quote>>>
   fetchTwHolidays: (year: number) => Promise<string[]>
-  /** Daily or 5-minute bars, for K-line conditions only. */
-  fetchCandles: FetchCandles
+  /** Daily and 5-minute bars, for K-line conditions only. */
+  fetchBars: HistoryFetchers
   /** Recent chip series, for post-close alert conditions only. */
   fetchChips: ChipFetchers
   /** The user's holdings of these instruments, read only for holding conditions (ADR 0020). */
@@ -452,7 +452,7 @@ function historyStore(deps: TickDeps, state: BackgroundState, needs: Needs) {
         { daily: needs.daily, intraday: needs.intraday },
         live,
         now,
-        deps.fetchCandles,
+        deps.fetchBars,
       )
       return this.update(result)
     },

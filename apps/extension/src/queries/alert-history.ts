@@ -2,12 +2,8 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { MetricData } from '@/compute/alert-metrics'
-import {
-  dailyBars,
-  intradayProfile,
-  type DailyBars,
-  type IntradayProfile,
-} from '@tickside/core/compute/daily-signals'
+import { intradayProfile, type IntradayProfile } from '@tickside/core/compute/intraday-profile'
+import type { DailyHistory } from '@tickside/core/compute/stock-features/history'
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import {
   marketDate,
@@ -15,9 +11,13 @@ import {
   marketPhase,
   regularSessions,
   zonedClock,
+  type HolidayCalendar,
 } from '@tickside/core/domain/market'
 import { fetchCandles } from '@tickside/core/services/candles'
 import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/services/chip-series'
+import { fetchDailyHistories, listingVenueOf } from '@tickside/core/services/stock-changes'
+import { takeTurn } from '@/platform/exclusive'
+import { marketDaysDb } from '@/platform/market-days-db'
 
 import { useMarketCalendars } from './calendars'
 
@@ -28,11 +28,31 @@ const CHIP_PREVIEW_IDS = 20
 
 /**
  * The candle history K-line conditions are computed on, for the alert editor's preview: the same
- * reductions as the background (`compute/daily-signals.ts`), fetched only for the levels the
+ * history as the background's, fetched only for the levels the
  * chosen condition needs.
  */
 const isTaiwanSecurity = (id: InstrumentId) =>
   (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+
+/** One exchange at a time with the pages and the background, which want the same reports. */
+async function fetchPreview(
+  ids: readonly InstrumentId[],
+  options: { holidays?: HolidayCalendar; signal: AbortSignal },
+): Promise<Partial<Record<InstrumentId, DailyHistory>>> {
+  const parts = await Promise.all(
+    [...Map.groupBy(ids, listingVenueOf)].map(([venue, list]) => {
+      const fetch = () => fetchDailyHistories(list, { venue, store: marketDaysDb, ...options })
+      return venue === null
+        ? fetch()
+        : takeTurn(
+            `price-adjustments:${venue}`,
+            { signal: options.signal, onHandover: () => {} },
+            fetch,
+          )
+    }),
+  )
+  return Object.assign({}, ...parts)
+}
 
 export function useAlertHistory(
   ids: MaybeRefOrGetter<readonly InstrumentId[]>,
@@ -41,18 +61,10 @@ export function useAlertHistory(
   const calendars = useMarketCalendars()
   const key = computed(() => toValue(ids).toSorted().join('|'))
   const daily = useQuery({
-    queryKey: computed(() => ['alert-history', 'd', key.value] as const),
-    queryFn: ({ signal }) => fetchCandles(toValue(ids), 'd', { signal }),
+    queryKey: computed(() => ['alert-history', 'daily', key.value] as const),
+    queryFn: ({ signal }) => fetchPreview(toValue(ids), { holidays: calendars.value.tse, signal }),
     enabled: computed(() => toValue(needs).has('daily') && toValue(ids).length > 0),
     staleTime: HISTORY_STALE_MS,
-    select: (data) => {
-      const bars: Partial<Record<InstrumentId, DailyBars>> = {}
-      for (const id of toValue(ids)) {
-        const candles = data[id]
-        if (candles?.length) bars[id] = dailyBars(candles, marketOf(id).timeZone)
-      }
-      return bars
-    },
   })
   const intraday = useQuery({
     queryKey: computed(() => ['alert-history', '5m', key.value] as const),

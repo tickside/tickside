@@ -317,7 +317,7 @@ const chipNet = (date: string, foreign: number) => ({
 const bigBuy = (repeat: Alert['repeat'] = 'once', value = 1000) =>
   alert('p', [{ metric: 'foreign-net', op: 'gte', value }], { repeat })
 const marginOf = (dates: string[]) => ({
-  [POST_ID]: { date: dates, margin: dates.map((_, i) => i * 10) },
+  [POST_ID]: { date: dates, balance: dates.map((_, i) => i * 10) },
 })
 
 describe('evaluatePostClose', () => {

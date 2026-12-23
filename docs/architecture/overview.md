@@ -15,7 +15,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 | `@tickside/mcp` | `apps/mcp/` | stdio MCP server，見 [mcp.md](mcp.md) |
 
 - 使用端用子路徑 import core，一個檔一個入口，例如 `@tickside/core/services/quotes`、`@tickside/core/domain/market`。
-- **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、釘選、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`。
+- **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、釘選、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`；它的日 K 與籌碼條件用的是 core 的特徵。
 - core 內部只用相對路徑，不能 import 任何 app、`@/` 別名或 UI 框架；也不能用 `import.meta.env` 這類只有特定環境才有的東西。dev 下印請求是由擴充功能透過 `setRequestObserver()` 掛上的。
 - 擴充功能的 build 產物在根目錄的 `.output/`，不在 `apps/extension/` 底下。擴充功能 ID 由 manifest 的 `key` 固定（[ADR 0015](../decisions/0015-trial-distribution.md)），不再隨資料夾路徑改變；`storage.sync` 以 ID 區分，所以不要改動或移除這個 `key`。
 
@@ -114,7 +114,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 ```
 packages/core/
   src/domain/         instrument.ts、market.ts、quote.ts、candle.ts、tick.ts（跳動單位）、directory.ts（證券清單與搜尋）、report-periods.ts（日、週、月報表的期間與翻頁）…
-  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）
+  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）、stock-features/（特徵：指標與特徵的登錄表、條件判斷、籌碼總結、全市場篩選、歷史檢驗；怎麼新增見 ADR 0027）
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
@@ -129,7 +129,7 @@ apps/extension/src/
   stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts、holdings.ts
   compute/            提醒的條件引擎：alert-metrics.ts、alert-templates.ts、alerts.ts
   ui/                 cn.ts、format.ts、button/、menu/…（shadcn-vue 風格：一個元件一個資料夾）
-  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、market-days-db.ts（全市場每日收盤，IndexedDB）、user-data/（各類使用者資料的儲存格式）
+  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、market-days-db.ts（全市場每日收盤，IndexedDB）、daily-history-db.ts（看過的每檔日 K，IndexedDB）、user-data/（各類使用者資料的儲存格式）
   domain/             alerts.ts、watchlist.ts、pinned.ts（使用者狀態的模型）
   styles/main.css     Tailwind 入口與設計 token
 apps/extension/scripts/    check-bundle.mjs、smoke.mjs、build-icons.sh
@@ -223,7 +223,8 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 
 - 排程、badge、通知點擊見 [ADR 0009](../decisions/0009-background-alerts.md)；提醒的模型、頻率、儲存見 [ADR 0011](../decisions/0011-alerts-v2.md)。流程在 `entrypoints/background/tick.ts` 的 `runTick`，所有外部依賴（storage、自選群組、抓資料、通知、紀錄、badge、時間）都用參數注入，測試不需要瀏覽器。
 - 背景直接使用 core：`services/quotes.ts` 的 `fetchQuoteBatch` 依市場分流並有備援，與頁面共用來源與限流器；計算則用 `compute/`：
-  - `compute/alert-metrics.ts`：指標登錄表（每個指標宣告適用對象與算法）與樣本。
+  - `compute/alert-metrics.ts`：提醒的指標登錄表（每個指標宣告適用對象與算法）與樣本。日 K 與籌碼指標直接讀 core 的 `stock-features`，和標籤、今日焦點用同一份還原過的價格；只有需要盤中取樣或個人庫存的自己算。
+  - `entrypoints/background/daily-history.ts`：日 K 需要的還原事件在 tick 之外補，tick 最多等 3 秒，不拖住報價提醒；報表失敗時用已知的還原事件。
   - `compute/alert-templates.ts`：編輯頁的條件樣板、條件的文字描述。
   - `compute/alerts.ts`：`evaluateAlerts`（每個「提醒 × 商品」是否成立）與 `shouldNotify`（頻率模式）。
 - 通知與紀錄的文字由 `features/alerts/text.ts` 組出（純 TS，頁面與背景共用）。

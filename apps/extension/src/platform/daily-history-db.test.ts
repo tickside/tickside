@@ -1,0 +1,41 @@
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { StoredHistory } from './daily-history-db'
+
+const NOW = Date.parse('2026-12-23T10:00:00+08:00')
+const DAY = 86_400_000
+const one = (id: StoredHistory['id'], version: string, at = NOW): StoredHistory => ({
+  id,
+  version,
+  at,
+  history: { date: ['2026-12-22'], high: [1], low: [1], close: [1], volume: [1], rescales: [] },
+})
+
+describe('dailyHistoryDb', () => {
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+    vi.resetModules()
+  })
+
+  it('keeps one copy of each security, the latest', async () => {
+    const { dailyHistoryDb } = await import('./daily-history-db')
+    await dailyHistoryDb.save([one('tse:2330', 'monday'), one('tse:2317', 'monday')], NOW)
+    await dailyHistoryDb.save([one('tse:2330', 'tuesday')], NOW)
+    const found = await dailyHistoryDb.load(['tse:2330', 'tse:2317', 'tse:1101'])
+    expect(found.map(({ id, version }) => [id, version])).toEqual([
+      ['tse:2330', 'tuesday'],
+      ['tse:2317', 'monday'],
+    ])
+  })
+
+  it('drops those not renewed for a week', async () => {
+    const { dailyHistoryDb } = await import('./daily-history-db')
+    await dailyHistoryDb.save([one('tse:2330', 'old', NOW - 8 * DAY)], NOW - 8 * DAY)
+    await dailyHistoryDb.save([one('tse:2317', 'new', NOW - 6 * DAY)], NOW - 6 * DAY)
+    await dailyHistoryDb.save([one('tse:1101', 'now')], NOW)
+    const found = await dailyHistoryDb.load(['tse:2330', 'tse:2317', 'tse:1101'])
+    expect(found.map(({ id }) => id)).toEqual(['tse:2317', 'tse:1101'])
+  })
+})

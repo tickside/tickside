@@ -1,6 +1,6 @@
 import type { Alert } from '@/domain/alerts'
-import type { InstitutionalSeries, MarginSeries } from '@tickside/core/compute/chip-series'
-import type { DailyBars, IntradayProfile } from '@tickside/core/compute/daily-signals'
+import type { IntradayProfile } from '@tickside/core/compute/intraday-profile'
+import type { DailyHistory, Series } from '@tickside/core/compute/stock-features/history'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { marketDate } from '@tickside/core/domain/market'
 import type { Quote } from '@tickside/core/domain/quote'
@@ -87,7 +87,7 @@ export interface EvaluationInput {
   newDay?: ReadonlySet<InstrumentId>
   now: number
   /** Daily bars and intraday profiles by instrument, for K-line conditions (absent: none hold). */
-  daily?: Partial<Record<InstrumentId, DailyBars | null>>
+  daily?: Partial<Record<InstrumentId, DailyHistory | null>>
   intraday?: Partial<Record<InstrumentId, IntradayProfile | null>>
   /** The user's positions, for holding conditions (absent or `null`: none hold). */
   positions?: Partial<Record<InstrumentId, PositionInput | null>>
@@ -166,8 +166,8 @@ export function evaluateAlerts(input: EvaluationInput): { firings: Firing[]; hel
 export interface PostCloseInput {
   alerts: readonly Alert[]
   members: ReadonlyMap<string, readonly InstrumentId[]>
-  institutional: Partial<Record<InstrumentId, InstitutionalSeries | null>>
-  margin: Partial<Record<InstrumentId, MarginSeries | null>>
+  institutional: Partial<Record<InstrumentId, Series<'institutional'> | null>>
+  margin: Partial<Record<InstrumentId, Series<'margin'> | null>>
   /** What each pair (`pairKey`) was last judged on (`judgedMark`). */
   judged: Readonly<Record<string, string>>
   /** Pairs whose conditions held on the data date they were last judged on. */

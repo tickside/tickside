@@ -1,13 +1,9 @@
 import {
-  CHANGE_CHIP_DAYS,
-  CHANGE_HISTORY_CALENDAR_DAYS,
-  changeReference,
-  institutionalChanges,
+  ADJUSTMENT_CALENDAR_DAYS,
+  dailyHistory,
   isRescaled,
-  marginChanges,
-  type ChangeReference,
-  type ChipChanges,
-} from '../compute/stock-changes'
+  type DailyHistory,
+} from '../compute/stock-features/history'
 import {
   dailyMoves,
   sectorShares,
@@ -15,10 +11,6 @@ import {
   type SectorShares,
 } from '../compute/relative-move'
 import { SourceError } from '../data/http/errors'
-import {
-  fetchYahooInstitutionalHistory,
-  fetchYahooMarginHistory,
-} from '../data/sources/yahoo/chips'
 import { fetchYahooSectorConstituents } from '../data/sources/yahoo/sectors'
 import { fetchYahooQuoteExtras } from '../data/sources/yahoo/stock-list'
 import { isIndex, parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
@@ -44,13 +36,17 @@ export function listingVenueOf(id: InstrumentId): ListingVenue | null {
   return isIndex(id) ? null : (LISTING_VENUES.find((v) => v === venue) ?? null)
 }
 
+/** Whether `store` knows the exchange's adjustments of any day at all. */
+export const knowsAdjustments = async (venue: ListingVenue, store: MarketDayStore) =>
+  (await store.adjustments(venue)) !== null
+
 const adjustmentSpan = (now: Date, holidays?: HolidayCalendar) => {
   const to = latestMarketDay(now, holidays)
-  return { from: shift(to, -CHANGE_HISTORY_CALENDAR_DAYS), to }
+  return { from: shift(to, -ADJUSTMENT_CALENDAR_DAYS), to }
 }
 
 /**
- * Makes `store` hold the price adjustments {@link fetchChangeReferences} needs, the latest day's
+ * Makes `store` hold the price adjustments {@link fetchDailyHistories} needs, the latest day's
  * asked for again if they were already: when TPEx has them out was never measured, so they are
  * asked for once with the closes and once in the evening.
  */
@@ -61,13 +57,23 @@ export async function refreshAdjustments(
     holidays,
     now = new Date(),
     signal,
-  }: { store: MarketDayStore; holidays?: HolidayCalendar; now?: Date; signal?: AbortSignal },
+    recheck = true,
+  }: {
+    store: MarketDayStore
+    holidays?: HolidayCalendar
+    now?: Date
+    signal?: AbortSignal
+    /** Ask for the latest day again though it is known. */
+    recheck?: boolean
+  },
 ): Promise<void> {
-  await fillAdjustments(venue, adjustmentSpan(now, holidays), store, { signal, recheck: true })
+  await fillAdjustments(venue, adjustmentSpan(now, holidays), store, { signal, recheck })
 }
 
 interface HistorySource {
   store: MarketDayStore
+  /** Go by the adjustments `store` has, though the latest days' may be missing; ask for none. */
+  knownOnly?: boolean
   holidays?: HolidayCalendar
   now?: Date
   signal?: AbortSignal
@@ -75,51 +81,45 @@ interface HistorySource {
 
 async function adjustmentsByCode(
   venue: ListingVenue,
-  { store, holidays, now = new Date(), signal }: HistorySource,
+  { store, knownOnly, holidays, now = new Date(), signal }: HistorySource,
 ): Promise<Map<string, PriceAdjustment[]>> {
   const events = new Map<string, PriceAdjustment[]>()
   const span = adjustmentSpan(now, holidays)
-  for (const event of await fillAdjustments(venue, span, store, { signal })) {
+  const all = knownOnly
+    ? ((await store.adjustments(venue))?.events ?? [])
+    : await fillAdjustments(venue, span, store, { signal })
+  for (const event of all) {
     events.set(event.code, [...(events.get(event.code) ?? []), event])
   }
   return events
 }
 
 /**
- * Daily history reduced for `compute/stock-changes.ts`, for securities of one exchange
+ * Daily history with its price adjustments (`compute/stock-features/history.ts`), for securities of one exchange
  * (`venue`) or, with `null`, for anything without its price adjustments: indices, futures and US
  * stocks. An instrument Yahoo has no bars for is left out.
  *
  * The adjustments come from the exchange's reports and are kept in `store` (ADR 0025): the first
  * time takes a dozen requests, up to a minute or two; afterwards four small ones a trading day.
  */
-export async function fetchChangeReferences(
+export async function fetchDailyHistories(
   ids: readonly InstrumentId[],
-  {
-    venue,
-    store,
-    holidays,
-    now = new Date(),
-    signal,
-  }: {
-    venue: ListingVenue | null
-    store: MarketDayStore
-    holidays?: HolidayCalendar
-    now?: Date
-    signal?: AbortSignal
-  },
-): Promise<Partial<Record<InstrumentId, ChangeReference>>> {
+  { venue, ...source }: HistorySource & { venue: ListingVenue | null },
+): Promise<Partial<Record<InstrumentId, DailyHistory>>> {
   const events = venue
-    ? await adjustmentsByCode(venue, { store, holidays, now, signal })
+    ? await adjustmentsByCode(venue, source)
     : new Map<string, PriceAdjustment[]>()
-  const candles = await fetchCandles(ids, 'd', { signal, futuresHolidays: holidays })
-  const references: Partial<Record<InstrumentId, ChangeReference>> = {}
+  const candles = await fetchCandles(ids, 'd', {
+    signal: source.signal,
+    futuresHolidays: source.holidays,
+  })
+  const histories: Partial<Record<InstrumentId, DailyHistory>> = {}
   for (const id of ids) {
     const own = venue ? (events.get(parseInstrumentId(id).code) ?? []) : []
-    const reference = changeReference(candles[id] ?? [], own, marketOf(id).timeZone)
-    if (reference) references[id] = reference
+    const history = dailyHistory(candles[id] ?? [], own, marketOf(id).timeZone)
+    if (history) histories[id] = history
   }
-  return references
+  return histories
 }
 
 const INDEX_OF: Record<ListingVenue, InstrumentId> = { tse: 'tse:t00', otc: 'otc:o00' }
@@ -213,18 +213,4 @@ export async function fetchCompanionMoves(
     }
   }
   return moves
-}
-
-export const CHIP_CHANGE_DATASETS = ['institutional', 'margin'] as const
-export type ChipChangeDataset = (typeof CHIP_CHANGE_DATASETS)[number]
-
-/** The latest published day's changes in one dataset, one request; `null` when it has no days. */
-export async function fetchChipChanges(
-  dataset: ChipChangeDataset,
-  id: InstrumentId,
-  signal?: AbortSignal,
-): Promise<ChipChanges | null> {
-  return dataset === 'institutional'
-    ? institutionalChanges(await fetchYahooInstitutionalHistory(id, CHANGE_CHIP_DAYS, signal))
-    : marginChanges(await fetchYahooMarginHistory(id, CHANGE_CHIP_DAYS, signal))
 }

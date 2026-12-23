@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { Alert, GroupMembers } from '@/domain/alerts'
 import { TAIEX, type InstrumentId } from '@tickside/core/domain/instrument'
-import type { InstitutionalSeries } from '@tickside/core/compute/chip-series'
-import type { Candle } from '@tickside/core/domain/candle'
+import { type DailyHistory } from '@tickside/core/compute/stock-features/history'
 import type { Quote } from '@tickside/core/domain/quote'
 import { DEFAULT_HOLDINGS_SETTINGS, type HoldingsState } from '@/domain/holdings'
 import {
   EMPTY_ALERT_HISTORY,
   type AlertHistory,
   type StoredDividends,
+  type StoredInstitutional,
 } from '@/platform/user-data/alert-history-storage'
 import type { AlertLogEntry } from '@/platform/user-data/alert-log-storage'
 import { EMPTY_BACKGROUND_STATE, type BackgroundState } from '@/platform/user-data/background-state'
@@ -20,7 +20,7 @@ import {
   refreshChips,
   refreshHistory,
   type ChipFetchers,
-  type FetchCandles,
+  type HistoryFetchers,
 } from './history'
 import { judgedMark } from '@/compute/alerts'
 
@@ -56,8 +56,8 @@ function harness(
   now: () => Date,
   prices: () => Partial<Record<InstrumentId, Quote>>,
   groups: GroupMembers[] = [],
-  candles: (period: 'd' | '5m') => Partial<Record<InstrumentId, Candle[]>> = () => ({}),
-  chips: () => Partial<Record<InstrumentId, InstitutionalSeries>> = () => ({}),
+  bars: () => Partial<Record<InstrumentId, DailyHistory>> = () => ({}),
+  chips: () => Partial<Record<InstrumentId, StoredInstitutional>> = () => ({}),
   holdings: HoldingsState = { settings: DEFAULT_HOLDINGS_SETTINGS, holdings: [] },
   dividends: Partial<Record<InstrumentId, StoredDividends>> = {},
 ) {
@@ -87,10 +87,13 @@ function harness(
       return Object.fromEntries(Object.entries(prices()).filter(([id]) => wanted.has(id)))
     }),
     fetchTwHolidays: vi.fn<TickDeps['fetchTwHolidays']>(async () => []),
-    fetchCandles: vi.fn<TickDeps['fetchCandles']>(async (ids, period) => {
-      const all = candles(period)
-      return Object.fromEntries(ids.flatMap((id) => (all[id] ? [[id, all[id]]] : [])))
-    }),
+    fetchBars: {
+      daily: vi.fn<TickDeps['fetchBars']['daily']>(async (ids) => {
+        const all = bars()
+        return Object.fromEntries(ids.flatMap((id) => (all[id] ? [[id, all[id]]] : [])))
+      }),
+      intraday: vi.fn<TickDeps['fetchBars']['intraday']>(async () => ({})),
+    },
     fetchChips: {
       institutional: vi.fn<TickDeps['fetchChips']['institutional']>(async (ids) => {
         const all = chips()
@@ -497,14 +500,14 @@ describe('notification ids', () => {
 })
 
 /** Daily bars dated on the weekdays before 2026-12-03, oldest first, all closing at `close`. */
-function dailyCandles(count: number, close: number): Candle[] {
-  const bars: Candle[] = []
-  for (let t = Date.parse('2026-12-02T00:00:00+08:00'); bars.length < count; t -= 86_400_000) {
-    const day = new Date(t + 8 * 3_600_000).getUTCDay()
-    if (day === 0 || day === 6) continue
-    bars.unshift({ time: t / 1000, open: close, high: close, low: close, close, volume: 1 })
+function dailyBars(count: number, close: number): DailyHistory {
+  const date: string[] = []
+  for (let t = Date.parse('2026-12-02'); date.length < count; t -= 86_400_000) {
+    const day = new Date(t).getUTCDay()
+    if (day !== 0 && day !== 6) date.unshift(new Date(t).toISOString().slice(0, 10))
   }
-  return bars
+  const same = date.map(() => close)
+  return { date, high: same, low: same, close: same, volume: same, rescales: [] }
 }
 
 describe('runTick with K-line conditions', () => {
@@ -512,7 +515,7 @@ describe('runTick with K-line conditions', () => {
   const aboveMa = alert({
     conditions: [{ metric: 'ma-gap', op: 'gte', value: 0, params: { days: 5 } }],
   })
-  const bars = { 'tse:2330': dailyCandles(30, 100) }
+  const bars = { 'tse:2330': dailyBars(30, 100) }
 
   it('fetches daily bars once for the day and fires on them', async () => {
     const h = harness(
@@ -520,14 +523,14 @@ describe('runTick with K-line conditions', () => {
       () => IN_SESSION,
       () => ({ 'tse:2330': quote('tse:2330', 104, { time: IN_SESSION.getTime() }) }),
       [],
-      (period) => (period === 'd' ? bars : {}),
+      () => bars,
     )
     await runTick(h.deps)
     expect(h.deps.notify).toHaveBeenCalledOnce()
-    expect(h.deps.fetchCandles).toHaveBeenCalledWith(['tse:2330'], 'd')
+    expect(h.deps.fetchBars.daily).toHaveBeenCalledWith(['tse:2330'])
     expect(h.state().history).toBe(true)
     await runTick(h.deps)
-    expect(h.deps.fetchCandles).toHaveBeenCalledOnce()
+    expect(h.deps.fetchBars.daily).toHaveBeenCalledOnce()
   })
 
   it('reads and fetches nothing for quote-only alerts', async () => {
@@ -537,7 +540,7 @@ describe('runTick with K-line conditions', () => {
       () => ({ 'tse:2330': quote('tse:2330', 106) }),
     )
     await runTick(h.deps)
-    expect(h.deps.fetchCandles).not.toHaveBeenCalled()
+    expect(h.deps.fetchBars.daily).not.toHaveBeenCalled()
     expect(h.deps.loadHistory).not.toHaveBeenCalled()
     expect(h.state().history).toBe(false)
   })
@@ -548,7 +551,7 @@ describe('runTick with K-line conditions', () => {
       () => IN_SESSION,
       () => ({ 'tse:2330': quote('tse:2330', 99, { time: IN_SESSION.getTime() }) }),
       [],
-      (period) => (period === 'd' ? bars : {}),
+      () => bars,
     )
     await runTick(h.deps)
     expect(Object.keys(h.history().daily)).toEqual(['tse:2330'])
@@ -566,17 +569,17 @@ describe('runTick with K-line conditions', () => {
       () => now,
       () => ({ 'tse:2330': quote('tse:2330', 104, { time: now.getTime() }) }),
       [],
-      (period) => (period === 'd' && available ? bars : {}),
+      () => (available ? bars : {}),
     )
     await runTick(h.deps)
     expect(h.deps.notify).not.toHaveBeenCalled()
     available = true
     now = new Date(IN_SESSION.getTime() + 5 * 60_000)
     await runTick(h.deps)
-    expect(h.deps.fetchCandles).toHaveBeenCalledOnce()
+    expect(h.deps.fetchBars.daily).toHaveBeenCalledOnce()
     now = new Date(IN_SESSION.getTime() + 10 * 60_000)
     await runTick(h.deps)
-    expect(h.deps.fetchCandles).toHaveBeenCalledTimes(2)
+    expect(h.deps.fetchBars.daily).toHaveBeenCalledTimes(2)
     expect(h.deps.notify).toHaveBeenCalledOnce()
   })
   it('keeps the bars through a tick without quotes, instead of fetching them again', async () => {
@@ -586,14 +589,14 @@ describe('runTick with K-line conditions', () => {
       () => IN_SESSION,
       () => (quotes ? { 'tse:2330': quote('tse:2330', 99, { time: IN_SESSION.getTime() }) } : {}),
       [],
-      (period) => (period === 'd' ? bars : {}),
+      () => bars,
     )
     await runTick(h.deps)
     quotes = false
     await runTick(h.deps)
     quotes = true
     await runTick(h.deps)
-    expect(h.deps.fetchCandles).toHaveBeenCalledOnce()
+    expect(h.deps.fetchBars.daily).toHaveBeenCalledOnce()
     expect(h.deps.clearHistory).not.toHaveBeenCalled()
   })
 
@@ -604,7 +607,7 @@ describe('runTick with K-line conditions', () => {
       () => IN_SESSION,
       () => ({ 'tse:2330': quote('tse:2330', 104, { time: yesterday }) }),
       [],
-      (period) => (period === 'd' ? bars : {}),
+      () => bars,
     )
     await runTick(h.deps)
     expect(h.deps.notify).not.toHaveBeenCalled()
@@ -612,8 +615,9 @@ describe('runTick with K-line conditions', () => {
 })
 
 describe('refreshHistory', () => {
-  const fetchCandles = vi.fn<FetchCandles>(async (ids) =>
-    Object.fromEntries(ids.map((id) => [id, dailyCandles(30, 100)])),
+  const intraday = vi.fn<HistoryFetchers['intraday']>(async () => ({}))
+  const daily = vi.fn<HistoryFetchers['daily']>(async (ids) =>
+    Object.fromEntries(ids.map((id) => [id, dailyBars(30, 100)])),
   )
   const monday = new Date('2026-12-07T10:00:00+08:00')
   const tuesday = new Date('2026-12-08T10:00:00+08:00')
@@ -624,7 +628,7 @@ describe('refreshHistory', () => {
       { daily: ['tse:2330', 'tse:2317'], intraday: [] },
       new Set(['tse:2330', 'tse:2317']),
       monday,
-      fetchCandles,
+      { daily, intraday },
     )
     expect(first.changed).toBe(true)
     const same = await refreshHistory(
@@ -632,37 +636,43 @@ describe('refreshHistory', () => {
       { daily: ['tse:2330'], intraday: [] },
       new Set(['tse:2330', 'tse:2317']),
       monday,
-      fetchCandles,
+      { daily, intraday },
     )
     expect(Object.keys(same.history.daily)).toEqual(['tse:2330'])
     expect(same.changed).toBe(true)
-    expect(fetchCandles).toHaveBeenCalledOnce()
+    expect(daily).toHaveBeenCalledOnce()
     const next = await refreshHistory(
       same.history,
       { daily: ['tse:2330'], intraday: [] },
       new Set(['tse:2330']),
       tuesday,
-      fetchCandles,
+      { daily, intraday },
     )
-    expect(fetchCandles).toHaveBeenLastCalledWith(['tse:2330'], 'd')
+    expect(daily).toHaveBeenLastCalledWith(['tse:2330'])
     expect(next.history.daily['tse:2330']?.day).toBe('2026-12-08')
   })
 
   it('fetches futures again when the night session opens the next trading day', async () => {
-    const fetchFut = vi.fn<FetchCandles>(async (ids) =>
-      Object.fromEntries(ids.map((id) => [id, dailyCandles(30, 100)])),
+    const fetchFut = vi.fn<HistoryFetchers['daily']>(async (ids) =>
+      Object.fromEntries(ids.map((id) => [id, dailyBars(30, 100)])),
     )
     const needs = { daily: ['fut:WTX&' as const], intraday: [] }
     const live = new Set<InstrumentId>(['fut:WTX&'])
-    const day = await refreshHistory(EMPTY_ALERT_HISTORY, needs, live, monday, fetchFut)
+    const day = await refreshHistory(EMPTY_ALERT_HISTORY, needs, live, monday, {
+      daily: fetchFut,
+      intraday,
+    })
     const night = new Date('2026-12-07T15:01:00+08:00')
-    const after = await refreshHistory(day.history, needs, live, night, fetchFut)
+    const after = await refreshHistory(day.history, needs, live, night, {
+      daily: fetchFut,
+      intraday,
+    })
     expect(fetchFut).toHaveBeenCalledTimes(2)
     expect(after.history.daily['fut:WTX&']?.day).toBe('2026-12-08')
   })
 
   it('keeps an entry while its market is closed, without fetching', async () => {
-    const fetchAny = vi.fn<FetchCandles>(async () => ({}))
+    const fetchAny = vi.fn<HistoryFetchers['daily']>(async () => ({}))
     const stored = {
       ...EMPTY_ALERT_HISTORY,
       daily: { 'us:AAPL': { day: '2026-12-04', at: 0, data: null } },
@@ -672,7 +682,7 @@ describe('refreshHistory', () => {
       { daily: ['us:AAPL'], intraday: [] },
       new Set(),
       tuesday,
-      fetchAny,
+      { daily: fetchAny, intraday },
     )
     expect(fetchAny).not.toHaveBeenCalled()
     expect(kept.history.daily['us:AAPL']).toEqual(stored.daily['us:AAPL'])
@@ -689,7 +699,7 @@ const CHIP_DAYS = [
   '2026-12-03',
 ]
 /** Foreign selling, then buying three days in a row, up to `last`. */
-const buying = (last: string): InstitutionalSeries => {
+const buying = (last: string): StoredInstitutional => {
   const date = CHIP_DAYS.slice(0, CHIP_DAYS.indexOf(last) + 1).slice(-4)
   return { date, foreign: [-10, 100, 200, 300], trust: [0, 0, 0, 0] }
 }
@@ -867,7 +877,7 @@ describe('runTick with post-close chip conditions', () => {
   })
 })
 
-const chipsUpTo = (last: string): InstitutionalSeries => ({
+const chipsUpTo = (last: string): StoredInstitutional => ({
   date: [last],
   foreign: [1],
   trust: [0],

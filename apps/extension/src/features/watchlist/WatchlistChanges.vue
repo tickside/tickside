@@ -22,11 +22,13 @@ import { cn } from '@/ui/cn'
 import { shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { detailKindOf, remember } from '@/features/instrument-detail/layout'
 
-import { changesView, type ChangeTarget } from './changes'
+import type { FeatureTarget } from '@/features/stock-features/shown'
+
+import { changesView } from './changes'
 
 /**
- * What is out of the ordinary in the group today, in one line above the rows; pressed, every
- * change of every security, each leading to the chart or table that shows it (ADR 0026).
+ * 今日焦點: which of the group to look at first today, in one line above the rows; pressed, all
+ * that is new with each, leading to the chart or table that shows it (ADR 0026, 0027).
  */
 const props = defineProps<{
   items: readonly InstrumentId[]
@@ -56,7 +58,7 @@ const view = computed(() =>
     ids: props.items,
     quotes: props.quotes,
     quotesPending: props.quotesPending,
-    references: data.references.value,
+    histories: data.histories.value,
     priceStates: data.priceStates.value,
     chips: data.chips.value,
     relatives: data.relatives.value,
@@ -70,8 +72,10 @@ const view = computed(() =>
   }),
 )
 const dated = (date: string | null) => (date ? `${shortDate(date)} ` : '')
-/** 今天, or the day of the last session while its market is shut. */
-const when = computed(() => (view.value.isToday ? '今天' : `${shortDate(view.value.day)} `))
+/** 今日, or the day of the last session while its market is shut. */
+const title = computed(() =>
+  view.value.isToday ? '今日焦點' : `${shortDate(view.value.day)} 焦點`,
+)
 const briefs = computed(() =>
   view.value.stocks
     .flatMap(({ name, brief }) => (brief ? [`${name} ${dated(brief.date)}${brief.brief}`] : []))
@@ -80,12 +84,10 @@ const briefs = computed(() =>
 /** With nothing to report: whether that is the answer, or only what is known so far. */
 const quiet = computed(() =>
   view.value.checking
-    ? '正在檢查這組有沒有異常…'
+    ? '檢查中…'
     : view.value.gaps.length > 0
-      ? `${when.value}沒有異常，但有些資料沒檢查到`
-      : view.value.following.length > 0
-        ? `${when.value}沒有個股異常`
-        : `這組${view.value.isToday ? '今天' : ` ${shortDate(view.value.day)} `}沒有異常`,
+      ? '目前沒有，但有些資料沒讀到'
+      : '這組沒有特別的變化',
 )
 /** The open list: what is each security's own, then what mostly came with the market. */
 const sections = computed(() =>
@@ -96,7 +98,7 @@ const sections = computed(() =>
 )
 
 const ui = useUi()
-function show(id: InstrumentId, target: ChangeTarget) {
+function show(id: InstrumentId, target: FeatureTarget) {
   const kind = detailKindOf(id)
   const tab = target === 'candles' ? 'technical' : 'chips'
   let layout = remember(ui.state.value.detailLayout, kind, { zone: 'upper', tab })
@@ -109,18 +111,18 @@ function show(id: InstrumentId, target: ChangeTarget) {
 </script>
 
 <template>
-  <section aria-label="這組的異常" class="border-t">
-    <Tooltip :text="open ? '收合' : '展開每一檔的異常'">
+  <section :aria-label="title" class="border-t">
+    <Tooltip :text="open ? '收合' : '看每一檔發生了什麼'">
       <button
         type="button"
         class="flex h-7 w-full items-center gap-2 px-3 text-left text-2xs transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
         :aria-expanded="open"
         @click="open = !open"
       >
+        <span class="shrink-0 font-medium">{{
+          view.changed > 0 ? `${title} ${view.changed} 檔` : title
+        }}</span>
         <template v-if="view.changed > 0">
-          <span class="shrink-0 font-medium"
-            >{{ view.isToday ? '' : when }}{{ view.changed }} 檔異常</span
-          >
           <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ briefs }}</span>
           <span
             v-if="view.checking || view.gaps.length > 0"
@@ -192,10 +194,10 @@ function show(id: InstrumentId, target: ChangeTarget) {
         <p v-for="note in view.notYet" :key="note">{{ note }}</p>
         <p v-for="gap in view.gaps" :key="gap">{{ gap }}</p>
         <p>
-          異常是指和這檔自己平常比，很少見的情況：漲跌和平常的反應差很多、成交量特別大、站上或跌破均線、創新高新低、法人轉買或轉賣、法人或融資大進大出。不代表之後會漲或跌。
+          列出今天才出現的變化：漲跌和平常的反應差很多、站上或跌破均線、創新高新低、爆量、法人轉買或轉賣、法人或融資大進大出。不代表之後會漲或跌。
         </p>
         <p>
-          台股只是跟著大盤或同族群漲跌的，不算異常。<template v-if="view.priceOnly"
+          只是跟著大盤或同族群漲跌的台股另外列。<template v-if="view.priceOnly"
             >美股、期貨、指數只看價格，沒有扣掉大盤的影響。</template
           >
         </p>

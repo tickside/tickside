@@ -2,6 +2,7 @@
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 
 import type { DetailKind } from '../layout'
+import ChipsSummary from './ChipsSummary.vue'
 import FuturesSection from './FuturesSection.vue'
 import MarketInstitutionalSection from './MarketInstitutionalSection.vue'
 import OptionsInstitutionalSection from './OptionsInstitutionalSection.vue'
@@ -16,7 +17,8 @@ import StockMarginSection from './StockMarginSection.vue'
 
 /**
  * One sub-tab of 籌碼 (ids from `layout.ts`): a stock's own chips, or the market's for TAIEX, its
- * futures and TPEx. Each section fetches its own data, so only the shown sub-tab costs anything.
+ * futures and TPEx. Each section fetches its own data; a stock's summary on top reads all four of
+ * its sub-tabs', some five small requests they then share.
  * The same content in a half zone and expanded: the zone scrolls (owner's ruling 2026-12-09).
  */
 defineProps<{ instrumentId: InstrumentId; kind: DetailKind; sub: string }>()
@@ -24,6 +26,7 @@ defineProps<{ instrumentId: InstrumentId; kind: DetailKind; sub: string }>()
 
 <template>
   <div class="@container pb-3">
+    <ChipsSummary v-if="kind === 'stock' || kind === 'etf'" :instrument-id="instrumentId" />
     <StockInstitutionalSection v-if="sub === 'institutional'" :instrument-id="instrumentId" />
     <StockMarginSection v-else-if="sub === 'margin'" :instrument-id="instrumentId" />
     <template v-else-if="sub === 'holders'">

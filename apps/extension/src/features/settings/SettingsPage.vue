@@ -97,8 +97,8 @@ const heading = 'flex h-8 items-center px-3 text-2xs font-medium text-muted-fore
           @change="store.set('watchlistChanges', ($event.target as HTMLInputElement).checked)"
         />
         <span
-          >顯示異常<span class="block text-2xs text-muted-foreground"
-            >和每檔自己平常比，少見的情況會列在自選清單上方與個股頁的標題下；關掉就不會抓這些資料</span
+          >顯示今日焦點與個股標籤<span class="block text-2xs text-muted-foreground"
+            >自選清單上方列出今天有變化的股票，個股頁的標題下列出這檔的特徵；關掉就不會抓這些資料</span
           ></span
         >
       </label>

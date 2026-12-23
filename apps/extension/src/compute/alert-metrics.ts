@@ -3,29 +3,19 @@ import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instr
 import { marketDate, marketOf, taipeiDate, zonedClock } from '@tickside/core/domain/market'
 import { changeRatio, type Quote, type QuoteSample } from '@tickside/core/domain/quote'
 
+import { volumeRatio, type IntradayProfile } from '@tickside/core/compute/intraday-profile'
 import {
-  breaksPreviousRange,
-  isNewHigh,
-  isNewLow,
-  kdCross,
-  maGap,
-  rsiNow,
-  streak,
-  touchesBand,
-  volumeRatio,
-  withLiveBar,
-  type DailyBars,
-  type IntradayProfile,
-  type LiveSeries,
-} from '@tickside/core/compute/daily-signals'
+  holds,
+  valueOn,
+  type Condition,
+  type MetricRef,
+} from '@tickside/core/compute/stock-features/condition'
 import {
-  buyingStreak,
-  latestNet,
-  marginChange,
-  seriesDate,
-  type InstitutionalSeries,
-  type MarginSeries,
-} from '@tickside/core/compute/chip-series'
+  priceSeries,
+  type DailyHistory,
+  type Series,
+  type StockHistory,
+} from '@tickside/core/compute/stock-features/history'
 import { amplitude } from '@tickside/core/compute/quote-metrics'
 import { replayPosition, valuePosition } from '@tickside/core/compute/positions'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
@@ -51,12 +41,12 @@ export interface MetricContext {
   history: readonly Sample[]
   now: number
   /** Recent daily bars, for metrics with `data: 'daily'`; `null` or absent until fetched. */
-  daily?: DailyBars | null
+  daily?: DailyHistory | null
   /** Average volume by time of day, for metrics with `data: 'intraday'`. */
   intraday?: IntradayProfile | null
   /** Recent institutional net buying and margin balances, for post-close chip metrics. */
-  institutional?: InstitutionalSeries | null
-  margin?: MarginSeries | null
+  institutional?: Series<'institutional'> | null
+  margin?: Series<'margin'> | null
   /** The user's position in the instrument, for holding metrics; `null` when none is held. */
   position?: PositionInput | null
 }
@@ -130,11 +120,13 @@ const hasIntradayProfile = (id: InstrumentId) =>
 const hasChips = (id: InstrumentId) =>
   (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
-function chipMetric(
-  id: string,
-  data: 'institutional' | 'margin',
-  evaluate: (context: MetricContext) => MetricValue,
-): MetricDef {
+/** A figure of core's (`stock-features/metrics.ts`) on the latest day of its data. */
+function chipMetric(id: string, data: 'institutional' | 'margin', figure: MetricRef): MetricDef {
+  const evaluate = (context: MetricContext): MetricValue => {
+    const series = context[data]
+    const day = series?.date.at(-1)
+    return day === undefined ? null : valueOn(figure, { [data]: series }, day)
+  }
   return {
     id,
     type: 'number',
@@ -145,63 +137,80 @@ function chipMetric(
   }
 }
 
+const of = (group: 'foreign' | 'trust') => ({ params: { group } })
 /** Chip metrics in lots or days, signed: buying and increases positive (docs/plans/alerts-v2.md D). */
 const chipMetrics: MetricDef[] = [
-  chipMetric('foreign-net', 'institutional', ({ institutional: s }) =>
-    s ? latestNet(s, 'foreign') : null,
-  ),
-  chipMetric('trust-net', 'institutional', ({ institutional: s }) =>
-    s ? latestNet(s, 'trust') : null,
-  ),
-  chipMetric('foreign-streak', 'institutional', ({ institutional: s }) =>
-    s ? buyingStreak(s, 'foreign') : null,
-  ),
-  chipMetric('trust-streak', 'institutional', ({ institutional: s }) =>
-    s ? buyingStreak(s, 'trust') : null,
-  ),
-  chipMetric('margin-change', 'margin', ({ margin: s }) => (s ? marginChange(s) : null)),
+  chipMetric('foreign-net', 'institutional', { metric: 'flow', ...of('foreign') }),
+  chipMetric('trust-net', 'institutional', { metric: 'flow', ...of('trust') }),
+  chipMetric('foreign-streak', 'institutional', { metric: 'flow-run', ...of('foreign') }),
+  chipMetric('trust-streak', 'institutional', { metric: 'flow-run', ...of('trust') }),
+  chipMetric('margin-change', 'margin', { metric: 'margin-change', params: { days: 1 } }),
 ]
 
+type AlertParams = Readonly<Record<string, number>>
 /**
- * The daily series with the quote as the bar of its own trading day (`compute/daily-signals.ts`;
- * a futures night counts toward the next day). Whether that day is today is the caller's concern:
- * the background drops a quote left from an earlier day (`compute/alerts.ts`).
+ * Judged on the same prices as the tags and the watchlist (`stock-features/history.ts`): adjusted
+ * for dividends, with the quote as the bar of its own trading day (a futures night counts toward
+ * the next). Unknown on a day the price scale changed, until its reference price is known.
+ * Whether the quote's day is today is the caller's concern: the background drops one left from an
+ * earlier day (`compute/alerts.ts`).
  */
-function liveSeries({ daily, quote }: QuoteContext): LiveSeries | null {
-  if (!daily || quote.time <= 0) return null
-  return withLiveBar(daily, quote, marketDate(venueOf(quote.id), new Date(quote.time)))
-}
-
 function dailyMetric(
   id: string,
   type: MetricDef['type'],
-  evaluate: (series: LiveSeries, params: Readonly<Record<string, number>>) => MetricValue,
+  evaluate: (history: StockHistory, day: string, params: AlertParams) => MetricValue,
 ): MetricDef {
   return {
     id,
     type,
     appliesTo: all,
     data: 'daily',
-    evaluate: (context, params) => {
-      const series = liveSeries(context)
-      return series ? evaluate(series, params) : null
+    evaluate: ({ daily, quote }, params) => {
+      if (!daily || quote.time <= 0) return null
+      const day = marketDate(venueOf(quote.id), new Date(quote.time))
+      const prices = priceSeries(daily, { quote, day }, { listed: hasChips(quote.id) })
+      return prices && evaluate({ prices }, day, params)
     },
   }
 }
+const dailyFlag = (id: string, condition: (params: AlertParams) => Condition) =>
+  dailyMetric(id, 'flag', (history, day, params) => holds(condition(params), history, day))
+/** `sign` −1: a run of falls as a positive number of days. */
+const dailyRun = (id: string, sign: 1 | -1) =>
+  dailyMetric(id, 'number', (history, day) => {
+    const days = valueOn({ metric: 'close-run' }, history, day)
+    return days === null ? null : Math.max(0, sign * days)
+  })
+const spanOf = (params: AlertParams) => ({ days: params.days ?? 20 })
 
 const dailyMetrics: MetricDef[] = [
-  dailyMetric('ma-gap', 'number', (s, p) => maGap(s, p.days ?? 20)),
-  dailyMetric('n-day-high', 'flag', (s, p) => isNewHigh(s, p.days ?? 20)),
-  dailyMetric('n-day-low', 'flag', (s, p) => isNewLow(s, p.days ?? 20)),
-  dailyMetric('prev-high-break', 'flag', (s) => breaksPreviousRange(s, 'up')),
-  dailyMetric('prev-low-break', 'flag', (s) => breaksPreviousRange(s, 'down')),
-  dailyMetric('up-streak', 'number', (s) => streak(s, 'up')),
-  dailyMetric('down-streak', 'number', (s) => streak(s, 'down')),
-  dailyMetric('kd-golden', 'flag', (s) => kdCross(s, 'golden')),
-  dailyMetric('kd-dead', 'flag', (s) => kdCross(s, 'dead')),
-  dailyMetric('rsi', 'number', (s, p) => rsiNow(s, p.period ?? 14)),
-  dailyMetric('bb-upper', 'flag', (s) => touchesBand(s, 'upper')),
-  dailyMetric('bb-lower', 'flag', (s) => touchesBand(s, 'lower')),
+  dailyMetric('ma-gap', 'number', (history, day, params) => {
+    const close = valueOn({ metric: 'close' }, history, day)
+    const average = valueOn({ metric: 'ma', params: spanOf(params) }, history, day)
+    return close === null || !average ? null : close / average - 1
+  }),
+  dailyFlag('n-day-high', (params) => ({ feature: 'new-high', slots: spanOf(params) })),
+  dailyFlag('n-day-low', (params) => ({ feature: 'new-low', slots: spanOf(params) })),
+  // The bar before alone.
+  dailyFlag('prev-high-break', () => ({
+    metric: 'close',
+    op: '>',
+    than: { metric: 'prior-high', params: { days: 2 } },
+  })),
+  dailyFlag('prev-low-break', () => ({
+    metric: 'close',
+    op: '<',
+    than: { metric: 'prior-low', params: { days: 2 } },
+  })),
+  dailyRun('up-streak', 1),
+  dailyRun('down-streak', -1),
+  dailyFlag('kd-golden', () => ({ feature: 'kd-golden' })),
+  dailyFlag('kd-dead', () => ({ feature: 'kd-dead' })),
+  dailyMetric('rsi', 'number', (history, day, params) =>
+    valueOn({ metric: 'rsi', params: { period: params.period ?? 14 } }, history, day),
+  ),
+  dailyFlag('bb-upper', () => ({ feature: 'band-upper' })),
+  dailyFlag('bb-lower', () => ({ feature: 'band-lower' })),
   {
     id: 'volume-ratio',
     type: 'number',
@@ -399,7 +408,7 @@ export function postCloseDate(
   for (const level of dataNeeded(conditions)) {
     if (level !== 'institutional' && level !== 'margin') continue
     const series = data[level]
-    dates.add(series ? seriesDate(series) : null)
+    dates.add(series?.date.at(-1) ?? null)
   }
   return dates.size === 1 ? [...dates][0]! : null
 }

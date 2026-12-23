@@ -1,36 +1,27 @@
-import {
-  CHIP_SERIES_DAYS,
-  institutionalSeries,
-  marginSeries,
-  type InstitutionalSeries,
-  type MarginSeries,
-} from '../compute/chip-series'
+import { institutionalSeries, marginSeries } from '../compute/stock-features/history'
 import {
   fetchYahooInstitutionalHistory,
   fetchYahooMarginHistory,
 } from '../data/sources/yahoo/chips'
 import type { InstrumentId } from '../domain/instrument'
 
+/** Days an alert's conditions read: a run counts up to this many. */
+const ALERT_CHIP_DAYS = 60
+
 /**
- * Recent chip series for alert conditions (compute/chip-series.ts), one Yahoo request per
+ * Recent chip series for alert conditions (compute/stock-features), one Yahoo request per
  * security; the source limits its own rate. A security whose request fails or returns no days is
  * left out; the call fails only when every request does.
  */
-export function fetchInstitutionalSeries(
-  ids: readonly InstrumentId[],
-  signal?: AbortSignal,
-): Promise<Partial<Record<InstrumentId, InstitutionalSeries>>> {
+export function fetchInstitutionalSeries(ids: readonly InstrumentId[], signal?: AbortSignal) {
   return collect(ids, async (id) =>
-    institutionalSeries(await fetchYahooInstitutionalHistory(id, CHIP_SERIES_DAYS, signal)),
+    institutionalSeries(await fetchYahooInstitutionalHistory(id, ALERT_CHIP_DAYS, signal)),
   )
 }
 
-export function fetchMarginSeries(
-  ids: readonly InstrumentId[],
-  signal?: AbortSignal,
-): Promise<Partial<Record<InstrumentId, MarginSeries>>> {
+export function fetchMarginSeries(ids: readonly InstrumentId[], signal?: AbortSignal) {
   return collect(ids, async (id) =>
-    marginSeries(await fetchYahooMarginHistory(id, CHIP_SERIES_DAYS, signal)),
+    marginSeries(await fetchYahooMarginHistory(id, ALERT_CHIP_DAYS, signal)),
   )
 }
 

@@ -4,7 +4,6 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, ref } from 'vue'
 
-import type { ChipChanges } from '@tickside/core/compute/stock-changes'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { SectorShares } from '@tickside/core/compute/relative-move'
 import type { Sector } from '@tickside/core/domain/sectors'
@@ -17,14 +16,15 @@ const calls: string[] = []
 /** How many chip requests were out at once, at most. */
 let most = 0
 let running = 0
-const answer = vi.fn<(dataset: string, id: string) => ChipChanges>()
+/** The date of the latest day the source has. */
+const answer = vi.fn<(dataset: string, id: string) => string>()
 
 vi.mock('@tickside/core/services/stock-changes', async (original) => ({
   ...(await original<typeof StockChangesService>()),
   refreshAdjustments: async (venue: string) => void calls.push(`adjustments ${venue}`),
-  fetchChangeReferences: async (ids: readonly string[], { venue }: { venue: string | null }) => {
+  fetchDailyHistories: async (ids: readonly string[], { venue }: { venue: string | null }) => {
     calls.push(`prices ${venue} ${ids.join(' ')}`)
-    return {}
+    return Object.fromEntries(ids.map((id) => [id, { date: [id] }]))
   },
   fetchSectorIds: async (ids: readonly InstrumentId[], venue: string) => {
     calls.push(`sector ids ${venue}`)
@@ -36,12 +36,33 @@ vi.mock('@tickside/core/services/stock-changes', async (original) => ({
     calls.push(`companions ${ids.join(' ')}`)
     return { 'tse:t00': { date: '2026-12-22', ratio: 0.01 } }
   },
-  fetchChipChanges: async (dataset: string, id: string) => {
-    calls.push(`${dataset} ${id}`)
-    most = Math.max(most, ++running)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    running--
-    return answer(dataset, id)
+}))
+const ask = async (dataset: string, id: string) => {
+  calls.push(`${dataset} ${id}`)
+  most = Math.max(most, ++running)
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  running--
+  return answer(dataset, id)
+}
+vi.mock('@tickside/core/data/sources/yahoo/chips', () => {
+  const flow = { buy: 0, sell: 0, net: 1 }
+  return {
+    fetchYahooInstitutionalHistory: async (id: string) => [
+      { date: await ask('institutional', id), foreign: flow, trust: flow },
+    ],
+    fetchYahooMarginHistory: async (id: string) => [
+      { date: await ask('margin', id), margin: { balance: 1 } },
+    ],
+  }
+})
+/** The histories kept on disk, by id. */
+const disk = vi.hoisted(() => new Map<string, { id: string; version: string; at: number }>())
+vi.mock('@/platform/daily-history-db', () => ({
+  dailyHistoryDb: {
+    load: async (ids: readonly string[]) => ids.flatMap((id) => disk.get(id) ?? []),
+    save: async (all: { id: string; version: string; at: number }[]) => {
+      for (const one of all) disk.set(one.id, one)
+    },
   },
 }))
 vi.mock('@/platform/market-days-db', () => ({ marketDaysDb: {} }))
@@ -100,16 +121,14 @@ const of = (kind: string) => calls.filter((call) => call.startsWith(kind))
 describe('useStockChanges', () => {
   beforeEach(() => {
     calls.length = 0
+    disk.clear()
     most = running = 0
     mostSectors = sectorsRunning = 0
     enabled.value = true
     relativesFail.value = false
     // Tuesday 18:00: the day's institutional trading is due, its margin balances are not.
     vi.useFakeTimers({ now: new Date('2026-12-22T18:00:00+08:00') })
-    answer.mockImplementation((dataset) => ({
-      date: dataset === 'margin' ? '2026-12-21' : '2026-12-22',
-      changes: [],
-    }))
+    answer.mockImplementation((dataset) => (dataset === 'margin' ? '2026-12-21' : '2026-12-22'))
   })
   afterEach(() => vi.useRealTimers())
 
@@ -217,13 +236,10 @@ describe('useStockChanges', () => {
   })
 
   it('asks again for a day that is due but not out, and leaves a settled one alone', async () => {
-    answer.mockImplementation((_, id) => ({
-      date: id === 'tse:2330' ? '2026-12-21' : '2026-12-22',
-      changes: [],
-    }))
+    answer.mockImplementation((_, id) => (id === 'tse:2330' ? '2026-12-21' : '2026-12-22'))
     const { wrapper } = setUp()
     await vi.advanceTimersByTimeAsync(10_000)
-    answer.mockImplementation(() => ({ date: '2026-12-22', changes: [] }))
+    answer.mockImplementation(() => '2026-12-22')
     await vi.advanceTimersByTimeAsync(20 * 60_000)
     // The late one twice: 12-21, then the day due, which settles it.
     expect(of('institutional tse:2330')).toHaveLength(2)
@@ -236,7 +252,7 @@ describe('useStockChanges', () => {
   it('asks a stock that never answers less and less often', async () => {
     answer.mockImplementation((_, id) => {
       if (id === 'tse:2330') throw new Error('delisted')
-      return { date: '2026-12-22', changes: [] }
+      return '2026-12-22'
     })
     const { wrapper, result } = setUp()
     await vi.advanceTimersByTimeAsync(4 * 60 * 60_000)
@@ -257,6 +273,29 @@ describe('useStockChanges', () => {
     // Except where the market and the peers are now: one small request.
     expect(calls).toEqual(['companions tse:1102 tse:t00'])
     again.wrapper.unmount()
+  })
+
+  it('fetches only the prices another group or visit did not leave on disk', async () => {
+    const first = setUp(undefined, ['tse:2330', 'us:NVDA'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    first.wrapper.unmount()
+    calls.length = 0
+    const next = setUp(undefined, ['tse:2330', 'tse:2454', 'us:NVDA'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(of('prices')).toEqual(['prices tse tse:2454'])
+    expect(Object.keys(next.result.histories.value).toSorted()).toEqual([
+      'tse:2330',
+      'tse:2454',
+      'us:NVDA',
+    ])
+    next.wrapper.unmount()
+    // The next day's closes are due: those on disk are no longer good.
+    calls.length = 0
+    vi.setSystemTime(new Date('2026-12-23T16:00:00+08:00'))
+    const later = setUp(undefined, ['tse:2330'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(of('prices')).toEqual(['prices tse tse:2330'])
+    later.wrapper.unmount()
   })
 
   it('asks for the adjustments with the closes and once more in the evening', async () => {

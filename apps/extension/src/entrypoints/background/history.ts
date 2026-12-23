@@ -1,9 +1,4 @@
-import {
-  seriesDate,
-  type InstitutionalSeries,
-  type MarginSeries,
-} from '@tickside/core/compute/chip-series'
-import { dailyBars, intradayProfile } from '@tickside/core/compute/daily-signals'
+import { intradayProfile } from '@tickside/core/compute/intraday-profile'
 import type { Candle } from '@tickside/core/domain/candle'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import {
@@ -22,16 +17,22 @@ import {
 import type {
   AlertHistory,
   HistoryEntry,
+  StoredDaily,
   StoredDividends,
+  StoredInstitutional,
+  StoredMargin,
 } from '@/platform/user-data/alert-history-storage'
 
 /** A failed fetch is asked again after this long, not every tick. */
 export const HISTORY_RETRY_MS = 10 * 60_000
 
-export type FetchCandles = (
-  ids: InstrumentId[],
-  period: 'd' | '5m',
-) => Promise<Partial<Record<InstrumentId, Candle[]>>>
+type ById<T> = Partial<Record<InstrumentId, T>>
+export interface HistoryFetchers {
+  /** Daily bars with their price adjustments. */
+  daily: (ids: InstrumentId[]) => Promise<ById<StoredDaily>>
+  /** Five-minute bars. */
+  intraday: (ids: InstrumentId[]) => Promise<ById<Candle[]>>
+}
 
 /** Instruments K-line alerts watch, whether or not their market is open now. */
 export interface HistoryNeeds {
@@ -54,23 +55,24 @@ export async function refreshHistory(
   needs: HistoryNeeds,
   live: ReadonlySet<InstrumentId>,
   now: Date,
-  fetchCandles: FetchCandles,
+  fetchers: HistoryFetchers,
 ): Promise<{ history: AlertHistory; changed: boolean }> {
   const [daily, dailyChanged] = await refreshLevel(
     previous.daily,
     needs.daily,
     live,
     now,
-    (ids) => fetchCandles(ids, 'd'),
-    (id, candles) => dailyBars(candles, marketOf(id).timeZone),
+    fetchers.daily,
+    (_, bars) => bars,
   )
   const [intraday, intradayChanged] = await refreshLevel(
     previous.intraday,
     needs.intraday,
     live,
     now,
-    (ids) => fetchCandles(ids, '5m'),
+    fetchers.intraday,
     (id, candles) => {
+      if (candles.length === 0) return null
       const market = marketOf(id)
       return intradayProfile(
         candles,
@@ -95,13 +97,13 @@ function stale<T>(
   })
 }
 
-async function refreshLevel<T>(
+async function refreshLevel<T, F>(
   previous: Partial<Record<InstrumentId, HistoryEntry<T>>>,
   ids: readonly InstrumentId[],
   live: ReadonlySet<InstrumentId>,
   now: Date,
-  fetch: (ids: InstrumentId[]) => Promise<Partial<Record<InstrumentId, Candle[]>>>,
-  build: (id: InstrumentId, candles: Candle[]) => T | null,
+  fetch: (ids: InstrumentId[]) => Promise<ById<F>>,
+  build: (id: InstrumentId, fetched: F) => T | null,
 ): Promise<[Partial<Record<InstrumentId, HistoryEntry<T>>>, boolean]> {
   const next: Partial<Record<InstrumentId, HistoryEntry<T>>> = {}
   for (const id of ids) if (previous[id]) next[id] = previous[id]
@@ -113,18 +115,18 @@ async function refreshLevel<T>(
   )
   if (due.length === 0) return [next, changed]
   changed = true
-  let candles: Partial<Record<InstrumentId, Candle[]>> = {}
+  let fetched: ById<F> = {}
   try {
-    candles = await fetch(due)
+    fetched = await fetch(due)
   } catch (error) {
     console.warn('[tickside] candle history for alerts failed', error)
   }
   for (const id of due) {
-    const bars = candles[id]
+    const own = fetched[id]
     next[id] = {
       day: marketDay(id, now),
       at: now.getTime(),
-      data: bars && bars.length > 0 ? build(id, bars) : null,
+      data: own === undefined ? null : build(id, own),
     }
   }
   return [next, changed]
@@ -177,10 +179,8 @@ export const CHIPS_POLL_MS = 20 * 60_000
 export const CHIPS_FROM = 14 * 60 + 30
 
 export interface ChipFetchers {
-  institutional: (
-    ids: InstrumentId[],
-  ) => Promise<Partial<Record<InstrumentId, InstitutionalSeries>>>
-  margin: (ids: InstrumentId[]) => Promise<Partial<Record<InstrumentId, MarginSeries>>>
+  institutional: (ids: InstrumentId[]) => Promise<ById<StoredInstitutional>>
+  margin: (ids: InstrumentId[]) => Promise<ById<StoredMargin>>
 }
 
 export interface ChipNeeds {
@@ -266,7 +266,7 @@ async function refreshChipLevel<T extends { date: string[] }>(
 
   const record = (id: InstrumentId, series: T | undefined) => {
     const before = next[id]
-    const day = series ? seriesDate(series) : null
+    const day = series?.date.at(-1)
     // Yahoo can serve an older day again just after publishing (data-sources §11): never go back.
     next[id] =
       series && day && day >= (before?.day ?? '')

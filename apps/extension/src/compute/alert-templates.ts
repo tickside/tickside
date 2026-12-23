@@ -97,8 +97,8 @@ const RSI_PERIOD: TemplateParam = {
   describe: (n, label) => label.replace('RSI', `RSI(${n})`),
 }
 
-/** Bars the K-line conditions are computed on: today is the live quote (daily-signals.ts). */
-const TODAY_LIVE = '今天用現價計算'
+/** Bars the K-line conditions are computed on: today is the live quote (alert-metrics.ts). */
+const TODAY_LIVE = '今天用現價計算；價格已還原除權息，除權息當天不判斷'
 
 /** Chip conditions are judged when the day's data is out, not during the session. */
 const POST_CLOSE = '收盤後資料公布時檢查'

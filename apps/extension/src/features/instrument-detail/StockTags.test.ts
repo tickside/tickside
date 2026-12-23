@@ -3,12 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 
-import type { ChangeReference, ChipChanges } from '@tickside/core/compute/stock-changes'
+import type { DailyHistory, Series } from '@tickside/core/compute/stock-features/history'
 import type { MonthlyRevenue } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
 
-import StockSignals from './StockSignals.vue'
+import StockTags from './StockTags.vue'
 
 const ID: InstrumentId = 'tse:2330'
 /** A Tuesday, after the evening's chips. */
@@ -17,12 +17,12 @@ const EVENING = new Date('2026-12-22T22:00:00+08:00')
 interface Chip {
   id: InstrumentId
   dataset: 'institutional'
-  data?: ChipChanges
+  data?: Series<'institutional'>
   failed: boolean
 }
 const state = (failed = false) => ({ ids: [ID], pending: false, failed })
 const now = ref(EVENING)
-const references = ref<Partial<Record<InstrumentId, ChangeReference>>>({})
+const histories = ref<Partial<Record<InstrumentId, DailyHistory>>>({})
 const priceStates = ref([state()])
 const chips = ref<Chip[]>([])
 const revenue = {
@@ -36,7 +36,7 @@ vi.mock('@/queries/stock-changes', () => ({
   useStockChanges: () => ({
     now,
     calendars: ref({}),
-    references,
+    histories,
     priceStates,
     relatives: ref({}),
     companions: ref({}),
@@ -64,31 +64,31 @@ const quote = (price: number): Quote => ({
   asks: [],
   time: new Date('2026-12-22T13:30:00+08:00').getTime(),
 })
-/** Usually moves 1% a day, so 5% is out of the ordinary. */
-const reference: ChangeReference = {
-  last: { date: '2026-12-21', high: 101, low: 99, close: 100, volume: 1000 },
-  beforeLast: null,
-  throughLast: {
-    date: '2026-12-21',
-    close: 100,
-    averages: [],
-    extremes: [],
-    deviation: 0.01,
-    volume: 1000,
-  },
+const daysTo = (last: string, n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    new Date(Date.parse(last) - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10),
+  )
+/** Usually moves 1% a day, so 5% is out of the ordinary; its highs were higher. */
+const reference: DailyHistory = {
+  date: daysTo('2026-12-21', 70),
+  high: Array.from({ length: 70 }, () => 120),
+  low: Array.from({ length: 70 }, () => 80),
+  close: Array.from({ length: 70 }, (_, i) => 100 + ((i + 1) % 2)),
+  volume: Array.from({ length: 70 }, () => 1000),
   rescales: [],
 }
-const bought = (date: string): ChipChanges => ({
-  date,
-  changes: [],
-  runs: [{ group: 'foreign', side: 'buy', days: 12, lots: 34_567, whole: false }],
+const bought = (date: string): Series<'institutional'> => ({
+  date: daysTo(date, 13),
+  foreign: [-9, ...Array.from({ length: 12 }, () => 9)],
+  trust: Array.from({ length: 13 }, () => 0),
 })
-const chip = (data?: ChipChanges, failed = false): Chip[] => [
+const none: Series<'institutional'> = { date: ['2026-12-22'], foreign: [0], trust: [0] }
+const chip = (data?: Series<'institutional'>, failed = false): Chip[] => [
   { id: ID, dataset: 'institutional', data, failed },
 ]
 
 const show = (price = 105) =>
-  mount(StockSignals, { props: { instrumentId: ID, quote: quote(price) }, attachTo: document.body })
+  mount(StockTags, { props: { instrumentId: ID, quote: quote(price) }, attachTo: document.body })
 /** The line of tags as read, or `null` when it takes no room. */
 const line = (wrapper: ReturnType<typeof show>) =>
   wrapper.find('section').exists() ? wrapper.get('section > div').text() : null
@@ -96,7 +96,7 @@ const line = (wrapper: ReturnType<typeof show>) =>
 beforeEach(() => {
   vi.useFakeTimers()
   now.value = EVENING
-  references.value = { [ID]: reference }
+  histories.value = { [ID]: reference }
   priceStates.value = [state()]
   chips.value = chip(bought('2026-12-22'))
   revenue.isLoadingError.value = false
@@ -106,18 +106,18 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('StockSignals', () => {
+describe('StockTags', () => {
   it('leads from a tag to what it comes from', async () => {
     const wrapper = show()
     const tags = wrapper.findAll('section > div button')
-    expect(tags.map((tag) => tag.text()).slice(0, 2)).toEqual(['大漲', '外資連買 12 天'])
+    expect(tags.map((tag) => tag.text()).slice(0, 2)).toEqual(['大漲', '外資連買'])
     await tags[1]!.trigger('click')
     await tags[0]!.trigger('click')
     expect(wrapper.emitted('show')).toEqual([['institutional'], ['candles']])
   })
 
   it('takes no room on an ordinary day', () => {
-    chips.value = chip({ date: '2026-12-22', changes: [] })
+    chips.value = chip(none)
     expect(line(show(100.5))).toBeNull()
   })
 
@@ -138,15 +138,15 @@ describe('StockSignals', () => {
     const wrapper = show()
     chips.value = chip(bought('2026-12-22'))
     await nextTick()
-    expect(line(wrapper)).toMatch(/大漲.*外資連買 12 天/)
+    expect(line(wrapper)).toMatch(/大漲.*外資連買/)
   })
 
   it('does not pass off a failure as an ordinary day', async () => {
-    references.value = {}
+    histories.value = {}
     priceStates.value = [state(true)]
     chips.value = chip(undefined, true)
     const wrapper = show()
-    expect(line(wrapper)).toContain('還不知道有沒有異常')
+    expect(line(wrapper)).toContain('標籤可能不完整')
     await wrapper.get('button').trigger('click')
     expect(wrapper.text()).toContain('價格的歷史沒讀到')
     expect(wrapper.text()).toContain('法人或融資沒讀到')
@@ -170,14 +170,13 @@ describe('StockSignals', () => {
     expect(document.activeElement).toBe(tag)
   })
 
-  it('says which day it speaks of before the next session opens', () => {
-    expect(line(show())).not.toContain('12/22')
+  it('keeps the day and the figures off the tags, and gives them when opened', async () => {
     now.value = new Date('2026-12-23T08:00:00+08:00')
-    expect(line(show())).toMatch(/^12\/22/)
-  })
-
-  it('dates the chips of the session before on the tag itself', () => {
     chips.value = chip(bought('2026-12-21'))
-    expect(line(show())).toMatch(/大漲.*12\/21 外資連買 12 天/)
+    const wrapper = show()
+    expect(line(wrapper)).toMatch(/^大漲\s*外資連買$/)
+    await wrapper.get('[aria-label^="看全部"]').trigger('click')
+    expect(wrapper.text()).toMatch(/12\/22\s*漲 5\.00%/)
+    expect(wrapper.text()).toMatch(/12\/21\s*外資連買 12 天\s*這段期間共買超 108 張/)
   })
 })

@@ -13,7 +13,6 @@ import {
   type InstitutionalSummary,
   type MarginSummary,
 } from '@tickside/core/compute/chips'
-import { CHANGE_CHIP_DAYS } from '@tickside/core/compute/stock-changes'
 import { fetchTdccDistribution } from '@tickside/core/data/sources/tdcc/distribution'
 import {
   BROKER_HISTORY_MAX_DAYS,
@@ -21,10 +20,6 @@ import {
 } from '@tickside/core/data/sources/yahoo/broker-trades'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
 import type { Candle } from '@tickside/core/domain/candle'
-import {
-  fetchYahooInstitutionalHistory,
-  fetchYahooMarginHistory,
-} from '@tickside/core/data/sources/yahoo/chips'
 import type {
   BrokerFlow,
   ShareholderDistribution,
@@ -41,6 +36,7 @@ import {
 } from '@/platform/user-data/holders-cache-storage'
 
 import { CANDLE_POLL_MS, candleKeys } from './candles'
+import { institutionalDays, marginDays } from './chip-days'
 import { hasStockChips } from './chips-scope'
 
 /**
@@ -54,8 +50,6 @@ import { hasStockChips } from './chips-scope'
  * the other two.
  */
 
-/** 20-day changes need 20 days plus the one they start from. */
-const MARGIN_DAYS = 21
 /** Post-close data changes once a day; refetch at this pace while the tab is open. */
 const POST_CLOSE_STALE_MS = 30 * 60_000
 /** A table older than this is checked again once a newer week could exist. */
@@ -146,12 +140,9 @@ export function useStockInstitutional(id: MaybeRefOrGetter<InstrumentId>) {
   const client = useQueryClient()
   return useQuery({
     queryKey: computed(() => ['chips', 'institutional', toValue(id)] as const),
-    queryFn: async ({ queryKey, signal }) =>
+    queryFn: async ({ queryKey }) =>
       noOlderThan(
-        // As many days as the tags under the header, or the two would count different runs.
-        institutionalView(
-          await fetchYahooInstitutionalHistory(toValue(id), CHANGE_CHIP_DAYS, signal),
-        ),
+        institutionalView(await institutionalDays(client, toValue(id), queryKey)),
         client.getQueryData<InstitutionalView | null>(queryKey),
         institutionalDate,
       ),
@@ -165,9 +156,9 @@ export function useStockMargin(id: MaybeRefOrGetter<InstrumentId>) {
   const client = useQueryClient()
   return useQuery({
     queryKey: computed(() => ['chips', 'margin', toValue(id)] as const),
-    queryFn: async ({ queryKey, signal }) =>
+    queryFn: async ({ queryKey }) =>
       noOlderThan(
-        marginView(await fetchYahooMarginHistory(toValue(id), MARGIN_DAYS, signal)),
+        marginView(await marginDays(client, toValue(id), queryKey)),
         client.getQueryData<MarginView | null>(queryKey),
         marginDate,
       ),
@@ -256,6 +247,8 @@ export interface BrokersView {
   net: Record<1 | 5 | 20, number | null>
   /** `brokerConcentration` over 1, 5, 20 days; `null` without the days or their volumes. */
   concentration: Record<1 | 5 | 20, number | null>
+  /** All trading by date, lots; `null` when it could not be fetched. */
+  volumes: ReadonlyMap<string, number> | null
   /** The daily volumes could not be fetched, so every concentration is missing. */
   volumeMissing: boolean
 }
@@ -277,6 +270,7 @@ export function brokersView(
     days,
     net: { 1: net(1), 5: net(5), 20: net(20) },
     concentration: { 1: concentration(1), 5: concentration(5), 20: concentration(20) },
+    volumes,
     volumeMissing: volumes === null,
   }
 }

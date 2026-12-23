@@ -35,3 +35,14 @@ export function periodKey(date: string, period: 'w' | 'm'): string {
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7))
   return day.toISOString().slice(0, 10)
 }
+
+/** Daily bars as traded and the changes of their price scale; small enough to store. */
+export interface DailyHistory {
+  date: string[]
+  high: number[]
+  low: number[]
+  close: number[]
+  volume: number[]
+  /** Multipliers for the prices before each date, oldest first. */
+  rescales: { date: string; factor: number }[]
+}

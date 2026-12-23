@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useQueries, useQuery, useQueryClient, type QueryKey } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -7,32 +7,40 @@ import {
   type RelativeReference,
   type SectorShares,
 } from '@tickside/core/compute/relative-move'
-import type { ChangeReference, ChipChanges } from '@tickside/core/compute/stock-changes'
+import {
+  institutionalSeries,
+  marginSeries,
+  type DailyHistory,
+  type Series,
+} from '@tickside/core/compute/stock-features/history'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import type { ListingVenue } from '@tickside/core/domain/market-day'
 import { SECTORS } from '@tickside/core/domain/sectors'
 import { latestDue } from '@tickside/core/domain/publication'
 import { latestMarketDay } from '@tickside/core/services/market-days'
 import {
-  CHIP_CHANGE_DATASETS,
-  fetchChangeReferences,
-  fetchChipChanges,
   fetchCompanionMoves,
+  fetchDailyHistories,
   fetchMarketShares,
   fetchSectorIds,
   fetchSectorShares,
   listingVenueOf,
   refreshAdjustments,
-  type ChipChangeDataset,
 } from '@tickside/core/services/stock-changes'
 import { takeTurn } from '@/platform/exclusive'
+import { dailyHistoryDb } from '@/platform/daily-history-db'
 import { marketDaysDb } from '@/platform/market-days-db'
 
 import { useMarketCalendars } from './calendars'
+import { institutionalDays, marginDays } from './chip-days'
 import { hasStockChips } from './chips-scope'
 import { usePollWhileOpen } from './poll'
 
-export { CHIP_CHANGE_DATASETS, listingVenueOf, type ChipChangeDataset }
+export { listingVenueOf }
+
+const CHIP_DATASETS = ['institutional', 'margin'] as const
+type ChipDataset = (typeof CHIP_DATASETS)[number]
+type ChipSeries = Series<'institutional'> | Series<'margin'>
 
 /** Without an exchange report to key them by, references are fetched again at this pace. */
 const REFERENCE_STALE_MS = 30 * 60_000
@@ -78,14 +86,44 @@ const oneSector = createQueue(0)
 
 export interface ChipAnswer {
   id: InstrumentId
-  dataset: ChipChangeDataset
+  dataset: ChipDataset
   /** `undefined` until it is known; `null` when the source has nothing on the security. */
-  data: ChipChanges | null | undefined
+  data: ChipSeries | null | undefined
   failed: boolean
 }
 
 /**
- * What `compute/stock-changes.ts` needs for a watchlist group. Prices: one candle request per
+ * The histories kept from another group, page or visit, and the rest fetched and kept. `version`
+ * is what they are good for; without one (no exchange report to key them by), for a while.
+ * Without a working store everything is fetched.
+ */
+async function storedHistories(
+  ids: readonly InstrumentId[],
+  version: string | null,
+  fetch: (missing: InstrumentId[]) => Promise<Partial<Record<InstrumentId, DailyHistory>>>,
+): Promise<Partial<Record<InstrumentId, DailyHistory>>> {
+  const now = Date.now()
+  const stored = await dailyHistoryDb.load(ids).catch(() => [])
+  const all: Partial<Record<InstrumentId, DailyHistory>> = {}
+  for (const one of stored) {
+    const good = version === null ? now - one.at < REFERENCE_STALE_MS : one.version === version
+    if (good) all[one.id] = one.history
+  }
+  const missing = ids.filter((id) => !all[id])
+  if (missing.length === 0) return all
+  const fetched = await fetch(missing)
+  const kept = missing.flatMap((id) => {
+    const history = fetched[id]
+    return history ? [{ id, version: version ?? '', at: now, history }] : []
+  })
+  await dailyHistoryDb.save(kept).catch((error: unknown) => {
+    console.warn('[tickside] could not keep the daily bars', error)
+  })
+  return { ...all, ...fetched }
+}
+
+/**
+ * What the features (`core/compute/stock-features`) of a watchlist group are judged on. Prices: one candle request per
  * exchange and the exchange's price adjustments, once a trading day; the live quote does the
  * rest. For Taiwan stocks also what they share with their market and sector (each sector's daily
  * bars once a trading day, one sector after another), and those companions' moves every minute of the session. Chips: two small requests per Taiwan security, one after another, once a day each.
@@ -123,7 +161,7 @@ export function useStockChanges(
    */
   const adjusted = (venue: ListingVenue) =>
     client.fetchQuery({
-      queryKey: ['change-references', 'adjustments', venue, settled.value],
+      queryKey: ['price-adjustments', venue, settled.value],
       queryFn: ({ signal }) =>
         takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, async () => {
           await refreshAdjustments(venue, {
@@ -142,17 +180,18 @@ export function useStockChanges(
         // Bars fetched during the session end with an unfinished one, which is good only until
         // the next day: the day whose closes are due moves the key on.
         queryKey: [
-          'change-references',
+          'daily-history',
           venue,
           venue && settled.value,
           list.toSorted().join('|'),
         ] as const,
-        queryFn: async ({ signal }: { signal: AbortSignal }) => {
-          const source = { store: marketDaysDb, holidays: holidays.value }
-          if (venue) await adjusted(venue)
-          signal.throwIfAborted()
-          return fetchChangeReferences(list, { venue, ...source, signal })
-        },
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          storedHistories(list, venue ? settled.value : null, async (missing) => {
+            if (venue) await adjusted(venue)
+            signal.throwIfAborted()
+            const source = { store: marketDaysDb, holidays: holidays.value }
+            return fetchDailyHistories(missing, { venue, ...source, signal })
+          }),
         gcTime: PRICES_KEPT_MS,
         staleTime: venue ? Infinity : REFERENCE_STALE_MS,
         refetchInterval: ({ state }: { state: { status: string; errorUpdateCount: number } }) =>
@@ -256,9 +295,17 @@ export function useStockChanges(
     }),
   })
 
+  const fetchSeries = async (
+    dataset: ChipDataset,
+    id: InstrumentId,
+    key: QueryKey,
+  ): Promise<ChipSeries | null> =>
+    dataset === 'institutional'
+      ? institutionalSeries(await institutionalDays(client, id, key))
+      : marginSeries(await marginDays(client, id, key))
   const wanted = computed(() =>
     toValue(enabled)
-      ? CHIP_CHANGE_DATASETS.flatMap((dataset) =>
+      ? CHIP_DATASETS.flatMap((dataset) =>
           toValue(ids)
             .filter(hasStockChips)
             .map((id) => ({
@@ -272,14 +319,14 @@ export function useStockChanges(
   const chips = useQueries({
     queries: computed(() =>
       wanted.value.map(({ id, dataset, due }) => {
-        const late = (data: ChipChanges | null | undefined) => !!data && data.date < due
+        const late = (data: ChipSeries | null | undefined) => !!data && data.date.at(-1)! < due
         return {
-          queryKey: ['chip-changes', 2, dataset, id, due] as const,
-          queryFn: ({ signal }: { signal: AbortSignal }) =>
-            paced(() => fetchChipChanges(dataset, id, signal), signal),
+          queryKey: ['chip-series', dataset, id, due] as const,
+          queryFn: ({ signal, queryKey }: { signal: AbortSignal; queryKey: QueryKey }) =>
+            paced(() => fetchSeries(dataset, id, queryKey), signal),
           // For minutes after publishing Yahoo alternates between two days (data-sources §11): the
           // day due is final, an older one is asked again.
-          staleTime: (query: { state: { data?: ChipChanges | null } }) =>
+          staleTime: (query: { state: { data?: ChipSeries | null } }) =>
             late(query.state.data) ? RETRY_MS : Infinity,
           gcTime: CHIPS_KEPT_MS,
           refetchInterval: ({
@@ -287,7 +334,7 @@ export function useStockChanges(
           }: {
             state: {
               status: string
-              data?: ChipChanges | null
+              data?: ChipSeries | null
               errorUpdateCount: number
               dataUpdateCount: number
             }
@@ -303,8 +350,8 @@ export function useStockChanges(
   return {
     now,
     calendars,
-    references: computed(() => {
-      const all: Partial<Record<InstrumentId, ChangeReference>> = {}
+    histories: computed(() => {
+      const all: Partial<Record<InstrumentId, DailyHistory>> = {}
       for (const query of prices.value) Object.assign(all, query.data)
       return all
     }),

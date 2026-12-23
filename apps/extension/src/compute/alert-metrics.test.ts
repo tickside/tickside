@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AlertCondition } from '@/domain/alerts'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import type { DailyHistory } from '@tickside/core/compute/stock-features/history'
 import type { Quote } from '@tickside/core/domain/quote'
 
 import {
@@ -205,6 +206,8 @@ describe('K-line metrics', () => {
     high: [100, 100, 100, 100, 999],
     low: [100, 100, 100, 100, 1],
     close: [100, 100, 100, 100, 999],
+    volume: [1, 1, 1, 1, 1],
+    rescales: [],
   }
   const ma5 = { metric: 'ma-gap', op: 'gte', value: 0, params: { days: 5 } } as const
   const live = quote(105, { time: at })
@@ -215,6 +218,86 @@ describe('K-line metrics', () => {
       105 / 101 - 1,
     )
     expect(conditionHolds(ma5, { quote: live, history: [], now: at, daily })).toBe(true)
+  })
+
+  /** `metric` on 40 days of these closes, today being the quote. */
+  const on = (
+    metric: string,
+    closes: readonly number[],
+    { params, ...over }: Partial<DailyHistory> & { params?: Record<string, number> } = {},
+  ) => {
+    const date = closes.map((_, i) =>
+      new Date(Date.parse('2026-12-08') - (closes.length - 1 - i) * 86_400_000)
+        .toISOString()
+        .slice(0, 10),
+    )
+    const same = [...closes]
+    const bars = { date, high: same, low: same, close: same, volume: same, rescales: [], ...over }
+    return metricValue(
+      { metric, op: 'true', params },
+      { quote: quote(closes.at(-1)!, { time: at }), history: [], now: at, daily: bars },
+    )
+  }
+  const flat = Array.from({ length: 40 }, () => 100)
+
+  it('do not take an ex-dividend for a fall', () => {
+    const closes = [...flat, 96]
+    const rescales = [{ date: '2026-12-08', factor: 0.95 }]
+    expect(on('n-day-low', closes)).toBe(true)
+    expect(on('n-day-low', closes, { rescales })).toBe(false)
+    expect(on('ma-gap', closes)).toBeLessThan(0)
+    expect(on('ma-gap', closes, { rescales })).toBeGreaterThan(0)
+    expect(on('down-streak', closes)).toBe(1)
+    expect(on('down-streak', closes, { rescales })).toBe(0)
+  })
+
+  it('do not answer on an ex-dividend day whose reference price is not out', () => {
+    // The limits are of a reference price of 95, five below the last close.
+    const ex = { prevClose: 100, limitUp: 104.5, limitDown: 85.5 }
+    const judged = (rescales: DailyHistory['rescales']) =>
+      metricValue(
+        { metric: 'n-day-low', op: 'true' },
+        {
+          quote: quote(94, { time: at, ...ex }),
+          history: [],
+          now: at,
+          daily: {
+            date: flat.map((_, i) =>
+              new Date(Date.parse('2026-12-07') - (39 - i) * 86_400_000).toISOString().slice(0, 10),
+            ),
+            high: flat,
+            low: flat,
+            close: flat,
+            volume: flat,
+            rescales,
+          },
+        },
+      )
+    expect(judged([])).toBeNull()
+    expect(judged([{ date: '2026-12-08', factor: 0.95 }])).toBe(true)
+  })
+
+  it('read runs, yesterday’s range and the indicators as before', () => {
+    expect(on('up-streak', [9, 10, 11, 12, 13])).toBe(4)
+    expect(on('up-streak', [9, 10, 11, 12, 12])).toBe(0)
+    expect(on('down-streak', [12, 10, 11, 10, 9])).toBe(2)
+    expect(on('up-streak', [12, 10, 11, 10, 9])).toBe(0)
+    expect(on('prev-high-break', [1, 10, 10.1])).toBe(true)
+    expect(on('prev-high-break', [11, 10, 10])).toBe(false)
+    expect(on('prev-low-break', [1, 10, 9.9])).toBe(true)
+    expect(on('rsi', [1, 2, 3, 4, 5, 6, 7, 8], { params: { period: 6 } })).toBe(100)
+    expect(on('rsi', [1, 2, 3], { params: { period: 6 } })).toBeNull()
+    // A slide keeps K below D; a jump to the top of the range lifts K above D, on that day only.
+    const slide = [...flat.slice(20), ...Array.from({ length: 12 }, (_, i) => 100 - i)]
+    expect(on('kd-golden', [...slide, 99])).toBe(true)
+    expect(on('kd-dead', [...slide, 99])).toBe(false)
+    expect(on('kd-golden', [...slide, 99, 100])).toBe(false)
+    expect(on('kd-golden', [...slide.slice(-12), 99])).toBeNull()
+    const swings = Array.from({ length: 19 }, (_, i) => (i % 2 === 0 ? 9 : 11))
+    expect(on('bb-upper', [...swings, 10.5])).toBe(false)
+    expect(on('bb-upper', [...swings, 14])).toBe(true)
+    expect(on('bb-lower', [...swings, 6])).toBe(true)
+    expect(on('bb-upper', swings.slice(0, 10))).toBeNull()
   })
 
   it('never hold before the bars are there', () => {

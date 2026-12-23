@@ -10,7 +10,9 @@ import {
   type DailyMoves,
   type RelativeMove,
 } from './relative-move'
-import { changeReference, priceChanges } from './stock-changes'
+import { holds } from './stock-features/condition'
+import { findFeatures, priceDay } from './stock-features/find'
+import { dailyHistory } from './stock-features/history'
 
 const TZ = 'Asia/Taipei'
 const dateOf = (n: number) =>
@@ -173,9 +175,9 @@ describe('dailyMoves', () => {
   })
 })
 
-describe('priceChanges with a relative reference', () => {
+describe('a day’s features with a relative reference', () => {
   // 100 and 101 by turns, last at 101.
-  const history = changeReference(
+  const history = dailyHistory(
     Array.from({ length: 300 }, (_, i): Candle => {
       const close = 100 + (i % 2)
       const time = Date.parse(`${dateOf(i - 300 + DAYS)}T09:00:00+08:00`) / 1000
@@ -191,26 +193,43 @@ describe('priceChanges with a relative reference', () => {
     bases: [{ date: dateOf(DAYS - 1), market: 1, peers: 0, deviation: 0.01 }],
     last: null,
   }
+  const WANTED = [
+    'against-market-up',
+    'against-market-down',
+    'stronger-than-market',
+    'weaker-than-market',
+    'falling-less',
+    'rising-less',
+  ].map((feature) => ({ feature }))
+  const LOW = { feature: 'new-low', slots: { days: 250 }, quiet: 20 }
+  /** The features found, and whether the day was mostly the market's fall. */
+  const read = (day: NonNullable<ReturnType<typeof priceDay>>) => ({
+    date: day.date,
+    found: findFeatures(day.history, [...WANTED, LOW]).map(({ id }) => id),
+    follows: holds({ feature: 'falling-with-market' }, day.history, day.date),
+  })
   const judge = (price: number, index: number) =>
-    priceChanges(
-      history,
-      {
-        price,
-        prevClose: 101,
-        high: price,
-        low: price,
-        volume: 100,
-        limitUp: null,
-        limitDown: null,
-      },
-      dateOf(DAYS),
-      { listed: true, relative: { reference: shares, today: today(index, 0) } },
-    )!.changes
+    read(
+      priceDay(
+        history,
+        {
+          quote: {
+            price,
+            prevClose: 101,
+            high: price,
+            low: price,
+            volume: 100,
+            limitUp: null,
+            limitDown: null,
+          },
+          day: dateOf(DAYS),
+        },
+        { listed: true, relative: { reference: shares, today: today(index, 0) } },
+      )!,
+    )
 
   it('leaves out a large move the market made, and marks what came of it', () => {
-    expect(judge(95.95, -0.05)).toEqual([
-      { kind: 'extreme', span: '1y', side: 'low', follows: true },
-    ])
+    expect(judge(95.95, -0.05)).toMatchObject({ found: ['new-low'], follows: true })
   })
 
   it('still tells the market’s fall from the stock’s own the next morning, without quotes', () => {
@@ -235,23 +254,23 @@ describe('priceChanges with a relative reference', () => {
       limitDown: null,
     }
     expect(
-      priceChanges(changeReference(bars, [], TZ)!, cleared, null, {
-        listed: true,
-        relative: { reference, today: {} },
-      }),
-    ).toEqual({
-      date: dateOf(DAYS - 1),
-      changes: [{ kind: 'extreme', span: '1y', side: 'low', follows: true }],
-    })
+      read(
+        priceDay(
+          dailyHistory(bars, [], TZ)!,
+          { quote: cleared, day: null },
+          { listed: true, relative: { reference, today: {} } },
+        )!,
+      ),
+    ).toEqual({ date: dateOf(DAYS - 1), found: ['new-low'], follows: true })
   })
 
   it('reports an ordinary move on a day it should have fallen', () => {
-    expect(judge(101, -0.05)).toEqual([
-      expect.objectContaining({ kind: 'relative', ratio: 0, excess: expect.closeTo(0.05, 6) }),
-    ])
+    expect(judge(101, -0.05).found).toEqual(['falling-less'])
+    expect(judge(103.02, -0.05).found).toEqual(['against-market-up'])
+    expect(judge(101, 0.05).found).toEqual(['rising-less'])
   })
 
   it('does not call a fall the market’s when the market explains little of it', () => {
-    expect(judge(98.98, -0.005)).toEqual([{ kind: 'extreme', span: '1y', side: 'low' }])
+    expect(judge(98.98, -0.005)).toMatchObject({ found: ['new-low'], follows: false })
   })
 })

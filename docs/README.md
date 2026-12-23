@@ -54,7 +54,8 @@
 | [0023](decisions/0023-onboarding-hints.md) | 功能引導：首次導覽加上「需要時才出現」的提示 | accepted（owner）＋ provisional |
 | [0024](decisions/0024-entry-surface.md) | 工具列圖示開啟上次使用的介面 | accepted（owner）＋ provisional |
 | [0025](decisions/0025-market-days-indexeddb.md) | 全市場每日收盤：存 IndexedDB，打開時才回補 | provisional |
-| [0026](decisions/0026-watchlist-changes.md) | 自選清單的「今天的異常」：只報罕見的改變，放在清單上方一行 | provisional |
+| [0026](decisions/0026-watchlist-changes.md) | 自選清單的「今日焦點」：只報罕見的改變，放在清單上方一行 | provisional，部分被 0027 取代 |
+| [0027](decisions/0027-features-and-signals.md) | 特徵與信號：一套定義，供標籤、清單、總結、提醒與選股共用 | accepted（owner）＋ provisional |
 | [0028](decisions/0028-mcp-events.md) | MCP Events：由 server 看價，到價才通知 agent | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
@@ -76,6 +77,7 @@ ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢�
 | [research/tdcc-history-frontier.md](research/tdcc-history-frontier.md) | 集保股權分散表的歷史週別：來源、補抓與累積的建議、補不回來的缺口（`tickside-scout` 產出） |
 | [research/core-surfaces-frontier.md](research/core-surfaces-frontier.md) | 高頻畫面（自選、詳情、大盤、類股、排行）的能力邊界：沒用到的欄位、基本分頁、盤中深度（`tickside-scout` 產出） |
 | [research/market-wide-frontier.md](research/market-wide-frontier.md) | 全市場的大項成本：族群輪動、全市場廣度、成交明細累積、更細的供應鏈族群來源（`tickside-scout` 產出，2026-12-11） |
+| [research/feature-backtest.md](research/feature-backtest.md) | 特徵的歷史檢驗：每個特徵成立後的走勢、通過的門檻、全市場篩選的速度（`pnpm backtest`） |
 | [research/us-extended-hours-frontier.md](research/us-extended-hours-frontier.md) | 美股盤前、盤後與 23/5 夜間時段：官方時段、免費即時來源（Nasdaq、CNBC、英文 Yahoo）、對 `MARKETS` 與報價模型的影響（`tickside-scout` 產出） |
 
 ## 標記慣例

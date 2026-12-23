@@ -6,6 +6,12 @@ import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/serv
 import { fetchFundamentals } from '@tickside/core/services/fundamentals'
 import { fetchQuoteBatch } from '@tickside/core/services/quotes'
 import {
+  fetchDailyHistories,
+  knowsAdjustments,
+  listingVenueOf,
+  refreshAdjustments,
+} from '@tickside/core/services/stock-changes'
+import {
   clearNotification,
   ensureAlarm,
   notify,
@@ -18,12 +24,14 @@ import {
   setWorkIcon,
   WORK_MODE_COMMAND,
 } from '@/platform/background-apis'
+import { takeTurn } from '@/platform/exclusive'
 import { logRequestsInDev } from '@/platform/dev-request-log'
 import {
   applyEntrySurface,
   loadEntrySurface,
   onEntrySurfaceChanged,
 } from '@/platform/entry-surface'
+import { marketDaysDb } from '@/platform/market-days-db'
 import { hasHostAccess, NASDAQ_ORIGINS } from '@/platform/permissions'
 import {
   clearAlertHistory,
@@ -42,6 +50,7 @@ import {
 } from '@/platform/user-data/settings-storage'
 import { peekWatchlist } from '@/platform/user-data/watchlist-storage'
 
+import { createDailyHistory } from './daily-history'
 import type { FetchDividends } from './history'
 import { runTick, targetOfNotification } from './tick'
 import { badgeBlank, createBadgeDisplay, createWorkModeToggle, serial } from './work-mode'
@@ -102,6 +111,19 @@ const fetchDividends: FetchDividends = async (ids) => {
   return Object.fromEntries(results.filter(([, payouts]) => payouts !== undefined))
 }
 
+/** Daily bars with their price adjustments, once a trading day (`refreshHistory`). */
+const fetchDaily = createDailyHistory({
+  venueOf: listingVenueOf,
+  // The lock the pages fill them under: whoever comes second finds them there.
+  fill: (venue) =>
+    takeTurn(`price-adjustments:${venue}`, { onHandover: () => {} }, () =>
+      refreshAdjustments(venue, { store: marketDaysDb, recheck: false }),
+    ),
+  knows: (venue) => knowsAdjustments(venue, marketDaysDb),
+  fetch: (ids, venue, { knownOnly }) =>
+    fetchDailyHistories(ids, { venue, store: marketDaysDb, knownOnly }),
+})
+
 /** One tick at a time: an alarm that fires while the previous tick still runs is skipped. */
 function tick() {
   running ??= runTick({
@@ -115,7 +137,7 @@ function tick() {
     canReachNasdaq: () => hasHostAccess(NASDAQ_ORIGINS),
     fetchQuotes: async (ids, options) => (await fetchQuoteBatch(ids, undefined, options)).quotes,
     fetchTwHolidays: (year) => fetchTwseHolidays(year),
-    fetchCandles: (ids, period) => fetchCandles(ids, period),
+    fetchBars: { daily: fetchDaily, intraday: (ids) => fetchCandles(ids, '5m') },
     fetchChips: { institutional: fetchInstitutionalSeries, margin: fetchMarginSeries },
     loadHoldings: loadHoldingsOf,
     fetchDividends,

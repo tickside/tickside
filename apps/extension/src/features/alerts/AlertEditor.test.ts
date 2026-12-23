@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import type { InstitutionalSeries, MarginSeries } from '@tickside/core/compute/chip-series'
+import type { Series } from '@tickside/core/compute/stock-features/history'
 import type { Quote } from '@tickside/core/domain/quote'
 import { buildCondition, TEMPLATES } from '@/compute/alert-templates'
 import type { AlertCondition } from '@/domain/alerts'
@@ -38,8 +38,8 @@ vi.mock('@/queries/quotes', () => ({
 }))
 // Chip series a test may set; other history stays unknown.
 const chipData = {
-  institutional: ref<Record<string, InstitutionalSeries>>({}),
-  margin: ref<Record<string, MarginSeries>>({}),
+  institutional: ref<Record<string, Series<'institutional'>>>({}),
+  margin: ref<Record<string, Series<'margin'>>>({}),
 }
 vi.mock('@/queries/alert-history', () => ({
   useAlertHistory: () => ({
@@ -514,7 +514,7 @@ describe('AlertEditor', () => {
       'tse:2330': { date: ['2026-12-04', '2026-12-07'], foreign: [200, 5000], trust: [0, 0] },
     }
     chipData.margin.value = {
-      'tse:2330': { date: ['2026-12-03', '2026-12-04'], margin: [1500, 1000] },
+      'tse:2330': { date: ['2026-12-03', '2026-12-04'], balance: [1500, 1000] },
     }
     const store = useAlerts()
     await store.ready
@@ -530,7 +530,7 @@ describe('AlertEditor', () => {
 
     // The margin data catches up to 12/7 and holds too.
     chipData.margin.value = {
-      'tse:2330': { date: ['2026-12-04', '2026-12-07'], margin: [1000, 800] },
+      'tse:2330': { date: ['2026-12-04', '2026-12-07'], balance: [1000, 800] },
     }
     await flushPromises()
     expect(editor.text()).toContain('最近一個資料日已經符合')

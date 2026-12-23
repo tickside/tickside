@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
+import type { Found } from '@tickside/core/compute/stock-features/find'
 import {
-  changeReference,
-  type ChipChanges,
-  type StockChange,
-} from '@tickside/core/compute/stock-changes'
+  dailyHistory,
+  relativeSeries,
+  type Series,
+} from '@tickside/core/compute/stock-features/history'
+import { findFeatures } from '@tickside/core/compute/stock-features/find'
 import type { CompanionMoves, RelativeReference } from '@tickside/core/compute/relative-move'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { Quote } from '@tickside/core/domain/quote'
+import { FOCUS } from '@/features/stock-features/shown'
+import { featureText } from '@/features/stock-features/text'
 
-import { changesView, changeText, type ChangesInput } from './changes'
+import { changesView, type ChangesInput } from './changes'
 
 const TSMC: InstrumentId = 'tse:2330'
 const MEGA: InstrumentId = 'tse:2886'
@@ -19,7 +23,7 @@ const DAY = 86_400_000
 
 /** Daily bars ending on Monday 12-21, wobbling between 100 and 101. */
 const history = (n = 300) =>
-  changeReference(
+  dailyHistory(
     Array.from({ length: n }, (_, i) => {
       const close = 100 + (i % 2)
       const time = (Date.parse('2026-12-21T09:00:00+08:00') - (n - 1 - i) * DAY) / 1000
@@ -46,19 +50,27 @@ const quote = (id: InstrumentId, name: string, more: Partial<Quote> = {}): Quote
   ...more,
 })
 
-const turn: StockChange = { kind: 'flow-turn', group: 'foreign', side: 'sell', after: 8 }
-const chip = (id: InstrumentId, data: ChipChanges | null | undefined, failed = false) => ({
-  id,
-  dataset: 'institutional' as const,
-  data,
-  failed,
+/** Nine days of foreign trading ending on `last`. */
+const foreign = (last: string, nets: readonly number[]): Series<'institutional'> => ({
+  date: nets.map((_, i) =>
+    new Date(Date.parse(last) - (nets.length - 1 - i) * DAY).toISOString().slice(0, 10),
+  ),
+  foreign: nets,
+  trust: nets.map(() => 0),
 })
+/** Sold after eight days of buying. */
+const turned = (last: string) => foreign(last, [-9, 5, 6, 4, 7, 5, 6, 5, 6, -6])
+const chip = (
+  id: InstrumentId,
+  data: Series<'institutional'> | null | undefined,
+  failed = false,
+) => ({ id, dataset: 'institutional' as const, data, failed })
 
 const view = (input: Partial<ChangesInput> = {}) =>
   changesView({
     ids: [TSMC, MEGA],
     quotes: { [TSMC]: quote(TSMC, '台積電'), [MEGA]: quote(MEGA, '兆豐金') },
-    references: { [TSMC]: history(), [MEGA]: history() },
+    histories: { [TSMC]: history(), [MEGA]: history() },
     priceStates: [{ ids: [TSMC, MEGA], pending: false, failed: false }],
     chips: [],
     relatives: {},
@@ -109,6 +121,40 @@ const order = (input: Partial<ChangesInput>) =>
 /** Both open 5% lower. */
 const gapDown = (companions: CompanionMoves, open: boolean) =>
   both(95.95, 95.95, { companions, isOpen: () => open })
+
+const DAYS = 300
+/** Closes ending on Monday 12-21. */
+const closing = (closeOf: (n: number) => number) =>
+  dailyHistory(
+    Array.from({ length: DAYS }, (_, i) => {
+      const close = closeOf(DAYS - 1 - i)
+      const time = (Date.parse('2026-12-21T09:00:00+08:00') - (DAYS - 1 - i) * DAY) / 1000
+      return { time, open: close, high: close, low: close, close, volume: 100 }
+    }),
+    [],
+    'Asia/Taipei',
+  )!
+const titles = (price: number, closeOf: (n: number) => number) =>
+  (
+    view({
+      ids: [TSMC],
+      quotes: { [TSMC]: quote(TSMC, '台積電', { price, high: price, low: price }) },
+      histories: { [TSMC]: closing(closeOf) },
+    }).stocks[0]?.rows ?? []
+  ).map((row) => row.title)
+const wobbling = (n: number) => 100 + (n % 2)
+
+const slowRise = (n: number) => 100 - n * 0.01
+
+const chipRows = (last: string) =>
+  view({ chips: [chip(TSMC, turned(last))] }).stocks.flatMap(({ rows: all }) => all)
+
+const highDetail = (rescales: { date: string; factor: number }[]) =>
+  view({
+    ids: [TSMC],
+    quotes: { [TSMC]: quote(TSMC, '台積電', { price: 103, high: 103 }) },
+    histories: { [TSMC]: { ...closing(wobbling), rescales } },
+  }).stocks[0]!.rows.find((row) => row.title === '創一年新高')!.detail
 
 describe('changesView', () => {
   it('has nothing for an ordinary day, and says it is done checking', () => {
@@ -164,7 +210,7 @@ describe('changesView', () => {
     it('keeps a stock with a change of its own out of the followers', () => {
       const result = both(101, 97.97, {
         companions: moved(-0.02, -0.03),
-        chips: [chip(MEGA, { date: '2026-12-22', changes: [turn] })],
+        chips: [chip(MEGA, turned('2026-12-22'))],
       })
       expect(result.following).toEqual([])
       expect(result.stocks.find(({ id }) => id === MEGA)!.rows).toHaveLength(2)
@@ -216,7 +262,7 @@ describe('changesView', () => {
     expect(
       order({
         quotes: { ...quotes, [TSMC]: quote(TSMC, '台積電') },
-        chips: [chip(TSMC, { date: '2026-12-21', changes: [turn] })],
+        chips: [chip(TSMC, turned('2026-12-21'))],
         held: new Set([TSMC]),
       }),
     ).toEqual([
@@ -226,7 +272,7 @@ describe('changesView', () => {
   })
 
   it('shows chips of an earlier day dated, without counting them as today’s', () => {
-    const result = view({ chips: [chip(TSMC, { date: '2026-12-21', changes: [turn] })] })
+    const result = view({ chips: [chip(TSMC, turned('2026-12-21'))] })
     expect(result.changed).toBe(0)
     expect(result.stocks).toMatchObject([
       {
@@ -240,7 +286,7 @@ describe('changesView', () => {
 
   it('counts chips of the day the prices are of', () => {
     const result = view({
-      chips: [chip(TSMC, { date: '2026-12-22', changes: [turn] })],
+      chips: [chip(TSMC, turned('2026-12-22'))],
       now: new Date('2026-12-22T18:00:00+08:00'),
     })
     expect(result).toMatchObject({ changed: 1, notYet: [] })
@@ -257,7 +303,7 @@ describe('changesView', () => {
       gaps: ['法人或融資沒讀到：台積電'],
     })
     const states = (state: { pending: boolean; failed: boolean }) => ({
-      references: {},
+      histories: {},
       priceStates: [{ ids: [TSMC, MEGA], ...state }],
     })
     expect(view(states({ pending: true, failed: false }))).toMatchObject({
@@ -267,7 +313,7 @@ describe('changesView', () => {
     expect(view(states({ pending: false, failed: true })).gaps).toEqual([
       '價格的歷史沒讀到：台積電、兆豐金',
     ])
-    expect(view({ references: { [TSMC]: history() } }).gaps).toEqual([
+    expect(view({ histories: { [TSMC]: history() } }).gaps).toEqual([
       '沒有可以比對的價格歷史：兆豐金',
     ])
   })
@@ -281,7 +327,7 @@ describe('changesView', () => {
 
   it('says when chips are overdue, not that nothing changed', () => {
     const result = view({
-      chips: [chip(TSMC, { date: '2026-12-21', changes: [] })],
+      chips: [chip(TSMC, foreign('2026-12-21', [1, -1]))],
       now: new Date('2026-12-22T17:40:00+08:00'),
     })
     expect(result).toMatchObject({ notYet: [], gaps: ['最新一天的法人還沒拿到：台積電'] })
@@ -289,7 +335,7 @@ describe('changesView', () => {
 
   describe('a day that is not today’s', () => {
     // 台積電 fell 15% on its last day with a trade, Monday 12-21; no trade since.
-    const fell = changeReference(
+    const fell = dailyHistory(
       Array.from({ length: 300 }, (_, i) => {
         const close = i === 299 ? 85 : 100 + (i % 2)
         const time = (Date.parse('2026-12-21T09:00:00+08:00') - (299 - i) * DAY) / 1000
@@ -301,7 +347,7 @@ describe('changesView', () => {
     const untraded = {
       ids: [TSMC],
       quotes: { [TSMC]: quote(TSMC, '台積電', { price: null, high: null, low: null, time: 0 }) },
-      references: { [TSMC]: fell },
+      histories: { [TSMC]: fell },
     }
 
     it('does not tell the last trade’s changes again while there is no trade', () => {
@@ -337,10 +383,33 @@ describe('changesView', () => {
             time: Date.parse('2026-12-21T16:00:00-05:00'),
           }),
         },
-        references: { [TSMC]: history(), [NVDA]: history() },
+        histories: { [TSMC]: history(), [NVDA]: history() },
       })
       expect(result).toMatchObject({ day: '2026-12-22', isToday: true, changed: 1 })
       expect(result.stocks[0]!.brief).toEqual({ brief: '創一年新高', date: '2026-12-21' })
+    })
+  })
+
+  describe('news, not states', () => {
+    it('tells a new high once in twenty days', () => {
+      expect(titles(103, wobbling)).toContain('創一年新高')
+      expect(titles(103, (n) => (n === 19 ? 102 : wobbling(n)))).not.toContain('創一年新高')
+      expect(titles(103, (n) => (n === 20 ? 102 : wobbling(n)))).toContain('創一年新高')
+    })
+
+    it('tells crossing an average on that day alone', () => {
+      expect(titles(90, slowRise)).toContain('跌破季線')
+      expect(titles(90, (n) => (n === 0 ? 90 : slowRise(n)))).not.toContain('跌破季線')
+    })
+
+    it('drops chips older than the session before', () => {
+      expect(chipRows('2026-12-21')).toHaveLength(1)
+      expect(chipRows('2026-12-18')).toEqual([])
+    })
+
+    it('says when the price to pass is not the one on the chart', () => {
+      expect(highDetail([])).toBe('先前最高 101.00')
+      expect(highDetail([{ date: '2026-10-01', factor: 0.98 }])).toMatch(/（還原除權息後）$/)
     })
   })
 
@@ -359,41 +428,58 @@ describe('changesView', () => {
 })
 
 /** A move beside its market's and what it usually makes of the two. */
-const relative = (
+const moveText = (
   ratio: number,
   market: number | null,
   expected: number,
   peers: number | null = null,
-) =>
-  changeText(
-    {
-      kind: 'relative',
-      ratio,
-      market,
-      expected,
-      excess: ratio - expected,
-      index: 'tse:t00',
-      sector: peers === null ? null : '半導體業',
-      peers,
-      times: 3,
-    },
-    { open: false },
-  )
+) => {
+  const against = {
+    market,
+    expected,
+    excess: ratio - expected,
+    index: 'tse:t00' as const,
+    sector: peers === null ? null : '半導體業',
+    peers,
+    times: 3,
+  }
+  const relative = relativeSeries('2026-12-22', ratio, against)
+  return featureText(findFeatures({ relative }, FOCUS)[0]!, { against })
+}
+const found = (over: Partial<Found>): Found => ({
+  id: '',
+  rank: 0,
+  name: '',
+  side: 'none',
+  family: '',
+  slots: {},
+  date: '2026-12-22',
+  isNew: true,
+  facts: [],
+  ...over,
+})
 
-describe('changeText', () => {
+describe('featureText', () => {
   it('marks what can still change while the market trades', () => {
-    const cross: StockChange = { kind: 'ma-cross', days: 20, side: 'down' }
-    expect(changeText(cross, { open: true })).toEqual({
+    const cross = found({ id: 'ma-cross-down', name: '跌破月線', slots: { days: 20, held: 10 } })
+    expect(featureText(cross, { open: true })).toEqual({
       brief: '盤中跌破月線',
       title: '盤中跌破月線',
       detail: '之前至少 10 天都在月線（20 日均線）之上',
     })
-    expect(changeText(cross, { open: false }).brief).toBe('跌破月線')
+    expect(featureText(cross).brief).toBe('跌破月線')
   })
 
   it('says a fall as a size, without a second minus', () => {
-    const fall: StockChange = { kind: 'move', ratio: -0.1504, times: 4.21 }
-    expect(changeText(fall, { open: false })).toEqual({
+    const fall = found({
+      id: 'big-fall',
+      family: 'move',
+      facts: [
+        { label: '', metric: 'change', unit: 'ratio', value: -0.1504 },
+        { label: '', metric: 'change-times', unit: 'times', value: -4.21 },
+      ],
+    })
+    expect(featureText(fall)).toEqual({
       brief: '跌 15.04%',
       title: '跌 15.04%',
       detail: '它平常一天漲跌約 3.6%，這次是 4.2 倍',
@@ -401,34 +487,49 @@ describe('changeText', () => {
   })
 
   it('names the run the other way that a turn ended', () => {
-    expect(changeText(turn, { open: false })).toMatchObject({
-      title: '外資轉賣超',
+    const [turn] = findFeatures({ institutional: turned('2026-12-22') }, FOCUS)
+    expect(featureText(turn!)).toEqual({
+      brief: '外資轉賣超',
+      title: '外資轉賣超 6 張',
       detail: '之前連續買超 8 天',
     })
   })
 
+  it('tells one without wording of its own by its name and figures', () => {
+    const added = found({
+      id: 'added-later',
+      name: '新的特徵',
+      facts: [
+        { label: '連續', metric: 'x', unit: 'weeks', value: -4 },
+        { label: '占比', metric: 'y', unit: 'ratio', value: 0.123 },
+        { label: '沒有', metric: 'z', unit: 'lots', value: null },
+      ],
+    })
+    expect(featureText(added)).toMatchObject({ title: '新的特徵', detail: '連續 4 週，占比 12.3%' })
+  })
+
   it('words a move by how it differs from the usual one, in either direction', () => {
-    expect(relative(0.05, 0.01, 0.01).title).toBe('漲 5.00% 特別強')
-    expect(relative(-0.05, -0.01, -0.01).title).toBe('跌 5.00% 特別弱')
-    expect(relative(0.01, 0.03, 0.04).title).toBe('只漲 1.00%')
-    expect(relative(-0.01, -0.03, -0.04).title).toBe('只跌 1.00%')
-    expect(relative(0, -0.03, -0.03).title).toBe('平盤 平常會跌')
-    expect(relative(-0.02, 0.01, 0.01).title).toBe('逆勢跌 2.00%')
+    expect(moveText(0.05, 0.01, 0.01).title).toBe('漲 5.00% 特別強')
+    expect(moveText(-0.05, -0.01, -0.01).title).toBe('跌 5.00% 特別弱')
+    expect(moveText(0.01, 0.03, 0.04).title).toBe('只漲 1.00%')
+    expect(moveText(-0.01, -0.03, -0.04).title).toBe('只跌 1.00%')
+    expect(moveText(0, -0.03, -0.03).title).toBe('平盤 平常會跌')
+    expect(moveText(-0.02, 0.01, 0.01).title).toBe('逆勢跌 2.00%')
     // The market barely moved: nothing to go against.
-    expect(relative(-0.02, 0.001, 0.001).title).toBe('跌 2.00% 特別弱')
+    expect(moveText(-0.02, 0.001, 0.001).title).toBe('跌 2.00% 特別弱')
   })
 
   it('does not call a move against the market when it is the usual one', () => {
     // An inverse ETF rises with a falling market, and falls with a rising one.
-    expect(relative(0.0719, -0.0623, 0.064).title).toBe('漲 7.19% 特別強')
-    expect(relative(0.0153, 0.0062, -0.007).title).toBe('反而漲 1.53%')
-    expect(relative(0, 0.02, -0.02).title).toBe('平盤 平常會跌')
+    expect(moveText(0.0719, -0.0623, 0.064).title).toBe('漲 7.19% 特別強')
+    expect(moveText(0.0153, 0.0062, -0.007).title).toBe('反而漲 1.53%')
+    expect(moveText(0, 0.02, -0.02).title).toBe('平盤 平常會跌')
     // Its sector fell while the market rose.
-    expect(relative(-0.05, 0.01, -0.02, -0.03).title).toBe('跌 5.00% 特別弱')
+    expect(moveText(-0.05, 0.01, -0.02, -0.03).title).toBe('跌 5.00% 特別弱')
   })
 
   it('names only the peers for the stock its index is not compared with', () => {
-    expect(relative(0.03, null, -0.01, -0.01)).toMatchObject({
+    expect(moveText(0.03, null, -0.01, -0.01)).toMatchObject({
       title: '逆勢漲 3.00%',
       detail: '半導體業同族群跌 1.00%\n照它平常的反應大約會跌 1.0%，這次差距是平常的 3.0 倍',
     })

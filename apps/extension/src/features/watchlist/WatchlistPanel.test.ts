@@ -103,7 +103,7 @@ vi.mock('@/queries/stock-changes', () => ({
     return {
       now: ref(new Date('2026-12-22T18:00:00+08:00')),
       calendars: ref({ tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() }),
-      references: ref({}),
+      histories: ref({}),
       priceStates: ref([]),
       relatives: ref({}),
       companions: ref({}),
@@ -113,8 +113,9 @@ vi.mock('@/queries/stock-changes', () => ({
           id: 'tse:2330',
           dataset: 'institutional',
           data: {
-            date: '2026-12-22',
-            changes: [{ kind: 'flow-turn', group: 'foreign', side: 'sell', after: 8 }],
+            date: ['12-15', '12-16', '12-17', '12-18', '12-21', '12-22'].map((d) => `2026-${d}`),
+            foreign: [5, 6, 4, 7, 5, -6],
+            trust: [0, 0, 0, 0, 0, 0],
           },
           failed: false,
         },
@@ -432,7 +433,7 @@ describe('WatchlistPanel in work mode', () => {
 })
 
 const changesLine = (wrapper: Awaited<ReturnType<typeof setUp>>) =>
-  wrapper.find('section[aria-label="這組的異常"]')
+  wrapper.find('section[aria-label="今日焦點"]')
 
 describe('WatchlistPanel changes line', () => {
   beforeEach(() => {
@@ -444,7 +445,7 @@ describe('WatchlistPanel changes line', () => {
   it('says what happened without a click, and opens each change where it can be seen', async () => {
     const wrapper = await setUp('trend')
     await settle()
-    expect(changesLine(wrapper).text()).toContain('1 檔異常')
+    expect(changesLine(wrapper).text()).toContain('今日焦點 1 檔')
     expect(changesLine(wrapper).text()).toContain('台積電 外資轉賣超')
 
     await changesLine(wrapper).get('button').trigger('click')
