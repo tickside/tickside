@@ -25,7 +25,6 @@ import {
   OPTIONS_DAYS,
   joinPutCallPages,
   firstPutCallPages,
-  putCallPageKey,
   putCallPages,
   putCallView,
 } from './market-chips'
@@ -166,7 +165,7 @@ describe('put/call history pages', () => {
     }
   })
 
-  it('keys the live page apart, so crossing a boundary refetches the page it leaves', () => {
+  it('makes the live page an older one when the date crosses a boundary', () => {
     const [live] = putCallPages('2026-12-07', 1)
     const boundary = live!.from
     const dayBefore = new Date(Date.parse(`${boundary}T00:00:00Z`) - 86_400_000)
@@ -175,14 +174,7 @@ describe('put/call history pages', () => {
     const before = putCallPages(dayBefore, 1)[0]!
     const [first, second] = putCallPages(boundary, 2)
     expect(first).toEqual({ from: boundary, to: boundary, live: true })
-    // Yesterday's live page is today's second page: same days, but a new key, so it is fetched
-    // once more in full instead of keeping a copy that may lack its last day.
     expect(second).toMatchObject({ from: before.from, to: dayBefore, live: false })
-    expect(putCallPageKey(second!)).not.toEqual(putCallPageKey(before))
-    // An older page keeps its key from one day to the next.
-    expect(putCallPageKey(putCallPages('2026-12-08', 2)[1]!)).toEqual(
-      putCallPageKey(putCallPages('2026-12-07', 2)[1]!),
-    )
   })
 
   it('asks for one page at first once it holds a month, else two', () => {

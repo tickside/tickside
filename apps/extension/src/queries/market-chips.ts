@@ -1,6 +1,6 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useQueries, useQueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed, toValue, type MaybeRefOrGetter } from 'vue'
+import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
 import {
   optionsBias,
@@ -23,6 +23,7 @@ import type {
 } from '@tickside/core/domain/chips'
 import { taipeiDate } from '@tickside/core/domain/market'
 import type { OptionsInstitutional } from '@tickside/core/domain/options'
+import { postCloseDue } from '@tickside/core/domain/publication'
 import {
   fetchOptionsStructure,
   fetchPutCallHistory,
@@ -37,6 +38,7 @@ import {
 import { saveReport } from '@/platform/user-data/institutional-reports-storage'
 
 import { reportKey } from './institutional-history'
+import { postCloseOptions, usePostClose, type PostCloseSource } from './post-close'
 
 /**
  * The market's post-close positioning for the chips tab of TAIEX, its futures and the TPEx index:
@@ -49,7 +51,6 @@ import { reportKey } from './institutional-history'
  * keeps the source's `SourceError` for `describeFailure`.
  */
 
-const POST_CLOSE_STALE_MS = 30 * 60_000
 const DAY_MS = 86_400_000
 const shiftDate = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
@@ -92,24 +93,39 @@ export function putCallView(ratios: readonly PutCallRatio[]): PutCallView | null
 
 export type { ListingMarket }
 
+const marketTotals: PostCloseSource<InstitutionalTotals | null, ListingMarket> = {
+  name: 'market-institutional',
+  shape: 1,
+  fetch: async (_client, market, signal) => {
+    // Before today's totals are out this shows the previous trading day's, labelled by date.
+    const totals = await fetchLatestInstitutionalTotals(market, { signal })
+    // The daily history keeps final reports for good, so only what was asked for just now may go
+    // there: a day read from disk may be yesterday evening's, before its correction.
+    if (totals && isFinalReport(totals)) await saveReport(market, 'd', totals.date, totals)
+    return { data: totals }
+  },
+  asOf: (totals) => totals?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('marketInstitutional', known, now, holidays),
+}
+
 export function useMarketInstitutional(market: MaybeRefOrGetter<ListingMarket>) {
   const client = useQueryClient()
-  return useQuery({
-    queryKey: computed(() => ['market-chips', 'institutional', toValue(market)] as const),
-    queryFn: async ({ signal }) => {
-      // Before today's totals are out this shows the previous trading day's, labelled by date.
-      const totals = await fetchLatestInstitutionalTotals(toValue(market), { signal })
-      // The daily history starts at this day: hand it the report instead of asking again, and
-      // keep it like the history would once it is final (an earlier day's, during the session).
-      if (totals) {
+  const query = usePostClose(marketTotals, market, (totals) => totals)
+  // The daily history starts at this day: hand it today's report instead of asking again. It has
+  // its own of the days before (`saveReport` above). Before the history below is rendered.
+  watch(
+    [query.data, query.dataUpdatedAt],
+    ([totals]) => {
+      if (totals && totals.date === taipeiDate(new Date())) {
         client.setQueryData(reportKey(toValue(market), 'd', totals.date), totals)
-        if (isFinalReport(totals)) await saveReport(toValue(market), 'd', totals.date, totals)
       }
-      return totals && institutionalGroups(totals)
     },
-    staleTime: POST_CLOSE_STALE_MS,
-    refetchInterval: POST_CLOSE_STALE_MS,
-  })
+    { immediate: true, flush: 'sync' },
+  )
+  return {
+    ...query,
+    data: computed(() => query.data.value && institutionalGroups(query.data.value)),
+  }
 }
 
 /** Calendar days of history behind the percentile and the year chart. */
@@ -153,28 +169,28 @@ export function futuresPositioningView(
   }
 }
 
+/** The one key of a source that has a single answer for the whole market. */
+type Whole = 'all'
+
 /**
  * Institutional TX futures positions for the last year from TAIFEX's download page (one request,
- * about 750 rows). It posts the day's open interest around 14:45 (observed once), earlier than
- * the OpenAPI, so the table and the history always describe the same day.
+ * about 750 rows). It posts the day's open interest around 14:45, earlier than the OpenAPI, so the
+ * table and the history always describe the same day; until then core leaves the day out.
  */
-export function useFuturesPositioning() {
-  return useQuery({
-    queryKey: ['market-chips', 'futures-positioning'] as const,
-    queryFn: async ({ signal }) => {
-      const to = taipeiDate(new Date())
-      const history = await fetchTaifexFuturesInstitutionalHistory(
-        'TXF',
-        shiftDate(to, -POSITIONING_WINDOW_DAYS),
-        to,
-        signal,
-      )
-      return futuresPositioningView(history)
-    },
-    staleTime: POST_CLOSE_STALE_MS,
-    refetchInterval: POST_CLOSE_STALE_MS,
-  })
+const futuresPositions: PostCloseSource<FuturesInstitutional[], Whole> = {
+  name: 'futures-positions',
+  shape: 1,
+  fetch: async (_client, _key, signal) => {
+    const to = taipeiDate(new Date())
+    const from = shiftDate(to, -POSITIONING_WINDOW_DAYS)
+    return { data: await fetchTaifexFuturesInstitutionalHistory('TXF', from, to, signal) }
+  },
+  asOf: (days) => days.at(-1)?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('futuresPositions', known, now, holidays),
 }
+
+export const useFuturesPositioning = () =>
+  usePostClose(futuresPositions, 'all', futuresPositioningView)
 
 export type OptionsBiasDay = Record<'foreign' | 'trust' | 'dealer', OptionsGroupBias> & {
   date: string
@@ -198,40 +214,40 @@ export function optionsPositioningView(
 }
 
 /** Institutional TXO calls and puts for about the last 20 trading days (one small request). */
-export function useOptionsPositioning() {
-  return useQuery({
-    queryKey: ['market-chips', 'options-positioning'] as const,
-    queryFn: async ({ signal }) => {
-      const to = taipeiDate(new Date())
-      // 20 trading days fit in 54 calendar days, Lunar New Year included.
-      const history = await fetchTaifexOptionsInstitutionalHistory(
-        shiftDate(to, -OPTIONS_DAYS * 2 - 14),
-        to,
-        signal,
-      )
-      return optionsPositioningView(history)
-    },
-    staleTime: POST_CLOSE_STALE_MS,
-    refetchInterval: POST_CLOSE_STALE_MS,
-  })
+const optionsPositions: PostCloseSource<OptionsInstitutional[], Whole> = {
+  name: 'options-positions',
+  shape: 1,
+  fetch: async (_client, _key, signal) => {
+    const to = taipeiDate(new Date())
+    // 20 trading days fit in 54 calendar days, Lunar New Year included.
+    const from = shiftDate(to, -OPTIONS_DAYS * 2 - 14)
+    return { data: await fetchTaifexOptionsInstitutionalHistory(from, to, signal) }
+  },
+  asOf: (days) => days.at(-1)?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('optionsPositions', known, now, holidays),
 }
 
-/** A day's report changes once, after the close; each lookup downloads about 600 KB. */
-const STRUCTURE_STALE_MS = 60 * 60_000
+export const useOptionsPositioning = () =>
+  usePostClose(optionsPositions, 'all', optionsPositioningView)
 
 /**
  * TXO open interest by expiry (max pain, walls, put/call) for the latest day TAIFEX has. Only the
- * summary is kept; the ~600 KB report is parsed and dropped inside the query function.
+ * summary is kept; the ~600 KB report is parsed and dropped while fetching.
  */
-export function useOptionsStructure() {
-  return useQuery({
-    queryKey: ['market-chips', 'options-structure'] as const,
-    queryFn: ({ signal }) => fetchOptionsStructure({ signal }),
-    select: (structure) => structure && openExpiries(structure, taipeiDate(new Date())),
-    staleTime: STRUCTURE_STALE_MS,
-    refetchInterval: STRUCTURE_STALE_MS,
-  })
+const optionsStructure: PostCloseSource<OptionsStructure | null, Whole> = {
+  name: 'options-structure',
+  shape: 1,
+  fetch: async (_client, _key, signal) => ({ data: await fetchOptionsStructure({ signal }) }),
+  asOf: (structure) => structure?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('optionsStructure', known, now, holidays),
 }
+
+export const useOptionsStructure = () =>
+  usePostClose(
+    optionsStructure,
+    'all',
+    (structure) => structure && openExpiries(structure, taipeiDate(new Date())),
+  )
 
 /**
  * The expiries still trading today. Between a settlement and TAIFEX's next report (Wednesday
@@ -254,9 +270,6 @@ export function expiryLabel(expiry: Pick<ExpirySummary, 'expiry' | 'expiryDate'>
   const suffix = /^\d{6}([WF])\d$/.exec(expiry.expiry)?.[1]
   return { date, kind: suffix === 'W' ? '週三' : suffix === 'F' ? '週五' : '月' }
 }
-
-/** The post-close refetch for the newest page; older pages can no longer change. */
-const newestOnly = (newest: boolean): number | false => (newest ? POST_CLOSE_STALE_MS : false)
 
 /** Calendar days per full page of put/call history: two TAIFEX requests (30 days each). */
 export const PUT_CALL_PAGE_DAYS = 60
@@ -303,13 +316,38 @@ export function firstPutCallPages(today: string): number {
   return newest && daysBetween(newest.from, newest.to) + 1 >= 30 ? 1 : 2
 }
 
+const pageKey = (page: PutCallPage) => `${page.from}|${page.to}` as const
+
 /**
- * A page's query key. The newest page is keyed apart (`live`): when the date crosses a block
- * boundary it becomes an older page with a new key, fetched once more in full, so its last day
- * is never left out.
+ * The newest page, by its first day; it reads up to the current day each time. When the date
+ * crosses a block boundary its days become an older page, under another source and fetched once
+ * more in full, so the last day is never left out.
  */
-export const putCallPageKey = (page: PutCallPage) =>
-  ['market-chips', 'put-call-history', page.from, page.live ? 'live' : page.to] as const
+const putCallNewest: PostCloseSource<PutCallRatio[], string> = {
+  name: 'put-call',
+  shape: 1,
+  fetch: async (_client, from, signal) => {
+    const to = taipeiDate(new Date())
+    const days = daysBetween(from, to) + 1
+    return { data: (await fetchPutCallHistory({ to, days, signal })).days }
+  },
+  // A day without open interest is not out yet.
+  asOf: (days) => days.findLast((d) => d.putOpenInterest + d.callOpenInterest > 0)?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('putCall', known, now, holidays),
+}
+
+/** An older page, which can no longer change. */
+const putCallPast: PostCloseSource<PutCallRatio[], ReturnType<typeof pageKey>> = {
+  name: 'put-call-past',
+  shape: 1,
+  fetch: async (_client, key, signal) => {
+    const to = key.slice(11)
+    const days = daysBetween(key.slice(0, 10), to) + 1
+    return { data: (await fetchPutCallHistory({ to, days, signal })).days }
+  },
+  asOf: (days) => days.at(-1)?.date ?? '',
+  due: () => false,
+}
 
 /**
  * The loaded pages (newest first, `undefined` while loading) as one run of days, oldest first,
@@ -351,23 +389,34 @@ export function usePutCallHistory(more: MaybeRefOrGetter<number>) {
   const list = computed(() =>
     putCallPages(today.value, firstPutCallPages(today.value) + toValue(more)),
   )
-  const results = useQueries({
+  const client = useQueryClient()
+  const newest = usePostClose(
+    putCallNewest,
+    () => list.value[0]?.from ?? '',
+    (days) => days,
+    () => list.value.length > 0,
+  )
+  const older = useQueries({
     queries: computed(() =>
-      list.value.map((page) => ({
-        queryKey: putCallPageKey(page),
-        // The live page reads up to the current day each time it refetches.
-        queryFn: async ({ signal }: { signal: AbortSignal }) => {
-          const to = page.live ? today.value : page.to
-          const days = daysBetween(page.from, to) + 1
-          return (await fetchPutCallHistory({ to, days, signal })).days
-        },
-        // Only the newest page can still change.
-        staleTime: page.live ? POST_CLOSE_STALE_MS : Infinity,
-        refetchInterval: newestOnly(page.live),
-        gcTime: 30 * 60_000,
-      })),
+      list.value
+        .slice(1)
+        .map((page) => postCloseOptions(client, putCallPast, pageKey(page), () => undefined)),
     ),
   })
+  const results = computed(() => [
+    {
+      data: newest.data.value,
+      isError: newest.isError.value,
+      error: newest.error.value,
+      refetch: newest.refetch,
+    },
+    ...older.value.map(({ data, isError, error, refetch }) => ({
+      data: data?.data,
+      isError,
+      error,
+      refetch,
+    })),
+  ])
   const refetchFailed = () => {
     for (const result of results.value) if (result.isError) void result.refetch()
   }

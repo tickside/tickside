@@ -129,7 +129,7 @@ apps/extension/src/
   stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts、holdings.ts
   compute/            提醒的條件引擎：alert-metrics.ts、alert-templates.ts、alerts.ts
   ui/                 cn.ts、format.ts、button/、menu/…（shadcn-vue 風格：一個元件一個資料夾）
-  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、market-days-db.ts（全市場每日收盤，IndexedDB）、daily-history-db.ts（看過的每檔日 K，IndexedDB）、post-close-db.ts（看過的每檔籌碼，IndexedDB，ADR 0029）、user-data/（各類使用者資料的儲存格式）
+  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、market-days-db.ts（全市場每日收盤，IndexedDB）、daily-history-db.ts（看過的每檔日 K，IndexedDB）、post-close-db.ts（看過的盤後資料：個股與大盤籌碼、本益比表、除權息表，IndexedDB，ADR 0029）、user-data/（各類使用者資料的儲存格式）
   domain/             alerts.ts、watchlist.ts、pinned.ts（使用者狀態的模型）
   styles/main.css     Tailwind 入口與設計 token
 apps/extension/scripts/    check-bundle.mjs、smoke.mjs、build-icons.sh

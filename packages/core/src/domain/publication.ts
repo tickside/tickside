@@ -13,6 +13,14 @@ export const PUBLISHED_BY = {
   margin: 22 * 60 + 30,
   /** 主力進出: 17:25 for 0050, 17:30 for 2330 (2026-12-09, one day; data-sources §12). */
   brokers: 18 * 60,
+  /**
+   * TAIFEX: institutional open interest in futures, and TXO put/call ratios. 14:40–14:45
+   * (2026-12-07, 12-09; chips-frontier §3.1).
+   */
+  futuresPositions: 15 * 60 + 15,
+  putCall: 15 * 60 + 15,
+  /** 大盤三大法人: 15:00–15:05 (2026-12-09), there at 15:11 (12-07); data-sources §4.1, §12. */
+  marketInstitutional: 15 * 60 + 30,
   /** 注意、處置 announcements (data-sources §14): TWSE 17:41–17:46, TPEx 17:46–17:51 (2026-12-10, one day). */
   notices: 18 * 60 + 30,
   /** Whole-market closes (data-sources §19): TWSE by 14:47 (2026-12-08, one day); TPEx unmeasured. */
@@ -26,18 +34,39 @@ export const PUBLISHED_BY = {
 
 export type PostCloseDataset = keyof typeof PUBLISHED_BY
 
-/**
- * Not worth asking for the day before this: a little earlier than it was ever seen. A day that is
- * out sooner is only shown this much later. Same observations as {@link PUBLISHED_BY}.
- */
-const NOT_BEFORE = {
-  institutional: 16 * 60 + 30,
-  margin: 20 * 60 + 30,
-  brokers: 17 * 60,
-} as const
+interface Schedule {
+  /**
+   * Taipei minutes before which the day's data is not worth asking for: a little earlier than it
+   * was ever seen, so that a day out sooner is only shown this much later. Never measured: when
+   * the market it describes closes, as it cannot be out before.
+   */
+  from: number
+  /** While a day is missing and not yet expected, or may still be corrected: how often to ask. */
+  every: number
+}
+const MINUTE_MS = 60_000
+const HALF_HOUR = 30 * MINUTE_MS
+const STOCK_CLOSE = 13 * 60 + 30
+const DERIVATIVES_CLOSE = 13 * 60 + 45
 
-/** A security's own daily datasets, which `postCloseDue` knows when to ask for. */
-export type DailyChipDataset = keyof typeof NOT_BEFORE
+/** Same observations as {@link PUBLISHED_BY}, which says by when the measured ones are out. */
+const SCHEDULES = {
+  institutional: { from: 16 * 60 + 30, every: HALF_HOUR },
+  margin: { from: 20 * 60 + 30, every: HALF_HOUR },
+  brokers: { from: 17 * 60, every: HALF_HOUR },
+  futuresPositions: { from: 14 * 60 + 30, every: HALF_HOUR },
+  putCall: { from: 14 * 60 + 30, every: HALF_HOUR },
+  marketInstitutional: { from: 14 * 60 + 50, every: HALF_HOUR },
+  // Never measured.
+  optionsPositions: { from: DERIVATIVES_CLOSE, every: HALF_HOUR },
+  /** Some 600 KB each time. */
+  optionsStructure: { from: DERIVATIVES_CLOSE, every: 2 * HALF_HOUR },
+  /** P/E, yield and P/B of a whole exchange: 110–150 KB. */
+  valuation: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
+} as const satisfies Record<string, Schedule>
+
+/** The datasets with one answer a trading day that `postCloseDue` knows when to ask for. */
+export type DailyDataset = keyof typeof SCHEDULES
 
 const DAY_MS = 86_400_000
 
@@ -106,17 +135,16 @@ export function publicationStatus(
   return { latest, expected, upToDate: latest >= expected, pending }
 }
 
-const MINUTE_MS = 60_000
 /** While a new day may come out any minute. */
 const EXPECTING_MS = 5 * MINUTE_MS
-/** While the day it has may still be corrected, or one that should be out is not. */
-const UNSETTLED_MS = 30 * MINUTE_MS
 /**
- * A day is final once asked for after 06:00 of the next. Yahoo was seen to correct the foreign
- * holding at 23:25–23:30 (2026-12-09, one day); whether anything else is corrected was never
- * measured, so every dataset waits out the night.
+ * A day is final once asked for after 06:00 of the next. Corrections were seen in the evening: the
+ * market's 投信 at 19:10–19:45, Yahoo's foreign holding at 23:25–23:30 (2026-12-09, one day). For
+ * the others it was never measured, so every dataset waits out the night.
  */
 const FINAL_AFTER_MS = 30 * 60 * MINUTE_MS
+
+const publishedBy: Partial<Record<string, number>> = PUBLISHED_BY
 
 export interface PostCloseAnswer {
   /** The latest trading day it has. */
@@ -132,19 +160,20 @@ export interface PostCloseAnswer {
  * day that can be out is there and final; otherwise at a pace that follows how likely news is.
  */
 export function postCloseDue(
-  dataset: DailyChipDataset,
+  dataset: DailyDataset,
   known: PostCloseAnswer,
   now: Date,
   holidays?: HolidayCalendar,
 ): boolean {
   const { date: today, minutes } = zonedClock(now, 'Asia/Taipei')
-  const outToday = isTaiwanTradingDate(today, holidays) && minutes >= NOT_BEFORE[dataset]
+  const { from, every } = SCHEDULES[dataset]
+  const outToday = isTaiwanTradingDate(today, holidays) && minutes >= from
   const possible = outToday ? today : previousTaiwanTradingDate(today, holidays)
   const waited = now.getTime() - known.asked
   if (known.latest < possible) {
-    const expecting = outToday && minutes < PUBLISHED_BY[dataset]
-    return waited >= (expecting ? EXPECTING_MS : UNSETTLED_MS)
+    const expecting = outToday && minutes < (publishedBy[dataset] ?? 0)
+    return waited >= (expecting ? EXPECTING_MS : every)
   }
   const final = known.at >= Date.parse(`${known.latest}T00:00:00+08:00`) + FINAL_AFTER_MS
-  return !final && waited >= UNSETTLED_MS
+  return !final && waited >= every
 }

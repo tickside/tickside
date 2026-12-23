@@ -10,12 +10,16 @@ import {
   fetchTwseValuation,
 } from '@tickside/core/data/sources/twse/fundamentals'
 import { fetchYahooQuoteExtras } from '@tickside/core/data/sources/yahoo/stock-list'
+import type { ExRightsEvent, Valuation } from '@tickside/core/domain/fundamentals'
 import { isIndex, venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
+import { postCloseDue } from '@tickside/core/domain/publication'
 
 import { usePollWhileOpen } from './poll'
+import { usePostClose, type PostCloseSource } from './post-close'
 
 const EXTRAS_POLL_MS = 15_000
-const DAILY_STALE_MS = 6 * 60 * 60_000
+/** Announced weeks ahead. */
+const EX_RIGHTS_CHECK_MS = 6 * 60 * 60_000
 
 /** Average price, inside/outside volume, turnover… refreshed every 15 s while the market moves. */
 export function useQuoteExtras(id: MaybeRefOrGetter<InstrumentId>) {
@@ -70,23 +74,41 @@ function twMarket(id: InstrumentId): 'tse' | 'otc' | null {
 
 /**
  * Daily valuation tables (P/E, yield, P/B; ~110–150 KB per market) and announced ex-rights dates,
- * fetched once per market per session and only when a Taiwan stock's detail page asks. Not
- * persisted across popup opens: the snapshot is rewritten on every quote refresh, and these
- * tables would double its size.
+ * one per market and only when a Taiwan stock's detail page asks; kept on disk (`post-close.ts`).
  */
+const valuations: PostCloseSource<Partial<Record<InstrumentId, Valuation>>, 'tse' | 'otc'> = {
+  name: 'valuation',
+  shape: 1,
+  fetch: async (_client, market, signal) => ({
+    data: await (market === 'otc' ? fetchTpexValuation : fetchTwseValuation)(signal),
+  }),
+  asOf: (table) => Object.values(table)[0]?.date ?? '',
+  due: (known, now, holidays) => postCloseDue('valuation', known, now, holidays),
+}
+
+/** Dates to come, so the table has none of its own: the one asked for last is the newest. */
+const exRights: PostCloseSource<Partial<Record<InstrumentId, ExRightsEvent[]>>, 'tse' | 'otc'> = {
+  name: 'ex-rights',
+  shape: 1,
+  fetch: async (_client, market, signal) => ({
+    data: await (market === 'otc' ? fetchTpexExRights : fetchTwseExRights)(signal),
+  }),
+  asOf: (table) => (Object.keys(table).length > 0 ? 'announced' : ''),
+  due: ({ asked }, now) => now.getTime() - asked >= EX_RIGHTS_CHECK_MS,
+}
+
 /** `enabled`: only while a view shows it (an ETF's 〔配息〕 needs no P/E table). */
 export function useValuation(
   id: MaybeRefOrGetter<InstrumentId>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const market = computed(() => twMarket(toValue(id)))
-  const table = useQuery({
-    queryKey: computed(() => ['valuation', market.value] as const),
-    queryFn: ({ signal }) =>
-      market.value === 'otc' ? fetchTpexValuation(signal) : fetchTwseValuation(signal),
-    enabled: computed(() => market.value !== null && toValue(enabled)),
-    staleTime: DAILY_STALE_MS,
-  })
+  const table = usePostClose(
+    valuations,
+    () => market.value ?? 'tse',
+    (all) => all,
+    () => market.value !== null && toValue(enabled),
+  )
   return {
     data: computed(() => table.data.value?.[toValue(id)] ?? null),
     isLoading: table.isLoading,
@@ -100,13 +122,12 @@ export function useExRights(
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const market = computed(() => twMarket(toValue(id)))
-  const table = useQuery({
-    queryKey: computed(() => ['exrights', market.value] as const),
-    queryFn: ({ signal }) =>
-      market.value === 'otc' ? fetchTpexExRights(signal) : fetchTwseExRights(signal),
-    enabled: computed(() => market.value !== null && toValue(enabled)),
-    staleTime: DAILY_STALE_MS,
-  })
+  const table = usePostClose(
+    exRights,
+    () => market.value ?? 'tse',
+    (all) => all,
+    () => market.value !== null && toValue(enabled),
+  )
   return {
     data: computed(() => table.data.value?.[toValue(id)] ?? []),
     isLoading: table.isLoading,

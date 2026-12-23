@@ -36,6 +36,7 @@ import { takeTurn } from '@/platform/exclusive'
 import { loadWeek, saveWeek } from '@/platform/user-data/tdcc-weeks-storage'
 
 import { holdersKey, type HoldersView } from './chips'
+import { hasStockChips } from './chips-scope'
 import { usePostClose, type PostCloseSource } from './post-close'
 
 /**
@@ -165,7 +166,12 @@ export function useMajorHolderHistory(
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
   const today = computed(() => taipeiDate(now.value))
   const pages = computed(() => holderPages(today.value, 1 + toValue(more)))
-  const newest = usePostClose(holderWeeks, id, (weeks) => weeks)
+  const newest = usePostClose(
+    holderWeeks,
+    id,
+    (weeks) => weeks,
+    () => hasStockChips(toValue(id)),
+  )
   const older = useQueries({
     queries: computed(() => {
       const instrument = toValue(id)

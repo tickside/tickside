@@ -117,10 +117,10 @@ export function marginView(days: StockMarginDay[]): MarginView | null {
 }
 
 export const useStockInstitutional = (id: MaybeRefOrGetter<InstrumentId>) =>
-  usePostClose(institutionalDays, id, institutionalView)
+  usePostClose(institutionalDays, id, institutionalView, () => hasStockChips(toValue(id)))
 
 export const useStockMargin = (id: MaybeRefOrGetter<InstrumentId>) =>
-  usePostClose(marginDays, id, marginView)
+  usePostClose(marginDays, id, marginView, () => hasStockChips(toValue(id)))
 
 const shiftDate = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
@@ -309,4 +309,9 @@ const brokerDays: PostCloseSource<BrokerDays> = {
 }
 
 export const useStockBrokers = (id: MaybeRefOrGetter<InstrumentId>) =>
-  usePostClose(brokerDays, id, ({ days, volumes }) => brokersView(days, volumes))
+  usePostClose(
+    brokerDays,
+    id,
+    ({ days, volumes }) => brokersView(days, volumes),
+    () => hasStockChips(toValue(id)),
+  )

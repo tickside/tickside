@@ -110,6 +110,17 @@ describe('postCloseDue', () => {
     expect(due(eve, '2026-12-25T18:00:00', new Set(['2026-12-25']))).toBe(false)
   })
 
+  it('asks for one never measured from the close on, at its own pace', () => {
+    const structure = (answer: ReturnType<typeof known>, now: string) =>
+      postCloseDue('optionsStructure', answer, at(now))
+    const final = known('2026-12-08', '2026-12-09T08:00:00')
+    expect(structure(final, '2026-12-09T13:44:00')).toBe(false)
+    expect(structure(final, '2026-12-09T13:45:00')).toBe(true)
+    const asked = known('2026-12-08', '2026-12-09T08:00:00', '2026-12-09T13:45:00')
+    expect(structure(asked, '2026-12-09T14:44:00')).toBe(false)
+    expect(structure(asked, '2026-12-09T14:45:00')).toBe(true)
+  })
+
   it('goes by when each dataset comes out', () => {
     const final = known('2026-12-08', '2026-12-09T08:00:00')
     const daily = ['institutional', 'brokers', 'margin'] as const

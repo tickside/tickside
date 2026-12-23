@@ -249,6 +249,8 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/AutocompleteService;query=
 | `exchangeReport/MI_MARGN` | 融資融券 | [已驗證 2026-12-03] 200，約 470 KB |
 | `fund/T86_ALL` | 三大法人 | [已驗證 2026-12-03] **已失效**，302 轉到 404 頁 |
 
+- [已驗證 2026-12-23 16:04，單次觀測] `BWIBBU_ALL`（本益比、殖利率、淨值比）的日期仍是前一個交易日 12/22；當天的幾點出現沒有量過。
+
 ### 4.1 證交所網站 RWD JSON（OpenAPI 沒有的資料）
 
 ```

@@ -15,14 +15,13 @@ import type { PostCloseAnswer } from '@tickside/core/domain/publication'
 import { newerAnswer, postCloseDb, type PostCloseRecord } from '@/platform/post-close-db'
 
 import { useMarketCalendars } from './calendars'
-import { hasStockChips } from './chips-scope'
 
 /**
- * One security's post-close data, kept on disk until the next is due (ADR 0029). One query per
- * source and security serves every place that shows it. What was kept is shown at once; the source
- * is asked only when `due` says there may be news, or by hand.
+ * Post-close data, kept on disk until the next is due (ADR 0029). One query per source and `K`
+ * (a security, unless the source says otherwise) serves every place that shows it. What was kept
+ * is shown at once; the source is asked only when `due` says there may be news, or by hand.
  */
-export interface PostCloseSource<T> {
+export interface PostCloseSource<T, K extends string = InstrumentId> {
   /** Names the query and the record on disk. */
   name: string
   /** Of `T`: another number and what is on disk is fetched again. */
@@ -30,7 +29,7 @@ export interface PostCloseSource<T> {
   /** `partial`: good enough to show, but not to keep. */
   fetch(
     client: QueryClient,
-    id: InstrumentId,
+    key: K,
     signal: AbortSignal | undefined,
   ): Promise<{ data: T; partial?: boolean }>
   /**
@@ -47,8 +46,8 @@ export interface PostCloseSource<T> {
 const RETRY_MS = 5 * 60_000
 const TICK_MS = 60_000
 
-const keyOf = (source: { name: string }, id: InstrumentId) =>
-  ['post-close', source.name, id] as const
+const keyOf = <K extends string>(source: { name: string }, key: K) =>
+  ['post-close', source.name, key] as const
 const answerOf = ({ asOf, at, asked }: PostCloseRecord): PostCloseAnswer => ({
   latest: asOf.slice(0, 10),
   at,
@@ -66,21 +65,21 @@ type Due<T> = (known: PostCloseRecord<T>) => boolean
 
 /** From when the computer's clock was ahead: by its own times it would not be due until then. */
 const fromTheFuture = ({ asked }: PostCloseRecord) => asked > Date.now()
-const isDue = <T>(
-  source: PostCloseSource<T>,
+const isDue = <T, K extends string>(
+  source: PostCloseSource<T, K>,
   known: PostCloseRecord<T>,
   holidays: HolidayCalendar | undefined,
 ) => fromTheFuture(known) || source.due(answerOf(known), new Date(), holidays)
 
-async function answer<T>(
+async function answer<T, K extends string>(
   client: QueryClient,
-  source: PostCloseSource<T>,
-  id: InstrumentId,
+  source: PostCloseSource<T, K>,
+  key: K,
   due: Due<T>,
   signal: AbortSignal | undefined,
 ): Promise<PostCloseRecord<T>> {
-  const queryKey = keyOf(source, id)
-  const diskKey = `${source.name}:${id}`
+  const queryKey = keyOf(source, key)
+  const diskKey = `${source.name}:${key}`
   let known = client.getQueryData<PostCloseRecord<T>>(queryKey)
   if (known && fromTheFuture(known)) known = undefined
   const stored = await postCloseDb.load<T>(diskKey, source.shape).catch(() => undefined)
@@ -91,7 +90,7 @@ async function answer<T>(
     // Shown while the source answers; the request goes on.
     client.setQueryData(queryKey, known)
   }
-  const { data, partial = false } = await source.fetch(client, id, signal)
+  const { data, partial = false } = await source.fetch(client, key, signal)
   const asked = Date.now()
   // Without a time of its own a partial answer never counts as final, nor replaces a whole one.
   const next = { data, asOf: source.asOf(data), at: partial ? 0 : asked, asked }
@@ -147,29 +146,47 @@ export async function askPostClose<T>(
   return record.data
 }
 
-/** A source's data for the security on the page, asked for again when more may be out. */
-export function usePostClose<T, V>(
-  source: PostCloseSource<T>,
-  id: MaybeRefOrGetter<InstrumentId>,
+/** The query of one `key`, for `useQueries`: shown from disk, and asked for when due on mount. */
+export function postCloseOptions<T, K extends string>(
+  client: QueryClient,
+  source: PostCloseSource<T, K>,
+  key: K,
+  holidays: () => HolidayCalendar | undefined,
+) {
+  const due: Due<T> = (known) => isDue(source, known, holidays())
+  return {
+    queryKey: keyOf<string>(source, key),
+    queryFn: (context: { signal: AbortSignal }) => {
+      // Reading the signal is what makes the query cancel when nobody shows it any more.
+      const signal = source.shared ? undefined : context.signal
+      return answer(client, source, key, due, signal)
+    },
+    // What is on disk needs no connection.
+    networkMode: 'offlineFirst' as const,
+    staleTime: ({ state }: { state: { data?: PostCloseRecord<T> } }) =>
+      state.data && !due(state.data) ? Infinity : 0,
+  }
+}
+
+/** A source's data for what is on the page, asked for again when more may be out. */
+export function usePostClose<T, V, K extends string = InstrumentId>(
+  source: PostCloseSource<T, K>,
+  key: MaybeRefOrGetter<K>,
   view: (data: T) => V,
+  enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const client = useQueryClient()
   const calendars = useMarketCalendars()
-  const due: Due<T> = (known) => isDue(source, known, calendars.value.tse)
-  const queryKey = computed(() => keyOf(source, toValue(id)))
-  const query = useQuery({
-    queryKey,
-    queryFn: (context) => {
-      // Reading the signal is what makes the query cancel when nobody shows it any more.
-      const signal = source.shared ? undefined : context.signal
-      return answer(client, source, context.queryKey[2], due, signal)
-    },
-    enabled: computed(() => hasStockChips(toValue(id))),
-    // What is on disk needs no connection.
-    networkMode: 'offlineFirst',
-    staleTime: ({ state }) => (state.data && !due(state.data) ? Infinity : 0),
-    select: (record) => view(record.data),
-  })
+  const holidays = () => calendars.value.tse
+  const due: Due<T> = (known) => isDue(source, known, holidays())
+  const queryKey = computed(() => keyOf<string>(source, toValue(key)))
+  const query = useQuery(
+    computed(() => ({
+      ...postCloseOptions(client, source, toValue(key), holidays),
+      enabled: toValue(enabled),
+      select: (record: PostCloseRecord<T>) => view(record.data),
+    })),
+  )
   watch(queryKey, hurryUp, { immediate: true })
 
   const wanted = ({ status, data, errorUpdatedAt }: QueryState<PostCloseRecord<T>>) =>
@@ -180,7 +197,7 @@ export function usePostClose<T, V>(
   // come late by as long as the computer slept.
   const check = () => {
     // Nobody is looking at a hidden page.
-    if (!focusManager.isFocused()) return
+    if (!focusManager.isFocused() || !toValue(enabled)) return
     const state = client.getQueryState<PostCloseRecord<T>>(queryKey.value)
     if (state && wanted(state)) void query.refetch({ cancelRefetch: false })
   }

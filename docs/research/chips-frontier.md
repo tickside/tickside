@@ -95,6 +95,7 @@
 - 解析器必須把「未平倉全為 0」當成尚未公布，不能當成真的 0。
 - 只觀察了一天，所以「約 14:45 公布」是單日觀測，不是官方時刻表。
 - [已驗證 2026-12-09，經 MCP `get_derivatives_positioning`、`get_put_call_history`，每 5 分鐘一次] 12/09 的期貨法人未平倉與 Put/Call 比都在 14:40–14:45 之間出現，和 12/07 一致（兩天觀測）。
+- [已驗證 2026-12-23 16:03，單次觀測] 選擇權法人（`callsAndPutsDateDown`）與 TXO 每日行情（`optDataDown`）的當天未平倉都已經出現。更早的時刻沒有量過。
 
 #### OpenAPI 補充（`openapi.taifex.com.tw/v1`）[已驗證 2026-12-07]
 
