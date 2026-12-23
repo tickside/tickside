@@ -24,4 +24,13 @@ describe('normalizeBrokerTrades (2330, 30 days to 12/04, recorded 2026-12-07)', 
     expect(dec4.net).toBe(-2206)
     expect(sum).toBe(dec4.net)
   })
+
+  it('leaves out the empty rows a short ranking is padded with, but not a broken one', () => {
+    const day = fixture.list[0]!
+    const padded = { list: [{ ...day, sellerRankList: [...day.sellerRankList, {}] }] }
+    const [read] = normalizeBrokerTrades(yahooBrokerTradesSchema.parse(padded))
+    expect(read!.topSellers).toHaveLength(day.sellerRankList.length)
+    const broken = { list: [{ ...day, sellerRankList: [{ name: '凱基台北' }] }] }
+    expect(yahooBrokerTradesSchema.safeParse(broken).success).toBe(false)
+  })
 })

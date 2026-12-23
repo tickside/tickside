@@ -13,9 +13,14 @@ import { rawNumber, YAHOO_RESOURCE, YAHOO_SOURCE, yahooLimiter } from './client'
 export const BROKER_HISTORY_MAX_DAYS = 30
 
 const volume = z.union([z.number(), z.string()])
-const rankSchema = z.array(
-  z.object({ name: z.string(), buyVolK: volume, sellVolK: volume, volume: z.optional(volume) }),
-)
+const branchSchema = z.object({
+  name: z.string(),
+  buyVolK: volume,
+  sellVolK: volume,
+  volume: z.optional(volume),
+})
+/** Yahoo pads some short rankings with `{}`; the day's total is right without them (2026-12-23). */
+const rankSchema = z.array(z.union([branchSchema, z.strictObject({})]))
 const brokerTradesSchema = z.object({
   list: z.array(
     z.object({
@@ -36,11 +41,12 @@ const lots = (value: z.infer<typeof volume>, field: string) =>
   rawNumber(value) ?? fail(`${field} is not a number: ${value}`)
 
 const flows = (list: z.infer<typeof rankSchema>): BrokerFlow[] =>
-  list.map((row) => {
+  list.flatMap((row) => {
+    if (!('name' in row)) return []
     const buy = lots(row.buyVolK, 'buyVolK')
     const sell = lots(row.sellVolK, 'sellVolK')
     // Yahoo's own `volume` is the magnitude (positive for sellers too); keep a signed net.
-    return { name: row.name, buy, sell, net: buy - sell }
+    return [{ name: row.name, buy, sell, net: buy - sell }]
   })
 
 /** Oldest first. */
