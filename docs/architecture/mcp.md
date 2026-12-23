@@ -1,6 +1,6 @@
 # MCP server（`apps/mcp`）
 
-本文描述**現況**。為什麼拆出來、怎麼切見 [ADR 0012](../decisions/0012-monorepo-core-and-mcp.md)。
+本文描述**現況**。為什麼拆出來、怎麼切見 [ADR 0012](../decisions/0012-monorepo-core-and-mcp.md)；為什麼用 Events 見 [ADR 0028](../decisions/0028-mcp-events.md)。
 
 ## 是什麼
 
@@ -33,6 +33,26 @@
 
 - 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。
 - 指標參數與擴充功能的技術圖相同：MA、布林 (20, 2)、KD 9、MACD (12, 26, 9)、RSI 6／12。指標先用來源給的全部 K 棒計算，再截取最後 `limit` 根，所以回傳的第一根也已經有值。
+
+## 事件（MCP Events）
+
+讓 client 訂閱行情，有事才收到通知，等待期間不需要模型。實作是 SEP-3415 的擴充 `io.modelcontextprotocol/events`，寫在 `events.ts`。
+
+- **連線條件**：協定 2026-07-28 以上。較舊的 client 看不到事件，工具不受影響。
+- **傳遞方式**：`events/poll` 與 `events/stream`；沒有 webhook。
+- client 怎麼保存 cursor、去重、喚醒 agent，由 client 決定。
+
+| 事件 | 參數 | 何時發生 |
+|---|---|---|
+| `price.reached` | `id`（只收 `venue:code`）、`direction`（above、below，含等於）、`price` | 正規交易時段，最近成交價到達門檻。離開後再回來才會再通知，至少間隔 10 分鐘（間隔內回來的，滿 10 分鐘仍到價才通知）；訂閱時或訂閱後第一次取得當日報價時已到價，通知一次並標 `alreadyReached` |
+
+- 內容有名稱、門檻、成交價、漲跌幅（百分比）、市場狀態、成交時間與取得報價的時間。
+- 交易時段每 15 秒檢查一次；收盤、休市與開盤前試撮不檢查、不打上游（訂閱當下會查一次），`nextPollMs` 是 60 秒。
+- **會漏掉的情況**：兩次檢查之間或斷線期間，到價又離開。
+- 沒有報價的代號在訂閱時就拒絕（`invalidParams`）。來源失敗，或台股只剩備援報價時（可能過時，不拿來判斷），poll 回錯誤，stream 送 `notifications/events/error` 後繼續檢查。
+- 狀態都在 cursor 裡，server 重啟後可以接續；cursor 不屬於這個訂閱時回 `truncated: true` 並重新開始。
+
+在 Claude Code 使用要開啟 beta，條件見[官方文件](https://code.claude.com/docs/en/mcp#mcp-events)。
 
 ## 給 LLM 的格式規則
 
@@ -76,6 +96,8 @@ claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 - `apps/mcp/src/tools.test.ts` 用 SDK 的 `InMemoryTransport` 加上真正的 `Client` 走完整的 MCP 協定，資料換成假的 `MarketData`。驗證的是給 LLM 的語意：百分比、單位、純代號解析、來源失敗的回報、指標先算再截取、休市日、時區偏移。
 - 真實端點的契約由 core 的 `pnpm test:live` 負責；MCP 本身的端到端只在改動時用 stdio 實際呼叫一次。[已驗證 2026-12-07 盤中] 五個工具都對真實資料回傳正確結果。
 
+- `apps/mcp/src/events.test.ts` 用真正的 `Client` 走 2026-07-28 協定（`createMcpHandler` 的 in-process fetch，因為 `InMemoryTransport` 只支援舊協定），固定時鐘、換掉報價，驗證穿越、冷卻、續傳、休市與來源失敗。[已驗證 2026-12-23 盤中] 以 stdio 對真實報價訂閱，poll 與 stream 都收到事件，重啟後帶 cursor 不重複，舊協定的 client 仍可列出全部工具。
+
 ## 新增工具
 
 1. 資料要先在 core 有來源模組與 normalize（見 [data-layer.md](data-layer.md)）。
@@ -84,6 +106,13 @@ claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 4. 在 `tools.ts` 用 `registerTool` 註冊：輸入用 zod 定義並附說明，`annotations` 標為唯讀。
 5. 在 `tools.test.ts` 透過 client 測試語意。
 
+## 新增事件
+
+1. 在 `events.ts` 用 `registerEvent` 註冊，寫 `check`：從 cursor 算出新事件與下一個 cursor，狀態全部放 cursor。
+2. 報價走共用的 `sharedQuotes`，不要讓每個訂閱各打一次上游；沒有東西可判斷的時段不打上游。
+3. 只報改變，不報狀態：每個事件都可能喚醒一次 agent。內容遵守上面的格式規則。
+4. 上游失敗要拋錯，不要回空的事件。
+
 ## 開放問題
 
-- **跨程序的限流**：每個 MCP 程序各有一份記憶體計數，多個 Claude session 加上瀏覽器打的是同一個 IP。上游開始拒絕時，把 `LimiterStore` 換成用檔案共享（ADR 0012「何時重新檢討」）。
+- **跨程序的限流**：每個 MCP 程序各有一份記憶體計數，多個 Claude session 加上瀏覽器打的是同一個 IP；訂閱事件的程序還會在交易時段持續輪詢。上游開始拒絕時，把 `LimiterStore` 換成用檔案共享（ADR 0012「何時重新檢討」）。

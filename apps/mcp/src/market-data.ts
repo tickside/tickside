@@ -194,7 +194,7 @@ export function liveMarketData(): MarketData {
         missing: ['twse', 'tpex'],
       })),
   )
-  const twHolidays = new Map<number, () => Promise<HolidayCalendar>>()
+  const twHolidays = new Map<number, () => Promise<HolidayCalendar | null>>()
   // TAIFEX downloads: post-close data, but today's arrives in the afternoon; keep it briefly.
   const derivatives = new Map<string, () => Promise<DerivativesPositioning>>()
   const options = new Map<string, () => Promise<OptionsStructure | null>>()
@@ -226,10 +226,18 @@ export function liveMarketData(): MarketData {
     if (venue === 'us') return usHolidayCalendar(year)
     let load = twHolidays.get(year)
     if (!load) {
-      load = cached(24 * HOUR, async () => new Set(await fetchTaiwanHolidays(year)))
+      // A failure (`null`) is kept for a few minutes: event subscriptions ask on every check.
+      load = cached(
+        (calendar: HolidayCalendar | null) => (calendar ? 24 * HOUR : DEGRADED_TTL),
+        () =>
+          fetchTaiwanHolidays(year).then(
+            (dates) => new Set(dates),
+            () => null,
+          ),
+      )
       twHolidays.set(year, load)
     }
-    return load().catch(() => new Set<string>())
+    return (await load()) ?? new Set<string>()
   }
 
   return {

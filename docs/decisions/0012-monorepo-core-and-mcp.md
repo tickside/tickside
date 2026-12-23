@@ -42,7 +42,7 @@ apps/mcp/          stdio MCP server
 
 ### MCP（`apps/mcp`）
 
-- 用 `@modelcontextprotocol/sdk` 的 stdio transport，Vite SSR build 成單一 `dist/server.js`，以 `node` 執行。
+- 用官方 TypeScript SDK 的 stdio transport（2.x，見 [ADR 0028](0028-mcp-events.md)），Vite SSR build 成單一 `dist/server.js`，以 `node` 執行。
 - 第一批工具：搜尋商品、報價（含交易狀態）、K 線加技術指標、排行。
 - 給 LLM 的回傳要自帶語意：單位（張、股、點、比例或百分比）、資料時間、來源、交易狀態都寫在結果裡，不要只回數字。
 - 限流：每個 MCP 程序各自一份記憶體計數。

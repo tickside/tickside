@@ -120,7 +120,7 @@ packages/core/
     sources/<source>/ client.ts（host、限流器） + 各端點模組
   src/services/       quotes.ts（台股與其他分兩組，都以 Yahoo 為主，台股失敗改用 MIS）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）、fundamentals.ts（公司歷史的各部分，各自成敗）、market-days.ts（全市場每日收盤的回補與讀取，存放處由呼叫端傳入）
   tests/fixtures/     錄製的上游回應（單元測試用）
-apps/mcp/             src/tools.ts（工具定義）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
+apps/mcp/             src/tools.ts（工具定義）、events.ts（可訂閱的事件）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
 apps/extension/src/
   entrypoints/        WXT 入口（popup、sidepanel、background/：tick 流程與 badge）
   app/                App.vue、mount.ts
