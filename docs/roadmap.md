@@ -5,7 +5,7 @@
 ## 目前狀態與下一步
 
 - **目前版本**：1.1.0，2026-12-21 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
-- **待發版 1.1.1**：債券 ETF 證交稅停徵延長（2026-12-22 三讀）。要在 2027-01-04（明年第一個交易日）前上架，否則舊版從 2027-01-01 起會對債券 ETF 多算 0.1%。
+- **待發版 1.2.0**（版本號由使用者 2026-12-23 決定）：今日焦點、狀態標籤、籌碼總結、站上均線家數歷史、盤後資料快取，以及債券 ETF 證交稅停徵延長（2026-12-22 三讀）。要在 2027-01-04（明年第一個交易日）前上架，否則舊版從 2027-01-01 起會對債券 ETF 多算 0.1%。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）；需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。全市場篩選（`screen`）可用但還沒有介面；歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
@@ -44,7 +44,7 @@
 
 ### M5 籌碼（收尾與延伸）
 
-- [ ] 盤後資料存到下一筆該公布為止（[ADR 0029](decisions/0029-post-close-store.md)）：個股籌碼四項、大盤籌碼、本益比表與除權息表都已完成，和 1.1.1 一起發（使用者 2026-12-23）。之後再評估（量到需要才做）：合併日 K 的四份與籌碼序列的三份副本、把查詢快照裡不常變的資料搬到 IndexedDB。
+- [ ] 盤後資料存到下一筆該公布為止（[ADR 0029](decisions/0029-post-close-store.md)）：個股籌碼四項、大盤籌碼、本益比表與除權息表都已完成，和 1.2.0 一起發（使用者 2026-12-23）。之後再評估（量到需要才做）：合併日 K 的四份與籌碼序列的三份副本、把查詢快照裡不常變的資料搬到 IndexedDB。
 - [ ] 籌碼延伸候選（[chips-frontier.md](research/chips-frontier.md) §7）：週月彙總、散戶多空比與大額交易人、當沖率／借券費率／外資持股上限（見 [feature-gaps.md](feature-gaps.md)）。
 - [ ] 集保背景累積（針對查詢頁三年範圍以外與 ETF，需先量 CSV 發布時間）。
 - [ ] 已知缺口：2020 年前星期六補行交易日；`chrome.storage.local` 配額控管（大盤法人全載約 2.7 MB、`tdcc-weeks:*` 無上限）。
@@ -73,7 +73,6 @@
 - **長清單虛擬化**：自選 200 檔、籌碼歷史 > 50 列、明細載到全天 ~3,000 列，量到有感再做。
 - **`smoke.mjs --work` 只截得到首頁**：之後的詳情頁檢查要點「釘選區」，terminal 主題的首頁沒有這一區，會逾時結束（2026-12-22 發現，一般與深色模式不受影響）。
 - **融資券歷史拉長會整份失敗**（2026-12-22 實測）：Yahoo 有幾天的借券欄位是空的（例如 2026-07-24、04-07），MCP `get_stock_chips` 的 `days` 約 85–100 以上就碰得到。擴充功能的法人與融資都抓 66 天（標籤、總結與籌碼分頁共用），目前碰不到，但之後再出現空值時，該檔的融資變化會讀取失敗。
-- **不穩定的 MCP 測試**（2026-12-23 實測，`aba73e9` 與之後都是 12 次失敗 3 次）：`events.test.ts` 的「is subscribed by the client’s own retry once the source is back」，會讓 `pnpm verify` 偶爾失敗。原因還沒查。
 - **MCP 候選**：補零股與 ETF 淨值、新聞工具；到價以外的事件（個股異常、盤後籌碼已公布）；跨程序限流共享見 [mcp.md](architecture/mcp.md)。
 - **待實測時段邊界**：Yahoo 08:30–09:00 與 13:25–13:30 是否回試撮價；明細與分價開盤前；開盤追趕（08:45／09:00）實際畫面；五檔漲停側；大盤法人 19:10–19:45 修正投信跨午夜；週五夜盤 05:00 整 K 棒歸屬（`compute/futures-night.ts`）；集保 popup 授權失焦重開與雙頁同時查 session。
 
