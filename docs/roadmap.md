@@ -4,8 +4,7 @@
 
 ## 目前狀態與下一步
 
-- **目前版本**：1.1.0，2026-12-21 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
-- **待發版 1.2.0**（版本號由使用者 2026-12-23 決定）：今日焦點、狀態標籤、籌碼總結、站上均線家數歷史、盤後資料快取，以及債券 ETF 證交稅停徵延長（2026-12-22 三讀）。要在 2027-01-04（明年第一個交易日）前上架，否則舊版從 2027-01-01 起會對債券 ETF 多算 0.1%。
+- **目前版本**：1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）；需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。全市場篩選（`screen`）可用但還沒有介面；歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
@@ -27,6 +26,7 @@
 - **群組管理改版與帳務**（2026-12-15）：單欄三層群組管理（批次搬移／複製／排序／貼上代號）；「帳務」區塊拆〔庫存〕與〔已實現〕兩頁（2026-12-16 加表頭排序，只存本機）、交易制跨電腦同步、分割減資調整與停損停利提醒（ADR 0020，使用者 2026-12-15 實測確認）。
 - **1.0.0 公開上架**（2026-12-18）：名稱「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16）、資料相容承諾（ADR 0021）、來源局部異常略過（ADR 0022），開源於 `tickside/tickside`。
 - **1.1.0**（2026-12-21 上架）：功能引導（ADR 0023）、排行可載入到 Yahoo 的最後一名、已下市股票不再拖垮整批 K 線、低調模式（terminal 主題，設定只存在這台電腦）、工具列圖示開啟上次的介面與快捷鍵（ADR 0024）。
+- **1.2.0**（2026-12-23 上架）：自選「今日焦點」、詳情頁狀態標籤與籌碼總結（ADR 0026、0027）、站上均線家數歷史（ADR 0025）、圖表說明、盤後資料存到下一筆該公布為止（ADR 0029）、債券 ETF 證交稅停徵延長到 2036 年底。
 
 ## 待辦里程碑
 
@@ -44,7 +44,7 @@
 
 ### M5 籌碼（收尾與延伸）
 
-- [ ] 盤後資料存到下一筆該公布為止（[ADR 0029](decisions/0029-post-close-store.md)）：個股籌碼四項、大盤籌碼、本益比表與除權息表都已完成，和 1.2.0 一起發（使用者 2026-12-23）。之後再評估（量到需要才做）：合併日 K 的四份與籌碼序列的三份副本、把查詢快照裡不常變的資料搬到 IndexedDB。
+- [ ] 盤後資料存到下一筆該公布為止（[ADR 0029](decisions/0029-post-close-store.md)）：個股籌碼四項、大盤籌碼、本益比表與除權息表都已完成，隨 1.2.0 上架。之後再評估（量到需要才做）：合併日 K 的四份與籌碼序列的三份副本、把查詢快照裡不常變的資料搬到 IndexedDB。
 - [ ] 籌碼延伸候選（[chips-frontier.md](research/chips-frontier.md) §7）：週月彙總、散戶多空比與大額交易人、當沖率／借券費率／外資持股上限（見 [feature-gaps.md](feature-gaps.md)）。
 - [ ] 集保背景累積（針對查詢頁三年範圍以外與 ETF，需先量 CSV 發布時間）。
 - [ ] 已知缺口：2020 年前星期六補行交易日；`chrome.storage.local` 配額控管（大盤法人全載約 2.7 MB、`tdcc-weeks:*` 無上限）。
