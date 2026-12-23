@@ -404,7 +404,12 @@ describe('when the quote cannot be had', () => {
     const first = subscription[Symbol.asyncIterator]().next()
 
     m.state.override = undefined
-    await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS)
+    // The client waits a random while before it retries: the price moves once it is subscribed.
+    const failures = m.requests.length
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(m.requests.length).toBeGreaterThan(failures)
+    })
     m.state.prices['tse:3017'] = 2190
     await vi.advanceTimersByTimeAsync(2 * CHECK_INTERVAL_MS)
     expect((await first).value).toMatchObject({ data: { price: 2190, alreadyReached: false } })
