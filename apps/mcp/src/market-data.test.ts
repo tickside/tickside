@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { fetchTaiwanHolidays } from '@tickside/core/services/calendars'
+import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
 
 import { cached, liveMarketData } from './market-data'
 
-vi.mock('@tickside/core/services/calendars', { spy: true })
+vi.mock('@tickside/core/data/sources/twse/holiday-schedule', { spy: true })
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.mocked(fetchTwseHolidays).mockReset()
+})
 
 describe('cached', () => {
   it('shares one request in flight even when the TTL depends on the answer', async () => {
@@ -49,8 +52,8 @@ describe('cached', () => {
 })
 
 it('keeps a failed holiday calendar for a few minutes, then asks again', async () => {
-  vi.useFakeTimers()
-  const upstream = vi.mocked(fetchTaiwanHolidays)
+  vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00+08:00') })
+  const upstream = vi.mocked(fetchTwseHolidays)
   upstream.mockRejectedValueOnce(new Error('503')).mockResolvedValueOnce(['2026-12-25'])
   const data = liveMarketData()
   // Every weekday counts as open meanwhile, and repeated checks do not repeat the request.
@@ -60,4 +63,43 @@ it('keeps a failed holiday calendar for a few minutes, then asks again', async (
   vi.advanceTimersByTime(6 * 60_000)
   expect(await data.holidays('tse', 2026)).toEqual(new Set(['2026-12-25']))
   expect(upstream).toHaveBeenCalledTimes(2)
+})
+
+it('asks for each year of the schedule once, and another only when the days around today reach it', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-07T10:00:00+08:00') })
+  const upstream = vi.mocked(fetchTwseHolidays)
+  upstream.mockImplementation(async (year) => [`${year}-01-01`])
+  const data = liveMarketData()
+  await Promise.all([data.holidays('tse', 2025), data.holidays('tse', 2026)])
+  expect(await data.holidays('fut', 2026)).toEqual(new Set(['2026-01-01']))
+  expect(upstream.mock.calls.map(([year]) => year)).toEqual([2025, 2026])
+
+  // A week before the year ends, the next trading day is still this year's.
+  vi.setSystemTime(new Date('2026-12-28T10:00:00+08:00'))
+  await data.holidays('tse', 2026)
+  expect(upstream.mock.calls.map(([year]) => year)).not.toContain(2027)
+
+  // On the 31st the next trading day is next year's, past its holiday.
+  vi.setSystemTime(new Date('2026-12-31T10:00:00+08:00'))
+  expect(await data.holidays('tse', 2026)).toEqual(new Set(['2026-01-01', '2027-01-01']))
+})
+
+it('still has this year when the next one fails', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-31T10:00:00+08:00') })
+  vi.mocked(fetchTwseHolidays).mockImplementation(async (year) => {
+    if (year === 2027) throw new Error('503')
+    return ['2026-12-25']
+  })
+  expect(await liveMarketData().holidays('tse', 2026)).toEqual(new Set(['2026-12-25']))
+})
+
+it("has last year's closures while the previous trading day is in it", async () => {
+  // New Year's Day 2028 is a Saturday, observed on Friday 12/31, which only 2027's schedule lists.
+  vi.useFakeTimers({ now: new Date('2028-01-03T08:30:00+08:00') })
+  vi.mocked(fetchTwseHolidays).mockImplementation(async (year) =>
+    year === 2027 ? ['2027-12-31'] : ['2028-01-01'],
+  )
+  expect(await liveMarketData().holidays('tse', 2028)).toEqual(
+    new Set(['2028-01-01', '2027-12-31']),
+  )
 })

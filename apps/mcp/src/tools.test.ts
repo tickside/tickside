@@ -89,6 +89,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
     tradeSnapshots: async () => ({ snapshots: [], total: 0, next: null }),
     sectorConstituents: async () => [],
     groupConstituents: async () => [],
+    dayChanges: async () => null,
     topConcepts: async () => [],
     conceptsOf: async () => ({ concepts: [], complete: true }),
     conceptRanking: async () => ({ concepts: [], missing: [], failed: 0 }),
@@ -166,6 +167,81 @@ describe('get_quotes', () => {
       trading: true,
       quoteTime: '2026-12-07T11:00:00+08:00',
     })
+  })
+
+  it('says an unknown code may only be missing from an incomplete list', async () => {
+    const data = fakeData({ directoryGaps: async () => ['tpex'] })
+    const quotes = (await call(data, 'get_quotes', { ids: ['3324', '3051'] })).json()
+    expect(quotes.unknownInputs).toEqual(['3324'])
+    expect(quotes.unknownInputsNote).toContain('上櫃')
+    expect(quotes.unknownInputsNote).toContain('`otc:代號`')
+    expect(quotes.unknownInputsNote).not.toContain('`tse:代號`')
+    const candles = await call(data, 'get_candles', { id: '3324' })
+    expect(candles.isError).toBe(true)
+    expect(candles.text).toContain('不代表代號不存在')
+    const search = (await call(data, 'search_instruments', { query: '3324' })).json()
+    expect(search).toMatchObject({ results: [], directoryNote: expect.stringContaining('上櫃') })
+
+    // Every code found, or a complete list: nothing to explain.
+    const found = (await call(data, 'get_quotes', { ids: ['3051'] })).json()
+    expect(found).not.toHaveProperty('unknownInputsNote')
+    const complete = (await call(fakeData(), 'get_quotes', { ids: ['nope'] })).json()
+    expect(complete).not.toHaveProperty('unknownInputsNote')
+  })
+
+  it('dates each price before the open, when some quotes are still the day before', async () => {
+    const quotes = {
+      // Friday's close, not cleared yet; and one already reset for Monday.
+      'tse:2330': quote('tse:2330', 110, { time: Date.parse('2026-12-04T14:30:00+08:00') }),
+      'otc:3324': quote('otc:3324', 0, { price: null, time: 0 }),
+      // Friday's night session is Monday's trading day.
+      'fut:WTX&': quote('fut:WTX&', 110, { time: Date.parse('2026-12-05T04:59:00+08:00') }),
+    }
+    const ask = async (at: string, fallback = false) =>
+      (
+        await call(
+          fakeData({
+            quotes: async () => ({
+              quotes,
+              failed: [],
+              fallbacks: fallback
+                ? [{ from: 'yahoo', to: 'mis', reason: 'down', ids: ['tse:2330'] }]
+                : [],
+            }),
+          }),
+          'get_quotes',
+          { ids: Object.keys(quotes) },
+          new Date(at),
+        )
+      ).json()
+    const early = await ask('2026-12-07T08:25:00+08:00')
+    expect(early.quotes.map((q: { priceDate: string | null }) => q.priceDate)).toEqual([
+      '2026-12-04',
+      null,
+      '2026-12-07',
+    ])
+    expect(early.preOpenNote).toContain('priceDate')
+    // MIS's time is its snapshot's: before the open it does not date the price.
+    expect((await ask('2026-12-07T08:25:00+08:00', true)).quotes[0].priceDate).toBeNull()
+    expect(await ask('2026-12-07T09:00:00+08:00')).not.toHaveProperty('preOpenNote')
+    // Saturday: closed, not about to open.
+    expect(await ask('2026-12-05T08:25:00+08:00')).not.toHaveProperty('preOpenNote')
+  })
+
+  it("dates the futures night on a holiday's eve to the next day that trades", async () => {
+    const data = fakeData({
+      holidays: async () => new Set(['2026-12-25']),
+      quotes: async () => ({
+        quotes: {
+          'fut:WTX&': quote('fut:WTX&', 110, { time: Date.parse('2026-12-24T20:00:00+08:00') }),
+        },
+        failed: [],
+        fallbacks: [],
+      }),
+    })
+    const at = new Date('2026-12-24T20:01:00+08:00')
+    const result = (await call(data, 'get_quotes', { ids: ['fut:WTX&'] }, at)).json()
+    expect(result.quotes[0].priceDate).toBe('2026-12-28')
   })
 
   it('labels market orders and keeps a failing source from hiding the others', async () => {
@@ -940,6 +1016,52 @@ describe('get_market_overview', () => {
     ])
   })
 
+  it.each([
+    // [asked at, result of, stale]
+    ['2026-12-11T12:40:00+08:00', '2026-12-11T12:36:00+08:00', false],
+    ['2026-12-11T20:00:00+08:00', '2026-12-11T14:30:00+08:00', false],
+    // The case reported (#9): before the open, yesterday's result from the middle of the session.
+    ['2026-12-11T08:25:00+08:00', '2026-12-10T11:41:00+08:00', true],
+    ['2026-12-11T08:25:00+08:00', '2026-12-10T14:30:00+08:00', false],
+    // Trading again, and still yesterday's final result.
+    ['2026-12-11T09:05:00+08:00', '2026-12-10T14:30:00+08:00', true],
+    // The weekend looks back at Friday.
+    ['2026-12-13T10:00:00+08:00', '2026-12-11T14:30:00+08:00', false],
+    ['2026-12-13T10:00:00+08:00', '2026-12-10T14:30:00+08:00', true],
+    // A holiday looks back at its eve.
+    ['2026-12-25T10:00:00+08:00', '2026-12-24T14:30:00+08:00', false],
+  ])('at %s, new highs counted at %s: stale %s', async (at, time, stale) => {
+    const data = fakeData({
+      holidays: async () => new Set(['2026-12-25']),
+      overview: async () => ({
+        ...overview,
+        highsLows: {
+          ok: true,
+          value: { ...overview.highsLows.value, time: Date.parse(time) },
+        },
+      }),
+    })
+    const { highsLows } = (await call(data, 'get_market_overview', {}, new Date(at))).json().taiwan
+    expect(highsLows).toMatchObject({ asOf: time, tradingDate: time.slice(0, 10) })
+    expect(highsLows.stale === true).toBe(stale)
+    expect('staleReason' in highsLows).toBe(stale)
+  })
+
+  it('does not call new highs stale without the holiday calendar', async () => {
+    const time = '2026-12-24T14:30:00+08:00'
+    const data = fakeData({
+      overview: async () => ({
+        ...overview,
+        highsLows: { ok: true, value: { ...overview.highsLows.value, time: Date.parse(time) } },
+      }),
+    })
+    // A holiday, which an empty calendar takes for a trading day.
+    const at = new Date('2026-12-25T10:00:00+08:00')
+    const { highsLows } = (await call(data, 'get_market_overview', {}, at)).json().taiwan
+    expect(highsLows).toMatchObject({ tradingDate: '2026-12-24' })
+    expect(highsLows).not.toHaveProperty('stale')
+  })
+
   /** The calendar `get_market_overview` hands the overview, sorted; `undefined` for none. */
   async function given(byYear: Record<number, string[]>) {
     const seen: { calls: number; calendar?: ReadonlySet<string> } = { calls: 0 }
@@ -1543,6 +1665,110 @@ describe('get_time_and_sales', () => {
     expect(tradeSnapshots).toHaveBeenLastCalledWith('tse:2330', 60, 60)
     const index = await call(fakeData({ tradeSnapshots }), 'get_time_and_sales', { id: 'tse:t00' })
     expect(index.isError).toBe(true)
+  })
+})
+
+const closes = (rows: [string, number, number | null][]) =>
+  new Map(rows.map(([code, close, change]) => [code, { close, change, volume: 2_500_000 }]))
+
+describe('get_sector_constituents before the open', () => {
+  const PRE_OPEN = new Date('2026-12-07T08:36:00+08:00')
+  const cleared = (id: InstrumentId) => quote(id, 0, { price: null, volume: null, time: 0 })
+  const members = [
+    // Not cleared yet: Friday's own quote, +10%.
+    quote('tse:2330', 110, { time: Date.parse('2026-12-04T13:30:00+08:00') }),
+    cleared('tse:3443'),
+    cleared('otc:3374'),
+    cleared('otc:6488'),
+  ]
+  const dayChanges = vi.fn<MarketData['dayChanges']>(async (venue) =>
+    venue === 'tse'
+      ? closes([
+          ['2330', 1, 1],
+          ['3443', 95, -5],
+        ])
+      : closes([
+          ['3374', 102, 2],
+          ['6488', 50, null],
+        ]),
+  )
+  const ask = (overrides: Partial<MarketData>, at = PRE_OPEN) =>
+    call(
+      fakeData({ groupConstituents: async () => members, dayChanges, ...overrides }),
+      'get_sector_constituents',
+      { kind: 'concept', name: 'AI人工智慧' },
+      at,
+    )
+
+  it("shows the previous trading day's changes, and which day they are of", async () => {
+    dayChanges.mockClear()
+    const result = (await ask({})).json()
+    expect(dayChanges.mock.calls.toSorted(([a], [b]) => a.localeCompare(b))).toEqual([
+      ['otc', '2026-12-04'],
+      ['tse', '2026-12-04'],
+    ])
+    expect(result.tradingDate).toBe('2026-12-04')
+    expect(
+      result.members.map((m: { id: string; changePercent: number | null }) => [
+        m.id,
+        m.changePercent,
+      ]),
+    ).toEqual([
+      ['tse:2330', 10],
+      ['otc:3374', 2],
+      ['tse:3443', -5],
+      ['otc:6488', null],
+    ])
+    expect(result.members[2]).toMatchObject({ price: 95, volume: 2500 })
+    // The ex-dividend member is left out and named, never counted as flat.
+    expect(result.breadth).toMatchObject({ traded: 3, up: 2, down: 1, flat: 0 })
+    expect(result.notCompared).toEqual(['otc:6488'])
+    // Not known for the filled ones: null, not a count of zero.
+    expect(result.breadth.limitUp).toBeNull()
+  })
+
+  it('keeps the other market when one closing table fails, and says so', async () => {
+    const result = (
+      await ask({
+        dayChanges: async (venue, date) => {
+          if (venue === 'otc') throw new Error('tpex down')
+          return dayChanges(venue, date)
+        },
+      })
+    ).json()
+    expect(result.breadth).toMatchObject({ traded: 2, up: 1, down: 1 })
+    expect(result.previousSessionUnavailable).toEqual([{ market: 'otc', reason: 'tpex down' }])
+  })
+
+  it('goes back past a closure no calendar has, and dates the figures by the day found', async () => {
+    const result = (
+      await ask({
+        dayChanges: async (venue, date) =>
+          date === '2026-12-04' ? null : date === '2026-12-03' ? dayChanges(venue, date) : null,
+      })
+    ).json()
+    expect(result.tradingDate).toBe('2026-12-03')
+    expect(result.breadth.traded).toBe(3)
+    expect(result).not.toHaveProperty('previousSessionUnavailable')
+  })
+
+  it('dates members not cleared yet by their own trades when there are no closes', async () => {
+    const eve = quote('tse:2330', 110, { time: Date.parse('2026-12-03T13:30:00+08:00') })
+    const result = (
+      await ask({
+        groupConstituents: async () => [eve, cleared('tse:3443')],
+        dayChanges: async () => null,
+      })
+    ).json()
+    expect(result.tradingDate).toBe('2026-12-03')
+    expect(result.previousSessionUnavailable).toMatchObject([{ market: 'tse' }])
+  })
+
+  it('asks for no closing table once the market is open', async () => {
+    dayChanges.mockClear()
+    const result = (await ask({}, new Date('2026-12-07T09:00:30+08:00'))).json()
+    expect(dayChanges).not.toHaveBeenCalled()
+    expect(result.breadth.traded).toBe(1)
   })
 })
 

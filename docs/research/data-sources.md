@@ -84,6 +84,7 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.stockList;fi
     - 收盤撮合的結果多數在 13:30:00 就有（2330 2,110、00632R、華通），但 **2454 晚了約 14 分鐘**：13:43:31 仍是 13:24:59 的 3,815、5,387 張，13:44:33 才變成 3,795、5,897 張（MIS 在 13:30:59 已有）。所以台股收盤後輪詢到 13:50（`MARKETS` 的 `quotePadding.after` 20 分鐘）。
     - MIS 收盤後也會倒退：13:31:45 又回到 13:29:58 的試撮快照。
   - [已驗證 2026-12-10 11:12–11:14 盤中，6 檔處置股] **`price` 只跟著成交，不跟試撮**：華通 11:12:19 撮合出 224，Yahoo 的 `price`、`volumeK`（7,531 → 7,595）跟著變，之後一分多鐘都停在 224，同時 MIS 的試撮價是 225.5；高力撮合出 1,245，Yahoo 比 MIS 早一步更新。開盤前（08:30–09:00）的集合競價時段還沒實測；收盤前見上一點。
+  - [已觀測 2026-12-24 盤前，經 MCP，[issue #6](https://github.com/tickside/tickside/issues/6)、[#8](https://github.com/tickside/tickside/issues/8)，單日] **開盤前不是同時換日**：08:25 上市股票的 `price` 仍是前一交易日收盤（`regularMarketPreviousClose` 是再前一日的），指數、上櫃股票與 ETF 已經沒有 `price`、`regularMarketPreviousClose` 換成前一交易日收盤；08:36 一組概念股（上市、上櫃都有）全部沒有價格。[推論] 來源逐批清除；各批的時刻沒有量過。
 - **[已驗證 2026-12-03] 細節**：
   - 回應順序和請求順序不一定相同。
   - 美股有 `exchangeDataDelayedBy: 15`（延遲 15 分鐘），台股與期貨為 0。
@@ -290,6 +291,7 @@ GET https://www.twse.com.tw/rwd/zh/fund/BFI82U?type=day&dayDate=20261204&respons
     - 確切的改版日沒有找；tickside 依列名辨識（`data/sources/institutional-rows.ts`），沒有的列是 `null`。
   - 歷史從 2004-04-07 開始（chips-frontier §2 Q2；2026-12-07 再查 `dayDate=20040405`、`20040406` 都沒有資料，但 `weekDate=20040405` 有 04/05–04/09 的週合計）。一次只能查一天，`twseLimiter` 每 10 秒 4 個請求，所以 20 天約 50 秒、一年日資料約 10 分鐘；長區間要用週、月合計。
   - [已驗證 2026-12-09，每 5 分鐘一次，單日觀測] **當天的日報約 15:00–15:05 公布，晚上會再修正**：15:00 還是 12/8，15:05 已有 12/9；晚上投信從 +19.92 億改成 +21.49 億（合計 −354.94 → −353.37 億）。修正發生在 19:10–19:45 之間（筆電休眠，抓不到更準的時間）。同一段時間櫃買的投信也從 +23.95 億改成 +22.44 億。[推論] 投信的上市、上櫃歸屬在晚上被調整（兩邊差額相近）。所以當天的大盤法人金額在晚上之前都可能再變。
+  - [已驗證 2026-12-24，[issue #5](https://github.com/tickside/tickside/issues/5)] **修正可以更晚，也不只投信**：12/23 的上市數字在當晚 19:36 仍是外資 +103.90、投信 −77.19、合計 −32.04 億（和媒體報導一致），隔天 08:25 已是外資 +104.37、投信 −95.12、合計 −49.49 億；10:1x 直接查 `BFI82U` 相同。自營商沒變。修正的確切時刻不知道（19:36 到隔天 08:25 之間），是否可能在午夜之後也還不知道。
   - tickside 用法：`fetchTwseInstitutionalSpan`（週、月），`services/institutional-totals.ts` 的 `fetchInstitutionalHistory` 依期間往回翻頁。
   - [已驗證 2026-12-07] 找過能一次查一段區間的來源：Yahoo 大盤法人頁（`/institutional-trading`）的 HTML 內嵌 `StockInstitutionalTradingStore`，上市（`TAI`）、上櫃（`TWO`）各 30 天，百萬元，12/04 外資 −41,218 百萬與 BFI82U 一致。但 16:30 時最新只到 12/04（證交所已有 12/07），而且要解析約 250 KB 的 HTML；6 個猜測的 JSON 資源名稱都回 400。所以沒有採用，只留作「一次補 30 天」的備案。
 
@@ -787,6 +789,7 @@ GET …/StockServices.screenerCriteria
 - **誰在用**：tickside（core `data/sources/yahoo/screener.ts`，`services/market-overview.ts` 的 `fetchHighLowCounts`、`fetchMaBreadth`；MCP `get_market_overview` 的 `highsLows`、`postClose.maBreadth`）。非官方端點，從 Yahoo 選股器頁的程式（`Screener.*.js`）找到。
 - **參數**：`criteria` 是 `JSON.stringify(JSON.stringify({criteria:[{id, values}]}))` 再 URL 編碼（頁面就是這樣送）。條件清單來自 `screenerCriteria`（約 38 KB，每個條件 `id`、`title`、`matrix` 的可選值）。
 - **未登入時只回 2 筆**，但 `screenerResultQuotesTotal` 是完整家數；`screenerResultDataTime`（`2026/12/11 12:36`，台北）是結果時間，各條件各自快取，時間可能差十幾分鐘。[已驗證 2026-12-11 12:20–12:40 盤中]
+  - [已觀測 2026-12-24 08:25，經 MCP，[issue #9](https://github.com/tickside/tickside/issues/9)] 收盤後不一定會重算到收盤：隔天開盤前，新高新低四個條件中最舊的結果時間仍是前一天盤中的 11:41。
 - 可當家數用的條件（2026-12-11 12:3x 的值）：
   - `highestPrice`：`highestPriceIn3Days`／`5Days`／`20Days`（54）／`60Days`／`240Days`（10）。盤中會變（frontier 12/08 盤後是 14:30 的結果）。
   - `lowestPrice`：只有 `lowestPriceIn240Days`（79）。
@@ -844,7 +847,7 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 - **最早的資料**：上市收盤 2004-02-11、上櫃 2007-07-02，欄位名稱和現在相同。上市減資表（`TWTAUU`）的起日早於 2011-01-01 會回「查詢開始日期小於100年1月1日」，所以程式只用 2011-01-03 以後的上市資料。上櫃早年把沒成交的價格寫成 `0.00`（2007-07-02 的 4801）。
 - **沒有資料的日子**：證交所 `stat` 是「很抱歉，沒有符合條件的資料!」且沒有 `tables`；櫃買是 `stat: ok`、0 列。休市、當天尚未公布、臨時停市都長這樣，要靠日期分辨。2026-10-23 兩所都沒有資料，但不在證交所的休市日清單裡（[推論] 臨時停市）。
 - **當天的收盤幾點有、幾點不再變**：[已驗證 2026-12-22，13:30–16:30 每 5 分鐘、之後到約 18:10 每 15 分鐘一次，單日觀測] 上市 14:00 第一次出現（1,406 檔），內容在 14:10、14:45 之前各改一次，17:25–17:40 之間又改一次；上櫃 14:05 第一次出現（1,024 檔），之後沒有再變。只比對了整份內容是否相同，沒有記下改了哪些欄位；[推論] 17 點後那次是鉅額交易計入成交量。
-- **證交所漲跌欄的 `X` 是「不比價」，不只是除權息**：62 個交易日裡，股票與 ETF 的 `X` 不是當天除權息，就是前一個交易日沒有成交或沒有列出，沒有例外。櫃買除權息日的漲跌欄寫「除息」等文字。
+- **證交所漲跌欄的 `X` 是「不比價」，不只是除權息**：62 個交易日裡，股票與 ETF 的 `X` 不是當天除權息，就是前一個交易日沒有成交或沒有列出，沒有例外。櫃買除權息日的漲跌欄寫「除息」等文字；[已驗證 2026-12-24，抽樣 5 天] 只看過「除息」「除權」「除權息」。`X` 的漲跌價差是 `0.00`，OpenAPI 的 `STOCK_DAY_ALL` 也只寫 `0.0000`、沒有 `X`，和平盤分不出來，所以要漲跌時用這份收盤表（`fetchTwseDayChanges`、`fetchTpexDayChanges`）。
 
 ## 風險整理
 

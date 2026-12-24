@@ -32,8 +32,21 @@ import {
   type InstrumentId,
   type Venue,
 } from '@tickside/core/domain/instrument'
-import { marketOf, marketPhase, MARKETS, type HolidayCalendar } from '@tickside/core/domain/market'
-import { publicationStatus } from '@tickside/core/domain/publication'
+import {
+  latestSessionDate,
+  marketDate,
+  marketOf,
+  marketPhase,
+  MARKETS,
+  zonedClock,
+  type HolidayCalendar,
+} from '@tickside/core/domain/market'
+import type { ListingVenue } from '@tickside/core/domain/market-day'
+import {
+  isTaiwanTradingDate,
+  nextTaiwanTradingDate,
+  publicationStatus,
+} from '@tickside/core/domain/publication'
 import { change, changeRatio, type PriceLevel, type Quote } from '@tickside/core/domain/quote'
 import type { Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 import {
@@ -141,7 +154,30 @@ export function flagsView(flags: TradingFlags | undefined) {
   }
 }
 
-export function quoteView(quote: Quote, now: Date, holidays: HolidayCalendar | undefined) {
+/** The trading day a quote's last trade counts toward: a futures night's is the next day that trades. */
+function tradingDateOf(quote: Quote, holidays: HolidayCalendar | undefined): string {
+  const venue = venueOf(quote.id)
+  const date = marketDate(venue, new Date(quote.time))
+  // `marketDate` skips weekends only: the night on a holiday's eve would be dated on the holiday.
+  return venue === 'fut' && !isTaiwanTradingDate(date, holidays)
+    ? nextTaiwanTradingDate(date, holidays)
+    : date
+}
+
+/** Said beside quotes asked for before Taiwan's open, when Yahoo is part way through its reset. */
+export const PRE_OPEN_NOTE =
+  '台股還沒開盤，來源逐檔清掉前一個交易日的價格，所以同一刻的台股報價有兩種。price 有值的，price、change 是 priceDate 那天的收盤與漲跌，prevClose 是再前一個交易日的收盤；price 是 null 的，已經換到今天，prevClose 是最近一個交易日的收盤（今天漲跌的基準），還沒有今天的漲跌。有 price 但 priceDate 是 null 的，是備援來源的報價，無法判斷是哪一天的。除權息日的 prevClose 是參考價。'
+
+/**
+ * `fromFallback`: the quote is MIS's, whose time is its snapshot's and not the last trade's, so
+ * before the open it does not say which day the price is of.
+ */
+export function quoteView(
+  quote: Quote,
+  now: Date,
+  holidays: HolidayCalendar | undefined,
+  fromFallback = false,
+) {
   const market = marketOf(quote.id)
   const phase = marketPhase(market, now, holidays)
   return {
@@ -152,6 +188,10 @@ export function quoteView(quote: Quote, now: Date, holidays: HolidayCalendar | u
     marketStatus: phase.label,
     trading: phase.trading,
     price: quote.price,
+    priceDate:
+      quote.price === null || quote.time <= 0 || (fromFallback && phase.label === '未開盤')
+        ? null
+        : tradingDateOf(quote, holidays),
     change: round(change(quote)),
     changePercent: percent(changeRatio(quote)),
     prevClose: quote.prevClose,
@@ -468,7 +508,7 @@ const groupNets = (flows: InstitutionalFlows) => ({
 })
 
 const FLOW_NOTE =
-  'total = foreign + trust + dealer；dealer = dealerSelf + dealerHedge（較舊的報表沒有拆開）。foreignDealerWithinDealer（外資自營商）已含在 dealer 裡，不要再加進合計。'
+  '交易所當天下午公布，晚上可能再修正（看過 19:36 以後才改的），所以同一個交易日的數字，當天查的和隔天查的可能不同，也可能和當天的新聞不同。total = foreign + trust + dealer；dealer = dealerSelf + dealerHedge（較舊的報表沒有拆開）。foreignDealerWithinDealer（外資自營商）已含在 dealer 裡，不要再加進合計。'
 
 const flowNet = (totals: InstitutionalTotals) => ({
   date: totals.date,
@@ -545,11 +585,8 @@ export function overviewView(
             newHigh60Days: overview.highsLows.value.high60,
             newHigh240Days: overview.highsLows.value.high240,
             newLow240Days: overview.highsLows.value.low240,
-            asOf:
-              overview.highsLows.value.time === null
-                ? null
-                : isoInZone(overview.highsLows.value.time, 'Asia/Taipei'),
-            note: '上市加上櫃股票今天創 N 日新高、新低的家數（Yahoo 選股器，約 2,000 檔母體；只有 240 日新低）。盤中會變，asOf 是 Yahoo 的結果時間。',
+            ...highsLowsDating(overview.highsLows.value.time, now, calendars.get('tse')),
+            note: '上市加上櫃股票在 tradingDate 那天創 N 日新高、新低的家數（Yahoo 選股器，約 2,000 檔母體；只有 240 日新低）。盤中會變，asOf 是 Yahoo 的結果時間；四個數字各自更新，asOf 取最舊的。',
           }
         : null,
     },
@@ -585,6 +622,31 @@ export function overviewView(
     ...(overview.quotes.fallbacks.length > 0
       ? { fallbackSources: overview.quotes.fallbacks.map(fallbackView) }
       : {}),
+  }
+}
+
+/**
+ * Which day the new-high counts are of, and whether they are behind: of an earlier day than the
+ * latest session, or, once that session is over, from the middle of it. Not judged without the
+ * holiday calendar (empty when TWSE failed), when a holiday would pass for the latest session.
+ */
+function highsLowsDating(time: number | null, now: Date, holidays: HolidayCalendar | undefined) {
+  if (time === null) return { asOf: null, tradingDate: null }
+  const { date, minutes } = zonedClock(new Date(time), TAIPEI)
+  if (!holidays?.size) return { asOf: isoInZone(time, TAIPEI), tradingDate: date }
+  const latest = latestSessionDate('tse', now, holidays)
+  const close = Math.max(...MARKETS.tse.sessions.map((s) => s.close))
+  const { trading } = marketPhase(MARKETS.tse, now, holidays)
+  const reason =
+    date < latest
+      ? `至少有一個數字還是 ${date} 的，不是最近一個交易日 ${latest} 的。`
+      : !trading && minutes < close
+        ? `至少有一個數字是 ${date} 盤中的結果，不是收盤後的完整家數。`
+        : null
+  return {
+    asOf: isoInZone(time, TAIPEI),
+    tradingDate: date,
+    ...(reason ? { stale: true, staleReason: reason } : {}),
   }
 }
 
@@ -1300,6 +1362,17 @@ function cmoneyIndexView(group: CmoneyGroup, date: string | null) {
 const CMONEY_INDEX_NOTE =
   'CMoney 的族群指數漲跌（CMoney 自編，推測依市值加權，不是成分的簡單平均）；date 是這組數字所屬的交易日：CMoney 盤中顯示前一交易日、收盤後某個時刻才換成當天，date 是 null 時表示無法確定。週、月漲跌的計算區間 CMoney 沒有說明。'
 
+/** Members' figures of the trading day before, for a group asked for before the open. */
+export interface PreviousSession {
+  /** The trading day the figures are of. */
+  date: string
+  /** Members whose figures come from the exchange's closing table instead of the quote. */
+  filled: InstrumentId[]
+  /** Members the exchange states no change for on that day. */
+  notCompared: InstrumentId[]
+  failed: { market: ListingVenue; reason: string }[]
+}
+
 export function groupMembersView(
   target: GroupTarget,
   quotes: readonly Quote[],
@@ -1307,6 +1380,7 @@ export function groupMembersView(
   now: Date,
   holidays: HolidayCalendar | undefined,
   extraNote?: string,
+  previous: PreviousSession | null = null,
 ) {
   const breadth = groupBreadth(quotes)
   const phase = marketPhase(MARKETS.tse, now, holidays)
@@ -1322,6 +1396,7 @@ export function groupMembersView(
     asOf: isoInZone(now.getTime(), TAIPEI),
     marketStatus: phase.label,
     trading: phase.trading,
+    tradingDate: previous?.date ?? (latest > 0 ? dateInZone(latest, TAIPEI) : null),
     quotesAt: latest > 0 ? isoInZone(latest, TAIPEI) : null,
     source:
       target.kind === 'cmoney' ? '成分：CMoney 股市爆料同學會；報價：Yahoo 股市' : 'Yahoo 股市',
@@ -1338,8 +1413,9 @@ export function groupMembersView(
       up: breadth.up,
       down: breadth.down,
       flat: breadth.flat,
-      limitUp: breadth.limitUp,
-      limitDown: breadth.limitDown,
+      // The closing tables do not say which members were at their limit.
+      limitUp: previous?.filled.length ? null : breadth.limitUp,
+      limitDown: previous?.filled.length ? null : breadth.limitDown,
       meanChangePercent: percent(breadth.meanChange),
       medianChangePercent: percent(breadth.medianChange),
     },
@@ -1353,8 +1429,19 @@ export function groupMembersView(
       limitState: limitState(quote),
     })),
     ...(members.length > limit ? { omitted: members.length - limit } : {}),
+    ...(previous?.notCompared.length ? { notCompared: previous.notCompared } : {}),
+    ...(previous?.failed.length ? { previousSessionUnavailable: previous.failed } : {}),
     note: [
-      'quotesAt 是成分中最新一筆報價的時間：漲跌是那個交易日的（盤中就是今天；收盤後、休市日是最近一個交易日的）。members 依漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
+      previous?.filled.length
+        ? `還沒開盤，數字是前一個交易日 ${previous.date} 的：來源已經清掉價格的成分，改用交易所當天的收盤與漲跌，沒有漲跌停的資料（limitUp、limitDown、limitState 是 null）。`
+        : '',
+      previous?.notCompared.length
+        ? `notCompared 的成分在 ${previous.date} 除權息，或前一天沒有成交，交易所不給漲跌，不列入 breadth。`
+        : '',
+      previous?.failed.length
+        ? 'previousSessionUnavailable 的市場沒有取得前一個交易日的收盤，那些成分可能沒有數字。'
+        : '',
+      'tradingDate 是漲跌所屬的交易日（盤中就是今天；開盤前、收盤後、休市日是最近一個交易日）。quotesAt 是成分中最新一筆報價的時間。members 依漲跌幅由高到低，最多 limit 檔；breadth 用全部成分計算。meanChangePercent 是成分漲跌幅的簡單平均（每檔權重相同，不是指數），medianChangePercent 是中位數。還沒有成交的成分不列入 breadth。',
       target.kind === 'sector'
         ? ''
         : target.kind === 'cmoney'

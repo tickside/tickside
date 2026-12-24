@@ -18,7 +18,18 @@ import { MARKETS, zonedClock, type HolidayCalendar } from '@tickside/core/domain
 import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
 import { FUNDAMENTAL_PARTS } from '@tickside/core/services/fundamentals'
 import { tradingFlagsOn } from '@tickside/core/compute/trading-flags'
-import { isTaiwanTradingDate, PUBLISHED_BY } from '@tickside/core/domain/publication'
+import {
+  isTaiwanTradingDate,
+  previousTaiwanTradingDate,
+  PUBLISHED_BY,
+} from '@tickside/core/domain/publication'
+import {
+  LISTING_VENUES,
+  type DayChanges,
+  type ListingVenue,
+} from '@tickside/core/domain/market-day'
+import type { Quote } from '@tickside/core/domain/quote'
+import { fillFromDay } from '@tickside/core/compute/previous-session'
 import { SECTORS } from '@tickside/core/domain/sectors'
 import { STOCK_GROUP_NAMES, type StockGroupKind } from '@tickside/core/domain/stock-groups'
 import type { CmoneyGroupKind } from '@tickside/core/data/sources/cmoney/groups'
@@ -54,6 +65,8 @@ import {
   rankingView,
   tradeSnapshotsView,
   volumeProfileView,
+  PRE_OPEN_NOTE,
+  type PreviousSession,
 } from './views'
 
 const PERIODS = ['1m', '5m', '15m', '30m', '60m', 'd', 'w', 'm'] as const
@@ -93,11 +106,23 @@ async function run(task: () => Promise<ToolResult>): Promise<ToolResult> {
   }
 }
 
-/** `tse:2330` as is; a bare code (`2330`, `WTX&`) by exact code match in the directory. */
+/** Why a code or name may be missing from the directory though it exists; `null` when complete. */
+async function directoryNote(data: MarketData): Promise<string | null> {
+  const gaps = await data.directoryGaps()
+  if (gaps.length === 0) return null
+  const markets = gaps.map((g) => (g === 'twse' ? '上市' : '上櫃')).join('與')
+  const prefixes = gaps.map((g) => (g === 'twse' ? '`tse:代號`' : '`otc:代號`')).join('或')
+  return `${markets}的證券清單這次沒有取得，找不到不代表代號不存在：請直接用 ${prefixes} 查詢，或幾分鐘後再試。`
+}
+
+/**
+ * `tse:2330` as is; a bare code (`2330`, `WTX&`) by exact code match in the directory. `note` is
+ * set when some are unknown while an exchange's list is missing.
+ */
 export async function resolveIds(
   inputs: readonly string[],
   data: MarketData,
-): Promise<{ ids: InstrumentId[]; unknown: string[] }> {
+): Promise<{ ids: InstrumentId[]; unknown: string[]; note: string | null }> {
   const ids: InstrumentId[] = []
   const unknown: string[] = []
   let entries: readonly DirectoryEntry[] | null = null
@@ -113,8 +138,15 @@ export async function resolveIds(
     if (match) ids.push(match.id)
     else unknown.push(raw)
   }
-  return { ids: [...new Set(ids)], unknown }
+  return {
+    ids: [...new Set(ids)],
+    unknown,
+    note: unknown.length > 0 ? await directoryNote(data) : null,
+  }
 }
+
+const notFound = ({ unknown, note }: { unknown: string[]; note: string | null }) =>
+  fail(`找不到商品：${unknown.join('、')}。${note ?? ''}${ID_HELP}`)
 
 /** One listed or OTC security (stock or ETF), or the tool's error for anything else. */
 async function listedSecurity(
@@ -122,9 +154,9 @@ async function listedSecurity(
   data: MarketData,
   what = '集保資料',
 ): Promise<InstrumentId | ToolResult> {
-  const { ids, unknown } = await resolveIds([input], data)
-  const id = ids[0]
-  if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
+  const found = await resolveIds([input], data)
+  const id = found.ids[0]
+  if (!id) return notFound(found)
   const venue = venueOf(id)
   if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
     return fail(`${id} 沒有${what}：只有上市、上櫃的個股與 ETF 有。`)
@@ -155,6 +187,76 @@ function unknownGroup(kind: GroupKind, name: string): string {
   return `找不到「${name}」（kind: ${kind}）。${
     elsewhere.length > 0 ? `其他分類有這個名稱，請改帶 kind: ${elsewhere.join(' 或 ')}。` : ''
   }${near.length > 0 ? `相近的名稱：${near.slice(0, 10).join('、')}。` : ''}不帶 name 可以列出所有名稱。`
+}
+
+/**
+ * Before the open of a Taiwan trading day: the trading day before it, which is the latest with
+ * trades. `null` at any other time.
+ */
+function beforeTaiwanOpen(at: Date, holidays: HolidayCalendar): string | null {
+  const { date, minutes } = zonedClock(at, MARKETS.tse.timeZone)
+  const [session] = MARKETS.tse.sessions
+  return session && minutes < session.open && isTaiwanTradingDate(date, holidays)
+    ? previousTaiwanTradingDate(date, holidays)
+    : null
+}
+
+/** Trading days looked back for one with closes: closures no calendar has (typhoons) are short. */
+const CLOSES_LOOKBACK = 4
+
+/**
+ * A group's members as of the previous trading day when asked before the open, when Yahoo has
+ * cleared some or all of their prices: from the exchanges' closing tables, asked only for the
+ * markets that have a member without a price. A day no exchange has closes for was a closure the
+ * calendar does not know, so the day before it is asked. `null` when it is not before the open.
+ */
+async function previousSession(
+  quotes: readonly Quote[],
+  at: Date,
+  holidays: HolidayCalendar,
+  data: MarketData,
+): Promise<(PreviousSession & { quotes: Quote[] }) | null> {
+  const expected = beforeTaiwanOpen(at, holidays)
+  if (expected === null) return null
+  const venues = LISTING_VENUES.filter((venue) =>
+    quotes.some((q) => q.price === null && venueOf(q.id) === venue),
+  )
+  let date = expected
+  for (let tries = 0; venues.length > 0 && tries < CLOSES_LOOKBACK; tries++) {
+    const days: Partial<Record<ListingVenue, DayChanges>> = {}
+    const failed: PreviousSession['failed'] = []
+    let empty = 0
+    await Promise.all(
+      venues.map(async (venue) => {
+        try {
+          const day = await data.dayChanges(venue, date)
+          if (day) {
+            days[venue] = day
+            return
+          }
+          empty += 1
+          failed.push({ market: venue, reason: `交易所沒有 ${date} 的收盤表` })
+        } catch (error) {
+          failed.push({ market: venue, reason: describeError(error) })
+        }
+      }),
+    )
+    if (empty < venues.length) return { date, failed, ...fillFromDay(quotes, days) }
+    date = previousTaiwanTradingDate(date, holidays)
+  }
+  // No table asked for, or none found: the quotes not cleared yet say which day they are of. A
+  // time of today is a fallback snapshot's, not a trade's.
+  const today = dateInZone(at.getTime(), MARKETS.tse.timeZone)
+  const seen = quotes
+    .filter((q) => q.price !== null && q.time > 0)
+    .map((q) => dateInZone(q.time, MARKETS.tse.timeZone))
+    .filter((d) => d < today)
+    .toSorted((x, y) => y.localeCompare(x))[0]
+  const failed = venues.map((market) => ({
+    market,
+    reason: `交易所沒有 ${expected} 與之前幾個交易日的收盤表`,
+  }))
+  return { date: seen ?? expected, failed, ...fillFromDay(quotes, {}) }
 }
 
 const EMPTY_BATCH: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
@@ -189,7 +291,12 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         const entries = await data.directory()
         const remote = looksLikeTicker(query) ? await data.searchUs(query).catch(() => []) : []
         const results = mergeSearchResults(entries, remote, query, limit)
-        return ok({ query, results: results.map(instrumentView) })
+        const note = await directoryNote(data)
+        return ok({
+          query,
+          results: results.map(instrumentView),
+          ...(note ? { directoryNote: note } : {}),
+        })
       }),
   )
 
@@ -197,7 +304,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_quotes',
     {
       title: '即時報價',
-      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股、期貨與美股都來自 Yahoo（台股盤中近即時，Yahoo 失敗時改用證交所 MIS；美股延遲約 15 分鐘）。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。台股被證交所或櫃買列為注意股、處置股時附 flags：attention 是注意公告（tickside 在公告日與下一個交易日都列出，這是本工具的慣例，交易所沒有規定注意期間；公告在收盤後傍晚才公布），disposition 是處置期間、措施與撮合間隔（分鐘），尚未開始的處置也會列出。attentionWarning 是交易所的「注意累計次數可能達處置標準」預告：下一個交易日再被注意就會處置（同樣在名單日與下一個交易日列出）。${ID_HELP}`,
+      description: `一次查 1 到 50 檔的報價：價格、漲跌、漲跌幅（百分比）、開高低、成交量、漲跌停、五檔與市場狀態（盤中、日盤、夜盤、未開盤、收盤、休市）。台股、期貨與美股都來自 Yahoo（台股盤中近即時，Yahoo 失敗時改用證交所 MIS；美股延遲約 15 分鐘）。priceDate 是 price 所屬的交易日，change 與 prevClose 都以那一天為準；台股開盤前的意義另見結果裡的 preOpenNote。美股在正規時段以外另附 extendedHours：盤前、盤後或夜間的最後成交（來自 Nasdaq），漲跌相對最近一次正規收盤；其他欄位仍是正規時段的值。台股被證交所或櫃買列為注意股、處置股時附 flags：attention 是注意公告（tickside 在公告日與下一個交易日都列出，這是本工具的慣例，交易所沒有規定注意期間；公告在收盤後傍晚才公布），disposition 是處置期間、措施與撮合間隔（分鐘），尚未開始的處置也會列出。attentionWarning 是交易所的「注意累計次數可能達處置標準」預告：下一個交易日再被注意就會處置（同樣在名單日與下一個交易日列出）。${ID_HELP}`,
       inputSchema: {
         ids: z.array(z.string()).min(1).max(50).describe('商品 id 或台股代號'),
       },
@@ -206,7 +313,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     ({ ids: inputs }) =>
       run(async () => {
         const at = now()
-        const { ids, unknown } = await resolveIds(inputs, data)
+        const { ids, unknown, note: unknownNote } = await resolveIds(inputs, data)
         // 注意、處置 only concern Taiwan securities; a failure must not hide the quotes.
         const flagged = ids.filter((id) => isTaiwanSecurity(id))
         const [batch, notices] = await Promise.all([
@@ -253,12 +360,14 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
               )
             : []
         const failedIds = new Set(batch.failed.flatMap((f) => f.ids))
+        const fromFallback = new Set(batch.fallbacks.flatMap((f) => f.ids))
+        const preOpen = twHolidays !== undefined && beforeTaiwanOpen(at, twHolidays) !== null
         const quotes = ids.flatMap((id) => {
           const quote = batch.quotes[id]
           return quote
             ? [
                 {
-                  ...quoteView(quote, at, calendars.get(venueOf(id))),
+                  ...quoteView(quote, at, calendars.get(venueOf(id)), fromFallback.has(id)),
                   ...flagsView(flags?.get(id)),
                 },
               ]
@@ -268,7 +377,9 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         return ok({
           asOf: isoInZone(at.getTime(), 'Asia/Taipei'),
           quotes,
+          ...(preOpen ? { preOpenNote: PRE_OPEN_NOTE } : {}),
           ...(unknown.length > 0 ? { unknownInputs: unknown } : {}),
+          ...(unknownNote ? { unknownInputsNote: unknownNote } : {}),
           ...(missing.length > 0
             ? {
                 noQuote: missing,
@@ -335,9 +446,9 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ id: input, period, limit, indicators }) =>
       run(async () => {
-        const { ids, unknown } = await resolveIds([input], data)
-        const id = ids[0]
-        if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
+        const found = await resolveIds([input], data)
+        const id = found.ids[0]
+        if (!id) return notFound(found)
         const at = now()
         const [bars, holidays] = await Promise.all([
           data.candles(id, period),
@@ -401,10 +512,12 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     const { ids, unknown } = cmoneyMemberIds(group.codes, entries)
     const at = now()
     const [holidays, batch] = await Promise.all([holidaysFor(data, 'tse', at), data.quotes(ids)])
-    const quotes = ids.flatMap((id) => {
+    const live = ids.flatMap((id) => {
       const quote = batch.quotes[id]
       return quote ? [quote] : []
     })
+    const previous = await previousSession(live, at, holidays, data)
+    const quotes = previous?.quotes ?? live
     if (ids.length > 0 && quotes.length === 0) {
       const reasons = batch.failed.map((f) => `${f.source}: ${f.reason}`).join('；')
       return fail(`取不到「${group.name}」成分的報價${reasons ? `（${reasons}）` : ''}。`)
@@ -430,6 +543,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         at,
         holidays,
         notes.length > 0 ? notes.join('') : undefined,
+        previous,
       ),
       ...(noQuote.length > 0 ? { membersWithoutQuote: noQuote } : {}),
       ...(batch.failed.length > 0 ? { failedSources: batch.failed } : {}),
@@ -441,7 +555,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_sector_constituents',
     {
       title: '類股、概念股、集團股成分',
-      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。帶 id 改為反查一檔股票所屬的概念股（最多 5 個）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。kind: cmoney 用 CMoney 股市爆料同學會的族群（有 ABF載板、CoWoS、重電這種更細的題材與細產業），成分來自 CMoney、報價來自 Yahoo，另附 CMoney 的族群指數漲跌。`,
+      description: `一個類股（上市或上櫃的產業類股，${SECTORS.length} 個）、概念股（如 AI人工智慧、低軌衛星，${STOCK_GROUP_NAMES.concept.length} 組）、集團股（如 台積電、鴻海，${STOCK_GROUP_NAMES.conglomerate.length} 組）或電子產業細分（如 PCB、被動元件，${STOCK_GROUP_NAMES.electronics.length} 組）的成分股報價，依最近一個交易日（盤中就是今天，開盤前是前一個交易日，見 tradingDate）的漲跌幅排序，附整組的漲跌家數、漲跌停家數、平均與中位數漲跌幅與報價時間。不帶 name 時列出這一類的所有名稱（概念股另附 Yahoo 當天最強的 5 個概念）。帶 id 改為反查一檔股票所屬的概念股（最多 5 個）。資料來自 Yahoo 股市；概念股、集團股、電子產業細分是 Yahoo 的分類，含上市與上櫃、不含興櫃（market 只用於類股）。kind: cmoney 用 CMoney 股市爆料同學會的族群（有 ABF載板、CoWoS、重電這種更細的題材與細產業），成分來自 CMoney、報價來自 Yahoo，另附 CMoney 的族群指數漲跌。`,
       inputSchema: {
         kind: z
           .enum(['sector', 'concept', 'conglomerate', 'electronics', 'cmoney'])
@@ -519,21 +633,34 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           if (!sector) return fail(unknownGroup(kind, name))
           const other = !market && matches.some((s) => s.market !== sector.market)
           const quotes = await data.sectorConstituents(sector)
+          const previous = await previousSession(quotes, at, holidays, data)
           return ok(
             groupMembersView(
               { kind, name: sector.name, market: sector.market },
-              quotes,
+              previous?.quotes ?? quotes,
               limit,
               at,
               holidays,
               other ? '上櫃也有同名類股，要看上櫃的請帶 market: otc。' : undefined,
+              previous,
             ),
           )
         }
         const groupName = STOCK_GROUP_NAMES[kind].find((n) => normalizeQuery(n) === wanted)
         if (!groupName) return fail(unknownGroup(kind, name))
         const quotes = await data.groupConstituents({ kind, name: groupName })
-        return ok(groupMembersView({ kind, name: groupName }, quotes, limit, at, holidays))
+        const previous = await previousSession(quotes, at, holidays, data)
+        return ok(
+          groupMembersView(
+            { kind, name: groupName },
+            previous?.quotes ?? quotes,
+            limit,
+            at,
+            holidays,
+            undefined,
+            previous,
+          ),
+        )
       }),
   )
 
@@ -591,9 +718,9 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     },
     ({ id: input, days }) =>
       run(async () => {
-        const { ids, unknown } = await resolveIds([input], data)
-        const id = ids[0]
-        if (!id) return fail(`找不到商品：${unknown.join('、')}。${ID_HELP}`)
+        const found = await resolveIds([input], data)
+        const id = found.ids[0]
+        if (!id) return notFound(found)
         const venue = venueOf(id)
         if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
           return fail(`${id} 沒有籌碼資料：只有上市、上櫃的個股與 ETF 有。`)
@@ -853,7 +980,8 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         // `holidays` answers an empty calendar when TWSE fails, and every year has closures: then
         // the counts go undated rather than dated on weekdays alone. Last year's covers January.
         const thisYear = calendars.get('tse') ?? new Set<string>()
-        const lastYear = await holidaysFor(data, 'tse', new Date(at.getTime() - 366 * 86_400_000))
+        const year = Number(dateInZone(at.getTime(), MARKETS.tse.timeZone).slice(0, 4))
+        const lastYear = await data.holidays('tse', year - 1)
         const overview = await data.overview(
           thisYear.size > 0 ? new Set([...lastYear, ...thisYear]) : undefined,
         )
