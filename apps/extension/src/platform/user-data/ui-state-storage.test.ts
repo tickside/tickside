@@ -48,6 +48,18 @@ describe('saveUiState', () => {
     expect(await loadUiState()).toMatchObject(screen)
   })
 
+  it('gives up only the 選股 conditions it cannot read, not everything else', async () => {
+    await saveUiState({ ...DEFAULT_UI_STATE, section: 'rankings', screenDays: { tse: 60 } })
+    const newer = [{ feature: 'foreign-buy-run', slots: { group: 'trust' } }]
+    const { ui } = await fakeBrowser.storage.local.get<{ ui: object }>('ui')
+    await fakeBrowser.storage.local.set({ ui: { ...ui, screenConditions: newer } })
+    expect(await loadUiState()).toMatchObject({
+      section: 'rankings',
+      screenDays: { tse: 60 },
+      screenConditions: null,
+    })
+  })
+
   it('keeps 帳務’s page and 已實現’s period', async () => {
     await saveUiState({
       ...DEFAULT_UI_STATE,

@@ -9,6 +9,9 @@ import type { Condition } from '@tickside/core/compute/stock-features/condition'
 import type * as RateLimiterModule from '@tickside/core/data/http/rate-limiter'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 
+import type * as MarketDaysDbModule from '@/platform/market-days-db'
+
+import type * as MarketBreadthModule from './market-breadth'
 import type * as ScreenModule from './screen'
 
 /** The network is the only fake, as in `market-breadth.test.ts`. */
@@ -32,6 +35,8 @@ let requested: string[]
 let twse: (date: string) => [code: string, close: number, turnover: number][] | null
 
 let useScreen: typeof ScreenModule.useScreen
+let useMarketBreadth: typeof MarketBreadthModule.useMarketBreadth
+let marketDaysDb: typeof MarketDaysDbModule.marketDaysDb
 beforeEach(async () => {
   vi.stubGlobal('indexedDB', new IDBFactory())
   vi.stubGlobal('IDBKeyRange', IDBKeyRange)
@@ -71,6 +76,8 @@ beforeEach(async () => {
   })
   vi.resetModules()
   ;({ useScreen } = await import('./screen'))
+  ;({ useMarketBreadth } = await import('./market-breadth'))
+  ;({ marketDaysDb } = await import('@/platform/market-days-db'))
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -80,8 +87,11 @@ afterEach(() => {
 const above: Condition = { feature: 'above-ma', slots: { days: 20 } }
 const surge: Condition = { metric: 'change', op: '>', than: 0.3 }
 
-function open(first: readonly Condition[], of: RankingMarket = 'tse') {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function open(
+  first: readonly Condition[],
+  of: RankingMarket = 'tse',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const conditions = ref(first)
   let screen!: ReturnType<typeof useScreen>
   const Host = defineComponent({
@@ -143,30 +153,57 @@ describe('useScreen', () => {
     const page = open([above])
     await page.done()
     expect(new Set(requested).size).toBe(60)
-    page.conditions.value = [{ feature: 'above-ma', slots: { days: 70 } }]
-    await vi.waitFor(() => expect(new Set(requested).size).toBe(70), { timeout: 5000 })
+    page.conditions.value = [{ feature: 'above-ma', slots: { days: 65 } }]
+    // Ten more than the average takes, for those that did not trade every day.
+    await vi.waitFor(() => expect(new Set(requested).size).toBe(75), { timeout: 5000 })
     await page.done()
     await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1103', 'tse:1101']))
-    expect(page.screen.daysNeeded.value).toBe(70)
     page.leave()
   })
 
-  it('tells of a stock that skipped a day from older days already kept', async () => {
+  it('tells of a stock that did not trade on some of the days', async () => {
     const all = twse
-    // 1101 did not trade on one of the last days.
     twse = (date) => all(date)?.filter(([code]) => code !== '1101' || date !== '20261210') ?? null
-    const sixty: Condition = { feature: 'above-ma', slots: { days: 60 } }
-    const first = open([sixty])
-    await first.done()
-    await vi.waitFor(() => expect(first.screen.complete.value).toBe(true))
-    expect(first.screen.result.value.unknown).toBe(1)
-    first.conditions.value = [{ feature: 'above-ma', slots: { days: 70 } }]
-    await vi.waitFor(() => expect(new Set(requested).size).toBe(70), { timeout: 5000 })
-    first.leave()
-    const again = open([sixty])
-    await again.done()
-    await vi.waitFor(() => expect(again.ids()).toEqual(['tse:1103', 'tse:1101']))
-    expect(again.screen.result.value.unknown).toBe(0)
+    const page = open([{ feature: 'above-ma', slots: { days: 60 } }])
+    await page.done()
+    await vi.waitFor(() => expect(page.screen.complete.value).toBe(true))
+    expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
+    expect(page.screen.result.value.unknown).toBe(0)
+    page.leave()
+  })
+
+  it('leaves no other screen with the half it had when it finishes the download', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const showBreadth = () => {
+      let days!: ReturnType<typeof useMarketBreadth>['days']
+      const Host = defineComponent({
+        setup() {
+          days = useMarketBreadth('tse', 60).days
+          return () => null
+        },
+      })
+      const plugins = [[VueQueryPlugin, { queryClient: client }]] as [
+        typeof VueQueryPlugin,
+        object,
+      ][]
+      const wrapper = mount(Host, { global: { plugins } })
+      return { count: () => days.value.length, leave: () => wrapper.unmount() }
+    }
+    const all = twse
+    twse = (date) => {
+      if (requested.length > 14) throw new Error('busy')
+      return all(date)
+    }
+    const breadth = showBreadth()
+    await vi.waitFor(() => expect(breadth.count()).toBe(14), { timeout: 5000 })
+    breadth.leave()
+    twse = all
+    const page = open([above], 'tse', client)
+    await page.done()
+    await vi.waitFor(() => expect(page.screen.result.value.days).toBe(60), { timeout: 5000 })
+    page.leave()
+    const again = showBreadth()
+    await vi.waitFor(() => expect(again.count()).toBe(60))
     again.leave()
   })
 
@@ -187,6 +224,38 @@ describe('useScreen', () => {
     const page = open([above])
     await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1))
     expect(page.screen.failed.value[0]).toMatchObject({ venue: 'tse' })
+    page.leave()
+  })
+
+  it('judges both exchanges on the same day, by the prices of that day', async () => {
+    const dates: string[] = []
+    for (let day = new Date('2026-12-21T00:00:00Z'); dates.length < 75;) {
+      if (day.getUTCDay() % 6 !== 0) dates.unshift(day.toISOString().slice(0, 10))
+      day = new Date(day.getTime() - 86_400_000)
+    }
+    const save = async (venue: 'tse' | 'otc', code: string, close: (date: string) => number) => {
+      for (const date of venue === 'otc' ? dates.slice(0, -1) : dates) {
+        const column = Float64Array.of(close(date))
+        const prices = { open: column, high: column, low: column, close: column }
+        const day = { venue, date, codes: [code], ...prices, volume: column, turnover: column }
+        await marketDaysDb.saveDay(day, 'final')
+      }
+    }
+    // TWSE's goes up on the 18th and is down again on the 21st, which TPEx does not have yet.
+    await save('tse', '1101', (date) => ({ '2026-12-18': 110, '2026-12-21': 50 })[date] ?? 100)
+    // Ex-dividend on the 18th: 96 after a reference price of 95 is a rise.
+    await save('otc', '6488', (date) => (date === '2026-12-18' ? 96 : 100))
+    const span = { from: dates[0]!, to: '2026-12-21' }
+    const event = { code: '6488', date: '2026-12-18', before: 100, reference: 95 }
+    await marketDaysDb.saveAdjustments('tse', { ...span, events: [] })
+    await marketDaysDb.saveAdjustments('otc', { ...span, events: [event] })
+    const page = open([{ feature: 'above-ma', slots: { days: 60 } }], 'all')
+    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101', 'otc:6488']))
+    const { date, days, unknown, rows } = page.screen.result.value
+    expect({ date, days, unknown }).toEqual({ date: '2026-12-18', days: 69, unknown: 0 })
+    expect(rows[0]!.close).toBe(110)
+    expect(rows[1]!.change).toBeCloseTo(96 / 95 - 1, 10)
+    expect(page.screen.behind.value).toBe(true)
     page.leave()
   })
 })

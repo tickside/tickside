@@ -5,7 +5,7 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
-import { LISTING_VENUES } from '@tickside/core/domain/market-day'
+import { LISTING_VENUES, type ListingVenue } from '@tickside/core/domain/market-day'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 import { formatYi, shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { CHIPS_MORE } from '@/features/instrument-detail/chips/grid'
@@ -30,7 +30,6 @@ import {
   type ScreenCondition,
 } from './screen-conditions'
 import {
-  daysAtHand,
   downloadOf,
   emptyText,
   haltedText,
@@ -93,19 +92,16 @@ function remove(index: number) {
 const venues = computed(() =>
   LISTING_VENUES.filter((venue) => props.market === 'all' || venue === props.market),
 )
+const agreedTo = (venue: ListingVenue) => ui.state.value.screenDays?.[venue] ?? 0
 const need = computed(() => screenDaysOf(conditions.value.map(asCondition)))
-const missing = {
-  tse: useMissingMarketDays('tse', need),
-  otc: useMissingMarketDays('otc', need),
-}
-const needs = computed(() =>
+const missing = { tse: useMissingMarketDays('tse'), otc: useMissingMarketDays('otc') }
+const needsOf = (days: number) =>
   venues.value.map((venue) => ({
     venue,
-    missing: missing[venue].value,
-    agreed: ui.state.value.screenDays?.[venue] ?? 0,
-  })),
-)
-const asking = computed(() => toAsk(need.value, needs.value))
+    missing: missing[venue].value(days),
+    agreed: agreedTo(venue),
+  }))
+const asking = computed(() => toAsk(need.value, needsOf(need.value)))
 const offer = computed(() => {
   if (!asking.value) return null
   const longest = furthestBack(conditions.value)
@@ -114,18 +110,26 @@ const offer = computed(() => {
 const agree = () =>
   ui.set('screenDays', {
     ...ui.state.value.screenDays,
-    ...Object.fromEntries(venues.value.map((venue) => [venue, need.value])),
+    // Never less than what was agreed to for another condition.
+    ...Object.fromEntries(
+      venues.value.map((venue) => [venue, Math.max(need.value, agreedTo(venue))]),
+    ),
   })
 
-/** Until agreed to, only those the days at hand can tell: their own counts stay. */
+/** Until agreed to, only those that would not have to ask by themselves: their counts stay. */
 const judging = computed(() => {
   if (asking.value === undefined) return []
   if (asking.value === null) return conditions.value
-  const reach = daysAtHand(need.value, needs.value)
-  return conditions.value.filter((one) => screenDaysOf([asCondition(one)]) <= reach)
+  return conditions.value.filter((one) => {
+    const days = screenDaysOf([asCondition(one)])
+    return toAsk(days, needsOf(days)) === null
+  })
 })
 const judged = computed(() => judging.value.map(asCondition))
-const { result, filling, complete, awaiting, failed, retry } = useScreen(() => props.market, judged)
+const { result, filling, complete, behind, awaiting, failed, retry } = useScreen(
+  () => props.market,
+  judged,
+)
 
 // Our own download reports within moments; still nothing after that is another page's turn.
 const silent = computed(
@@ -144,7 +148,10 @@ const online = useOnline()
 
 const date = computed(() => (result.value.date ? shortDate(result.value.date) : null))
 /** While days are missing, a stock not found may only be waiting for them. */
-const settled = computed(() => has.value && (enough.value || complete.value))
+const settled = computed(
+  // Not while weeks are being caught up on either: enough days, but up to a day long past.
+  () => has.value && (complete.value || (enough.value && !download.value?.long)),
+)
 const alone = computed(() =>
   conditions.value.map((one) => {
     const at = judging.value.indexOf(one)
@@ -306,6 +313,9 @@ const announcement = computed(() => {
         >
           {{ failure.text }} · 重試
         </button>
+        <p v-if="settled && behind && !online" class="px-3 pb-2 text-2xs text-foreground">
+          目前沒有網路，先用 {{ date }} 的收盤
+        </p>
         <div
           v-if="settled && (awaiting || result.unknown > 0)"
           class="space-y-0.5 px-3 pb-2 text-2xs text-subtle-foreground"
@@ -315,7 +325,7 @@ const announcement = computed(() => {
             {{ shortDate(awaiting) }} 的收盤還沒公布，先用 {{ date }} 的
           </p>
           <p v-if="result.unknown > 0">
-            另有 {{ result.unknown.toLocaleString('en-US') }} 檔上市太短或當天沒有成交，無法判斷
+            另有 {{ result.unknown.toLocaleString('en-US') }} 檔成交天數不夠或當天沒有成交，無法判斷
           </p>
         </div>
 

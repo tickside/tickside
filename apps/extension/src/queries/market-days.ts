@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -22,6 +22,14 @@ export const FILLING_REFRESH_MS = 3_000
 const AWAITING_RETRY_MS = 10 * 60_000
 /** A failed request (offline, the exchange busy): go on from there. */
 const FAILED_RETRY_MS = 2 * 60_000
+
+/**
+ * The key of what is made of an exchange's saved days. All of it is worked out again when days
+ * have come in, whoever asked for them and whether or not it is on screen just then: a page left
+ * halfway through a download that another one finished must not come back to the half.
+ */
+export const madeOfMarketDays = <T extends readonly unknown[]>(venue: ListingVenue, ...what: T) =>
+  ['market-days-made', venue, ...what] as const
 
 /** Trading days and the holidays they skip, for `latest`: the last day whose closes are due. */
 function useTradingCalendar() {
@@ -60,35 +68,30 @@ export function missingDays(
 }
 
 /**
- * How many of an exchange's latest `count` trading days would have to be downloaded, asking
+ * Tells how many of an exchange's latest `count` trading days would have to be downloaded, asking
  * nobody: for saying how long it takes before it starts. `undefined` until the disk is read.
  */
-export function useMissingMarketDays(
-  venue: MaybeRefOrGetter<ListingVenue>,
-  count: MaybeRefOrGetter<number>,
-) {
+export function useMissingMarketDays(venue: ListingVenue) {
   const { holidays, ready, latest } = useTradingCalendar()
   const settled = useQuery({
-    queryKey: computed(() => ['market-days-settled', toValue(venue), toValue(count)] as const),
-    queryFn: ({ queryKey: [, of] }) => marketDaysDb.dates(of),
-    // Read again on every visit and for every count: this and other screens fill the same days.
+    queryKey: madeOfMarketDays(venue, 'dates'),
+    queryFn: () => marketDaysDb.dates(venue),
+    // Read again on every visit: another page fills the same days.
     staleTime: 0,
     gcTime: 0,
-    placeholderData: (previous, query) =>
-      query?.queryKey[1] === toValue(venue) ? keepPreviousData(previous) : undefined,
     networkMode: 'always',
     structuralSharing: false,
   })
-  return computed(() => {
+  return computed(() => (count: number) => {
     const saved = settled.data.value
     // Nothing saved: whatever the holidays, all of them. That is the first visit, when the
     // schedule itself is still to come.
-    if (settled.isError.value || saved?.size === 0) return toValue(count)
+    if (settled.isError.value || saved?.size === 0) return count
     if (!saved || !ready.value) return undefined
     return missingDays(saved, {
-      count: toValue(count),
+      count,
       latest: latest.value,
-      from: marketDaysStart(toValue(venue)),
+      from: marketDaysStart(venue),
       holidays: holidays.value,
     })
   })
@@ -107,6 +110,7 @@ export function useMarketDaysFill(
 ) {
   const { holidays, ready, latest } = useTradingCalendar()
 
+  const client = useQueryClient()
   const progress = shallowRef<FillProgress | null>(null)
   const fill = useQuery({
     // `latest` moves on when a new day's closes are due: a page left open then asks for them.
@@ -126,7 +130,9 @@ export function useMarketDaysFill(
             if (!signal.aborted) progress.value = next
           },
         }),
-      )
+      ).finally(() => {
+        void client.invalidateQueries({ queryKey: madeOfMarketDays(of) })
+      })
     },
     enabled: computed(() => ready.value && toValue(enabled)),
     staleTime: Infinity,
@@ -135,5 +141,5 @@ export function useMarketDaysFill(
       return query.state.data?.awaiting ? AWAITING_RETRY_MS : false
     },
   })
-  return { fill, progress, holidays, ready }
+  return { fill, progress, holidays, ready, latest }
 }

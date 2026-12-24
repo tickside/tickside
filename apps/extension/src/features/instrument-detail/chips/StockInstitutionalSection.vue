@@ -83,7 +83,8 @@ const loadOlder = async () => {
 watch(
   () => older.data.value,
   (days) => {
-    if (days) shownDays.value = Infinity
+    // Not when they were only there from an earlier look at this stock.
+    if (days && wantsOlder.value) shownDays.value = Infinity
   },
 )
 /** All there are to show, and maybe more to fetch: a new listing has no days before its first. */
@@ -106,7 +107,7 @@ const summaryWan = computed(() => {
     inWan(s ? KEYS.map((k) => pick(s[k])) : [])
   return { net: column((g) => g.net), net5: column((g) => g.net5), net20: column((g) => g.net20) }
 })
-// Over all of them, so expanding the list never changes a column's unit.
+// Over all of them, so expanding the list does not change a column's unit; older days may.
 const dailyWan = computed(() => {
   const days = allDays.value
   return Object.fromEntries(KEYS.map((k) => [k, inWan(days.map((d) => d[k].net))])) as Record<

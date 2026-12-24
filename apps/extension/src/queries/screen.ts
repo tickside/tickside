@@ -16,17 +16,21 @@ import type { RankingMarket } from '@tickside/core/domain/ranking'
 import { loadMarketDays } from '@tickside/core/services/market-days'
 import { marketDaysDb } from '@/platform/market-days-db'
 
-import { FILLING_REFRESH_MS, useMarketDaysFill } from './market-days'
+import { FILLING_REFRESH_MS, madeOfMarketDays, useMarketDaysFill } from './market-days'
 
 /** Kept at least, as 站上均線家數 does: enough for most conditions without waiting again. */
 const MIN_DAYS = 60
 
-/** Read if there, never fetched for. */
-const SPARE_DAYS = 20
+/**
+ * Beyond the days a condition takes: a stock that did not trade on some of them needs older ones.
+ * With 60 days for a 60-day average, 186 of TPEx's 903 stocks could not be told; ten more leave
+ * hardly any (2026-12-24).
+ */
+const SPARE_DAYS = 10
 
 /** Trading days of closes to have for `conditions`. */
 export const screenDaysOf = (conditions: readonly Condition[]) =>
-  Math.max(MIN_DAYS, ...conditions.map((one) => daysNeeded(one)))
+  Math.max(MIN_DAYS, ...conditions.map((one) => daysNeeded(one) + SPARE_DAYS))
 
 interface VenueStocks {
   /** The latest days kept, oldest first. */
@@ -83,12 +87,11 @@ export function useScreen(
   const stored = useQueries({
     queries: computed(() =>
       active.value.map(({ venue, fill, holidays, ready }) => ({
-        queryKey: ['screen-stocks', venue, count.value] as const,
+        queryKey: madeOfMarketDays(venue, 'stocks', count.value),
         queryFn: async (): Promise<VenueStocks> => {
           const { days, adjustments } = await loadMarketDays({
             venue,
-            // Whatever is kept beyond them too: a stock that did not trade one day needs one more.
-            count: count.value + SPARE_DAYS,
+            count: count.value,
             store: marketDaysDb,
             holidays: holidays.value,
           })
@@ -110,43 +113,56 @@ export function useScreen(
       })),
     ),
   })
-  for (const { venue, fill, holidays } of fills) {
-    // Also when the holidays arrive late: they decide which dates are gaps.
-    watch([fill.isFetching, holidays], ([fetching]) => {
-      if (!fetching) void client.invalidateQueries({ queryKey: ['screen-stocks', venue] })
+  for (const { venue, holidays } of fills) {
+    // They may arrive late, and decide which dates are gaps.
+    watch(holidays, () => {
+      void client.invalidateQueries({ queryKey: madeOfMarketDays(venue, 'stocks') })
     })
   }
 
+  // Each step by itself, so that a query merely starting or ending judges nothing again: that
+  // takes some 150 ms for a year of both exchanges.
+  const loaded = LISTING_VENUES.map((venue) =>
+    computed(() => {
+      const data = stored.value[active.value.findIndex((of) => of.venue === venue)]?.data
+      return data?.days.length ? data : undefined
+    }),
+  )
+  /** One exchange may be a day ahead: both are judged on the same day. */
+  const date = computed(
+    () =>
+      loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : [])).toSorted()[0] ?? null,
+  )
+  const judged = LISTING_VENUES.map((venue, i) =>
+    computed(() => {
+      const data = loaded[i]!.value
+      const wanted = toValue(conditions)
+      if (!data || date.value === null) return null
+      const { days, stocks } = data
+      const at = days.findLastIndex((one) => one.date <= date.value!)
+      const found = screenAll(stocks, date.value, wanted)
+      const day = days[at]
+      const rows =
+        day?.date === date.value
+          ? tradedRows(day, stocks, found.codes).map(({ code, ...row }) => ({
+              id: instrumentId(venue, code),
+              ...row,
+            }))
+          : []
+      return { days: at + 1, rows, unknown: found.unknown.length, alone: found.alone }
+    }),
+  )
   const result = computed((): Screening => {
-    const wanted = toValue(conditions)
-    const loaded = active.value.flatMap(({ venue }, i) => {
-      const data = stored.value[i]?.data
-      return data?.days.length ? [{ venue, ...data }] : []
-    })
-    // One exchange may be a day ahead: both are judged on the same day.
-    const date = loaded.map(({ days }) => days.at(-1)!.date).toSorted()[0] ?? null
-    const fewest =
-      loaded.length < active.value.length ? 0 : Math.min(...loaded.map(({ days }) => days.length))
-    const total: Screening = {
-      date,
-      days: fewest,
-      rows: [],
-      unknown: 0,
-      alone: wanted.map(() => 0),
+    const parts = judged.flatMap(({ value }) => (value ? [value] : []))
+    return {
+      date: date.value,
+      days: parts.length < active.value.length ? 0 : Math.min(...parts.map(({ days }) => days)),
+      rows: parts.flatMap(({ rows }) => rows).toSorted((a, b) => b.turnover - a.turnover),
+      unknown: parts.reduce((sum, { unknown }) => sum + unknown, 0),
+      alone: toValue(conditions).map((_, i) =>
+        parts.reduce((sum, { alone }) => sum + (alone[i] ?? 0), 0),
+      ),
     }
-    if (date === null) return total
-    for (const { venue, days, stocks } of loaded) {
-      const day = days.findLast((one) => one.date === date)
-      if (!day) continue
-      const found = screenAll(stocks, date, wanted)
-      total.unknown += found.unknown.length
-      found.alone.forEach((n, i) => (total.alone[i]! += n))
-      for (const { code, ...row } of tradedRows(day, stocks, found.codes)) {
-        total.rows.push({ id: instrumentId(venue, code), ...row })
-      }
-    }
-    total.rows.sort((a, b) => b.turnover - a.turnover)
-    return total
   })
 
   const errorOf = (of: (typeof fills)[number], i: number) =>
@@ -163,6 +179,10 @@ export function useScreen(
       active.value.flatMap(({ venue, fill, progress }): FillingVenue[] =>
         fill.isFetching.value ? [{ venue, progress: progress.value }] : [],
       ),
+    ),
+    /** The day judged is not the latest whose closes are due. */
+    behind: computed(
+      () => date.value !== null && active.value.some(({ latest }) => date.value! < latest.value),
     ),
     /** Every day asked for is in; a stock still unknown then stays so. */
     complete: computed(() =>

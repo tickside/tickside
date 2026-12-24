@@ -18,11 +18,12 @@ const answer = {
   result: ref<Screening>({ date: null, days: 0, rows: [], unknown: 0, alone: [] }),
   filling: ref<FillingVenue[]>([]),
   complete: ref(false),
+  behind: ref(false),
   awaiting: ref<string | null>(null),
   failed: ref<{ venue: 'tse' | 'otc'; error: Error }[]>([]),
   retry: vi.fn<() => void>(),
 }
-const missing = ref<number | undefined>(0)
+const missing = ref<number | ((days: number) => number)>(0)
 let asked: () => readonly Condition[]
 vi.mock('@/queries/screen', async (original) => ({
   ...(await original<typeof ScreenQuery>()),
@@ -31,7 +32,13 @@ vi.mock('@/queries/screen', async (original) => ({
     return answer
   },
 }))
-vi.mock('@/queries/market-days', () => ({ useMissingMarketDays: () => missing }))
+vi.mock('@/queries/market-days', () => ({
+  useMissingMarketDays: () =>
+    computed(() => (days: number) => {
+      const { value } = missing
+      return typeof value === 'number' ? value : value(days)
+    }),
+}))
 vi.mock('@/queries/known-names', () => ({
   useKnownNames: () => ({
     nameOf: (id: string) => ({ 'tse:2330': '台積電' })[id],
@@ -78,6 +85,7 @@ beforeEach(() => {
   answer.result.value = { date: null, days: 0, rows: [], unknown: 0, alone: [] }
   answer.filling.value = []
   answer.complete.value = false
+  answer.behind.value = false
   answer.awaiting.value = null
   answer.failed.value = []
   answer.retry.mockClear()
@@ -153,7 +161,7 @@ describe('ScreenPanel', () => {
   })
 
   it('keeps the counts the days at hand can tell while asking for more', async () => {
-    missing.value = 180
+    missing.value = (days) => days - 60
     answer.result.value = { date: '2026-12-23', days: 60, rows: [], unknown: 0, alone: [479] }
     const year = { feature: 'above-ma', slots: { days: 240 } }
     const { wrapper } = await show({ screenConditions: [year, above], screenDays: { tse: 60 } })
@@ -174,8 +182,45 @@ describe('ScreenPanel', () => {
     await flushPromises()
     // Held to what the average can take, in the field too.
     expect(input.element.value).toBe('240')
-    expect(wrapper.text()).toContain('「在年線之上」要看近 240 天的收盤，還要下載 180 天')
+    expect(wrapper.text()).toContain('「在年線之上」要看近 250 天的收盤，還要下載 180 天')
     expect(asked()).toEqual([])
+  })
+
+  it('downloads nothing for a short condition either while it has not been agreed to', async () => {
+    // Sixty days kept, the last of them weeks ago: 200 of 250 missing, and 40 of the latest 60.
+    missing.value = (days) => days - 20
+    const year = { feature: 'above-ma', slots: { days: 240 } }
+    const { wrapper, press, ui } = await show({ screenConditions: [year, above] })
+    expect(asked()).toEqual([])
+    expect(wrapper.text()).toContain('開始下載')
+    await press('開始下載')
+    expect(asked()).toEqual([year, above])
+    // A shorter one later takes nothing back.
+    ui.set('screenConditions', [above])
+    await flushPromises()
+    expect(ui.state.value.screenDays).toEqual({ tse: 250 })
+  })
+
+  it('takes nothing for final while weeks are being caught up on', async () => {
+    answer.result.value = { date: '2026-10-21', days: 60, rows: [], unknown: 0, alone: [0] }
+    answer.filling.value = [{ venue: 'tse', progress: { saved: 13, count: 60 } }]
+    const { wrapper } = await show({ screenConditions: [above], screenDays: { tse: 60 } })
+    expect(wrapper.text()).toContain('下載中 13／60 天')
+    expect(wrapper.text()).not.toMatch(/沒有股票|0 檔/)
+  })
+
+  it('says which day it goes by when the network keeps it from a later one', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    answer.behind.value = true
+    answer.result.value = {
+      date: '2026-12-21',
+      days: 60,
+      rows: [row('2330', 110, 0.1)],
+      unknown: 0,
+      alone: [1],
+    }
+    const { wrapper } = await show({ screenConditions: [above], screenDays: { tse: 60 } })
+    expect(wrapper.text()).toContain('目前沒有網路，先用 12/21 的收盤')
   })
 
   it('lists what was found with the day it closed on, and what could not be told', async () => {

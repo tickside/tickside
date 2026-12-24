@@ -104,11 +104,11 @@ function tail(column: Column, i: number, n = SETTLED): number[] | null {
   }
   return values
 }
-/** Bars before KD, which starts from 50, has settled enough to go by. */
-const KD_WARM_UP = 30
+/** Bars before KD, which starts from 50, has settled enough to go by: 29 for the usual nine. */
+const barsOfKd = (params: Params) => number(params, 'period', 9) + 20
 function kdOf(s: Series<'prices'>, i: number, params: Params): { k: number; d: number } | null {
   const [high, low, close] = [tail(s.high, i), tail(s.low, i), tail(s.close, i)]
-  if (!high || !low || !close || close.length < KD_WARM_UP - 1) return null
+  if (!high || !low || !close || close.length < barsOfKd(params)) return null
   const lines = kd(high, low, close, number(params, 'period', 9))
   const [k, d] = [lines.k.at(-1), lines.d.at(-1)]
   return k == null || d == null ? null : { k, d }
@@ -220,20 +220,8 @@ const ALL: readonly Metric[] = [
     },
     (p) => number(p, 'period', 14) + 1,
   ),
-  define(
-    'kd-k',
-    'prices',
-    'index',
-    (s, i, p) => kdOf(s, i, p)?.k ?? null,
-    () => KD_WARM_UP - 1,
-  ),
-  define(
-    'kd-d',
-    'prices',
-    'index',
-    (s, i, p) => kdOf(s, i, p)?.d ?? null,
-    () => KD_WARM_UP - 1,
-  ),
+  define('kd-k', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.k ?? null, barsOfKd),
+  define('kd-d', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.d ?? null, barsOfKd),
   define(
     'band-upper',
     'prices',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { daysAtHand, downloadOf, emptyText, listFooter, offerText, toAsk } from './screen-view'
+import { downloadOf, emptyText, listFooter, offerText, toAsk } from './screen-view'
 
 const tse = (missing: number | undefined, agreed: number) =>
   ({ venue: 'tse', missing, agreed }) as const
@@ -29,12 +29,6 @@ describe('toAsk', () => {
     expect(toAsk(60, [tse(undefined, 0)])).toBeUndefined()
     expect(toAsk(60, [tse(undefined, 60)])).toBeNull()
   })
-})
-
-it('knows how far back the days at hand reach, by the exchange with the fewest', () => {
-  expect(daysAtHand(240, [tse(180, 60)])).toBeGreaterThanOrEqual(60)
-  expect(daysAtHand(240, [tse(180, 60)])).toBeLessThan(80)
-  expect(daysAtHand(240, [tse(180, 60), otc(240, 0)])).toBeLessThan(60)
 })
 
 describe('offerText', () => {

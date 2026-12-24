@@ -135,6 +135,13 @@ describe('daysNeeded', () => {
       expect(verdicts(feature, daysNeeded({ feature }) - 1)).toContain(null)
     },
   )
+  it.each([5, 9, 30, 60])('grows with the period of KD: %i', (period) => {
+    const known = { metric: 'kd-k', params: { period }, op: '>', than: -1 } as const
+    const n = daysNeeded(known)
+    expect(n).toBe(period + 20)
+    expect(holds(known, walk(n), dateOf(n - 1))).toBe(true)
+    expect(holds(known, walk(n - 1), dateOf(n - 2))).toBeNull()
+  })
   it('knows that a year makes do with fewer days than it is long', () => {
     expect([high(245), high(250)]).toEqual([245, 240])
     expect(holds({ feature: 'new-high', slots: { days: 250 } }, walk(240), dateOf(239))).not.toBe(

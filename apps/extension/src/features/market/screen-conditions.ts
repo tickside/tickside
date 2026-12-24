@@ -219,8 +219,8 @@ export function withSlot(condition: ScreenCondition, key: string, typed: string)
 const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
   'ma-cross-up': (s, name) => crossed(s, name, '下'),
   'ma-cross-down': (s, name) => crossed(s, name, '上'),
-  'new-high': (s) => `盤中最高價超過先前${spanOf(s)}`,
-  'new-low': (s) => `盤中最低價低於先前${spanOf(s)}`,
+  'new-high': (s) => `盤中最高價是近${spanOf(s)}最高`,
+  'new-low': (s) => `盤中最低價是近${spanOf(s)}最低`,
   'above-ma': (s) => `收盤高於 ${s.days} 日均線`,
   'below-ma': (s) => `收盤低於 ${s.days} 日均線`,
   'ma-bullish': (s) => `${s.short} 日 > ${s.middle} 日 > ${s.long} 日均線`,

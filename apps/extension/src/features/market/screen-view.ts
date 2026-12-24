@@ -9,7 +9,7 @@ import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/c
 
 /** The exchanges take four requests every ten seconds, a day each, both at once. */
 const SECONDS_PER_DAY = 2.5
-/** Up to a week away from the screen is caught up on without a word. */
+/** Never agreed to, this many are fetched without a word: up to a week away from the screen. */
 const UNASKED_DAYS = 5
 
 const SOURCES: Readonly<Record<ListingVenue, string>> = { tse: '證交所', otc: '櫃買中心' }
@@ -46,13 +46,6 @@ export function toAsk(need: number, venues: readonly VenueNeed[]): Ask | null | 
     venues: long.map(({ venue }) => venue),
   }
 }
-
-/**
- * How far back the days at hand reach while asking for more: conditions within them can be judged
- * all the same.
- */
-export const daysAtHand = (need: number, venues: readonly VenueNeed[]) =>
-  Math.min(...venues.map(({ missing }) => need - (missing ?? need))) + UNASKED_DAYS
 
 /** Why a download is not under way though days are missing: no count is final then. */
 export function haltedText(

@@ -10,7 +10,7 @@ import {
 } from '@tickside/core/services/market-days'
 import { marketDaysDb } from '@/platform/market-days-db'
 
-import { FILLING_REFRESH_MS, useMarketDaysFill } from './market-days'
+import { FILLING_REFRESH_MS, madeOfMarketDays, useMarketDaysFill } from './market-days'
 
 export type { BreadthDay, FillProgress, ListingVenue }
 export { marketDaysStart }
@@ -20,10 +20,6 @@ export const BREADTH_PERIODS = [5, 20, 60] as const
 
 /** Trading days a first visit fetches, and each 載入更早 adds: about 2.5 minutes. */
 export const BREADTH_PAGE = 60
-
-export const marketBreadthKeys = {
-  days: (venue: ListingVenue, count: number) => ['market-breadth', venue, count] as const,
-}
 
 /**
  * One exchange's breadth over its latest `count` trading days (core `marketBreadth`), oldest
@@ -38,8 +34,8 @@ export function useMarketBreadth(
   const { fill, progress, holidays, ready } = useMarketDaysFill(venue, count)
 
   const breadth = useQuery({
-    queryKey: computed(() => marketBreadthKeys.days(toValue(venue), toValue(count))),
-    queryFn: async ({ queryKey: [, of, days] }): Promise<BreadthDay[]> => {
+    queryKey: computed(() => madeOfMarketDays(toValue(venue), 'breadth', toValue(count))),
+    queryFn: async ({ queryKey: [, of, , days] }): Promise<BreadthDay[]> => {
       const loaded = await loadMarketDays({
         venue: of,
         count: days,
@@ -57,11 +53,9 @@ export function useMarketBreadth(
       query?.queryKey[1] === toValue(venue) ? keepPreviousData(previous) : undefined,
     refetchInterval: computed(() => (fill.isFetching.value ? FILLING_REFRESH_MS : false)),
   })
-  // Also when the holidays arrive late: they decide which dates are gaps.
-  watch([fill.isFetching, holidays], ([fetching]) => {
-    if (!fetching) {
-      void client.invalidateQueries({ queryKey: ['market-breadth', toValue(venue)] })
-    }
+  // The holidays may arrive late, and decide which dates are gaps.
+  watch(holidays, () => {
+    void client.invalidateQueries({ queryKey: madeOfMarketDays(toValue(venue), 'breadth') })
   })
 
   return {

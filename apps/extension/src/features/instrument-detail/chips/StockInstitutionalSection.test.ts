@@ -11,12 +11,17 @@ import StockInstitutionalSection from './StockInstitutionalSection.vue'
 const days = ref<StockInstitutionalDay[]>([])
 /** What Yahoo has when asked for all of it. */
 const everything = ref<StockInstitutionalDay[]>([])
+const fetched = new Set<string>()
 vi.mock('@/queries/chips', async (importOriginal) => {
   const { institutionalView } = await importOriginal<typeof Chips>()
   const idle = ref(false)
   return {
-    useOlderInstitutionalDays: (_id: unknown, wanted: Ref<boolean>) => ({
-      data: computed(() => (wanted.value ? everything.value : undefined)),
+    useOlderInstitutionalDays: (id: () => string, wanted: Ref<boolean>) => ({
+      // Kept once fetched, as the query cache does.
+      data: computed(() => {
+        if (wanted.value) fetched.add(id())
+        return fetched.has(id()) ? everything.value : undefined
+      }),
       isFetching: idle,
       isError: idle,
       refetch: () => {},
@@ -42,6 +47,7 @@ const history = (count: number): StockInstitutionalDay[] =>
 
 function open(count: number) {
   days.value = history(count)
+  fetched.clear()
   const wrapper = mount(StockInstitutionalSection, { props: { instrumentId: 'tse:2330' } })
   return {
     wrapper,
@@ -94,6 +100,20 @@ describe('每日買賣超', () => {
     expect(page.dates()).toHaveLength(12)
     expect(page.buttons()).toEqual(['只看近 5 日'])
     expect(open(4).buttons()).toEqual([])
+  })
+
+  it('is short when coming back to a stock whose older days are still there', async () => {
+    everything.value = history(210)
+    const page = open(66)
+    await page.press('顯示近 20 日')
+    await page.press('顯示近 66 日')
+    await page.press('載入更早')
+    await nextTick()
+    expect(page.dates()).toHaveLength(210)
+    await page.wrapper.setProps({ instrumentId: 'tse:2317' })
+    await page.wrapper.setProps({ instrumentId: 'tse:2330' })
+    await nextTick()
+    expect(page.dates()).toHaveLength(5)
   })
 
   it('starts short again on another stock', async () => {

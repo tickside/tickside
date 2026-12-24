@@ -150,8 +150,14 @@ const uiSchema = z.object({
   chartPeriod: text,
   institutionalPeriod: text,
   breadthDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
-  screenConditions: z.optional(
-    z.nullable(z.array(z.object({ feature: z.string(), slots: z.record(z.string(), z.number()) }))),
+  // On its own: a slot of a kind from a newer version must not reset everything else here.
+  screenConditions: z.catch(
+    z.optional(
+      z.nullable(
+        z.array(z.object({ feature: z.string(), slots: z.record(z.string(), z.number()) })),
+      ),
+    ),
+    null,
   ),
   screenDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
   alertsSeenAt: z.optional(z.nullable(z.number())),
