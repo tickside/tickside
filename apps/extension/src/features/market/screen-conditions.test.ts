@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  catalogue,
+  catalogueWith,
+  conditionText,
+  fieldsOf,
+  furthestBack,
+  isSame,
+  restore,
+  withSlot,
+  type ScreenCondition,
+} from './screen-conditions'
+
+const entries = () => catalogue().flatMap((section) => section.entries)
+const entry = (feature: string, slots: Record<string, number> = {}): ScreenCondition =>
+  restore([{ feature, slots }])[0]!
+
+describe('catalogue', () => {
+  it('offers every feature closes alone can judge, and none that needs more', () => {
+    const offered = new Set(entries().map(({ feature }) => feature))
+    expect(offered).toContain('ma-cross-up')
+    expect(offered).toContain('volume-surge')
+    for (const id of ['foreign-buy-run', 'margin-up', 'revenue-record', 'stronger-than-market'])
+      expect(offered).not.toContain(id)
+    // 19 of core's: when it adds one for prices, it shows up without a line here.
+    expect(offered.size).toBe(19)
+  })
+
+  it('names each entry apart and says what it takes, without a missing number', () => {
+    const texts = entries().map(conditionText)
+    expect(new Set(texts.map(({ name }) => name)).size).toBe(texts.length)
+    for (const { detail } of texts) expect(detail).not.toMatch(/undefined|NaN|^$/)
+  })
+})
+
+describe('conditionText', () => {
+  it('shows the numbers as changed', () => {
+    const surge = withSlot(entry('volume-surge'), 'times', '4')
+    expect(conditionText(surge)).toEqual({
+      name: '爆量',
+      detail: '成交量是前 20 天平均的 4 倍以上',
+    })
+    expect(conditionText(entry('ma-cross-up', { days: 60, held: 20, within: 3 }))).toEqual({
+      name: '站上季線',
+      detail: '近 3 天內發生，之前 20 天都在季線之下',
+    })
+  })
+})
+
+describe('restore', () => {
+  it('leaves out what it does not know or cannot judge, and keeps the rest', () => {
+    const kept = restore([
+      { feature: 'from-a-newer-version', slots: {} },
+      { feature: 'foreign-buy-run', slots: { days: 5 } },
+      { feature: 'new-high', slots: { days: 120 } },
+    ])
+    expect(kept).toEqual([{ feature: 'new-high', slots: { days: 120 } }])
+    expect(restore(null)).toEqual([])
+  })
+
+  it('brings numbers within bounds, fills in missing ones and drops unknown ones', () => {
+    expect(
+      restore([
+        { feature: 'above-ma', slots: { days: 9999 } },
+        { feature: 'volume-surge', slots: { times: -3, days: 20.4, extra: 1 } },
+        { feature: 'rising-days', slots: {} },
+      ]),
+    ).toEqual([
+      { feature: 'above-ma', slots: { days: 240 } },
+      { feature: 'volume-surge', slots: { times: 1, days: 20 } },
+      { feature: 'rising-days', slots: { days: 3 } },
+    ])
+  })
+})
+
+describe('withSlot', () => {
+  const above = entry('above-ma')
+  it('keeps what is typed within the bounds, whole where it counts days', () => {
+    expect(withSlot(above, 'days', '60').slots.days).toBe(60)
+    expect(withSlot(above, 'days', '1').slots.days).toBe(5)
+    expect(withSlot(above, 'days', '1000').slots.days).toBe(240)
+    expect(withSlot(above, 'days', '33.6').slots.days).toBe(34)
+    expect(withSlot(entry('volume-surge'), 'times', '1.75').slots.times).toBe(1.75)
+  })
+
+  it('changes nothing for a cleared field', () => {
+    expect(withSlot(above, 'days', ' ')).toBe(above)
+  })
+})
+
+it('types a ratio in percent and keeps it as a ratio', () => {
+  // No price feature has one yet; 融資增加 does.
+  const margin = { feature: 'margin-up', slots: { days: 5, ratio: 0.1 } }
+  expect(fieldsOf(margin)[1]).toMatchObject({ value: 10, unit: '%', min: 1, max: 100 })
+  expect(withSlot(margin, 'ratio', '25').slots.ratio).toBe(0.25)
+})
+
+it('goes by the name: other numbers under the same one are the same condition', () => {
+  expect(isSame(entry('volume-surge'), entry('volume-surge', { times: 4 }))).toBe(true)
+  expect(isSame(entry('above-ma'), entry('above-ma', { days: 60 }))).toBe(false)
+})
+
+it('lists one renamed by its numbers with its kind, and no other twice', () => {
+  const hundred = entry('above-ma', { days: 100 })
+  const averages = catalogueWith([hundred, entry('volume-surge', { times: 4 })])
+  expect(averages[0]!.entries.at(-1)).toEqual(hundred)
+  expect(averages.flatMap(({ entries: all }) => all)).toHaveLength(entries().length + 1)
+})
+
+describe('averages that go by length', () => {
+  it('stay in order, whatever is typed', () => {
+    const bullish = entry('ma-bullish')
+    const wide = withSlot(bullish, 'short', '20')
+    expect(wide.slots.short).toBe(19)
+    expect(withSlot(wide, 'middle', '10').slots.middle).toBe(20)
+    expect(fieldsOf(wide)[1]).toMatchObject({ min: 20, max: 59 })
+  })
+
+  it('start over when they were stored out of order', () => {
+    expect(entry('ma-bullish', { short: 20, middle: 10, long: 60 }).slots).toEqual({
+      short: 5,
+      middle: 20,
+      long: 60,
+    })
+  })
+})
+
+it('finds the condition a long download is for', () => {
+  const year = entry('above-ma', { days: 240 })
+  expect(furthestBack([entry('volume-surge'), year, entry('rsi-high')])).toBe(year)
+})

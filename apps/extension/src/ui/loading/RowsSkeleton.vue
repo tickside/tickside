@@ -7,11 +7,15 @@ import Skeleton from './Skeleton.vue'
  * `numbered` adds the rank column, `extraLabel` the fourth number column (排行's 成交量, a
  * sector's 成交張).
  */
-withDefaults(defineProps<{ rows?: number; numbered?: boolean; extraLabel?: string }>(), {
-  rows: 8,
-  numbered: false,
-  extraLabel: undefined,
-})
+withDefaults(
+  defineProps<{ rows?: number; numbered?: boolean; extraLabel?: string; priceLabel?: string }>(),
+  {
+    rows: 8,
+    numbered: false,
+    extraLabel: undefined,
+    priceLabel: '成交',
+  },
+)
 </script>
 
 <template>
@@ -22,7 +26,7 @@ withDefaults(defineProps<{ rows?: number; numbered?: boolean; extraLabel?: strin
     >
       <div v-if="numbered" class="w-5 shrink-0" />
       <div class="min-w-0 flex-1">名稱</div>
-      <div class="w-16 shrink-0 text-right @[22rem]/list:w-20">成交</div>
+      <div class="w-16 shrink-0 text-right @[22rem]/list:w-20">{{ priceLabel }}</div>
       <div class="w-16 shrink-0 text-right">漲跌</div>
       <div v-if="extraLabel" class="w-16 shrink-0 text-right">{{ extraLabel }}</div>
     </div>

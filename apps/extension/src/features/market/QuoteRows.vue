@@ -49,6 +49,8 @@ const props = defineProps<{
   rows: readonly QuoteRow[]
   extraLabel?: string
   numbered?: boolean
+  /** What the price is, when it is not the current one: the day it closed at. */
+  priceLabel?: string
 }>()
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
@@ -157,7 +159,9 @@ const previousClose = (row: QuoteRow) =>
     >
       <div v-if="numbered" class="w-5 shrink-0" />
       <div role="columnheader" class="min-w-0 flex-1">名稱</div>
-      <div role="columnheader" class="w-16 shrink-0 text-right @[22rem]/list:w-20">成交</div>
+      <div role="columnheader" class="w-16 shrink-0 text-right @[22rem]/list:w-20">
+        {{ priceLabel ?? '成交' }}
+      </div>
       <div role="columnheader" class="w-16 shrink-0 text-right">漲跌</div>
       <div v-if="extraLabel" role="columnheader" class="w-16 shrink-0 text-right">
         {{ extraLabel }}

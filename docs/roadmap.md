@@ -7,7 +7,7 @@
 - **目前版本**：1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）；需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
-- **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。全市場篩選（`screen`）可用但還沒有介面；歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
+- **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。全市場篩選的第一版介面在「排行 → 選股」；歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
 ## 已完成里程碑摘要
@@ -32,7 +32,7 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 全市場排序與條件選股：價量資料（ADR 0025）與判斷函式（ADR 0027）已備妥，還缺介面、儲存選股條件，以及全市場的法人與融資資料。
+- [ ] 全市場排序與條件選股：第一版（價量條件）已在「排行 → 選股」，**等使用者試用後決定往下怎麼走**（[ADR 0027](decisions/0027-features-and-signals.md)「選股」）。還缺：儲存並命名選股條件（同步儲存、格式要永久相容，所以等畫面定案）、全市場法人與融資、沒有結果時指出拿掉哪個條件有用、漲跌停標示。
 - [ ] 量測每日收盤的公布與定稿時刻，校正 `PUBLISHED_BY` 的 `marketDays`（15:00）與 `marketDaysFinal`（17:30）。
 - [ ] 盤中明細累積：詳情頁開著時每檔每分鐘 1 頁，累積整天 5 秒明細與大量成交。
 - [ ] 期貨逐筆：期交所前 30 日每筆成交（2.66 MB 壓縮檔／日），做昨日分價、大單、時段分布與 MCP 工具。

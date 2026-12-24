@@ -39,6 +39,15 @@ describe('saveUiState', () => {
     expect((await loadUiState()).breadthDays).toEqual({ tse: 180 })
   })
 
+  it('keeps 選股’s conditions and the days agreed to for them', async () => {
+    const screen = {
+      screenConditions: [{ feature: 'volume-surge', slots: { times: 3, days: 20 } }],
+      screenDays: { tse: 250 },
+    }
+    await saveUiState({ ...DEFAULT_UI_STATE, ...screen })
+    expect(await loadUiState()).toMatchObject(screen)
+  })
+
   it('keeps 帳務’s page and 已實現’s period', async () => {
     await saveUiState({
       ...DEFAULT_UI_STATE,

@@ -13,6 +13,12 @@ export interface DetailMemory {
   subs?: Readonly<Record<string, string>>
 }
 
+/** One of 選股's conditions: a core feature with its slots filled in (ADR 0027). */
+export interface StoredCondition {
+  feature: string
+  slots: Readonly<Record<string, number>>
+}
+
 export interface WatchlistSort {
   /** Column id; validated by the feature (an unknown id means "not sorted"). */
   column: string
@@ -59,6 +65,13 @@ export interface UiState {
    * stops when the page closes, so the next visit has to know how far to go on.
    */
   breadthDays: Readonly<Record<string, number>> | null
+  /** 排行〔選股〕's conditions; ids and numbers are validated by the feature. */
+  screenConditions: readonly StoredCondition[] | null
+  /**
+   * Trading days of closes the user agreed to download for 選股, per exchange: it takes minutes,
+   * so a longer one is asked about first, and one under way goes on without asking again.
+   */
+  screenDays: Readonly<Record<string, number>> | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
   /**
@@ -97,6 +110,8 @@ export const DEFAULT_UI_STATE: UiState = {
   chartPeriod: null,
   institutionalPeriod: null,
   breadthDays: null,
+  screenConditions: null,
+  screenDays: null,
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
   holdingsPage: null,
@@ -135,6 +150,10 @@ const uiSchema = z.object({
   chartPeriod: text,
   institutionalPeriod: text,
   breadthDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
+  screenConditions: z.optional(
+    z.nullable(z.array(z.object({ feature: z.string(), slots: z.record(z.string(), z.number()) }))),
+  ),
+  screenDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
   holdingsPage: text,
@@ -165,6 +184,8 @@ export async function loadUiState(): Promise<UiState> {
     chartPeriod: stored.chartPeriod ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,
     breadthDays: stored.breadthDays ?? null,
+    screenConditions: stored.screenConditions ?? null,
+    screenDays: stored.screenDays ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
     holdingsPage: stored.holdingsPage ?? null,

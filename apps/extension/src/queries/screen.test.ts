@@ -118,8 +118,15 @@ describe('useScreen', () => {
 
   it('finds those that meet every condition, the most traded first', async () => {
     const page = open([above])
+    expect(page.screen.complete.value).toBe(false)
     await page.done()
-    expect(page.screen.result.value).toMatchObject({ date: '2026-12-21', unknown: 0, alone: [2] })
+    await vi.waitFor(() => expect(page.screen.complete.value).toBe(true))
+    expect(page.screen.result.value).toMatchObject({
+      date: '2026-12-21',
+      days: 60,
+      unknown: 0,
+      alone: [2],
+    })
     expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
     expect(page.screen.result.value.rows[1]).toMatchObject({ close: 110, turnover: 5 })
     expect(page.screen.result.value.rows[1]!.change).toBeCloseTo(0.1, 10)
@@ -142,6 +149,25 @@ describe('useScreen', () => {
     await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1103', 'tse:1101']))
     expect(page.screen.daysNeeded.value).toBe(70)
     page.leave()
+  })
+
+  it('tells of a stock that skipped a day from older days already kept', async () => {
+    const all = twse
+    // 1101 did not trade on one of the last days.
+    twse = (date) => all(date)?.filter(([code]) => code !== '1101' || date !== '20261210') ?? null
+    const sixty: Condition = { feature: 'above-ma', slots: { days: 60 } }
+    const first = open([sixty])
+    await first.done()
+    await vi.waitFor(() => expect(first.screen.complete.value).toBe(true))
+    expect(first.screen.result.value.unknown).toBe(1)
+    first.conditions.value = [{ feature: 'above-ma', slots: { days: 70 } }]
+    await vi.waitFor(() => expect(new Set(requested).size).toBe(70), { timeout: 5000 })
+    first.leave()
+    const again = open([sixty])
+    await again.done()
+    await vi.waitFor(() => expect(again.ids()).toEqual(['tse:1103', 'tse:1101']))
+    expect(again.screen.result.value.unknown).toBe(0)
+    again.leave()
   })
 
   it('screens the day before while the latest is not out, and says which is missing', async () => {

@@ -21,6 +21,13 @@ import { FILLING_REFRESH_MS, useMarketDaysFill } from './market-days'
 /** Kept at least, as 站上均線家數 does: enough for most conditions without waiting again. */
 const MIN_DAYS = 60
 
+/** Read if there, never fetched for. */
+const SPARE_DAYS = 20
+
+/** Trading days of closes to have for `conditions`. */
+export const screenDaysOf = (conditions: readonly Condition[]) =>
+  Math.max(MIN_DAYS, ...conditions.map((one) => daysNeeded(one)))
+
 interface VenueStocks {
   /** The latest days kept, oldest first. */
   days: MarketDay[]
@@ -35,6 +42,8 @@ export interface ScreenRow extends Omit<TradedRow, 'code'> {
 export interface Screening {
   /** The trading day judged; `null` until the first is in. */
   date: string | null
+  /** Trading days in a row at hand up to then, of the exchange with the fewest. */
+  days: number
   /** The most traded first. */
   rows: ScreenRow[]
   /** Stocks too new to tell, or not traded that day. */
@@ -59,9 +68,7 @@ export function useScreen(
     return LISTING_VENUES.filter((venue) => wanted === 'all' || venue === wanted)
   })
   const enabled = computed(() => toValue(conditions).length > 0)
-  const count = computed(() =>
-    Math.max(MIN_DAYS, ...toValue(conditions).map((one) => daysNeeded(one))),
-  )
+  const count = computed(() => screenDaysOf(toValue(conditions)))
   // One each whether wanted or not: composables cannot come and go with the choice.
   const fills = LISTING_VENUES.map((venue) => ({
     venue,
@@ -80,7 +87,8 @@ export function useScreen(
         queryFn: async (): Promise<VenueStocks> => {
           const { days, adjustments } = await loadMarketDays({
             venue,
-            count: count.value,
+            // Whatever is kept beyond them too: a stock that did not trade one day needs one more.
+            count: count.value + SPARE_DAYS,
             store: marketDaysDb,
             holidays: holidays.value,
           })
@@ -117,7 +125,15 @@ export function useScreen(
     })
     // One exchange may be a day ahead: both are judged on the same day.
     const date = loaded.map(({ days }) => days.at(-1)!.date).toSorted()[0] ?? null
-    const total: Screening = { date, rows: [], unknown: 0, alone: wanted.map(() => 0) }
+    const fewest =
+      loaded.length < active.value.length ? 0 : Math.min(...loaded.map(({ days }) => days.length))
+    const total: Screening = {
+      date,
+      days: fewest,
+      rows: [],
+      unknown: 0,
+      alone: wanted.map(() => 0),
+    }
     if (date === null) return total
     for (const { venue, days, stocks } of loaded) {
       const day = days.findLast((one) => one.date === date)
@@ -146,6 +162,13 @@ export function useScreen(
     filling: computed(() =>
       active.value.flatMap(({ venue, fill, progress }): FillingVenue[] =>
         fill.isFetching.value ? [{ venue, progress: progress.value }] : [],
+      ),
+    ),
+    /** Every day asked for is in; a stock still unknown then stays so. */
+    complete: computed(() =>
+      active.value.every(
+        ({ fill }, i) =>
+          fill.isSuccess.value && !fill.isFetching.value && stored.value[i]?.isFetching === false,
       ),
     ),
     /** The day due but not published yet, if any. */

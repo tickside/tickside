@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
-import type { ListingVenue } from '@tickside/core/domain/market-day'
+import type { DateState, ListingVenue } from '@tickside/core/domain/market-day'
+import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import {
   fillMarketDays,
   latestMarketDay,
+  marketDaysStart,
   type FillProgress,
 } from '@tickside/core/services/market-days'
 import { takeTurn } from '@/platform/exclusive'
@@ -21,17 +23,8 @@ const AWAITING_RETRY_MS = 10 * 60_000
 /** A failed request (offline, the exchange busy): go on from there. */
 const FAILED_RETRY_MS = 2 * 60_000
 
-/**
- * Keeps one exchange's latest `count` trading days on this device (ADR 0025) while something
- * shows what is made of them. A first visit fills in over minutes, newest day first; leaving stops
- * it, and coming back goes on from there. The popup and the side panel take turns, and the one
- * waiting shows what the other saves.
- */
-export function useMarketDaysFill(
-  venue: MaybeRefOrGetter<ListingVenue>,
-  count: MaybeRefOrGetter<number>,
-  enabled: MaybeRefOrGetter<boolean> = true,
-) {
+/** Trading days and the holidays they skip, for `latest`: the last day whose closes are due. */
+function useTradingCalendar() {
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
   const year = computed(() => Number(taipeiDate(now.value).slice(0, 4)))
   const thisYear = useQuery(computed(() => taiwanHolidaysQuery(year.value)))
@@ -43,6 +36,76 @@ export function useMarketDaysFill(
   // Offline the schedule is paused, not coming: the saved days must show all the same.
   const ready = computed(() => !thisYear.isLoading.value && !lastYear.isLoading.value)
   const latest = computed(() => latestMarketDay(now.value, holidays.value))
+  return { holidays, ready, latest }
+}
+
+/** How many of the `count` trading days up to `latest` are not in `settled`. */
+export function missingDays(
+  settled: ReadonlyMap<string, DateState>,
+  {
+    count,
+    latest,
+    from,
+    holidays,
+  }: { count: number; latest: string; from: string; holidays?: HolidayCalendar },
+): number {
+  let [days, missing, date] = [0, 0, latest]
+  for (; days < count && date >= from; date = previousTaiwanTradingDate(date, holidays)) {
+    const state = settled.get(date)
+    if (state === 'closed') continue
+    days += 1
+    if (!state) missing += 1
+  }
+  return missing
+}
+
+/**
+ * How many of an exchange's latest `count` trading days would have to be downloaded, asking
+ * nobody: for saying how long it takes before it starts. `undefined` until the disk is read.
+ */
+export function useMissingMarketDays(
+  venue: MaybeRefOrGetter<ListingVenue>,
+  count: MaybeRefOrGetter<number>,
+) {
+  const { holidays, ready, latest } = useTradingCalendar()
+  const settled = useQuery({
+    queryKey: computed(() => ['market-days-settled', toValue(venue), toValue(count)] as const),
+    queryFn: ({ queryKey: [, of] }) => marketDaysDb.dates(of),
+    // Read again on every visit and for every count: this and other screens fill the same days.
+    staleTime: 0,
+    gcTime: 0,
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === toValue(venue) ? keepPreviousData(previous) : undefined,
+    networkMode: 'always',
+    structuralSharing: false,
+  })
+  return computed(() => {
+    const saved = settled.data.value
+    // Nothing saved: whatever the holidays, all of them. That is the first visit, when the
+    // schedule itself is still to come.
+    if (settled.isError.value || saved?.size === 0) return toValue(count)
+    if (!saved || !ready.value) return undefined
+    return missingDays(saved, {
+      count: toValue(count),
+      latest: latest.value,
+      from: marketDaysStart(toValue(venue)),
+      holidays: holidays.value,
+    })
+  })
+}
+
+/**
+ * Keeps one exchange's latest `count` trading days on this device (ADR 0025) while something
+ * shows what is made of them. A first visit fills in over minutes, newest day first; leaving stops
+ * it, and coming back goes on from there. The popup and the side panel take turns, and the one
+ * waiting shows what the other saves.
+ */
+export function useMarketDaysFill(
+  venue: MaybeRefOrGetter<ListingVenue>,
+  count: MaybeRefOrGetter<number>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  const { holidays, ready, latest } = useTradingCalendar()
 
   const progress = shallowRef<FillProgress | null>(null)
   const fill = useQuery({
