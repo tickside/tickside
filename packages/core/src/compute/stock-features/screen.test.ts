@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 
 import type { MarketDay } from '../../domain/market-day'
 import { backtest, isSignal, type BacktestResult } from './backtest'
+import type { Condition } from './condition'
 import type { StockHistory } from './history'
-import { marketHistories, screen } from './screen'
+import { daysNeeded, holds } from './condition'
+import { FEATURES, slotsOf } from './features'
+import { marketHistories, pricesOf, screen, screenAll, tradedRows } from './screen'
 
 const dateOf = (n: number) =>
   new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toISOString().slice(0, 10)
@@ -59,6 +62,94 @@ describe('screen', () => {
     expect(screen(histories, dateOf(29), bought, () => flows([5, 5, 5])).codes).toEqual(['1101'])
     expect(screen(histories, dateOf(29), bought, () => flows([5, -5, 5])).codes).toEqual([])
     expect(screen(histories, dateOf(29), bought).unknown).toEqual(['1101'])
+  })
+})
+
+describe('screenAll', () => {
+  const days = market({
+    1101: flat(30, 110),
+    1102: flat(30, 90),
+    1103: flat(30, NaN),
+    1104: [...Array.from({ length: 28 }, () => NaN), 100, 110],
+  })
+  const stocks = new Map([...marketHistories(days, [])].map(([code, h]) => [code, pricesOf(h)]))
+  const up = { metric: 'change', op: '>', than: 0 } as const
+
+  it('asks for all of them at once, and says how many meet each', () => {
+    expect(screenAll(stocks, dateOf(29), [rose, up])).toEqual({
+      date: dateOf(29),
+      codes: ['1101'],
+      // 1104 rose, but is too new for an average; 1103 did not trade.
+      unknown: ['1103', '1104'],
+      alone: [1, 2],
+    })
+    // One that fails is out, whatever is not known of the rest.
+    expect(screenAll(stocks, dateOf(29), [rose, { not: up }]).unknown).toEqual(['1103'])
+    expect(screenAll(stocks, dateOf(29), []).codes).toEqual([])
+  })
+
+  it('lists those found by what they traded, with the adjusted change', () => {
+    const last = { ...days.at(-1)!, turnover: Float64Array.from([5, 9, 0, 7]) }
+    const own = new Map(stocks)
+    const event = { code: '1102', date: dateOf(29), before: 100, reference: 80 }
+    own.set('1102', pricesOf(marketHistories(days, [event]).get('1102')!))
+    const rows = tradedRows(last, own, ['1101', '1102', '1103'])
+    expect(rows.map(({ code, turnover }) => [code, turnover])).toEqual([
+      ['1102', 9],
+      ['1101', 5],
+    ])
+    // 90 after a reference price of 80, not a fall from 100.
+    expect(rows[0]!.change).toBeCloseTo(0.125, 10)
+  })
+})
+
+/** Restless enough that no metric is stuck, as a flat series would leave RSI. */
+const walk = (n: number): StockHistory => {
+  const close = Array.from({ length: n }, (_, i) => 100 + 9 * Math.sin(i * 1.7) + (i % 7))
+  const date = close.map((_, i) => dateOf(i))
+  const [high, low] = [close.map((v) => v + 1), close.map((v) => v - 1)]
+  return { prices: { date, high, low, close, volume: close.map((v) => v * 10) } }
+}
+const parts = (condition: Condition): Condition[] => {
+  if ('all' in condition) return condition.all.flatMap(parts)
+  if (!('feature' in condition)) return [condition]
+  const feature = FEATURES.get(condition.feature)!
+  return parts(feature.when(slotsOf(feature, condition.slots)))
+}
+
+/** What it comes down to, so that a part that fails does not hide what another still lacks. */
+const verdicts = (feature: string, n: number) =>
+  parts({ feature }).map((one) => holds(one, walk(n), dateOf(n - 1)))
+
+const high = (days: number) => daysNeeded({ feature: 'new-high', slots: { days } })
+
+describe('daysNeeded', () => {
+  const onPrices = [...FEATURES.values()].filter(({ id }) => daysNeeded({ feature: id }) > 0)
+
+  it.each(onPrices.map(({ id }) => id))('is enough to judge %s', (feature) => {
+    expect(verdicts(feature, daysNeeded({ feature }))).not.toContain(null)
+  })
+  it.each(['above-ma', 'new-high', 'rising-days', 'rsi-high', 'band-upper', 'kd-golden'])(
+    'is no more than %s takes',
+    (feature) => {
+      expect(verdicts(feature, daysNeeded({ feature }) - 1)).toContain(null)
+    },
+  )
+  it('knows that a year makes do with fewer days than it is long', () => {
+    expect([high(245), high(250)]).toEqual([245, 240])
+    expect(holds({ feature: 'new-high', slots: { days: 250 } }, walk(240), dateOf(239))).not.toBe(
+      null,
+    )
+  })
+
+  it('counts the days looked back, and only of the data asked about', () => {
+    const above = { feature: 'above-ma', slots: { days: 20 } }
+    expect(daysNeeded(above)).toBe(20)
+    expect(daysNeeded({ before: 3, of: above })).toBe(23)
+    expect(daysNeeded({ lasting: 10, of: { before: 1, of: above } })).toBe(30)
+    expect(daysNeeded({ all: [above, { feature: 'new-high', slots: { days: 60 } }] })).toBe(60)
+    expect(daysNeeded({ feature: 'foreign-buy-run' })).toBe(0)
+    expect(daysNeeded({ feature: 'from a newer version' })).toBe(0)
   })
 })
 

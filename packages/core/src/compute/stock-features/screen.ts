@@ -1,5 +1,5 @@
 import { isCommonStockCode, type MarketDay, type PriceAdjustment } from '../../domain/market-day'
-import { holds, type Condition } from './condition'
+import { holds, valueOn, type Condition } from './condition'
 import { adjusted, type DailyHistory, type StockHistory } from './history'
 
 /**
@@ -47,6 +47,11 @@ export function marketHistories(
   return histories
 }
 
+/** `daily` as conditions read it: on the price scale of its last day. */
+export const pricesOf = ({ rescales, ...bars }: DailyHistory): StockHistory => ({
+  prices: adjusted(bars, rescales),
+})
+
 /** `others`: a stock's other datasets, for conditions that read more than prices. */
 export function screen(
   histories: ReadonlyMap<string, DailyHistory>,
@@ -54,13 +59,63 @@ export function screen(
   condition: Condition,
   others: (code: string) => Omit<StockHistory, 'prices'> = () => ({}),
 ): ScreenResult {
-  const result: ScreenResult = { date, codes: [], unknown: [] }
-  for (const [code, daily] of histories) {
-    const { rescales, ...bars } = daily
-    const history = { ...others(code), prices: adjusted(bars, rescales) }
-    const verdict = holds(condition, history, date)
-    if (verdict === null) result.unknown.push(code)
-    else if (verdict) result.codes.push(code)
+  const stocks = new Map<string, StockHistory>()
+  for (const [code, daily] of histories) stocks.set(code, { ...others(code), ...pricesOf(daily) })
+  const { codes, unknown } = screenAll(stocks, date, [condition])
+  return { date, codes, unknown }
+}
+
+export interface ScreenAllResult extends ScreenResult {
+  /** How many meet each condition by itself: which one leaves so few. */
+  alone: number[]
+}
+
+/** Which of `stocks` meet every one of `conditions` on `date`; without conditions, none. */
+export function screenAll(
+  stocks: ReadonlyMap<string, StockHistory>,
+  date: string,
+  conditions: readonly Condition[],
+): ScreenAllResult {
+  const result: ScreenAllResult = { date, codes: [], unknown: [], alone: conditions.map(() => 0) }
+  if (conditions.length === 0) return result
+  for (const [code, history] of stocks) {
+    const verdicts = conditions.map((condition) => holds(condition, history, date))
+    verdicts.forEach((verdict, i) => {
+      if (verdict) result.alone[i]! += 1
+    })
+    if (verdicts.includes(false)) continue
+    if (verdicts.includes(null)) result.unknown.push(code)
+    else result.codes.push(code)
   }
   return result
+}
+
+/** A stock's day, as traded, for a list of those found. */
+export interface TradedRow {
+  code: string
+  close: number
+  /** Against the last close before it, adjusted; `null` on its first day. */
+  change: number | null
+  /** Shares. */
+  volume: number
+  /** NT$. */
+  turnover: number
+}
+
+/** The figures of `codes` on `day`, the most traded first; those without a trade left out. */
+export function tradedRows(
+  day: MarketDay,
+  stocks: ReadonlyMap<string, StockHistory>,
+  codes: Iterable<string>,
+): TradedRow[] {
+  const wanted = new Set(codes)
+  return day.codes
+    .flatMap((code, row): TradedRow[] => {
+      const close = day.close[row]!
+      if (!wanted.has(code) || Number.isNaN(close)) return []
+      const history = stocks.get(code)
+      const change = history ? valueOn({ metric: 'change' }, history, day.date) : null
+      return [{ code, close, change, volume: day.volume[row]!, turnover: day.turnover[row]! }]
+    })
+    .toSorted((a, b) => b.turnover - a.turnover)
 }

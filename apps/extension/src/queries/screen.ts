@@ -1,0 +1,172 @@
+import { useQueries, useQueryClient } from '@tanstack/vue-query'
+import { computed, toValue, watch, type MaybeRefOrGetter } from 'vue'
+
+import { daysNeeded, type Condition } from '@tickside/core/compute/stock-features/condition'
+import type { StockHistory } from '@tickside/core/compute/stock-features/history'
+import {
+  marketHistories,
+  pricesOf,
+  screenAll,
+  tradedRows,
+  type TradedRow,
+} from '@tickside/core/compute/stock-features/screen'
+import { instrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
+import { LISTING_VENUES, type ListingVenue, type MarketDay } from '@tickside/core/domain/market-day'
+import type { RankingMarket } from '@tickside/core/domain/ranking'
+import { loadMarketDays } from '@tickside/core/services/market-days'
+import { marketDaysDb } from '@/platform/market-days-db'
+
+import { FILLING_REFRESH_MS, useMarketDaysFill } from './market-days'
+
+/** Kept at least, as 站上均線家數 does: enough for most conditions without waiting again. */
+const MIN_DAYS = 60
+
+interface VenueStocks {
+  /** The latest days kept, oldest first. */
+  days: MarketDay[]
+  /** By code, adjusted. */
+  stocks: Map<string, StockHistory>
+}
+
+export interface ScreenRow extends Omit<TradedRow, 'code'> {
+  id: InstrumentId
+}
+
+export interface Screening {
+  /** The trading day judged; `null` until the first is in. */
+  date: string | null
+  /** The most traded first. */
+  rows: ScreenRow[]
+  /** Stocks too new to tell, or not traded that day. */
+  unknown: number
+  /** How many meet each condition by itself, in the order given. */
+  alone: number[]
+}
+
+/**
+ * The common stocks of an exchange, or both, that meet every one of `conditions` on the latest
+ * trading day kept for all of them (ADR 0027), judged on this device from the whole market's
+ * closes (ADR 0025). The closes the conditions take are fetched while this is on screen: minutes
+ * the first time, one request an exchange each day after.
+ */
+export function useScreen(
+  market: MaybeRefOrGetter<RankingMarket>,
+  conditions: MaybeRefOrGetter<readonly Condition[]>,
+) {
+  const client = useQueryClient()
+  const venues = computed(() => {
+    const wanted = toValue(market)
+    return LISTING_VENUES.filter((venue) => wanted === 'all' || venue === wanted)
+  })
+  const enabled = computed(() => toValue(conditions).length > 0)
+  const count = computed(() =>
+    Math.max(MIN_DAYS, ...toValue(conditions).map((one) => daysNeeded(one))),
+  )
+  // One each whether wanted or not: composables cannot come and go with the choice.
+  const fills = LISTING_VENUES.map((venue) => ({
+    venue,
+    ...useMarketDaysFill(
+      venue,
+      count,
+      computed(() => enabled.value && venues.value.includes(venue)),
+    ),
+  }))
+  const active = computed(() => fills.filter(({ venue }) => venues.value.includes(venue)))
+
+  const stored = useQueries({
+    queries: computed(() =>
+      active.value.map(({ venue, fill, holidays, ready }) => ({
+        queryKey: ['screen-stocks', venue, count.value] as const,
+        queryFn: async (): Promise<VenueStocks> => {
+          const { days, adjustments } = await loadMarketDays({
+            venue,
+            count: count.value,
+            store: marketDaysDb,
+            holidays: holidays.value,
+          })
+          const histories = marketHistories(days, adjustments)
+          return {
+            days,
+            stocks: new Map([...histories].map(([code, daily]) => [code, pricesOf(daily)])),
+          }
+        },
+        enabled: ready.value && enabled.value,
+        staleTime: Infinity,
+        // Reads this device only.
+        networkMode: 'always' as const,
+        // Some 2,000 stocks: comparing them one by one to keep what is equal costs more than it saves.
+        structuralSharing: false,
+        // Tens of MB for a year: let go soon after leaving.
+        gcTime: 60_000,
+        refetchInterval: fill.isFetching.value ? FILLING_REFRESH_MS : (false as const),
+      })),
+    ),
+  })
+  for (const { venue, fill, holidays } of fills) {
+    // Also when the holidays arrive late: they decide which dates are gaps.
+    watch([fill.isFetching, holidays], ([fetching]) => {
+      if (!fetching) void client.invalidateQueries({ queryKey: ['screen-stocks', venue] })
+    })
+  }
+
+  const result = computed((): Screening => {
+    const wanted = toValue(conditions)
+    const loaded = active.value.flatMap(({ venue }, i) => {
+      const data = stored.value[i]?.data
+      return data?.days.length ? [{ venue, ...data }] : []
+    })
+    // One exchange may be a day ahead: both are judged on the same day.
+    const date = loaded.map(({ days }) => days.at(-1)!.date).toSorted()[0] ?? null
+    const total: Screening = { date, rows: [], unknown: 0, alone: wanted.map(() => 0) }
+    if (date === null) return total
+    for (const { venue, days, stocks } of loaded) {
+      const day = days.findLast((one) => one.date === date)
+      if (!day) continue
+      const found = screenAll(stocks, date, wanted)
+      total.unknown += found.unknown.length
+      found.alone.forEach((n, i) => (total.alone[i]! += n))
+      for (const { code, ...row } of tradedRows(day, stocks, found.codes)) {
+        total.rows.push({ id: instrumentId(venue, code), ...row })
+      }
+    }
+    total.rows.sort((a, b) => b.turnover - a.turnover)
+    return total
+  })
+
+  const errorOf = (of: (typeof fills)[number], i: number) =>
+    (of.fill.isFetching.value ? null : of.fill.error.value) ?? stored.value[i]?.error ?? null
+  return {
+    result,
+    /** Trading days the conditions take. */
+    daysNeeded: count,
+    /**
+     * Per exchange still fetching days, how far it is; `null` while another page has the turn.
+     * Until it is done, stocks may be unknown only for lack of days.
+     */
+    filling: computed(() =>
+      active.value.flatMap(({ venue, fill, progress }): FillingVenue[] =>
+        fill.isFetching.value ? [{ venue, progress: progress.value }] : [],
+      ),
+    ),
+    /** The day due but not published yet, if any. */
+    awaiting: computed(
+      () => active.value.map(({ fill }) => fill.data.value?.awaiting).find(Boolean) ?? null,
+    ),
+    /** Exchanges missing from the result, or not up to date. */
+    failed: computed(() =>
+      active.value.flatMap((of, i) => {
+        const error = errorOf(of, i)
+        return error ? [{ venue: of.venue, error }] : []
+      }),
+    ),
+    retry: () => {
+      for (const { fill } of active.value) if (fill.isError.value) void fill.refetch()
+      for (const one of stored.value) if (one.isError) void one.refetch()
+    },
+  }
+}
+
+export interface FillingVenue {
+  venue: ListingVenue
+  progress: { saved: number; count: number } | null
+}

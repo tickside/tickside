@@ -156,6 +156,37 @@ export function datasetsOf(condition: Condition): Set<DatasetId> {
 }
 
 /**
+ * How many trading days of `data` it takes before `condition` can be judged. Fewer leave it
+ * unknown, except where one part settles it alone. A run may turn out longer than what is there.
+ */
+export function daysNeeded(condition: Condition, data: DatasetId = 'prices'): number {
+  const of = (one: Condition) => daysNeeded(one, data)
+  const most = (list: readonly Condition[]) => Math.max(0, ...list.map(of))
+  if ('metric' in condition) {
+    const refs = [condition, condition.than].filter((ref) => typeof ref !== 'number')
+    return Math.max(
+      ...refs.map(({ metric, params = {} }) => {
+        const definition = METRICS.get(metric)
+        return definition?.data === data ? definition.reach(params) : 0
+      }),
+    )
+  }
+  if ('feature' in condition) {
+    const feature = FEATURES.get(condition.feature)
+    return feature ? of(feature.when(slotsOf(feature, condition.slots))) : 0
+  }
+  if ('all' in condition) return most(condition.all)
+  if ('any' in condition) return most(condition.any)
+  if ('not' in condition) return of(condition.not)
+  const earlier =
+    'before' in condition
+      ? condition.before
+      : ('within' in condition ? condition.within : condition.lasting) - 1
+  const own = of(condition.of)
+  return own === 0 ? 0 : own + earlier
+}
+
+/**
  * The latest day everything `condition` reads is there for: chips come out hours after the close,
  * so what is known of today differs. `null` when a dataset is missing.
  */

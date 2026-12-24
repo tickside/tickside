@@ -15,6 +15,8 @@ export interface Metric {
   data: DatasetId
   /** On the series' `i`-th day; `null` when there is too little to tell. */
   at: (history: StockHistory, i: number, params: Params) => number | null
+  /** How many of the series' days it reads, the `i`-th included, before it can tell. */
+  reach: (params: Params) => number
 }
 
 const define = <D extends DatasetId>(
@@ -22,10 +24,12 @@ const define = <D extends DatasetId>(
   data: D,
   unit: Unit,
   at: (series: Series<D>, i: number, params: Params) => number | null,
+  reach: (params: Params) => number = () => 1,
 ): Metric => ({
   id,
   data,
   unit,
+  reach,
   at: (history, i, params) => {
     const series = history[data] as Series<D> | null | undefined
     return series ? at(series, i, params) : null
@@ -59,6 +63,9 @@ const over = (value: number, base: number) =>
 const YEAR = 250
 /** Bars that still count as a year (holidays, a recent listing). */
 const YEAR_MIN = 240
+
+/** A year makes do with a few bars fewer. */
+const barsOfSpan = (days: number) => (days === YEAR ? YEAR_MIN : days)
 
 /** The best of the `days − 1` bars before the `i`-th. */
 function best(column: Column, i: number, days: number, of: (a: number, b: number) => number) {
@@ -137,55 +144,122 @@ const ALL: readonly Metric[] = [
   define('high', 'prices', 'price', (s, i) => read(s.high, i)),
   define('low', 'prices', 'price', (s, i) => read(s.low, i)),
   /** The average close of `days` days, this one included. */
-  define('ma', 'prices', 'price', (s, i, p) => {
-    const days = number(p, 'days', 20)
-    const total = sum(s.close, i, days)
-    return total === null ? null : total / days
-  }),
+  define(
+    'ma',
+    'prices',
+    'price',
+    (s, i, p) => {
+      const days = number(p, 'days', 20)
+      const total = sum(s.close, i, days)
+      return total === null ? null : total / days
+    },
+    (p) => number(p, 'days', 20),
+  ),
   /** The high to pass for a new high of `days` days. */
-  define('prior-high', 'prices', 'price', (s, i, p) =>
-    best(s.high, i, number(p, 'days', 60), Math.max),
+  define(
+    'prior-high',
+    'prices',
+    'price',
+    (s, i, p) => best(s.high, i, number(p, 'days', 60), Math.max),
+    (p) => barsOfSpan(number(p, 'days', 60)),
   ),
-  define('prior-low', 'prices', 'price', (s, i, p) =>
-    best(s.low, i, number(p, 'days', 60), Math.min),
+  define(
+    'prior-low',
+    'prices',
+    'price',
+    (s, i, p) => best(s.low, i, number(p, 'days', 60), Math.min),
+    (p) => barsOfSpan(number(p, 'days', 60)),
   ),
-  define('change', 'prices', 'ratio', (s, i) => dailyMove(s.close, i)),
+  define(
+    'change',
+    'prices',
+    'ratio',
+    (s, i) => dailyMove(s.close, i),
+    () => 2,
+  ),
   /** The day's move, signed, in standard deviations of the `days` daily moves before it. */
-  define('change-times', 'prices', 'times', (s, i, p) => {
-    const days = number(p, 'days', 60)
-    const now = dailyMove(s.close, i)
-    const moves: number[] = []
-    for (let k = i - days; k < i; k++) {
-      const move = dailyMove(s.close, k)
-      if (move === null) return null
-      moves.push(move)
-    }
-    const mean = moves.reduce((a, b) => a + b, 0) / days
-    const deviation = Math.sqrt(moves.reduce((a, b) => a + (b - mean) ** 2, 0) / days)
-    return now === null || deviation === 0 ? null : now / deviation
-  }),
+  define(
+    'change-times',
+    'prices',
+    'times',
+    (s, i, p) => {
+      const days = number(p, 'days', 60)
+      const now = dailyMove(s.close, i)
+      const moves: number[] = []
+      for (let k = i - days; k < i; k++) {
+        const move = dailyMove(s.close, k)
+        if (move === null) return null
+        moves.push(move)
+      }
+      const mean = moves.reduce((a, b) => a + b, 0) / days
+      const deviation = Math.sqrt(moves.reduce((a, b) => a + (b - mean) ** 2, 0) / days)
+      return now === null || deviation === 0 ? null : now / deviation
+    },
+    (p) => number(p, 'days', 60) + 2,
+  ),
   /** Days in a row of higher closes, negative for lower ones. */
-  define('close-run', 'prices', 'days', (s, i) =>
-    run((k) => {
-      const [now, before] = [read(s.close, k), read(s.close, k - 1)]
-      return now === null || before === null ? null : now - before
-    }, i),
+  define(
+    'close-run',
+    'prices',
+    'days',
+    (s, i) =>
+      run((k) => {
+        const [now, before] = [read(s.close, k), read(s.close, k - 1)]
+        return now === null || before === null ? null : now - before
+      }, i),
+    () => 2,
   ),
   /** 0–100, with Wilder's smoothing. */
-  define('rsi', 'prices', 'index', (s, i, p) => {
-    const closes = tail(s.close, i)
-    return closes && (rsi(closes, number(p, 'period', 14)).at(-1) ?? null)
-  }),
-  define('kd-k', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.k ?? null),
-  define('kd-d', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.d ?? null),
-  define('band-upper', 'prices', 'price', (s, i, p) => bandOf(s, i, p, 'upper')),
-  define('band-lower', 'prices', 'price', (s, i, p) => bandOf(s, i, p, 'lower')),
+  define(
+    'rsi',
+    'prices',
+    'index',
+    (s, i, p) => {
+      const closes = tail(s.close, i)
+      return closes && (rsi(closes, number(p, 'period', 14)).at(-1) ?? null)
+    },
+    (p) => number(p, 'period', 14) + 1,
+  ),
+  define(
+    'kd-k',
+    'prices',
+    'index',
+    (s, i, p) => kdOf(s, i, p)?.k ?? null,
+    () => KD_WARM_UP - 1,
+  ),
+  define(
+    'kd-d',
+    'prices',
+    'index',
+    (s, i, p) => kdOf(s, i, p)?.d ?? null,
+    () => KD_WARM_UP - 1,
+  ),
+  define(
+    'band-upper',
+    'prices',
+    'price',
+    (s, i, p) => bandOf(s, i, p, 'upper'),
+    (p) => number(p, 'period', 20),
+  ),
+  define(
+    'band-lower',
+    'prices',
+    'price',
+    (s, i, p) => bandOf(s, i, p, 'lower'),
+    (p) => number(p, 'period', 20),
+  ),
   /** Volume against the average of the `days` days before. */
-  define('volume-times', 'prices', 'times', (s, i, p) => {
-    const days = number(p, 'days', 20)
-    const [now, total] = [read(s.volume, i), sum(s.volume, i - 1, days)]
-    return now === null || !total ? null : now / (total / days)
-  }),
+  define(
+    'volume-times',
+    'prices',
+    'times',
+    (s, i, p) => {
+      const days = number(p, 'days', 20)
+      const [now, total] = [read(s.volume, i), sum(s.volume, i - 1, days)]
+      return now === null || !total ? null : now / (total / days)
+    },
+    (p) => number(p, 'days', 20) + 1,
+  ),
 
   define('relative-ratio', 'relative', 'ratio', (s, i) => read(s.ratio, i)),
   define('relative-around', 'relative', 'ratio', (s, i) => read(s.around, i)),
