@@ -6,7 +6,7 @@ import { instrumentId, type InstrumentId } from '../../../domain/instrument'
 import { requestJson } from '../../http/request'
 import { rowsOf } from '../../http/skipped-rows'
 import { cellNumber, rocToIso } from '../roc-date'
-import { TWSE_OPENAPI, TWSE_SOURCE, twseLimiter } from './client'
+import { TWSE_OPENAPI, TWSE_SOURCE, twseOpenapiLimiter } from './client'
 
 const idOf = (code: string): InstrumentId | null => {
   try {
@@ -51,7 +51,7 @@ export async function fetchTwseValuation(signal?: AbortSignal) {
   const rows = await requestJson(`${TWSE_OPENAPI}/exchangeReport/BWIBBU_ALL`, valuationSchema, {
     source: TWSE_SOURCE,
     signal,
-    limiter: twseLimiter,
+    limiter: twseOpenapiLimiter,
   })
   return normalizeTwseValuation(rows)
 }
@@ -92,7 +92,7 @@ export async function fetchTwseExRights(signal?: AbortSignal) {
   const rows = await requestJson(`${TWSE_OPENAPI}/exchangeReport/TWT48U_ALL`, exRightsSchema, {
     source: TWSE_SOURCE,
     signal,
-    limiter: twseLimiter,
+    limiter: twseOpenapiLimiter,
   })
   return normalizeTwseExRights(rows)
 }

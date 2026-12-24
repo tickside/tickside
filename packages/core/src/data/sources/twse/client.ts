@@ -9,3 +9,10 @@ export const twseLimiter = createRateLimiter({
   windowMs: 10_000,
   store: sharedLimiterStore('tickside:limiter:twse'),
 })
+
+/** openapi.twse.com.tw is a host of its own, so its files do not use up www.twse.com.tw's turns. */
+export const twseOpenapiLimiter = createRateLimiter({
+  limit: 4,
+  windowMs: 10_000,
+  store: sharedLimiterStore('tickside:limiter:twse-openapi'),
+})

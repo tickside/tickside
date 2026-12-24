@@ -4,7 +4,7 @@ import type { DirectoryEntry } from '../../../domain/directory'
 import { instrumentId } from '../../../domain/instrument'
 
 import { requestJson } from '../../http/request'
-import { TWSE_OPENAPI, TWSE_SOURCE, twseLimiter } from './client'
+import { TWSE_OPENAPI, TWSE_SOURCE, twseOpenapiLimiter } from './client'
 
 // Every security that traded on the last session: stocks, ETFs, ETNs, REITs, preferreds (~1,400).
 const rowSchema = z.object({ Code: z.string(), Name: z.string() })
@@ -29,7 +29,7 @@ export async function fetchTwseDirectory(signal?: AbortSignal): Promise<Director
     {
       source: TWSE_SOURCE,
       signal,
-      limiter: twseLimiter,
+      limiter: twseOpenapiLimiter,
     },
   )
   return normalizeStockDayAll(rows)
