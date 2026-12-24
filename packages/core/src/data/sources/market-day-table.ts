@@ -3,7 +3,13 @@
 // not read fails the table whole (ADR 0022): closes are counted and averaged, and an adjustment
 // left out would bend a moving average without a sign of it.
 
-import type { ListingVenue, MarketDay, PriceAdjustment } from '../../domain/market-day'
+import type {
+  DayChange,
+  DayChanges,
+  ListingVenue,
+  MarketDay,
+  PriceAdjustment,
+} from '../../domain/market-day'
 import { rocToIso } from './roc-date'
 
 type Fail = (message: string) => never
@@ -71,6 +77,34 @@ export function readMarketDay(
     volume: column('volume', amount),
     turnover: column('turnover', amount),
   }
+}
+
+/**
+ * Each traded security's close and change. `changeOf` reads the exchange's own way of writing the
+ * change: `null` where it says the closes do not compare.
+ */
+export function readDayChanges(
+  table: { fields: readonly string[]; data: readonly (readonly string[])[] },
+  changeOf: (cell: (name: string) => string) => number | null,
+  fail: Fail,
+): DayChanges {
+  const { fields, data } = table
+  const [codeAt, closeAt, volumeAt] = [
+    columnOf(fields, CLOSE_COLUMNS.code, fail),
+    columnOf(fields, CLOSE_COLUMNS.close, fail),
+    columnOf(fields, CLOSE_COLUMNS.volume, fail),
+  ]
+  const changes = new Map<string, DayChange>()
+  for (const row of data) {
+    const code = row[codeAt]?.trim() || fail('a row without a code')
+    const close = price(row[closeAt], (message) => fail(`close of ${code}: ${message}`))
+    if (Number.isNaN(close)) continue
+    const change = changeOf((name) => (row[columnOf(fields, [name], fail)] ?? '').trim())
+    if (Number.isNaN(change)) fail(`change of ${code}`)
+    const volume = amount(row[volumeAt], (message) => fail(`volume of ${code}: ${message}`))
+    changes.set(code, { close, change, volume })
+  }
+  return changes
 }
 
 const ADJUSTMENT_COLUMNS = {

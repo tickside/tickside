@@ -22,6 +22,21 @@ export interface MarketDay {
   turnover: Float64Array
 }
 
+/** One security's close on a day, and its change as the exchange's own table states it. */
+export interface DayChange {
+  close: number
+  /**
+   * Against the previous close; `null` when the exchange does not compare the two: an ex-dividend
+   * or ex-rights day, or no trade the session before (data-sources §19).
+   */
+  change: number | null
+  /** Shares. */
+  volume: number
+}
+
+/** The securities of one exchange that traded on a day, by code. */
+export type DayChanges = ReadonlyMap<string, DayChange>
+
 /**
  * A day a security's price scale changed: ex-dividend or ex-rights, trading resumed after a
  * capital reduction, a par value change or an ETF split. Prices before `date` compare with those

@@ -1,9 +1,9 @@
 import { z } from 'zod/mini'
 
-import type { MarketDay, PriceAdjustment } from '../../../domain/market-day'
+import type { DayChanges, MarketDay, PriceAdjustment } from '../../../domain/market-day'
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
-import { readAdjustments, readMarketDay } from '../market-day-table'
+import { readAdjustments, readDayChanges, readMarketDay } from '../market-day-table'
 import { TPEX_SOURCE, tpexLimiter } from './client'
 
 const SITE = 'https://www.tpex.org.tw/www/zh-tw'
@@ -30,17 +30,39 @@ function tableOf(response: z.infer<typeof tableSchema>, report: string) {
   return table
 }
 
+const failFor =
+  (date: string) =>
+  (message: string): never => {
+    throw new SourceError('schema', TPEX_SOURCE, `afterTrading/otc ${date} ${message}`)
+  }
+
+function closesTable(response: z.infer<typeof tableSchema>, date: string) {
+  const table = tableOf(response, 'afterTrading/otc')
+  if (table.data.length === 0) return null
+  if (response.date !== date.replaceAll('-', '')) failFor(date)(`answered for ${response.date}`)
+  return table
+}
+
 export function normalizeTpexMarketDay(
   response: z.infer<typeof tableSchema>,
   date: string,
 ): MarketDay | null {
-  const fail = (message: string): never => {
-    throw new SourceError('schema', TPEX_SOURCE, `afterTrading/otc ${date} ${message}`)
-  }
-  const table = tableOf(response, 'afterTrading/otc')
-  if (table.data.length === 0) return null
-  if (response.date !== date.replaceAll('-', '')) fail(`answered for ${response.date}`)
-  return readMarketDay({ venue: 'otc', date }, table, fail)
+  const table = closesTable(response, date)
+  return table && readMarketDay({ venue: 'otc', date }, table, failFor(date))
+}
+
+/** A day that does not compare has a word (除息, 除權, 除權息) in place of the change. */
+const changeOf = (cell: (name: string) => string) => {
+  const text = cell('漲跌').replaceAll(',', '')
+  return /^\D+$/.test(text) ? null : Number(text || Number.NaN)
+}
+
+export function normalizeTpexDayChanges(
+  response: z.infer<typeof tableSchema>,
+  date: string,
+): DayChanges | null {
+  const table = closesTable(response, date)
+  return table && readDayChanges(table, changeOf, failFor(date))
 }
 
 /** Every OTC security on `date` (~150 KB); `null` when TPEx has nothing for that date. */
@@ -48,12 +70,23 @@ export async function fetchTpexMarketDay(
   date: string,
   signal?: AbortSignal,
 ): Promise<MarketDay | null> {
-  const response = await requestJson(
+  return normalizeTpexMarketDay(await requestCloses(date, signal), date)
+}
+
+/** The same report as each security's close and change; `null` when TPEx has nothing. */
+export async function fetchTpexDayChanges(
+  date: string,
+  signal?: AbortSignal,
+): Promise<DayChanges | null> {
+  return normalizeTpexDayChanges(await requestCloses(date, signal), date)
+}
+
+function requestCloses(date: string, signal?: AbortSignal) {
+  return requestJson(
     `${SITE}/afterTrading/otc?date=${slashed(date)}&type=EW&response=json`,
     tableSchema,
     { source: TPEX_SOURCE, signal, limiter: tpexLimiter, timeoutMs: 20_000 },
   )
-  return normalizeTpexMarketDay(response, date)
 }
 
 /** Ex-rights and ex-dividends, capital reductions, par value changes, ETF splits. */
