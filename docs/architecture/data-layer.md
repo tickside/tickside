@@ -49,7 +49,7 @@ packages/core/src/data/
 
 - **只能在 `data/sources/` 發出 HTTP 請求。** features 與 queries 只能呼叫 fetch 函式。
 - **一次請求查多檔。** 能批次就批次（MIS 用 `|` 分隔，Yahoo 用 JSON 陣列或逗號），不要每檔各發一個請求。
-- **同一個主機共用一個限流器**，在該來源的 `client.ts` 建立。
+- **同一個主機共用一個限流器**，在該來源的 `client.ts` 建立。一個來源有兩個主機時各用一個（證交所與期交所的 OpenAPI 和網站）。
   - MIS 使用 `sharedLimiterStore`，存在 `localStorage`，所以 popup 與 side panel 共用同一份額度。
   - service worker 沒有 `localStorage`，會退回到記憶體計數。
 - **不吞錯誤。** 失敗一律拋出 `SourceError`。要不要保留舊資料、怎麼顯示，由 queries 與 UI 決定。
@@ -91,7 +91,7 @@ packages/core/src/data/
   - `market-overview.ts`：大盤快照。由五個部分組成，各自成功或失敗，用 `Part<T>` 表示。
   - `concept-ranking.ts`：Yahoo 101 組概念的排行，由 41 檔見證股的 `categoryRanks;symbol=` 合成（data-sources §8.2.2），一次只排 4 個請求進 Yahoo 的佇列；部分失敗時其他組照常，沒取到的列在 `missing`。
   - `cmoney-groups.ts`：CMoney 族群（一頁）加上加權日 K（一個 Yahoo 請求）推出資料日期；日 K 失敗時族群照常、日期是 `null`。另有 `cmoneyMemberIds` 用證券清單把 CMoney 的代號對應到上市或上櫃。
-  - `market-days.ts`：把一個交易所最近 N 個交易日的收盤與還原事件補進呼叫端傳入的 `MarketDayStore`（介面在 `domain/market-day.ts`），並從中取出可以計算的連續日子（[ADR 0025](../decisions/0025-market-days-indexeddb.md)）。
+  - `market-days.ts`：把一個交易所最近 N 個交易日的收盤與還原事件補進呼叫端傳入的 `MarketDayStore`（介面在 `domain/market-day.ts`），並從中取出可以計算的連續日子（[ADR 0025](../decisions/0025-market-days-indexeddb.md)）。另有 `fetchDayChanges`：一個交易所某一天每檔的收盤與交易所公布的漲跌，不保存。
 - services 不快取、不輪詢、不保存狀態。快取由使用端決定：擴充功能用 TanStack Query，MCP 用程序內快取。
 - 盤後資料用「沒有資料」表示當天還沒發布或休市，例如 `fetchTwseInstitutionalTotals` 回傳 `null`；這和來源錯誤（拋出 `SourceError`）分開處理。
 

@@ -2,6 +2,7 @@ import type { HolidayCalendar } from '../domain/market'
 import type {
   AdjustmentRecord,
   DateState,
+  DayChanges,
   ListingVenue,
   MarketDay,
   MarketDayStore,
@@ -10,11 +11,13 @@ import type {
 import { latestDue, nextTaiwanTradingDate, previousTaiwanTradingDate } from '../domain/publication'
 import {
   fetchTpexAdjustments,
+  fetchTpexDayChanges,
   fetchTpexMarketDay,
   TPEX_MARKET_DAYS_FROM,
 } from '../data/sources/tpex/market-day'
 import {
   fetchTwseAdjustments,
+  fetchTwseDayChanges,
   fetchTwseMarketDay,
   TWSE_MARKET_DAYS_FROM,
 } from '../data/sources/twse/market-day'
@@ -26,6 +29,15 @@ const SOURCES = {
 
 /** The first day the exchange's report goes back to. */
 export const marketDaysStart = (venue: ListingVenue) => SOURCES[venue].from
+
+/** Every security's close and change on `date`; `null` when the exchange has nothing for it. */
+export function fetchDayChanges(
+  venue: ListingVenue,
+  date: string,
+  signal?: AbortSignal,
+): Promise<DayChanges | null> {
+  return (venue === 'tse' ? fetchTwseDayChanges : fetchTpexDayChanges)(date, signal)
+}
 
 /** The latest trading day whose closes should be out by `now`. */
 export const latestMarketDay = (now: Date, holidays?: HolidayCalendar) =>

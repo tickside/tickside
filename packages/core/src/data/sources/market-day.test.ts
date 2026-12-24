@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { MarketDay } from '../../domain/market-day'
+import type { DayChanges, MarketDay } from '../../domain/market-day'
 import tpexClosed from '../../../tests/fixtures/tpex/otc-closed.json'
 import tpexCloses from '../../../tests/fixtures/tpex/otc-20261221-partial.json'
 import tpexDividends from '../../../tests/fixtures/tpex/ex-daily-q-partial.json'
@@ -18,12 +18,14 @@ import { parseJson } from '../http/request'
 import {
   fetchTpexAdjustments,
   normalizeTpexAdjustments,
+  normalizeTpexDayChanges,
   normalizeTpexMarketDay,
   tpexTableSchema,
 } from './tpex/market-day'
 import {
   fetchTwseMarketDay,
   normalizeTwseAdjustments,
+  normalizeTwseDayChanges,
   normalizeTwseMarketDay,
   twseClosesSchema,
   twseEventsSchema,
@@ -43,6 +45,44 @@ const row = (day: MarketDay | null, code: string) => {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+const changeOf = (day: DayChanges | null, code: string) => day!.get(code)?.change
+
+describe("each security's change on a day", () => {
+  it("reads TWSE's sign from its own column, and X as not compared", () => {
+    const day = normalizeTwseDayChanges(twse(twseCloses), DATE)
+    expect(day!.get('0050')).toEqual({ close: 93.15, change: 3.15, volume: 137_785_525 })
+    // 除息: the table says 0.00, which is not a flat day.
+    expect(changeOf(day, '00713')).toBeNull()
+    // Did not trade.
+    expect(day!.has('00625K')).toBe(false)
+
+    const falling = structuredClone(twseCloses)
+    const closes = falling.tables.find((t) => t.fields?.includes('證券代號'))!
+    const row0050 = closes.data!.find(([code]) => code === '0050')!
+    row0050[9] = '<p style= color:green>-</p>'
+    expect(changeOf(normalizeTwseDayChanges(twse(falling), DATE), '0050')).toBe(-3.15)
+    row0050[9] = '<p> </p>'
+    row0050[10] = '0.00'
+    expect(changeOf(normalizeTwseDayChanges(twse(falling), DATE), '0050')).toBe(0)
+    // A sign it has never used: an error, not a guess.
+    row0050[9] = '<p>?</p>'
+    expect(() => normalizeTwseDayChanges(twse(falling), DATE)).toThrow(SourceError)
+  })
+
+  it("reads TPEx's signed change, and a word in its place as not compared", () => {
+    const day = normalizeTpexDayChanges(tpex(tpexCloses), DATE)
+    expect(day!.get('6488')).toEqual({ close: 569, change: 40, volume: 8_565_000 })
+    expect(changeOf(day, '5309')).toBe(-0.2)
+    expect(changeOf(day, '00697B')).toBeNull()
+    expect(day!.has('00982B')).toBe(false)
+  })
+
+  it('has nothing for a closed day', () => {
+    expect(normalizeTwseDayChanges(twse(twseClosed), DATE)).toBeNull()
+    expect(normalizeTpexDayChanges(tpex(tpexClosed), DATE)).toBeNull()
+  })
+})
 
 // Recorded 2026-12-22 for the session of 12-21 (after the close); a few rows of each table.
 describe('whole-market closes', () => {

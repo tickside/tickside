@@ -41,8 +41,18 @@ import { fetchTpexDirectory } from './tpex/mainboard-quotes'
 import { fetchTpexExRights, fetchTpexValuation } from './tpex/fundamentals'
 import { fetchTwseExRights, fetchTwseValuation } from './twse/fundamentals'
 import { fetchTwseHolidays } from './twse/holiday-schedule'
-import { fetchTwseAdjustments, fetchTwseMarketDay, TWSE_MARKET_DAYS_FROM } from './twse/market-day'
-import { fetchTpexAdjustments, fetchTpexMarketDay, TPEX_MARKET_DAYS_FROM } from './tpex/market-day'
+import {
+  fetchTwseAdjustments,
+  fetchTwseDayChanges,
+  fetchTwseMarketDay,
+  TWSE_MARKET_DAYS_FROM,
+} from './twse/market-day'
+import {
+  fetchTpexAdjustments,
+  fetchTpexDayChanges,
+  fetchTpexMarketDay,
+  TPEX_MARKET_DAYS_FROM,
+} from './tpex/market-day'
 import { isCommonStockCode, type MarketDay } from '../../domain/market-day'
 import { taipeiDate } from '../../domain/market'
 import { fetchTwseDirectory } from './twse/stock-day-all'
@@ -684,4 +694,16 @@ describe('whole-market closes and price adjustments (data-sources §19)', () => 
       expect(event.date >= span.from && event.date <= span.to).toBe(true)
     }
   }, 150_000)
+})
+
+it("both exchanges' closes state each change, and none on an ex-dividend day", async () => {
+  // 2026-12-23: 可成 (2474) and 永豐10年A公司債 (00836B) went ex-dividend.
+  const [twse, tpex] = await Promise.all([
+    fetchTwseDayChanges('2026-12-23'),
+    fetchTpexDayChanges('2026-12-23'),
+  ])
+  expect(twse!.get('2330')).toMatchObject({ close: 2065, change: -80 })
+  expect(twse!.get('2474')).toMatchObject({ close: 190, change: null })
+  expect(tpex!.get('3324')).toMatchObject({ close: 759, change: -83 })
+  expect(tpex!.get('00836B')).toMatchObject({ close: 27.9, change: null })
 })

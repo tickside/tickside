@@ -1,9 +1,9 @@
 import { z } from 'zod/mini'
 
-import type { MarketDay, PriceAdjustment } from '../../../domain/market-day'
+import type { DayChanges, MarketDay, PriceAdjustment } from '../../../domain/market-day'
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
-import { isClosesTable, readAdjustments, readMarketDay } from '../market-day-table'
+import { isClosesTable, readAdjustments, readDayChanges, readMarketDay } from '../market-day-table'
 import { TWSE_SOURCE, twseLimiter } from './client'
 
 const RWD = 'https://www.twse.com.tw/rwd/zh'
@@ -28,13 +28,14 @@ export const TWSE_MARKET_DAYS_FROM = '2011-01-03'
 
 const compact = (date: string) => date.replaceAll('-', '')
 
-export function normalizeTwseMarketDay(
-  response: z.infer<typeof closesSchema>,
-  date: string,
-): MarketDay | null {
-  const fail = (message: string): never => {
+const failFor =
+  (date: string) =>
+  (message: string): never => {
     throw new SourceError('schema', TWSE_SOURCE, `MI_INDEX ${date} ${message}`)
   }
+
+function closesTable(response: z.infer<typeof closesSchema>, date: string) {
+  const fail = failFor(date)
   if (response.stat.includes(NO_DATA)) return null
   if (response.stat !== 'OK') {
     throw new SourceError('upstream', TWSE_SOURCE, `MI_INDEX stat ${response.stat}`)
@@ -42,7 +43,34 @@ export function normalizeTwseMarketDay(
   if (response.date !== compact(date)) fail(`answered for ${response.date}`)
   const table = response.tables?.find((t) => isClosesTable(t.fields))
   if (!table?.fields || !table.data?.length) return fail('has no closes table')
-  return readMarketDay({ venue: 'tse', date }, { fields: table.fields, data: table.data }, fail)
+  return { fields: table.fields, data: table.data }
+}
+
+export function normalizeTwseMarketDay(
+  response: z.infer<typeof closesSchema>,
+  date: string,
+): MarketDay | null {
+  const table = closesTable(response, date)
+  return table && readMarketDay({ venue: 'tse', date }, table, failFor(date))
+}
+
+/** The sign comes in a column of its own, as HTML: `+`, `-`, blank when flat, `X` for 不比價. */
+const changeOf = (cell: (name: string) => string) => {
+  const sign = cell('漲跌(+/-)')
+    .replaceAll(/<[^>]*>/g, '')
+    .trim()
+  if (sign === 'X') return null
+  const size = Number(cell('漲跌價差').replaceAll(',', '') || Number.NaN)
+  if (sign === '') return size === 0 ? 0 : Number.NaN
+  return sign === '+' ? size : sign === '-' ? -size : Number.NaN
+}
+
+export function normalizeTwseDayChanges(
+  response: z.infer<typeof closesSchema>,
+  date: string,
+): DayChanges | null {
+  const table = closesTable(response, date)
+  return table && readDayChanges(table, changeOf, failFor(date))
 }
 
 /** Every listed security on `date` (~250 KB); `null` when TWSE has nothing for that date. */
@@ -50,12 +78,23 @@ export async function fetchTwseMarketDay(
   date: string,
   signal?: AbortSignal,
 ): Promise<MarketDay | null> {
-  const response = await requestJson(
+  return normalizeTwseMarketDay(await requestCloses(date, signal), date)
+}
+
+/** The same report as each security's close and change; `null` when TWSE has nothing. */
+export async function fetchTwseDayChanges(
+  date: string,
+  signal?: AbortSignal,
+): Promise<DayChanges | null> {
+  return normalizeTwseDayChanges(await requestCloses(date, signal), date)
+}
+
+function requestCloses(date: string, signal?: AbortSignal) {
+  return requestJson(
     `${RWD}/afterTrading/MI_INDEX?date=${compact(date)}&type=ALLBUT0999&response=json`,
     closesSchema,
     { source: TWSE_SOURCE, signal, limiter: twseLimiter, timeoutMs: 20_000 },
   )
-  return normalizeTwseMarketDay(response, date)
 }
 
 const eventsSchema = z.object({
