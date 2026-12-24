@@ -88,6 +88,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
   - 推論：Chrome 只在版本號變更或擴充功能重新載入時才換掉快取的 service worker，所以商店與手動安裝的使用者（每次更新版本號都會變）不受影響；未對照 Chromium 原始碼確認。
   - 判斷：用 CDP `Debugger.getScriptSource` 取出 `background.js` 的實際內容，與 `.output/chrome-mv3-dev/background.js` 比對。
   - 解法：在 `chrome://extensions` 按 tickside 的重新載入（或在背景程式執行 `chrome.runtime.reload()`），之後即與磁碟一致。改到 background 或 `wxt.config.ts` 後，在 dev 瀏覽器驗證前先重新載入一次。
+- **不經 WXT、直接用 dev profile 開 Chrome 時，要自己打開「開發人員模式」**（Chrome 159 實測 2026-12-24）：WXT 跑在背景、瀏覽器被關掉時沒有終端機可以按「o」，可以自己帶 `--user-data-dir`、`--remote-debugging-port=9333`、`--enable-unsafe-extension-debugging` 開，再用 `Extensions.loadUnpacked` 載入。剛載入時能用，之後擴充功能會被停用（頁面顯示 `ERR_BLOCKED_BY_CLIENT`，停用原因是 `unsupportedDeveloperExtension`），重新載入也沒用；到 `chrome://extensions` 打開右上角的開發人員模式就會恢復，storage 不受影響。
 - **CDP 連線**：本機 git-ignored 的 `apps/extension/web-ext.config.ts` 可開 `--remote-debugging-port=9333`（搭配 `--user-data-dir=./.wxt/chrome-data`）供 chrome-devtools MCP 連接。
 
 ## 量測方式
