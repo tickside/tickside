@@ -19,6 +19,10 @@ import {
   fetchYahooBrokerTrades,
 } from '@tickside/core/data/sources/yahoo/broker-trades'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
+import {
+  CHIP_HISTORY_MAX_DAYS,
+  fetchYahooInstitutionalHistory,
+} from '@tickside/core/data/sources/yahoo/chips'
 import type { Candle } from '@tickside/core/domain/candle'
 import type {
   BrokerFlow,
@@ -118,6 +122,24 @@ export function marginView(days: StockMarginDay[]): MarginView | null {
 
 export const useStockInstitutional = (id: MaybeRefOrGetter<InstrumentId>) =>
   usePostClose(institutionalDays, id, institutionalView, () => hasStockChips(toValue(id)))
+
+/**
+ * The days before those `useStockInstitutional` has, oldest first, as far back as Yahoo goes (210
+ * trading days). One more request, only while `wanted`, and not kept on disk: few look that far.
+ */
+export function useOlderInstitutionalDays(
+  id: MaybeRefOrGetter<InstrumentId>,
+  wanted: MaybeRefOrGetter<boolean>,
+) {
+  return useQuery({
+    queryKey: computed(() => ['chips', 'institutional-older', toValue(id)] as const),
+    queryFn: ({ queryKey: [, , of], signal }) =>
+      fetchYahooInstitutionalHistory(of, CHIP_HISTORY_MAX_DAYS, signal),
+    enabled: computed(() => toValue(wanted) && hasStockChips(toValue(id))),
+    // Past days do not change.
+    staleTime: Infinity,
+  })
+}
 
 export const useStockMargin = (id: MaybeRefOrGetter<InstrumentId>) =>
   usePostClose(marginDays, id, marginView, () => hasStockChips(toValue(id)))

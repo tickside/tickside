@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import type { GroupSummary } from '@tickside/core/compute/chips'
+import { CHIP_DAYS } from '@tickside/core/compute/stock-features/history'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useMarketCalendars } from '@/queries/calendars'
-import { useStockInstitutional } from '@/queries/chips'
+import { useOlderInstitutionalDays, useStockInstitutional } from '@/queries/chips'
 import { trendClass } from '@/ui/format'
 
 import ChipsState from './ChipsState.vue'
@@ -52,15 +53,51 @@ const GROUPS = [
 ] as const
 const KEYS = ['foreign', 'trust', 'dealer', 'total'] as const
 
+/**
+ * Days listed at first, then a month, then the three months the sums are read from. Older ones,
+ * as far as the source goes, are fetched when asked for.
+ */
 const DAILY_SHORT = 5
-const showAllDays = ref(false)
-const daily = computed(() => {
+const DAILY_MONTH = 20
+const shownDays = ref(DAILY_SHORT)
+watch(
+  () => props.instrumentId,
+  () => {
+    shownDays.value = DAILY_SHORT
+    wantsOlder.value = false
+  },
+)
+const wantsOlder = ref(false)
+const older = useOlderInstitutionalDays(() => props.instrumentId, wantsOlder)
+/** Newest first. */
+const allDays = computed(() => {
   const days = institutional.data.value?.days ?? []
-  // Newest first; the days before these only feed the sums and the runs.
-  const recent = days.slice(-20).toReversed()
-  return showAllDays.value ? recent : recent.slice(0, DAILY_SHORT)
+  const first = days[0]?.date
+  const before = first ? (older.data.value ?? []).filter((day) => day.date < first) : []
+  return [...before, ...days].toReversed()
 })
-const dailyCount = computed(() => Math.min(20, institutional.data.value?.days.length ?? 0))
+const loadOlder = async () => {
+  if (wantsOlder.value) await older.refetch()
+  wantsOlder.value = true
+}
+watch(
+  () => older.data.value,
+  (days) => {
+    if (days) shownDays.value = Infinity
+  },
+)
+/** All there are to show, and maybe more to fetch: a new listing has no days before its first. */
+const canLoadOlder = computed(
+  () => !moreDays.value && !older.data.value && allDays.value.length >= CHIP_DAYS,
+)
+const atStart = computed(() => older.data.value !== undefined && !moreDays.value)
+const daily = computed(() => allDays.value.slice(0, shownDays.value))
+/** How many the next step lists; `null` once all are. */
+const moreDays = computed(() => {
+  const count = allDays.value.length
+  if (shownDays.value >= count) return null
+  return shownDays.value < DAILY_MONTH ? Math.min(DAILY_MONTH, count) : count
+})
 
 /** Per column: whether it is shown in 萬 (see `inWan`). */
 const summaryWan = computed(() => {
@@ -69,9 +106,9 @@ const summaryWan = computed(() => {
     inWan(s ? KEYS.map((k) => pick(s[k])) : [])
   return { net: column((g) => g.net), net5: column((g) => g.net5), net20: column((g) => g.net20) }
 })
-// Over all 20 days, so expanding the list never changes a column's unit.
+// Over all of them, so expanding the list never changes a column's unit.
 const dailyWan = computed(() => {
-  const days = institutional.data.value?.days.slice(-20) ?? []
+  const days = allDays.value
   return Object.fromEntries(KEYS.map((k) => [k, inWan(days.map((d) => d[k].net))])) as Record<
     (typeof KEYS)[number],
     boolean
@@ -153,14 +190,40 @@ const dailyWan = computed(() => {
           {{ formatSignedCount(day[key].net, dailyWan[key]) }}
         </span>
       </div>
-      <button
-        v-if="dailyCount > DAILY_SHORT"
-        type="button"
-        :class="CHIPS_MORE"
-        @click="showAllDays = !showAllDays"
-      >
-        {{ showAllDays ? `只看近 ${DAILY_SHORT} 日` : `顯示近 ${dailyCount} 日` }}
-      </button>
+      <div class="flex">
+        <button
+          v-if="shownDays > DAILY_SHORT"
+          type="button"
+          :class="CHIPS_MORE"
+          @click="shownDays = DAILY_SHORT"
+        >
+          只看近 {{ DAILY_SHORT }} 日
+        </button>
+        <button v-if="moreDays" type="button" :class="CHIPS_MORE" @click="shownDays = moreDays">
+          顯示近 {{ moreDays }} 日
+        </button>
+        <button
+          v-else-if="canLoadOlder"
+          type="button"
+          :class="CHIPS_MORE"
+          :disabled="older.isFetching.value"
+          @click="loadOlder"
+        >
+          {{
+            older.isFetching.value
+              ? '載入中…'
+              : older.isError.value
+                ? '無法取得更早的資料 · 重試'
+                : '載入更早'
+          }}
+        </button>
+        <p
+          v-else-if="atStart"
+          class="flex h-7 w-full items-center justify-center text-2xs text-subtle-foreground"
+        >
+          已到 Yahoo 資料的起點
+        </p>
+      </div>
     </template>
     <ChipsState
       v-else
