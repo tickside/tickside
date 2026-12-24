@@ -17,7 +17,10 @@ import { STATIC_ENTRIES, type DirectoryEntry } from '@tickside/core/domain/direc
 import { venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/instrument'
 import type { HolidayCalendar } from '@tickside/core/domain/market'
 import type { Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
-import { fetchTaiwanHolidays, usHolidayCalendar } from '@tickside/core/services/calendars'
+import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
+import type { DayChanges, ListingVenue } from '@tickside/core/domain/market-day'
+import { fetchDayChanges } from '@tickside/core/services/market-days'
+import { usHolidayCalendar } from '@tickside/core/services/calendars'
 import { fetchCandles } from '@tickside/core/services/candles'
 import {
   fetchDerivativesPositioning,
@@ -35,6 +38,7 @@ import {
 } from '@tickside/core/services/institutional-totals'
 import { periodBounds, type ReportPeriod } from '@tickside/core/domain/report-periods'
 import { taipeiDate } from '@tickside/core/domain/market'
+import { nextTaiwanTradingDate, previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import type { FuturesCommodity } from '@tickside/core/data/sources/taifex/downloads'
 import { fetchTaiwanDirectory, type TaiwanDirectory } from '@tickside/core/services/directory'
 import { fetchConceptRanking, type ConceptRanking } from '@tickside/core/services/concept-ranking'
@@ -107,6 +111,8 @@ export interface MarketData {
   sectorConstituents(sector: Sector): Promise<Quote[]>
   /** Live quotes of a concept's, business group's or electronics industry's members; not cached. */
   groupConstituents(group: StockGroup): Promise<Quote[]>
+  /** Every security's close and change on a past day; `null` when the exchange has none for it. */
+  dayChanges(venue: ListingVenue, date: string): Promise<DayChanges | null>
   /** Yahoo's five concepts with the best change today. */
   topConcepts(): Promise<GroupChange[]>
   conceptsOf(id: InstrumentId): Promise<ConceptsOf>
@@ -121,7 +127,10 @@ export interface MarketData {
   /** The exchanges whose lists the directory is missing (`twse`, `tpex`); empty when complete. */
   directoryGaps(): Promise<readonly string[]>
   searchUs(query: string): Promise<DirectoryEntry[]>
-  /** Holidays of this and next year for the venue; Taiwan weekdays count as open if TWSE fails. */
+  /**
+   * Holidays of `year` for the venue. This year's also has those around the turn of the year, enough
+   * for the trading days before and after today. Taiwan weekdays count as open if TWSE fails.
+   */
   holidays(venue: Venue, year: number): Promise<HolidayCalendar>
 }
 
@@ -137,6 +146,7 @@ export type {
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DEGRADED_TTL = 5 * 60_000
+const yearOf = (date: string) => Number(date.slice(0, 4))
 
 /**
  * A value fetched at most once per TTL; a failed fetch is not cached. The TTL may depend on the
@@ -194,7 +204,8 @@ export function liveMarketData(): MarketData {
         missing: ['twse', 'tpex'],
       })),
   )
-  const twHolidays = new Map<number, () => Promise<HolidayCalendar | null>>()
+  const twHolidays = new Map<number, () => Promise<readonly string[] | null>>()
+  const dayChangePages = new Map<string, () => Promise<DayChanges | null>>()
   // TAIFEX downloads: post-close data, but today's arrives in the afternoon; keep it briefly.
   const derivatives = new Map<string, () => Promise<DerivativesPositioning>>()
   const options = new Map<string, () => Promise<OptionsStructure | null>>()
@@ -222,22 +233,41 @@ export function liveMarketData(): MarketData {
   // TDCC publishes one 2.4 MB file a week; keep it for half a day.
   const shareholderTable = cached(12 * HOUR, () => fetchTdccDistribution())
 
-  async function holidays(venue: Venue, year: number): Promise<HolidayCalendar> {
-    if (venue === 'us') return usHolidayCalendar(year)
+  /**
+   * One year of TWSE's schedule, one request a day. Asked for by year, never two years at once: a
+   * new process would otherwise spend its turns at the exchange (four per ten seconds) on asking
+   * for the same year twice, and keep the first answer waiting for ten seconds.
+   */
+  const twYear = (year: number) => {
     let load = twHolidays.get(year)
     if (!load) {
       // A failure (`null`) is kept for a few minutes: event subscriptions ask on every check.
       load = cached(
-        (calendar: HolidayCalendar | null) => (calendar ? 24 * HOUR : DEGRADED_TTL),
-        () =>
-          fetchTaiwanHolidays(year).then(
-            (dates) => new Set(dates),
-            () => null,
-          ),
+        (dates: readonly string[] | null) => (dates ? 24 * HOUR : DEGRADED_TTL),
+        () => fetchTwseHolidays(year).catch(() => null),
       )
       twHolidays.set(year, load)
     }
-    return (await load()) ?? new Set<string>()
+    return load()
+  }
+
+  async function holidays(venue: Venue, year: number): Promise<HolidayCalendar> {
+    if (venue === 'us') return usHolidayCalendar(year)
+    const dates = await twYear(year)
+    if (!dates) return new Set<string>()
+    const calendar = new Set(dates)
+    const today = taipeiDate(new Date())
+    if (year !== yearOf(today)) return calendar
+    // The trading days either side of today may be in another year, whose closures (12/31 when New
+    // Year's Day is a Saturday) only its own schedule has. Asked for on those few days only.
+    const others = [
+      previousTaiwanTradingDate(today, calendar),
+      nextTaiwanTradingDate(today, calendar),
+    ].map(yearOf)
+    for (const other of others) {
+      if (other !== year) for (const date of (await twYear(other)) ?? []) calendar.add(date)
+    }
+    return calendar
   }
 
   return {
@@ -276,10 +306,14 @@ export function liveMarketData(): MarketData {
             // ending on a holiday is then merely not taken as final.
             let calendar: Set<string> | undefined
             if (period !== 'm') {
-              const year = Number((latest ?? taipeiDate(new Date())).slice(0, 4))
+              const newest = latest ?? taipeiDate(new Date())
+              const year = yearOf(newest)
+              // A week may end in the next year.
+              const last = yearOf(periodBounds(period, newest).to)
               calendar = new Set([
                 ...(await holidays('tse', year - 1)),
                 ...(await holidays('tse', year)),
+                ...(last > year ? await holidays('tse', last) : []),
               ])
             }
             const page = await fetchInstitutionalHistory(market, period, {
@@ -327,12 +361,7 @@ export function liveMarketData(): MarketData {
     async tradingNotices() {
       const at = new Date()
       const date = taipeiDate(at)
-      const year = Number(date.slice(0, 4))
-      // The previous trading day may be in last year in early January.
-      const calendar = new Set([
-        ...(await holidays('tse', year - 1)),
-        ...(await holidays('tse', year)),
-      ])
+      const calendar = await holidays('tse', yearOf(date))
       return memo(noticePages, date, () =>
         cached(
           (notices: TradingNotices) => (notices.failed.length > 0 ? DEGRADED_TTL : 30 * MINUTE),
@@ -343,6 +372,14 @@ export function liveMarketData(): MarketData {
     ranking: (kind, market, window) => fetchYahooRanking(kind, market, window),
     sectorConstituents: (sector) => fetchYahooSectorConstituents(sector),
     groupConstituents: (group) => fetchYahooGroupConstituents(group),
+    // A past day's closes do not change; one the exchange has nothing for yet is asked again soon.
+    dayChanges: (venue, date) =>
+      memo(dayChangePages, `${venue}:${date}`, () =>
+        cached(
+          (day: DayChanges | null) => (day ? 24 * HOUR : DEGRADED_TTL),
+          () => fetchDayChanges(venue, date),
+        ),
+      )(),
     topConcepts: () => fetchYahooTopConcepts(),
     conceptsOf: (id) => fetchYahooConceptsOf(id),
     conceptRanking,

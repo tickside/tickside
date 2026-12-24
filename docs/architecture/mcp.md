@@ -13,7 +13,7 @@
 | 工具 | 輸入 | 資料來源 |
 |---|---|---|
 | `search_instruments` | `query`、`limit` | 證交所與櫃買的證券清單（程序內快取 12 小時）＋固定的指數與期貨；看起來像美股 ticker 時查 Yahoo |
-| `get_quotes` | `ids`（1–50） | Yahoo（台股失敗時改用 MIS，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）；附市場狀態。台股被列為注意、處置或在注意累計名單（`attentionWarning`，處置預告）時附 `flags`（core 的 `services/trading-notices.ts`，程序內依日期快取 30 分鐘）；名單抓失敗時附 `flagsUnavailable`，說明沒有 `flags` 不代表沒被注意；名單有列讀不懂而略過時附 `flagsUnread`（[ADR 0022](../decisions/0022-partial-source-failure.md)），有 id 的那檔、或沒有 id 時同市場的商品，`flags` 可能不完整 |
+| `get_quotes` | `ids`（1–50） | Yahoo（台股失敗時改用 MIS，[ADR 0018](../decisions/0018-taiwan-quotes-from-yahoo.md)）；附市場狀態與 `priceDate`（成交價所屬的交易日；沒有價格，或開盤前用備援來源時是 `null`）；台股開盤前另附 `preOpenNote`，說明 `prevClose` 在有價格與沒價格時各是哪一天的收盤。台股被列為注意、處置或在注意累計名單（`attentionWarning`，處置預告）時附 `flags`（core 的 `services/trading-notices.ts`，程序內依日期快取 30 分鐘）；名單抓失敗時附 `flagsUnavailable`，說明沒有 `flags` 不代表沒被注意；名單有列讀不懂而略過時附 `flagsUnread`（[ADR 0022](../decisions/0022-partial-source-failure.md)），有 id 的那檔、或沒有 id 時同市場的商品，`flags` 可能不完整 |
 | `get_candles` | `id`、`period`（1m–60m、d、w、m）、`limit`（≤ 300）、`indicators` | Yahoo K 線；指標用 core 的 `compute/indicators.ts`：均線、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量 |
 | `get_stock_chips` | `id`（台股個股、ETF）、`days`（≤ 210） | core 的 `services/stock-chips.ts`：法人與融資券（Yahoo 單檔歷史）、集保分散表（TDCC CSV，程序內快取 12 小時）、主力進出（Yahoo `brokerTrades` 30 日，集中度用日 K 的成交量當分母）；附發布狀態 |
 | `get_derivatives_positioning` | `contract`（TXF、MXF、TMF）、`days`（≤ 60） | core 的 `services/derivatives.ts`：期交所下載端點的期貨法人一年歷史（增減、連續天數、分位數）與 TXO 法人買賣權；程序內快取 10 分鐘 |
@@ -25,13 +25,13 @@
 | `get_volume_profile` | `id`（台股個股、ETF） | core 的 `services/trade-detail.ts`：Yahoo 當日每個價位的量（盤中即時）與近一季 10 個價格區間、支撐壓力；另查一次報價，用 `compute/trade-detail.ts` 算最大量價位與現價之上、之下的量；報價失敗時只少這一段；兩部分都失敗才是錯誤；不快取 |
 | `get_time_and_sales` | `id`（台股個股、ETF）、`count`（≤ 300）、`offset` | 同上：Yahoo 5 秒彙總的成交明細（不是逐筆，沒有買賣方向），每 30 列一個請求，附這次範圍的量、各列價格的高低（每列只有一個代表價，不是實際高低）、最大量的一列與 `next`；不快取 |
 | `get_options_open_interest` | `date`（可省略） | core 的 `services/derivatives.ts` 的 `fetchOptionsStructure`：TXO 各到期日的最大痛點、未平倉牆、P/C 比；省略日期時往回找最近一個有資料的交易日；程序內快取 30 分鐘 |
-| `get_sector_constituents` | `kind`（sector、concept、conglomerate、electronics、cmoney）、`name`（省略時列出名稱）、`market`（只用於類股）、`limit`（≤ 300）、`id`（反查一檔股票所屬的概念股，和 `name` 互斥） | core 的 `data/sources/yahoo/sectors.ts`：類股用 `sectorId`，概念股、集團股、電子產業細分用名稱（清單是 core 的常數 `domain/stock-groups.ts`）；整組的漲跌家數、漲跌停、平均與中位數漲跌幅用 `compute/group-breadth.ts`；附成分中最新的報價時間 `quotesAt`；列名稱時概念股附 Yahoo 當天最強的 5 個概念；名稱找不到時說明哪個分類有這個名稱，並回相近的名稱；帶 `id` 時用 `fetchYahooConceptsOf`（最多 5 個，`complete` 標明是否可能不完整）；`kind: cmoney` 用 CMoney 的族群（data-sources §18）：成分代號經證券清單對應上市或上櫃（找不到的列在 `unlistedCodes`），報價走 `get_quotes` 同一條路，附 CMoney 的族群指數漲跌 `groupIndex`；同名的組依概念、細產業、集團的順序取第一個並說明；不快取報價 |
+| `get_sector_constituents` | `kind`（sector、concept、conglomerate、electronics、cmoney）、`name`（省略時列出名稱）、`market`（只用於類股）、`limit`（≤ 300）、`id`（反查一檔股票所屬的概念股，和 `name` 互斥） | core 的 `data/sources/yahoo/sectors.ts`：類股用 `sectorId`，概念股、集團股、電子產業細分用名稱（清單是 core 的常數 `domain/stock-groups.ts`）；整組的漲跌家數、漲跌停、平均與中位數漲跌幅用 `compute/group-breadth.ts`；附漲跌所屬的交易日 `tradingDate` 與成分中最新的報價時間 `quotesAt`；**開盤前**沒有價格的成分改用交易所前一交易日的收盤表（`services/market-days.ts` 的 `fetchDayChanges`、`compute/previous-session.ts`，每個需要的市場一個請求，程序內快取 24 小時；兩所都沒有那天的收盤表時視為臨時停市，再往前找，最多 4 個交易日），這時沒有漲跌停家數，交易所不給漲跌的（除權息等）列在 `notCompared`、不當成平盤，取不到收盤表的市場列在 `previousSessionUnavailable`；列名稱時概念股附 Yahoo 當天最強的 5 個概念；名稱找不到時說明哪個分類有這個名稱，並回相近的名稱；帶 `id` 時用 `fetchYahooConceptsOf`（最多 5 個，`complete` 標明是否可能不完整）；`kind: cmoney` 用 CMoney 的族群（data-sources §18）：成分代號經證券清單對應上市或上櫃（找不到的列在 `unlistedCodes`），報價走 `get_quotes` 同一條路，附 CMoney 的族群指數漲跌 `groupIndex`；同名的組依概念、細產業、集團的順序取第一個並說明；不快取報價 |
 | `get_group_ranking` | `source`（yahoo、cmoney）、`kind`（cmoney 的 concept、industry）、`sortBy`（day、week、month）、`order`、`limit`（≤ 160） | yahoo：core 的 `services/concept-ranking.ts`，101 組概念的當日（即時）與近 20 個交易日漲跌（成分簡單平均，含興櫃），41 個見證股請求約 15 秒，程序內快取 1 分鐘，沒取到的組列在 `missing`。cmoney：core 的 `services/cmoney-groups.ts`，CMoney 族群指數的日、週、月漲跌，附資料所屬的交易日 `date`（用加權日 K 比對推得，推不出是 `null`），快取 30 分鐘（`date` 是 `null` 時 5 分鐘） |
 | `get_ranking` | `kind`（漲跌幅、量、值、振幅、三大法人）、`market`（tse、otc、all 上市櫃合併）、`limit`（≤ 100，預設 30）、`offset` | Yahoo 排行；`total` 是 Yahoo 排行的總名次（上市、上櫃各 100，合併可達數百，會變），`rank` 是 Yahoo 給的名次，`next` 翻頁，到底時是 `null`；`limitState` 含漲停、跌停與「打開」 |
-| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數（含鎖漲停、鎖跌停）、成交值、委買委賣筆數與量、台指期與基差及其委託統計、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比、上市櫃創新高新低家數（Yahoo 選股器 4 個請求，data-sources §17）、上市櫃前一交易日收盤站上與跌破 5、20、60 日均線的家數（`postClose.maBreadth`，選股器 6 個請求，附 `date` 與 `abovePercent`；日期用台股休市日推算）。Yahoo 請求共 13 個，在每 5 秒 18 個的額度內 |
-| `get_market_status` | 無 | `MARKETS` ＋證交所休市日（程序內快取 1 天）＋NYSE 規則 |
+| `get_market_overview` | 無 | core 的 `services/market-overview.ts`：指數報價、漲跌家數（含鎖漲停、鎖跌停）、成交值、委買委賣筆數與量、台指期與基差及其委託統計、美股指數與 VIX、上市與上櫃的三大法人買賣金額、三大法人台指期未平倉、Put/Call 比、上市櫃創新高新低家數（Yahoo 選股器 4 個請求，data-sources §17；附 `tradingDate`，不是最近交易日的、或收盤後仍是盤中的結果時標 `stale` 與 `staleReason`，休市表取不到時不判斷）、上市櫃前一交易日收盤站上與跌破 5、20、60 日均線的家數（`postClose.maBreadth`，選股器 6 個請求，附 `date` 與 `abovePercent`；日期用台股休市日推算）。Yahoo 請求共 13 個，在每 5 秒 18 個的額度內 |
+| `get_market_status` | 無 | `MARKETS` ＋證交所休市日（逐年抓、程序內快取 1 天；前一個或下一個交易日跨年時才另抓那一年）＋NYSE 規則 |
 
-- 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。
+- 商品 id 是 `venue:code`；也接受單純的台股代號（`2330`），用證券清單的代號完全比對解析，找不到的列在 `unknownInputs`。證交所或櫃買的清單沒取得時，附 `unknownInputsNote`（單檔工具寫在錯誤訊息、搜尋是 `directoryNote`），說明找不到不代表代號不存在，並提示改用帶市場的 id。
 - 指標參數與擴充功能的技術圖相同：MA、布林 (20, 2)、KD 9、MACD (12, 26, 9)、RSI 6／12。指標先用來源給的全部 K 棒計算，再截取最後 `limit` 根，所以回傳的第一根也已經有值。
 
 ## 事件（MCP Events）
@@ -72,7 +72,7 @@ LLM 會照字面解讀數字，所以語意要寫在結果裡：
 - 法人排行附註「前一交易日盤後資料」。
 - 市價委買賣在五檔裡標成「市價」。
 - 金額用**億元**，在 `units` 裡寫明。
-- 盤後資料（法人、期貨未平倉、Put/Call 比）一律附上 `date`，也就是資料所屬的交易日。盤中看到的是前一交易日。
+- 盤後資料（法人、期貨未平倉、Put/Call 比）一律附上 `date`，也就是資料所屬的交易日。盤中看到的是前一交易日。大盤法人金額另註明晚上可能再修正（data-sources §4 BFI82U）。
 - 個股籌碼附上 `publication`：`latestDate`、`upToDate`；今天的資料還沒到時間時，附上 `todayPending`。時刻表見 core 的 `domain/publication.ts`。
 - 連買連賣用帶正負號的 `streak`，意思寫在 `units` 裡。
 - 可能被 LLM 重複加總的欄位要改名並附說明。例：BFI82U 的外資自營商已含在自營商兩列裡，輸出成 `foreignDealerWithinDealer`，不和其他法人並列。
