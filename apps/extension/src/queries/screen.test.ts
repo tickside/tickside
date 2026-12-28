@@ -5,9 +5,9 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 
+import { PATTERN_BY_ID } from '@tickside/core/compute/patterns/patterns'
 import type { Condition } from '@tickside/core/compute/stock-features/condition'
 import type * as RateLimiterModule from '@tickside/core/data/http/rate-limiter'
-import type { RankingMarket } from '@tickside/core/domain/ranking'
 
 import type * as MarketDaysDbModule from '@/platform/market-days-db'
 
@@ -29,10 +29,142 @@ vi.mock('@tickside/core/services/calendars', () => ({
   usHolidayCalendar: () => new Set<string>(),
 }))
 
-const LAST = '20261221'
-let requested: string[]
-/** `null`: not out yet. */
-let twse: (date: string) => [code: string, close: number, turnover: number][] | null
+const LAST = '2026-12-21'
+/** 200 weekdays up to `LAST`, oldest first. */
+const DATES: string[] = []
+for (let day = new Date(`${LAST}T00:00:00Z`); DATES.length < 200;) {
+  if (day.getUTCDay() % 6 !== 0) DATES.unshift(day.toISOString().slice(0, 10))
+  day = new Date(day.getTime() - 86_400_000)
+}
+/** Closes on the last days, 100 before. */
+const ending = (...closes: number[]) => [
+  ...Array(DATES.length - closes.length).fill(100),
+  ...closes,
+]
+
+let requests: string[]
+/** By code, one close for each of `DATES`; what Yahoo and the exchange both have. */
+let listed: Record<string, number[]>
+/** NT$ on the last day. */
+let turnover: Record<string, number>
+let twseDown: boolean
+let yahoo: 'up' | 'down'
+/** Not out yet. */
+let late: string | null
+/** Ex-dividends TWSE has, and what holds back its answer. */
+let events: [code: string, date: string, before: number, reference: number][]
+let eventsGate: Promise<void> | null
+/** Holds back Yahoo's answers after the first ten. */
+let gate: Promise<void> | null
+let industries: Record<string, string>
+let industriesGate: Promise<void> | null
+/** Codes without hourly bars on the last day. */
+let quiet: string[]
+/** Announced ex-dividends: code and date. */
+let announced: [code: string, date: string][]
+
+const nothing = () => Response.json({ stat: '很抱歉，沒有符合條件的資料!' })
+async function answer(address: string): Promise<Response> {
+  const url = new URL(address)
+  if (url.hostname.includes('yahoo')) {
+    const symbols = decodeURIComponent(address).match(/\d{4}\.TWO?/g) ?? []
+    const hourly = address.includes('60m')
+    requests.push(hourly ? 'yahoo 60m' : 'yahoo d')
+    if (yahoo === 'down') return new Response('', { status: 503 })
+    if (gate && requests.filter((r) => r === 'yahoo d').length > 10) await gate
+    return Response.json(
+      symbols.flatMap((symbol) => {
+        const own = listed[symbol.slice(0, 4)]
+        if (!own || !symbol.endsWith('.TW')) return []
+        const closes = hourly ? own.slice(-60).map((close) => 250 - close) : own
+        const dates = DATES.slice(-closes.length)
+        if (hourly && quiet.includes(symbol.slice(0, 4))) {
+          closes.pop()
+          dates.pop()
+        }
+        const quote = { open: closes, high: closes, low: closes, close: closes }
+        return [
+          {
+            symbol,
+            chart: {
+              timestamp: dates.map((date) => Date.parse(`${date}T09:00:00+08:00`) / 1000),
+              indicators: { quote: [{ ...quote, volume: closes.map(() => 1) }] },
+            },
+          },
+        ]
+      }),
+    )
+  }
+  if (address.includes('t187ap03')) {
+    if (!address.includes('twse')) return Response.json([])
+    return Response.json(
+      Object.keys(listed).map((code) => ({ 公司代號: code, 上市日期: '20000101' })),
+    )
+  }
+  if (address.includes('TWT48U_ALL')) {
+    return Response.json(
+      announced.map(([Code, date]) => ({
+        Date: `${Number(date.slice(0, 4)) - 1911}${date.slice(5, 7)}${date.slice(8)}`,
+        Code,
+        Name: Code,
+        Exdividend: '息',
+        StockDividendRatio: '',
+        SubscriptionRatio: '',
+        SubscriptionPricePerShare: '',
+        CashDividend: '1',
+      })),
+    )
+  }
+  if (address.includes('t187ap05')) {
+    if (industriesGate) await industriesGate
+    if (!address.includes('twse')) return Response.json([])
+    return Response.json(
+      Object.entries(industries).map(([code, industry]) => ({
+        資料年月: '11511',
+        公司代號: code,
+        公司名稱: code,
+        產業別: industry,
+        '營業收入-當月營收': '1',
+        '營業收入-上月比較增減(%)': '1',
+        '營業收入-去年同月增減(%)': '1',
+      })),
+    )
+  }
+  const compact = url.searchParams.get('date')
+  if (!address.includes('twse')) {
+    return Response.json({ stat: 'ok', tables: [{ fields: [], data: [] }] })
+  }
+  if (compact === null) {
+    if (!address.includes('TWT49U')) return nothing()
+    if (eventsGate) await eventsGate
+    if (events.length === 0) return nothing()
+    return Response.json({
+      stat: 'OK',
+      fields: ['資料日期', '股票代號', '除權息前收盤價', '除權息參考價'],
+      data: events.map(([code, date, before, reference]) => {
+        const [year, month, day] = date.split('-')
+        return [
+          `${Number(year) - 1911}年${month}月${day}日`,
+          code,
+          String(before),
+          String(reference),
+        ]
+      }),
+    })
+  }
+  const date = `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6)}`
+  requests.push(`twse ${date}`)
+  if (twseDown) throw new Error('offline')
+  const at = DATES.indexOf(date)
+  if (at < 0 || date === late) return nothing()
+  const fields = ['證券代號', '成交股數', '成交金額', '開盤價', '最高價', '最低價', '收盤價']
+  const data = Object.entries(listed).map(([code, closes]) => {
+    const price = String(closes[at])
+    return [code, '1000', String(turnover[code] ?? 1), price, price, price, price]
+  })
+  return Response.json({ stat: 'OK', date: compact, tables: [{ fields, data }] })
+}
+const asked = (what: string) => requests.filter((r) => r.startsWith(what)).length
 
 let useScreen: typeof ScreenModule.useScreen
 let useMarketBreadth: typeof MarketBreadthModule.useMarketBreadth
@@ -43,37 +175,23 @@ beforeEach(async () => {
   vi.useFakeTimers({
     toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
     shouldAdvanceTime: true,
-    now: new Date('2026-12-21T18:00:00+08:00'),
+    now: new Date(`${LAST}T18:00:00+08:00`),
   })
-  requested = []
+  requests = []
   // 1101 closes above its average on the last day, 1102 below it, 1103 far above it.
-  twse = (date) =>
-    date === LAST
-      ? [
-          ['1101', 110, 5],
-          ['1102', 90, 9],
-          ['1103', 150, 7],
-        ]
-      : [
-          ['1101', 100, 1],
-          ['1102', 100, 1],
-          ['1103', 100, 1],
-        ]
-  vi.stubGlobal('fetch', async (url: string) => {
-    const date = new URL(url).searchParams.get('date')
-    if (date === null || !url.includes('twse')) {
-      return Response.json({ stat: '很抱歉，沒有符合條件的資料!' })
-    }
-    requested.push(date)
-    const rows = twse(date)
-    if (!rows) return Response.json({ stat: '很抱歉，沒有符合條件的資料!' })
-    const fields = ['證券代號', '成交股數', '成交金額', '開盤價', '最高價', '最低價', '收盤價']
-    const data = rows.map(([code, close, turnover]) => {
-      const price = String(close)
-      return [code, '1000', String(turnover), price, price, price, price]
-    })
-    return Response.json({ stat: 'OK', date, tables: [{ fields, data }] })
-  })
+  listed = { 1101: ending(110), 1102: ending(90), 1103: ending(150) }
+  turnover = { 1101: 5, 1102: 9, 1103: 7 }
+  industries = { 1101: '水泥工業', 1102: '水泥工業', 1103: '食品工業' }
+  twseDown = false
+  yahoo = 'up'
+  late = null
+  gate = null
+  events = []
+  eventsGate = null
+  industriesGate = null
+  quiet = []
+  announced = []
+  vi.stubGlobal('fetch', async (url: string) => answer(url))
   vi.resetModules()
   ;({ useScreen } = await import('./screen'))
   ;({ useMarketBreadth } = await import('./market-breadth'))
@@ -86,153 +204,334 @@ afterEach(() => {
 
 const above: Condition = { feature: 'above-ma', slots: { days: 20 } }
 const surge: Condition = { metric: 'change', op: '>', than: 0.3 }
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-function open(
-  first: readonly Condition[],
-  of: RankingMarket = 'tse',
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
-) {
-  const conditions = ref(first)
+function open(first: Partial<ScreenModule.ScreenWish>, client = newClient()) {
+  const wish = ref<ScreenModule.ScreenWish>({
+    market: 'tse',
+    period: 'd',
+    shape: null,
+    strictness: 'normal',
+    conditions: [],
+    industry: null,
+    ...first,
+  })
   let screen!: ReturnType<typeof useScreen>
   const Host = defineComponent({
     setup() {
-      screen = useScreen(of, conditions)
+      screen = useScreen(wish)
       return () => null
     },
   })
   const wrapper = mount(Host, { global: { plugins: [[VueQueryPlugin, { queryClient: client }]] } })
   return {
     screen,
-    conditions,
+    change: (next: Partial<ScreenModule.ScreenWish>) => (wish.value = { ...wish.value, ...next }),
     ids: () => screen.result.value.rows.map(({ id }) => id),
     done: () =>
-      vi.waitFor(
-        () => {
-          expect(screen.filling.value).toEqual([])
-          expect(screen.result.value.date).not.toBeNull()
-        },
-        { timeout: 5000 },
-      ),
+      vi.waitFor(() => expect(screen.complete.value).toBe(true), { timeout: 10_000, interval: 20 }),
     leave: () => wrapper.unmount(),
   }
 }
 
-describe('useScreen', () => {
-  it('asks for nothing until there is a condition', async () => {
-    const page = open([])
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(requested).toEqual([])
-    expect(page.screen.result.value).toMatchObject({ date: null, rows: [] })
-    page.leave()
-  })
+/** Closes that follow a pattern's drawing over the last 60 days. */
+const drawn = (id: string, height = 30) => {
+  const line = PATTERN_BY_ID.get(id)!.icon[0]!
+  const at = (x: number) => {
+    const k = Math.max(
+      1,
+      line.findIndex(([own]) => own >= x),
+    )
+    const [a, b] = [line[k - 1]!, line[k]!]
+    return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0])
+  }
+  return ending(
+    ...Array.from({ length: 60 }, (_, i) => Number((100 + height * at(i / 59)).toFixed(2))),
+  )
+}
 
-  it('finds those that meet every condition, the most traded first', async () => {
-    const page = open([above])
-    expect(page.screen.complete.value).toBe(false)
+describe('useScreen', () => {
+  it('takes the history from Yahoo at once, and only the last day from the exchange', async () => {
+    const page = open({ conditions: [above] })
     await page.done()
-    await vi.waitFor(() => expect(page.screen.complete.value).toBe(true))
     expect(page.screen.result.value).toMatchObject({
-      date: '2026-12-21',
-      days: 60,
+      date: LAST,
+      total: 3,
       unknown: 0,
       alone: [2],
+      without: [1],
     })
     expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
-    expect(page.screen.result.value.rows[1]).toMatchObject({ close: 110, turnover: 5 })
+    expect(page.screen.result.value.rows[1]).toMatchObject({ close: 110, turnover: 5, match: null })
     expect(page.screen.result.value.rows[1]!.change).toBeCloseTo(0.1, 10)
+    expect(new Set(requests)).toEqual(new Set(['yahoo d', `twse ${LAST}`]))
     // Another condition over the same days is worked out here, without a request.
-    const before = requested.length
-    page.conditions.value = [above, surge]
-    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1103']))
-    expect(page.screen.result.value.alone).toEqual([2, 1])
-    expect(requested).toHaveLength(before)
+    const before = requests.length
+    page.change({ conditions: [above, surge] })
+    expect(page.ids()).toEqual(['tse:1103'])
+    expect(page.screen.result.value).toMatchObject({ alone: [2, 1], without: [0, 1] })
+    expect(requests).toHaveLength(before)
     page.leave()
   })
 
-  it('goes back for the days a longer condition takes, and only those', async () => {
-    const page = open([above])
+  it('lists every stock that traded when nothing is asked of them', async () => {
+    const page = open({})
     await page.done()
-    expect(new Set(requested).size).toBe(60)
-    page.conditions.value = [{ feature: 'above-ma', slots: { days: 65 } }]
-    // Ten more than the average takes, for those that did not trade every day.
-    await vi.waitFor(() => expect(new Set(requested).size).toBe(75), { timeout: 5000 })
-    await page.done()
-    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1103', 'tse:1101']))
+    expect(page.ids()).toEqual(['tse:1102', 'tse:1103', 'tse:1101'])
     page.leave()
   })
 
-  it('tells of a stock that did not trade on some of the days', async () => {
-    const all = twse
-    twse = (date) => all(date)?.filter(([code]) => code !== '1101' || date !== '20261210') ?? null
-    const page = open([{ feature: 'above-ma', slots: { days: 60 } }])
+  it('asks before going to the exchange day by day when Yahoo cannot be reached', async () => {
+    yahoo = 'down'
+    const page = open({ conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.exchangeSeconds.value).toBe(130 * 2.5), {
+      timeout: 15_000,
+    })
+    expect(page.screen.failed.value[0]).toMatchObject({ venue: 'tse', error: { source: 'yahoo' } })
+    expect(asked('twse')).toBeLessThan(5)
+    page.leave()
+  }, 20_000)
+
+  it('goes to the exchange at once when told to, and on with it after leaving', async () => {
+    yahoo = 'down'
+    // Nor is there any waiting for the ex-dividends.
+    let release!: () => void
+    eventsGate = new Promise((resolve) => (release = resolve))
+    const client = newClient()
+    const first = open({ conditions: [above] }, client)
+    await vi.waitFor(() => expect(first.screen.exchangeSeconds.value).not.toBeNull(), {
+      timeout: 15_000,
+    })
+    const before = asked('yahoo')
+    first.screen.fetchFromExchange()
+    await vi.waitFor(() => expect(asked('twse')).toBeGreaterThan(10), { timeout: 5000 })
+    first.leave()
+    const page = open({ conditions: [above] }, client)
+    expect(page.screen.exchangeSeconds.value).toBeNull()
+    release()
     await page.done()
-    await vi.waitFor(() => expect(page.screen.complete.value).toBe(true))
+    expect(page.screen.exchangeSeconds.value).toBeNull()
     expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
-    expect(page.screen.result.value.unknown).toBe(0)
+    expect(asked('twse')).toBeGreaterThanOrEqual(130)
+    expect(asked('yahoo')).toBe(before)
+    page.leave()
+  }, 20_000)
+
+  it('does not download again what another window has while this one waited for it', async () => {
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async (name: string, _: unknown, task: () => Promise<unknown>) => {
+          if (name === 'market-seed') {
+            for (const [at, date] of DATES.entries()) {
+              const column = Float64Array.from(Object.values(listed), (closes) => closes[at]!)
+              const prices = { open: column, high: column, low: column, close: column }
+              const day = { venue: 'tse' as const, date, codes: Object.keys(listed), ...prices }
+              await marketDaysDb.saveDay({ ...day, volume: column, turnover: column }, 'final')
+            }
+          }
+          return task()
+        },
+      },
+    })
+    const page = open({ conditions: [above] })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
+    expect(asked('yahoo')).toBe(0)
     page.leave()
   })
 
-  it('leaves no other screen with the half it had when it finishes the download', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const showBreadth = () => {
-      let days!: ReturnType<typeof useMarketBreadth>['days']
-      const Host = defineComponent({
-        setup() {
-          days = useMarketBreadth('tse', 60).days
-          return () => null
-        },
-      })
-      const plugins = [[VueQueryPlugin, { queryClient: client }]] as [
-        typeof VueQueryPlugin,
-        object,
-      ][]
-      const wrapper = mount(Host, { global: { plugins } })
-      return { count: () => days.value.length, leave: () => wrapper.unmount() }
-    }
-    const all = twse
-    twse = (date) => {
-      if (requested.length > 14) throw new Error('busy')
-      return all(date)
-    }
-    const breadth = showBreadth()
-    await vi.waitFor(() => expect(breadth.count()).toBe(14), { timeout: 5000 })
-    breadth.leave()
-    twse = all
-    const page = open([above], 'tse', client)
+  it('shows what it can before the ex-dividends are in, says so, and corrects it', async () => {
+    let release!: () => void
+    eventsGate = new Promise((resolve) => (release = resolve))
+    // 60 after a reference price of 50 is a rise, not a fall from 100.
+    events = [['1102', LAST, 100, 50]]
+    listed[1102] = ending(60)
+    const page = open({ conditions: [above] })
+    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1103', 'tse:1101']), { timeout: 5000 })
+    expect(page.screen.unadjusted.value).toBe(true)
+    expect(page.screen.complete.value).toBe(false)
+    release()
     await page.done()
-    await vi.waitFor(() => expect(page.screen.result.value.days).toBe(60), { timeout: 5000 })
+    expect(page.screen.unadjusted.value).toBe(false)
+    expect(page.ids()).toEqual(['tse:1102', 'tse:1103', 'tse:1101'])
     page.leave()
-    const again = showBreadth()
-    await vi.waitFor(() => expect(again.count()).toBe(60))
-    again.leave()
+  })
+
+  it('adjusts hourly bars by what is known, whenever that comes', async () => {
+    let release!: () => void
+    eventsGate = new Promise((resolve) => (release = resolve))
+    events = [['1101', LAST, 100, 50]]
+    const page = open({ period: '60m' })
+    const first = () => page.screen.barsOf('tse:1101')?.close[0]
+    await vi.waitFor(() => expect(first()).toBe(150), { timeout: 5000 })
+    release()
+    await vi.waitFor(() => expect(first()).toBe(75), { timeout: 5000 })
+    expect(asked('yahoo 60m')).toBe(1)
+    page.leave()
+  })
+
+  it('finds the shape asked for, the most alike first, among those that meet the rest', async () => {
+    const [w, vee] = [drawn('double-bottom'), drawn('v-bottom')]
+    const rough = w.map((close, i) => close + (i % 2) * 5)
+    listed = { 1101: rough, 1102: w, 1103: vee, 1104: ending(100) }
+    const page = open({ shape: { kind: 'pattern', id: 'double-bottom' } })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1102', 'tse:1101'])
+    const [first] = page.screen.result.value.rows
+    expect(first!.match!.lines[0]).toHaveLength(5)
+    expect(first!.bars!.close.at(-1)).toBe(w.at(-1))
+    const countOf = (id: string) => page.screen.patternCounts.value?.get(id)
+    await vi.waitFor(() => expect(countOf('double-bottom')).toBe(2))
+    // The second half of a W is a V as well; a flat line is nothing at all.
+    expect(countOf('v-bottom')).toBe(3)
+    expect(countOf('double-top')).toBe(0)
+    // Its last day falls: only the rough one ends on a rise.
+    page.change({ conditions: [{ metric: 'close', op: '>', than: w.at(-1)! }] })
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect(countOf('double-bottom')).toBe(1)
+    page.leave()
+  })
+
+  it('looks for a line of one’s own, but not for the stock it was taken from', async () => {
+    listed = { 1101: drawn('double-bottom'), 1102: drawn('double-bottom', 40), 1103: ending(100) }
+    const points = PATTERN_BY_ID.get('double-bottom')!.icon[0]!
+    const page = open({ shape: { kind: 'drawing', points }, except: 'tse:1101' })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1102'])
+    expect(page.screen.result.value.closest).toBe(false)
+    // One nobody looks like: those that come nearest, still without the stock it was taken from.
+    const upsideDown = points.map(([x, y]) => [x, 0.6 * y + 0.4 * x] as const)
+    page.change({ shape: { kind: 'drawing', points: upsideDown }, strictness: 'strict' })
+    expect(page.screen.result.value.closest).toBe(true)
+    expect(page.ids()).toEqual(['tse:1102'])
+    // A line that is none yet finds nothing, rather than everything.
+    page.change({ shape: { kind: 'drawing', points: [[0.5, 0.5]] } })
+    expect(page.ids()).toEqual([])
+    page.leave()
+  })
+
+  it('looks at hourly bars when asked to, and fetches those only then', async () => {
+    listed = { 1101: drawn('v-bottom'), 1102: drawn('double-bottom'), 1103: ending(100) }
+    const page = open({ shape: { kind: 'pattern', id: 'double-bottom' } })
+    await page.done()
+    expect(asked('yahoo 60m')).toBe(0)
+    // The fake's hours are its days upside down.
+    page.change({ shape: { kind: 'pattern', id: 'double-top' } })
+    expect(page.ids()).toEqual([])
+    page.change({ period: '60m' })
+    expect(page.screen.complete.value).toBe(false)
+    await page.done()
+    expect(asked('yahoo 60m')).toBe(1)
+    expect(page.ids()).toEqual(['tse:1102'])
+    expect(page.screen.result.value.rows[0]!.bars!.date.at(-1)).toBe(`${LAST} 09:00`)
+    page.leave()
+  })
+
+  it('leaves out of the hourly ones who has not traded today, or goes ex today', async () => {
+    const shape = drawn('v-bottom')
+    listed = { 1101: shape, 1102: shape, 1103: shape }
+    // Before the day's closes are out: yesterday's are the last known.
+    late = LAST
+    quiet = ['1102']
+    announced = [
+      ['1103', LAST],
+      ['1101', '2026-12-18'],
+    ]
+    const page = open({ period: '60m' })
+    await page.done()
+    await vi.waitFor(() => expect(page.screen.barsOf('tse:1103')).toBeNull())
+    expect(page.screen.barsOf('tse:1102')).toBeNull()
+    expect(page.screen.barsOf('tse:1101')).not.toBeNull()
+    page.leave()
+  })
+
+  it('is not done while the industry picked is not known', async () => {
+    let release!: () => void
+    industriesGate = new Promise((resolve) => (release = resolve))
+    const page = open({ industry: '食品工業' })
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(3), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.screen.filling.value).toEqual([]), { timeout: 5000 })
+    expect(page.screen.awaitingIndustries.value).toBe(true)
+    expect(page.screen.complete.value).toBe(false)
+    release()
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1103'])
+    page.leave()
+  })
+
+  it('says which industries are found, and keeps to the one picked', async () => {
+    const page = open({ conditions: [] })
+    await page.done()
+    await vi.waitFor(() =>
+      expect(page.screen.result.value.industries).toEqual([
+        { name: '水泥工業', count: 2 },
+        { name: '食品工業', count: 1 },
+      ]),
+    )
+    page.change({ industry: '食品工業' })
+    expect(page.ids()).toEqual(['tse:1103'])
+    expect(page.screen.result.value.industries).toHaveLength(2)
+    page.leave()
+  })
+
+  it('shows the most traded while the rest comes in', async () => {
+    const codes = Array.from({ length: 560 }, (_, i) => String(2000 + i))
+    listed = Object.fromEntries(codes.map((code) => [code, ending(110)]))
+    turnover = Object.fromEntries(codes.map((code, i) => [code, 1 + i]))
+    let release!: () => void
+    gate = new Promise((resolve) => (release = resolve))
+    const page = open({ conditions: [above] })
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(500), { timeout: 10_000 })
+    expect(page.screen.fetching.value).toEqual({ stocks: 500, total: 560 })
+    expect(page.screen.complete.value).toBe(false)
+    expect((await marketDaysDb.dates('tse')).size).toBe(0)
+    release()
+    await page.done()
+    expect(page.ids()).toHaveLength(560)
+    expect(page.screen.fetching.value).toBeNull()
+    page.leave()
+  }, 20_000)
+
+  it('is fetched once for every screen, though the first is left', async () => {
+    const client = newClient()
+    const page = open({ conditions: [above] }, client)
+    await vi.waitFor(() => expect(asked('yahoo')).toBe(1))
+    page.leave()
+    let days!: ReturnType<typeof useMarketBreadth>['days']
+    const Host = defineComponent({
+      setup() {
+        days = useMarketBreadth('tse', 60).days
+        return () => null
+      },
+    })
+    const plugins = [[VueQueryPlugin, { queryClient: client }]] as [typeof VueQueryPlugin, object][]
+    const breadth = mount(Host, { global: { plugins } })
+    await vi.waitFor(() => expect(days.value).toHaveLength(60), { timeout: 5000 })
+    expect(asked('yahoo')).toBe(1)
+    breadth.unmount()
   })
 
   it('screens the day before while the latest is not out, and says which is missing', async () => {
-    const all = twse
-    twse = (date) => (date === LAST ? null : all(date))
-    const page = open([above])
+    late = LAST
+    const page = open({ conditions: [above] })
     await page.done()
     expect(page.screen.result.value.date).toBe('2026-12-18')
-    expect(page.screen.awaiting.value).toBe('2026-12-21')
+    expect(page.screen.awaiting.value).toBe(LAST)
     page.leave()
   })
 
-  it('says so when an exchange cannot be reached', async () => {
-    twse = () => {
-      throw new Error('offline')
-    }
-    const page = open([above])
-    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1))
+  it('says so when neither can be reached', async () => {
+    twseDown = true
+    yahoo = 'down'
+    const page = open({ conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
     expect(page.screen.failed.value[0]).toMatchObject({ venue: 'tse' })
     page.leave()
   })
 
   it('judges both exchanges on the same day, by the prices of that day', async () => {
-    const dates: string[] = []
-    for (let day = new Date('2026-12-21T00:00:00Z'); dates.length < 75;) {
-      if (day.getUTCDay() % 6 !== 0) dates.unshift(day.toISOString().slice(0, 10))
-      day = new Date(day.getTime() - 86_400_000)
-    }
+    const dates = DATES
+    yahoo = 'down'
     const save = async (venue: 'tse' | 'otc', code: string, close: (date: string) => number) => {
       for (const date of venue === 'otc' ? dates.slice(0, -1) : dates) {
         const column = Float64Array.of(close(date))
@@ -249,10 +548,11 @@ describe('useScreen', () => {
     const event = { code: '6488', date: '2026-12-18', before: 100, reference: 95 }
     await marketDaysDb.saveAdjustments('tse', { ...span, events: [] })
     await marketDaysDb.saveAdjustments('otc', { ...span, events: [event] })
-    const page = open([{ feature: 'above-ma', slots: { days: 60 } }], 'all')
+    const page = open({ market: 'all', conditions: [{ feature: 'above-ma', slots: { days: 60 } }] })
     await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101', 'otc:6488']))
-    const { date, days, unknown, rows } = page.screen.result.value
-    expect({ date, days, unknown }).toEqual({ date: '2026-12-18', days: 69, unknown: 0 })
+    const { date, unknown, rows } = page.screen.result.value
+    expect({ date, unknown }).toEqual({ date: '2026-12-18', unknown: 0 })
+    expect(page.screen.days.value).toBe(129)
     expect(rows[0]!.close).toBe(110)
     expect(rows[1]!.change).toBeCloseTo(96 / 95 - 1, 10)
     expect(page.screen.behind.value).toBe(true)

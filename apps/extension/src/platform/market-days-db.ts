@@ -12,7 +12,8 @@ import type {
  * All of it can be fetched again, so a change of shape bumps `VERSION` and starts empty.
  */
 const NAME = 'tickside-market-days'
-const VERSION = 2
+/** 3: 2 may hold prices from before a stock was listed, for a few hours of development only. */
+const VERSION = 3
 
 /** `MarketDay` with its `state` (`SavedState`), by `[venue, date]`. */
 const DAYS = 'days'

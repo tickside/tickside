@@ -39,25 +39,69 @@ describe('saveUiState', () => {
     expect((await loadUiState()).breadthDays).toEqual({ tse: 180 })
   })
 
-  it('keeps 選股’s conditions and the days agreed to for them', async () => {
+  it('keeps what 選股 was looking for and how it was shown', async () => {
+    const line = [
+      [0, 1],
+      [0.5, 0.1],
+      [1, 0.8],
+    ]
     const screen = {
       screenConditions: [{ feature: 'volume-surge', slots: { times: 3, days: 20 } }],
-      screenDays: { tse: 250 },
+      screenShape: {
+        kind: 'like',
+        pattern: 'v-bottom',
+        points: line,
+        snapped: true,
+        like: { id: 'tse:2330', length: 60, points: line, from: 'drawing' },
+      },
+      screenStrictness: 'strict',
+      screenPeriod: 'w',
+      screenIndustry: '半導體業',
+      screenSort: 'rise',
+      screenView: 'chart',
     }
     await saveUiState({ ...DEFAULT_UI_STATE, ...screen })
     expect(await loadUiState()).toMatchObject(screen)
   })
 
-  it('gives up only the 選股 conditions it cannot read, not everything else', async () => {
-    await saveUiState({ ...DEFAULT_UI_STATE, section: 'rankings', screenDays: { tse: 60 } })
-    const newer = [{ feature: 'foreign-buy-run', slots: { group: 'trust' } }]
+  it('gives up only the 選股 fields it cannot read, not everything else', async () => {
+    await saveUiState({ ...DEFAULT_UI_STATE, section: 'screen', screenIndustry: '航運業' })
     const { ui } = await fakeBrowser.storage.local.get<{ ui: object }>('ui')
-    await fakeBrowser.storage.local.set({ ui: { ...ui, screenConditions: newer } })
+    await fakeBrowser.storage.local.set({
+      ui: {
+        ...ui,
+        screenConditions: [{ feature: 'foreign-buy-run', slots: { group: 'trust' } }],
+        screenShape: { kind: 'drawing', pattern: 7, points: 'M0 0', like: { id: 'tse:2330' } },
+        screenPeriod: { unit: 'm', every: 5 },
+      },
+    })
     expect(await loadUiState()).toMatchObject({
+      section: 'screen',
+      screenIndustry: '航運業',
+      screenConditions: null,
+      screenShape: { kind: 'drawing', pattern: null, points: null, snapped: false, like: null },
+      screenPeriod: null,
+    })
+  })
+
+  it('takes who left 排行 on 選股 to the section it became, which starts afresh', async () => {
+    const old = {
+      v: 1,
       section: 'rankings',
+      rankingKind: 'screen',
+      screenConditions: [{ feature: 'above-ma', slots: { days: 20 } }],
       screenDays: { tse: 60 },
+    }
+    await fakeBrowser.storage.local.set({ ui: old })
+    const moved = await loadUiState()
+    expect(moved).toMatchObject({
+      section: 'screen',
+      rankingKind: null,
       screenConditions: null,
     })
+    // Elsewhere at the time: only the kind that is gone is forgotten.
+    await fakeBrowser.storage.local.set({ ui: { ...old, section: 'holdings' } })
+    expect(await loadUiState()).toMatchObject({ section: 'holdings', rankingKind: null })
   })
 
   it('keeps 帳務’s page and 已實現’s period', async () => {

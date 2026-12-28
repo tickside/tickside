@@ -30,8 +30,6 @@ const rows = computed(() =>
     alone: props.alone[index] ?? null,
   })),
 )
-/** Said once for all: with one condition the total under it is the same number. */
-const several = computed(() => props.conditions.length > 1)
 
 function onChange(index: number, key: string, event: Event) {
   const input = event.target
@@ -51,16 +49,9 @@ function remove(index: number) {
 
 <template>
   <div>
-    <div
-      v-if="several"
-      class="flex h-5 items-center justify-between pr-10 pl-3 text-2xs text-subtle-foreground"
-    >
-      <span>條件</span>
-      <span>單獨符合</span>
-    </div>
-    <ul>
+    <ul aria-label="條件">
       <li v-for="(row, index) in rows" :key="index">
-        <div class="flex items-center gap-1 pr-3">
+        <div class="flex items-center gap-1 pr-1.5">
           <button
             type="button"
             class="flex min-h-8 min-w-0 flex-1 items-center gap-1 py-1 pl-2 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
@@ -79,12 +70,13 @@ function remove(index: number) {
               <span class="text-sm font-medium">{{ row.name }}</span>
               <span class="text-2xs text-subtle-foreground">{{ row.detail }}</span>
             </span>
-            <span v-if="several" class="w-14 shrink-0 text-right text-xs">
-              <template v-if="row.alone !== null"
-                >{{ row.alone.toLocaleString('en-US') }} 檔</template
+            <Tooltip text="只看這個條件，有幾檔符合">
+              <span
+                v-if="row.alone !== null"
+                class="shrink-0 text-right text-2xs text-muted-foreground"
+                >單獨 {{ row.alone.toLocaleString('en-US') }} 檔</span
               >
-              <span v-else class="text-subtle-foreground">—</span>
-            </span>
+            </Tooltip>
           </button>
           <Tooltip :text="`移除「${row.name}」`">
             <button
@@ -119,7 +111,9 @@ function remove(index: number) {
               />
               <span v-if="field.unit" class="text-xs text-muted-foreground">{{ field.unit }}</span>
             </span>
-            <span class="mt-0.5 block text-subtle-foreground">{{ field.min }}–{{ field.max }}</span>
+            <span class="mt-0.5 block text-subtle-foreground"
+              >{{ field.min }}–{{ field.max.toLocaleString('en-US') }}</span
+            >
           </label>
         </div>
       </li>

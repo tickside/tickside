@@ -70,6 +70,23 @@ export function useValuation(
   }
 }
 
+/** Every Taiwan security's announced ex-rights dates; empty until they are in. */
+export function useExDates(enabled: MaybeRefOrGetter<boolean>) {
+  const tables = (['tse', 'otc'] as const).map((market) =>
+    usePostClose(exRights, market, (all) => all, enabled),
+  )
+  return computed(
+    () =>
+      new Map<string, readonly string[]>(
+        tables.flatMap(({ data }) =>
+          Object.entries(data.value ?? {}).map(
+            ([id, events]) => [id, (events ?? []).map(({ date }) => date)] as const,
+          ),
+        ),
+      ),
+  )
+}
+
 /** `enabled`: only while a view shows it (an ETF's 〔概況〕 needs no ex-rights table). */
 export function useExRights(
   id: MaybeRefOrGetter<InstrumentId>,

@@ -28,6 +28,13 @@ vi.mock('@tickside/core/services/calendars', () => ({
   usHolidayCalendar: () => new Set<string>(),
 }))
 
+// The days come from the exchange here, as they do past what Yahoo has; `screen.test.ts` covers
+// the first download.
+vi.mock('./market-seed', async () => {
+  const { shallowRef } = await import('vue')
+  return { seedMarket: async () => {}, seedProgress: shallowRef(null) }
+})
+
 let requested: string[]
 let respond: (date: string) => Promise<Response> | Response
 

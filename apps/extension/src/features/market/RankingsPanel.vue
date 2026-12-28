@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, h, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS as MARKET_INFO } from '@tickside/core/domain/market'
@@ -10,7 +10,6 @@ import { cn } from '@/ui/cn'
 import { formatCompact, formatMagnitude } from '@/ui/format'
 
 import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
-import Spinner from '@/ui/loading/Spinner.vue'
 
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import { describeFailure } from '@/queries/errors'
@@ -24,13 +23,6 @@ import QuoteRows, { type QuoteRow } from './QuoteRows.vue'
 import { RANKING_STEP, rankingFooter } from './ranking-pages'
 
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
-
-// Loaded on the first visit: the features and what judges them come with it.
-const ScreenPanel = defineAsyncComponent({
-  loader: () => import('./ScreenPanel.vue'),
-  loadingComponent: () => h(Spinner, { class: 'py-10' }),
-  delay: 100,
-})
 
 // Two families, so each row of choices stays short: price and volume, and institutional flows.
 const KINDS: {
@@ -106,20 +98,15 @@ const MARKETS: readonly { id: RankingMarket; label: string; hint?: string }[] = 
 const FAMILIES = [
   { id: 'price', label: '價量' },
   { id: 'institution', label: '法人' },
-  { id: 'screen', label: '選股' },
 ] as const
 type Family = (typeof FAMILIES)[number]['id']
 
 const ui = useUi()
 const kind = computed(() => KINDS.find((k) => k.id === ui.state.value.rankingKind) ?? KINDS[0]!)
-/** 選股 is remembered in the same place as the ranking, being one more thing to see here. */
-const family = computed<Family>(() =>
-  ui.state.value.rankingKind === 'screen' ? 'screen' : kind.value.family,
-)
-const kinds = computed(() => KINDS.filter((k) => k.family === kind.value.family))
+const family = computed(() => kind.value.family)
+const kinds = computed(() => KINDS.filter((k) => k.family === family.value))
 function selectFamily(next: Family) {
-  if (next === family.value) return
-  ui.set('rankingKind', KINDS.find((k) => k.family === next)?.id ?? next)
+  if (next !== family.value) ui.set('rankingKind', KINDS.find((k) => k.family === next)!.id)
 }
 // Shared with 類股, which has no combined list and shows 上市 while this one is 全部.
 const market = computed<RankingMarket>(() => {
@@ -135,7 +122,6 @@ const ranking = useRanking(
   () => kind.value.id,
   () => market.value,
   count,
-  () => family.value !== 'screen',
 )
 // The places already on screen stay while more load, and when loading them fails.
 const held = shallowRef<{ list: string; ranking: Ranking } | null>(null)
@@ -232,49 +218,46 @@ const tab = (active: boolean) =>
       <!-- Six choices leave room for the prefix only from the popup's width on. -->
       <CurrentGroupPicker label-class="hidden @[25rem]:inline" />
     </div>
-    <ScreenPanel v-if="family === 'screen'" :market="market" @open="emit('open', $event)" />
-    <template v-else>
-      <div class="flex h-8 items-start gap-1 px-3">
-        <nav class="flex gap-1" aria-label="排行種類">
-          <button
-            v-for="k in kinds"
-            :key="k.id"
-            type="button"
-            :aria-pressed="k.id === kind.id"
-            :class="tab(k.id === kind.id)"
-            @click="ui.set('rankingKind', k.id)"
-          >
-            {{ k.label }}
-          </button>
-        </nav>
-        <span class="flex-1" />
-        <Tooltip v-if="asOf" :text="asOf.hint">
-          <span
-            class="flex h-6 shrink-0 items-center text-2xs whitespace-nowrap text-subtle-foreground"
-            >{{ asOf.time }}<span class="ml-1 hidden @[21rem]:inline">{{ asOf.suffix }}</span></span
-          >
-        </Tooltip>
-      </div>
-      <template v-if="rows.length > 0">
-        <QuoteRows :rows="rows" :extra-label="kind.extra" numbered @open="emit('open', $event)" />
-        <button v-if="moreFailed" type="button" :class="CHIPS_MORE" @click="ranking.refetch()">
-          無法取得更多名次（{{ describeFailure(ranking.error.value) }}）· 重試
+    <div class="flex h-8 items-start gap-1 px-3">
+      <nav class="flex gap-1" aria-label="排行種類">
+        <button
+          v-for="k in kinds"
+          :key="k.id"
+          type="button"
+          :aria-pressed="k.id === kind.id"
+          :class="tab(k.id === kind.id)"
+          @click="ui.set('rankingKind', k.id)"
+        >
+          {{ k.label }}
         </button>
-        <HistoryFooter
-          v-else
-          :state="footer.state"
-          :status="footer.status"
-          :load-label="footer.loadLabel"
-          @load="loadMore"
-        />
-      </template>
-      <ErrorState
-        v-else-if="ranking.isError.value"
-        title="無法取得排行"
-        :detail="describeFailure(ranking.error.value, ranking.dataUpdatedAt.value)"
-        @retry="ranking.refetch()"
+      </nav>
+      <span class="flex-1" />
+      <Tooltip v-if="asOf" :text="asOf.hint">
+        <span
+          class="flex h-6 shrink-0 items-center text-2xs whitespace-nowrap text-subtle-foreground"
+          >{{ asOf.time }}<span class="ml-1 hidden @[21rem]:inline">{{ asOf.suffix }}</span></span
+        >
+      </Tooltip>
+    </div>
+    <template v-if="rows.length > 0">
+      <QuoteRows :rows="rows" :extra-label="kind.extra" numbered @open="emit('open', $event)" />
+      <button v-if="moreFailed" type="button" :class="CHIPS_MORE" @click="ranking.refetch()">
+        無法取得更多名次（{{ describeFailure(ranking.error.value) }}）· 重試
+      </button>
+      <HistoryFooter
+        v-else
+        :state="footer.state"
+        :status="footer.status"
+        :load-label="footer.loadLabel"
+        @load="loadMore"
       />
-      <RowsSkeleton v-else numbered :extra-label="kind.extra" />
     </template>
+    <ErrorState
+      v-else-if="ranking.isError.value"
+      title="無法取得排行"
+      :detail="describeFailure(ranking.error.value, ranking.dataUpdatedAt.value)"
+      @retry="ranking.refetch()"
+    />
+    <RowsSkeleton v-else numbered :extra-label="kind.extra" />
   </section>
 </template>

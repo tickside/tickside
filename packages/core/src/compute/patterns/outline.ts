@@ -18,7 +18,7 @@ const SLACK = 5
 /** A line turns where it goes back by more than this share of its height. */
 const TURN = 0.12
 /** Below this the whole is too unlike for the swings to matter. */
-const FLOOR = 0.5
+export const FLOOR = 0.5
 /** A stretch that hardly moved looks like anything once stretched to full height. */
 const MIN_MOVE = 0.08
 
@@ -131,9 +131,10 @@ function correlation(a: Float64Array, b: Float64Array): number {
 export function likeness(
   { heights, turns }: Outline,
   stock: Float64Array,
+  floor = FLOOR,
 ): { score: number; turns: number[] } | null {
   const whole = correlation(heights, stock)
-  if (whole < FLOOR) return null
+  if (whole < floor) return null
   const last = POINTS - 1
   const found = [0]
   let [missed, drawn] = [0, 0]

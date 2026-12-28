@@ -259,6 +259,11 @@ describe('one’s own drawing', () => {
     const nearest = findOutline(chart, outline, { strictness: 'strict', least: 0 })
     expect(strict).toBeNull()
     expect(nearest!.score).toBeGreaterThan(0.4)
+    // Up and down all the way, against one that only rose.
+    const zigzag = outlineOf(Array.from({ length: 10 }, (_, i) => [i / 9, i % 2]))!
+    const rising = chartOf(bars(rise(60)))
+    expect(findOutline(rising, zigzag)).toBeNull()
+    expect(findOutline(rising, zigzag, { least: 0 })).not.toBeNull()
   })
 
   it('taken from a stock finds that stock, with only the points it bends at', () => {

@@ -19,6 +19,22 @@ export interface StoredCondition {
   slots: Readonly<Record<string, number>>
 }
 
+/** What 選股 looks for; every field is validated by the feature (`screen-choice.ts`). */
+export interface StoredShape {
+  kind: string
+  pattern: string | null
+  /** The user's own line, left to right in 0–1; coordinates, not a picture. */
+  points: readonly (readonly number[])[] | null
+  snapped: boolean
+  like: {
+    id: string
+    length: number
+    points: readonly (readonly number[])[]
+    /** The kind before it, to go back to. */
+    from?: string | undefined
+  } | null
+}
+
 export interface WatchlistSort {
   /** Column id; validated by the feature (an unknown id means "not sorted"). */
   column: string
@@ -65,13 +81,18 @@ export interface UiState {
    * stops when the page closes, so the next visit has to know how far to go on.
    */
   breadthDays: Readonly<Record<string, number>> | null
-  /** 排行〔選股〕's conditions; ids and numbers are validated by the feature. */
+  /** 選股's shape; `null` is a first visit, which gets one to look at. */
+  screenShape: StoredShape | null
+  /** 選股's conditions; ids and numbers are validated by the feature. `null` as above. */
   screenConditions: readonly StoredCondition[] | null
-  /**
-   * Trading days of closes the user agreed to download for 選股, per exchange: it takes minutes,
-   * so a longer one is asked about first, and one under way goes on without asking again.
-   */
-  screenDays: Readonly<Record<string, number>> | null
+  screenStrictness: string | null
+  /** The bars the shape is looked for in (`60m`, `d`, `w`). */
+  screenPeriod: string | null
+  /** `null`: all. */
+  screenIndustry: string | null
+  screenSort: string | null
+  /** 選股's results as a list or as one chart at a time. */
+  screenView: string | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
   /**
@@ -110,8 +131,13 @@ export const DEFAULT_UI_STATE: UiState = {
   chartPeriod: null,
   institutionalPeriod: null,
   breadthDays: null,
+  screenShape: null,
   screenConditions: null,
-  screenDays: null,
+  screenStrictness: null,
+  screenPeriod: null,
+  screenIndustry: null,
+  screenSort: null,
+  screenView: null,
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
   holdingsPage: null,
@@ -133,6 +159,9 @@ const detailMemory = z.object({
   lower: z.optional(z.string()),
   subs: z.optional(z.record(z.string(), z.string())),
 })
+const points = z.array(z.array(z.number()))
+/** On its own: what a newer version stored in one of 選股's fields must not reset the others. */
+const looseText = z.catch(text, null)
 // Fields are individually optional so state written by an older version still loads.
 const uiSchema = z.object({
   v: z.literal(1),
@@ -150,7 +179,30 @@ const uiSchema = z.object({
   chartPeriod: text,
   institutionalPeriod: text,
   breadthDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
-  // On its own: a slot of a kind from a newer version must not reset everything else here.
+  screenShape: z.catch(
+    z.optional(
+      z.nullable(
+        z.object({
+          kind: z.string(),
+          pattern: z.catch(z.nullable(z.string()), null),
+          points: z.catch(z.nullable(points), null),
+          snapped: z.catch(z.boolean(), false),
+          like: z.catch(
+            z.nullable(
+              z.object({
+                id: z.string(),
+                length: z.number(),
+                points,
+                from: z.optional(z.string()),
+              }),
+            ),
+            null,
+          ),
+        }),
+      ),
+    ),
+    null,
+  ),
   screenConditions: z.catch(
     z.optional(
       z.nullable(
@@ -159,7 +211,11 @@ const uiSchema = z.object({
     ),
     null,
   ),
-  screenDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
+  screenStrictness: looseText,
+  screenPeriod: looseText,
+  screenIndustry: looseText,
+  screenSort: looseText,
+  screenView: looseText,
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
   holdingsPage: text,
@@ -175,11 +231,13 @@ export async function loadUiState(): Promise<UiState> {
   const parsed = uiSchema.safeParse((await readKeys('local', [KEY]))[KEY])
   if (!parsed.success) return { ...DEFAULT_UI_STATE }
   const stored = parsed.data
+  // 選股 was one of 排行's kinds before it had a section of its own (1.2.0).
+  const screened = stored.rankingKind === 'screen'
   return {
     activeGroupId: stored.activeGroupId ?? null,
     watchlistSort: stored.watchlistSort ?? null,
-    section: stored.section ?? null,
-    rankingKind: stored.rankingKind ?? null,
+    section: screened && stored.section === 'rankings' ? 'screen' : (stored.section ?? null),
+    rankingKind: screened ? null : (stored.rankingKind ?? null),
     twMarket: stored.twMarket ?? null,
     sectorKind: stored.sectorKind ?? null,
     recentGroups: stored.recentGroups ?? null,
@@ -190,8 +248,15 @@ export async function loadUiState(): Promise<UiState> {
     chartPeriod: stored.chartPeriod ?? null,
     institutionalPeriod: stored.institutionalPeriod ?? null,
     breadthDays: stored.breadthDays ?? null,
-    screenConditions: stored.screenConditions ?? null,
-    screenDays: stored.screenDays ?? null,
+    screenShape: stored.screenShape ?? null,
+    // Without a shape they are from before there were shapes: hardly any stock meets those and
+    // looks like the first pattern shown as well, so that first visit starts afresh.
+    screenConditions: stored.screenShape ? (stored.screenConditions ?? null) : null,
+    screenStrictness: stored.screenStrictness ?? null,
+    screenPeriod: stored.screenPeriod ?? null,
+    screenIndustry: stored.screenIndustry ?? null,
+    screenSort: stored.screenSort ?? null,
+    screenView: stored.screenView ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
     holdingsPage: stored.holdingsPage ?? null,

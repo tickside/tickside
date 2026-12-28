@@ -14,6 +14,7 @@ const answer = {
   pending: ref(false),
   filling: ref(false),
   progress: ref<MarketBreadth.FillProgress | null>(null),
+  seeding: ref<{ stocks: number; total: number } | null>(null),
   awaiting: ref<string | null>(null),
   atStart: ref(false),
   error: ref<Error | null>(null),
@@ -53,6 +54,7 @@ beforeEach(() => {
   answer.pending.value = false
   answer.filling.value = false
   answer.progress.value = null
+  answer.seeding.value = null
   answer.awaiting.value = null
   answer.error.value = null
   answer.retry.mockClear()

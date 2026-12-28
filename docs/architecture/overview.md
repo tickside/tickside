@@ -114,11 +114,11 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 ```
 packages/core/
   src/domain/         instrument.ts、market.ts、quote.ts、candle.ts、tick.ts（跳動單位）、directory.ts（證券清單與搜尋）、report-periods.ts（日、週、月報表的期間與翻頁）…
-  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）、stock-features/（特徵：指標與特徵的登錄表、條件判斷、籌碼總結、全市場篩選、歷史檢驗；怎麼新增見 ADR 0027）
+  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）、stock-features/（特徵：指標與特徵的登錄表、條件判斷、籌碼總結、全市場篩選、歷史檢驗；怎麼新增見 ADR 0027）、patterns/（線型與 K 線型態的比對，ADR 0031）
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
-  src/services/       quotes.ts（台股與其他分兩組，都以 Yahoo 為主，台股失敗改用 MIS）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）、fundamentals.ts（公司歷史的各部分，各自成敗）、market-days.ts（全市場每日收盤的回補與讀取，存放處由呼叫端傳入）
+  src/services/       quotes.ts（台股與其他分兩組，都以 Yahoo 為主，台股失敗改用 MIS）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）、fundamentals.ts（公司歷史的各部分，各自成敗）、market-days.ts（全市場每日收盤的回補與讀取，存放處由呼叫端傳入）、market-seed.ts（第一次從 Yahoo 抓全市場歷史，ADR 0030）、market-hours.ts（全市場 60 分 K）、company-months.ts（各公司產業與最新月營收）
   tests/fixtures/     錄製的上游回應（單元測試用）
 apps/mcp/             src/tools.ts（工具定義）、events.ts（可訂閱的事件）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
 apps/extension/src/

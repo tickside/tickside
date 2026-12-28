@@ -19,13 +19,11 @@ export function useRanking(
   kind: MaybeRefOrGetter<RankingKind>,
   market: MaybeRefOrGetter<RankingMarket>,
   count: MaybeRefOrGetter<number>,
-  enabled: MaybeRefOrGetter<boolean> = true,
 ) {
   const live = usePollWhileOpen(LIVE_POLL_MS, ['tse'])
   return useQuery({
     queryKey: computed(() => ['ranking', toValue(kind), toValue(market), toValue(count)] as const),
     queryFn: ({ queryKey: [, k, m, n], signal }) => fetchYahooRanking(k, m, { count: n }, signal),
-    enabled: computed(() => toValue(enabled)),
     staleTime: computed(() => (INSTITUTIONAL.has(toValue(kind)) ? 60 * 60_000 : LIVE_POLL_MS)),
     refetchInterval: computed(() => (INSTITUTIONAL.has(toValue(kind)) ? false : live.value)),
   })

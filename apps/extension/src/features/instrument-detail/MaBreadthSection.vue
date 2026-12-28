@@ -40,9 +40,8 @@ import StateLine from './StateLine.vue'
 
 /**
  * 漲跌家數's 站上均線家數: how many of one exchange's common stocks closed above or below their 5-,
- * 20- and 60-day averages, and how that share moved over the days loaded. The closes come from the
- * exchange a day per request (ADR 0025), so mounting this starts minutes of loading: `LowerZone`
- * waits until it is scrolled to. Above is the market's up side, so it takes the up colour and
+ * 20- and 60-day averages, and how that share moved over the days loaded. Mounting this starts
+ * downloading the whole market's closes (ADR 0025), so `LowerZone` waits until it is scrolled to. Above is the market's up side, so it takes the up colour and
  * below the down; a share is a ratio and stays neutral.
  */
 const props = defineProps<{
@@ -66,10 +65,8 @@ const loadMore = () =>
     [props.venue]: count.value + BREADTH_PAGE,
   })
 
-const { days, pending, filling, progress, awaiting, atStart, error, retry } = useMarketBreadth(
-  () => props.venue,
-  count,
-)
+const { days, pending, filling, progress, seeding, awaiting, atStart, error, retry } =
+  useMarketBreadth(() => props.venue, count)
 const latest = computed(() => days.value.at(-1))
 const closes = useDailyCloses(
   () => props.indexId,
@@ -98,9 +95,10 @@ const note = computed(() => {
   return status.late ? { ...status, note: null, late: false } : status
 })
 
-// Our own loading reports within moments; still nothing after that is another page's turn.
-const silent = computed(() => filling.value && progress.value === null)
-const silentFor = refDebounced(silent, 600)
+// Our own loading reports within seconds; still nothing after that is another page's turn,
+// or an exchange that is slow to answer.
+const silent = computed(() => filling.value && !progress.value && !seeding.value)
+const silentFor = refDebounced(silent, 4000)
 const online = useOnline()
 const failure = computed(() => (error.value ? describeFailure(error.value) : null))
 const footer = computed(() =>
@@ -109,6 +107,7 @@ const footer = computed(() =>
     loaded: days.value.length,
     filling: filling.value,
     progress: progress.value,
+    seeding: seeding.value,
     waiting: silent.value && silentFor.value,
     offline: !online.value,
     failure: failure.value,
@@ -126,7 +125,8 @@ const footer = computed(() =>
 const longWait = computed(
   () =>
     footer.value.state === 'loading' &&
-    count.value - (progress.value?.saved ?? days.value.length) > 4,
+    progress.value !== null &&
+    count.value - progress.value.saved > 4,
 )
 const slots = computed(() => (atStart.value ? days.value.length : count.value))
 
@@ -265,14 +265,14 @@ const newestFirst = computed(() => days.value.toReversed())
     </template>
 
     <p v-else-if="footer.state === 'offline'" class="px-3 text-xs text-muted-foreground">
-      目前沒有網路。連上後會開始載入每日收盤，第一次約 3 分鐘。
+      目前沒有網路。連上後會開始載入每日收盤。
     </p>
     <template v-else-if="filling && !failure">
       <p class="px-3 text-xs text-muted-foreground">
-        第一次打開要逐日載入近 {{ BREADTH_PAGE }} 天的收盤，算得出來的先顯示。
+        {{ footer.text }}
       </p>
-      <p class="px-3 pt-1 text-2xs text-subtle-foreground">
-        {{ footer.text }}。關掉也沒關係，載入過的會留在這台電腦，下次接著載入。
+      <p v-if="longWait" class="px-3 pt-1 text-2xs text-subtle-foreground">
+        關掉也沒關係，載入過的會留在這台電腦，下次接著載入。
       </p>
       <div class="space-y-2.5 px-3 pt-3" aria-label="載入中">
         <Skeleton v-for="period in BREADTH_PERIODS" :key="period" class="h-3 w-full" />

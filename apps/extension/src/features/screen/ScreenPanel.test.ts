@@ -1,0 +1,505 @@
+// @vitest-environment happy-dom
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, ref, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
+
+import type { Bars } from '@tickside/core/compute/patterns/bars'
+import type { Drawing } from '@tickside/core/compute/patterns/outline'
+import { instrumentId } from '@tickside/core/domain/instrument'
+import type { UiState } from '@/platform/user-data/ui-state-storage'
+import type * as ScreenQuery from '@/queries/screen'
+import type {
+  FillingVenue,
+  MarketFetchProgress,
+  Screening,
+  ScreenRow,
+  ScreenWish,
+} from '@/queries/screen'
+import { loadUiState } from '@/platform/user-data/ui-state-storage'
+import { useUi } from '@/stores/ui'
+import { useWatchlist } from '@/stores/watchlist'
+import { currentToast } from '@/ui/toast/toast'
+
+import DrawPad from './DrawPad.vue'
+import ScreenPanel from './ScreenPanel.vue'
+
+const NOTHING: Screening = {
+  date: null,
+  rows: [],
+  closest: false,
+  total: 0,
+  unknown: 0,
+  alone: [],
+  without: [],
+  industries: [],
+}
+/** The bars of the stock looked like. */
+const bars = shallowRef<Bars | null>(null)
+/** What the query answers, and what the panel asks it for. */
+const answer = {
+  result: shallowRef<Screening>(NOTHING),
+  barsOf: (): Bars | null => bars.value,
+  patternCounts: shallowRef<ReadonlyMap<string, number> | null>(null),
+  fetching: ref<MarketFetchProgress | null>(null),
+  days: ref(0),
+  daysNeeded: ref(140),
+  filling: ref<FillingVenue[]>([]),
+  complete: ref(false),
+  behind: ref(false),
+  awaiting: ref<string | null>(null),
+  failed: ref<{ venue: 'tse' | 'otc'; error: Error }[]>([]),
+  exchangeSeconds: ref<number | null>(null),
+  fetchFromExchange: vi.fn<() => void>(),
+  unadjusted: ref(false),
+  awaitingIndustries: ref(false),
+  hoursError: ref<Error | null>(null),
+  industriesError: ref<Error | null>(null),
+  retry: vi.fn<() => void>(),
+}
+let asked: () => ScreenWish
+vi.mock('@/queries/screen', async (original) => ({
+  ...(await original<typeof ScreenQuery>()),
+  useScreen: (wish: MaybeRefOrGetter<ScreenWish>) => {
+    asked = () => toValue(wish)
+    return answer
+  },
+}))
+vi.mock('@/queries/known-names', () => ({
+  useKnownNames: () => ({
+    nameOf: (id: string) => ({ 'tse:2330': '台積電' })[id],
+    directory: { data: ref([]), isPlaceholderData: ref(false), isFetching: ref(false) },
+  }),
+}))
+vi.mock('@/queries/trading-notices', () => ({
+  useTradingFlags: () => ({ flagsOf: computed(() => () => undefined) }),
+}))
+vi.mock('@/queries/calendars', () => ({
+  useMarketCalendars: () => computed(() => ({ tse: new Set() })),
+}))
+
+/** Down for forty days and back up, after some of nothing. */
+const closes = Array.from({ length: 80 }, (_, i) =>
+  i < 40 ? 100 : i < 60 ? 100 - (i - 40) : 80 + (i - 60),
+)
+const BARS: Bars = {
+  date: closes.map((_, i) => `2026-10-${i}`),
+  open: Float64Array.from(closes),
+  high: Float64Array.from(closes, (close) => close + 0.5),
+  low: Float64Array.from(closes, (close) => close - 0.5),
+  close: Float64Array.from(closes),
+  volume: Float64Array.from(closes, () => 1000),
+}
+const row = (code: string, over: Partial<ScreenRow> = {}): ScreenRow => ({
+  id: instrumentId('tse', code),
+  close: 110,
+  change: 0.1,
+  volume: 1000,
+  turnover: 5e8,
+  bars: BARS,
+  match: { from: 40, score: 0.874, lines: [] },
+  ...over,
+})
+const found = (...rows: ScreenRow[]): Screening => ({
+  ...NOTHING,
+  date: '2026-12-23',
+  rows,
+  total: 1000,
+  alone: [479],
+  without: [3],
+})
+
+/** The line asked for. */
+const drawn = () => {
+  const { shape } = asked()
+  return shape?.kind === 'drawing' ? shape.points : []
+}
+
+let mounted: VueWrapper
+type Stored = Partial<
+  Pick<UiState, 'screenShape' | 'screenConditions' | 'screenPeriod' | 'screenView'>
+>
+async function show(state: Stored = {}) {
+  const ui = useUi()
+  await ui.ready
+  ui.set('screenShape', state.screenShape ?? null)
+  ui.set('screenConditions', state.screenConditions ?? null)
+  ui.set('screenPeriod', state.screenPeriod ?? null)
+  ui.set('screenSort', null)
+  ui.set('screenView', state.screenView ?? null)
+  const wrapper = mount(ScreenPanel, { attachTo: document.body })
+  mounted = wrapper
+  await flushPromises()
+  const press = async (text: string) => {
+    const button = wrapper
+      .findAll('button')
+      .find((one) => one.text().includes(text) || one.attributes('aria-label') === text)
+    if (!button) throw new Error(`no button ${text}`)
+    await button.trigger('click')
+    await flushPromises()
+  }
+  const text = () => wrapper.text().replace(/\s+/g, ' ')
+  return { wrapper, press, text, ui }
+}
+const ready = (result: Screening) => {
+  answer.result.value = result
+  answer.days.value = 140
+  answer.complete.value = true
+}
+
+beforeEach(() => {
+  answer.result.value = NOTHING
+  answer.patternCounts.value = null
+  answer.fetching.value = null
+  answer.days.value = 0
+  answer.filling.value = []
+  answer.complete.value = false
+  answer.behind.value = false
+  answer.awaiting.value = null
+  answer.failed.value = []
+  answer.exchangeSeconds.value = null
+  answer.unadjusted.value = false
+  answer.awaitingIndustries.value = false
+  bars.value = BARS
+  answer.hoursError.value = null
+  answer.retry.mockClear()
+  answer.fetchFromExchange.mockClear()
+})
+afterEach(() => {
+  mounted.unmount()
+  vi.restoreAllMocks()
+})
+
+describe('選股 finds something at once', () => {
+  it('looks for a well-known pattern among stocks that trade, the first time', async () => {
+    ready(found(row('2330'), row('1101', { change: null })))
+    const { wrapper, text } = await show()
+    expect(asked()).toMatchObject({
+      market: 'tse',
+      period: 'd',
+      shape: { kind: 'pattern', id: 'double-bottom' },
+      conditions: [{ feature: 'average-volume', slots: { lots: 500, days: 5 } }],
+      industry: null,
+    })
+    expect(text()).toContain('2 檔走勢像 W 底')
+    expect(text()).toContain('12/23 收盤')
+    expect(text()).toContain('單獨 479 檔')
+    const rows = wrapper.findAll('li[role=row]')
+    expect(rows[0]!.text().replace(/\s+/g, ' ')).toMatch(/台積電.*像 87.*110.*\+10\.00%.*5\.0 億/)
+    // A name the list of securities lacks: its code.
+    expect(rows[1]!.text()).toContain('1101')
+    await rows[0]!.trigger('click')
+    expect(wrapper.emitted('open')).toEqual([['tse:2330']])
+  })
+
+  it('shows how many each pattern has, and looks for the one pressed', async () => {
+    ready(found(row('2330')))
+    answer.patternCounts.value = new Map([['v-bottom', 41]])
+    const { wrapper, ui } = await show()
+    await wrapper.get('[aria-label="V 轉，12/23 有 41 檔"]').trigger('click')
+    await flushPromises()
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'v-bottom' })
+    expect(ui.state.value.screenShape).toMatchObject({ kind: 'pattern', pattern: 'v-bottom' })
+  })
+})
+
+describe('what is kept', () => {
+  it('has a shape along with the conditions, which are nobody’s without one', async () => {
+    ready(found(row('2330')))
+    const { press, ui } = await show()
+    await press('移除「成交熱絡」')
+    await ui.flush()
+    expect(await loadUiState()).toMatchObject({
+      screenConditions: [],
+      screenShape: { kind: 'pattern', pattern: 'double-bottom' },
+    })
+  })
+})
+
+const line = (low: number): Drawing => [
+  [0, 0.9],
+  [0.3, low],
+  [0.5, 0.6],
+  [0.7, low],
+  [1, 0.85],
+]
+
+describe('a line of one’s own', () => {
+  it('starts from the pattern on screen, and can go by it or by the line', async () => {
+    ready(found(row('2330')))
+    const { press, text } = await show()
+    await press('自己畫')
+    expect(asked().shape).toMatchObject({ kind: 'drawing' })
+    expect(text()).toContain('長得像你畫的線')
+    await press('照 W 底')
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
+    expect(text()).toContain('走勢像 W 底')
+    await press('清掉重畫')
+    expect(asked().shape).toEqual({ kind: 'drawing', points: [] })
+    expect(text()).toContain('畫一條線')
+    await press('上一步')
+    expect(asked().shape).toMatchObject({ kind: 'drawing' })
+    expect(drawn().length).toBeGreaterThan(2)
+  })
+
+  it('goes by the line let go, not by a step of it still on its way', async () => {
+    ready(found(row('2330')))
+    const { wrapper, text } = await show({
+      screenShape: { kind: 'drawing', pattern: null, points: null, snapped: false, like: null },
+    })
+    const pad = wrapper.getComponent(DrawPad)
+    for (const low of [0.5, 0.4, 0.3, 0.2]) pad.vm.$emit('live', line(low))
+    pad.vm.$emit('commit', line(0.1))
+    // Longer than the steps are held back for.
+    await new Promise((done) => setTimeout(done, 200))
+    await flushPromises()
+    expect(drawn()).toEqual(line(0.1))
+    expect(text()).toContain('照 W 底')
+  })
+
+  it('looks for others like a stock found, leaving that one out', async () => {
+    ready(found(row('2330'), row('1101')))
+    const { press, text } = await show()
+    await press('用台積電最近的走勢再找')
+    expect(asked()).toMatchObject({ except: 'tse:2330', shape: { kind: 'drawing' } })
+    const points = drawn()
+    // The span it was found over: down, then up again.
+    expect(points.length).toBeGreaterThanOrEqual(3)
+    expect(Math.min(...points.map(([, y]) => y))).toBeLessThan(points[0]![1])
+    expect(text()).toContain('最近的走勢像台積電')
+    await press('不找像台積電的了')
+    expect(asked()).toMatchObject({ except: null, shape: { kind: 'pattern' } })
+    // From a line of one's own it is back to that line.
+    await press('自己畫')
+    const before = drawn()
+    await press('用台積電最近的走勢再找')
+    expect(drawn()).not.toEqual(before)
+    // Also after a stock's page, which takes this one away.
+    mounted.unmount()
+    mounted = mount(ScreenPanel, { attachTo: document.body })
+    await flushPromises()
+    await mounted.get('[aria-label="不找像台積電的了"]').trigger('click')
+    expect(drawn()).toEqual(before)
+  })
+})
+
+describe('a stock looked like whose bars are not here', () => {
+  it('keeps its line and says why, instead of a span that changes nothing', async () => {
+    ready(found(row('2330')))
+    const { wrapper, press, text } = await show()
+    await press('用台積電最近的走勢再找')
+    expect(wrapper.find('[aria-label="看最近多久"]').exists()).toBe(true)
+    const before = drawn()
+    bars.value = null
+    await flushPromises()
+    expect(wrapper.find('[aria-label="看最近多久"]').exists()).toBe(false)
+    expect(text()).toContain('沿用原本的線')
+    expect(drawn()).toEqual(before)
+  })
+})
+
+describe('when nothing is found', () => {
+  it('says which condition to drop and what that gives, and drops it', async () => {
+    ready({ ...found(), alone: [479, 6], without: [0, 41] })
+    const engulfing = { feature: 'candle-engulfing-up', slots: { within: 1 } }
+    const active = { feature: 'average-volume', slots: { lots: 500, days: 5 } }
+    const { press, text, ui } = await show({ screenConditions: [active, engulfing] })
+    expect(text()).toContain('沒有股票走勢像 W 底，又符合條件')
+    await press('拿掉「多頭吞噬」會有 41 檔')
+    expect(ui.state.value.screenConditions).toEqual([active])
+    currentToast.value!.action!.run()
+    await flushPromises()
+    expect(ui.state.value.screenConditions).toEqual([active, engulfing])
+  })
+
+  it('leaves the keyboard where one can go on', async () => {
+    ready({ ...found(), alone: [479], without: [5] })
+    const { wrapper, press } = await show()
+    await press('拿掉「成交熱絡」會有 5 檔')
+    expect(document.activeElement?.hasAttribute('data-add')).toBe(true)
+    wrapper.get<HTMLElement>('[data-add]').element.blur()
+    await press('比對放寬')
+    expect(document.activeElement?.hasAttribute('data-add')).toBe(true)
+  })
+
+  it('lists what comes nearest to a line, as not alike, and not before all is in', async () => {
+    ready({ ...found(row('2330')), closest: true })
+    answer.patternCounts.value = new Map([['v-bottom', 41]])
+    const own = { kind: 'drawing' as const, pattern: null, snapped: false, like: null }
+    const { wrapper, text } = await show({ screenShape: { ...own, points: line(0.1) } })
+    expect(text()).toContain('沒有很像的，最接近的是這 1 檔')
+    expect(text()).toContain('台積電')
+    expect(text()).toContain('拿掉「成交熱絡」會有 3 檔')
+    expect(text()).not.toMatch(/全部加入|改看|放寬一點再找/)
+    answer.complete.value = false
+    answer.days.value = 20
+    await flushPromises()
+    expect(text()).not.toContain('最接近')
+    expect(wrapper.findAll('li[role=row]')).toHaveLength(0)
+  })
+
+  it('takes no count for final while the last stocks fetched are being put away', async () => {
+    ready(found())
+    answer.complete.value = false
+    answer.fetching.value = { stocks: 1995, total: 1995 }
+    const { text } = await show()
+    expect(text()).not.toMatch(/沒有股票|資料不足/)
+    answer.fetching.value = null
+    await flushPromises()
+    expect(text()).toContain('沒有股票走勢像 W 底')
+  })
+
+  it('takes no count for final while the industry picked is not known', async () => {
+    ready(found(row('2330')))
+    answer.complete.value = false
+    answer.awaitingIndustries.value = true
+    const { text } = await show()
+    expect(text()).toContain('正在載入產業資料，先列全部產業')
+    expect(text()).toContain('目前 1 檔')
+  })
+
+  it('does not say so while closes are still coming in', async () => {
+    answer.result.value = found()
+    answer.days.value = 28
+    answer.filling.value = [{ venue: 'tse', progress: { saved: 28, count: 140 } }]
+    const { text } = await show()
+    expect(text()).toContain('正在從交易所下載，28／140 天')
+    expect(text()).not.toMatch(/沒有股票|0 檔/)
+    // The last day of many is not yet all of them.
+    answer.filling.value = [{ venue: 'tse', progress: { saved: 139, count: 140 } }]
+    await flushPromises()
+    expect(text()).not.toMatch(/沒有股票|0 檔/)
+  })
+
+  it.each([
+    ['fails', true, /只有 28／140 天的收盤（連線失敗） · 重試/],
+    ['is cut off from the network', false, /目前沒有網路，只有 28／140 天的收盤/],
+  ])('takes nothing for final when the download %s halfway', async (_, online, said) => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online)
+    answer.failed.value = online ? [{ venue: 'tse', error: new Error('busy') }] : []
+    answer.days.value = 28
+    answer.result.value = found(row('2330'))
+    const { text } = await show()
+    expect(text()).toMatch(said)
+    expect(text()).toContain('目前 1 檔')
+  })
+})
+
+describe('the download', () => {
+  it('takes minutes of the exchanges only once agreed to', async () => {
+    answer.failed.value = [{ venue: 'tse', error: new Error('no Yahoo') }]
+    answer.exchangeSeconds.value = 350
+    const { press, text } = await show()
+    expect(text()).toContain('Yahoo 連不上，可以改從交易所下載，約 6 分鐘')
+    expect(answer.fetchFromExchange).not.toHaveBeenCalled()
+    await press('再試一次')
+    expect(answer.retry).toHaveBeenCalledTimes(1)
+    await press('從交易所下載')
+    expect(answer.fetchFromExchange).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns that a day without its dividend looks like a fall', async () => {
+    ready(found(row('2330')))
+    answer.unadjusted.value = true
+    answer.filling.value = [{ venue: 'tse', progress: null }]
+    const { text } = await show()
+    expect(text()).toContain('除權息資料還在下載，結果可能會變')
+    answer.filling.value = []
+    await flushPromises()
+    expect(text()).toContain('除權息資料沒有下載到')
+  })
+
+  it('does not hold the answer back for the ex-dividend tables alone', async () => {
+    ready(found())
+    answer.complete.value = false
+    // Nine in ten days have theirs; the closes are all there.
+    answer.days.value = 126
+    answer.filling.value = [{ venue: 'tse', progress: { saved: 140, count: 140 } }]
+    const { text } = await show()
+    expect(text()).toContain('沒有股票走勢像 W 底')
+    expect(text()).toContain('除權息資料還在下載，結果可能會變')
+  })
+
+  it('tells the day of hourly bars from the day of the prices', async () => {
+    const hourly = { ...BARS, date: BARS.date.map(() => '2026-12-24 10:00') }
+    ready(found(row('2330', { bars: hourly })))
+    const { text } = await show({ screenPeriod: '60m' })
+    expect(asked().period).toBe('60m')
+    expect(text()).toContain('走勢看 60 分 K（到 12/24），股價和條件看 12/23 收盤')
+  })
+
+  it('keeps the list when an exchange fails, and says so', async () => {
+    ready(found(row('2330')))
+    answer.failed.value = [{ venue: 'tse', error: new Error('busy') }]
+    const { press, text } = await show()
+    expect(text()).toContain('台積電')
+    await press('上市的收盤沒有更新')
+    expect(answer.retry).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the results', () => {
+  const many = Array.from({ length: 70 }, (_, i) =>
+    row(String(1100 + i), { change: i / 1000, turnover: 1e8 * (70 - i) }),
+  )
+
+  it('come in parts, to the last one, and start over with another question', async () => {
+    ready(found(...many))
+    const { wrapper, press, ui } = await show()
+    expect(wrapper.findAll('li[role=row]')).toHaveLength(30)
+    await press('顯示第 31–60 檔')
+    await press('顯示第 61–70 檔')
+    expect(wrapper.findAll('li[role=row]')).toHaveLength(70)
+    ui.set('screenSort', 'rise')
+    await flushPromises()
+    const rows = wrapper.findAll('li[role=row]')
+    expect(rows).toHaveLength(30)
+    expect(rows[0]!.text()).toContain('1169')
+  })
+
+  it('go by one at a time, and the one shown stays when others come in', async () => {
+    ready(found(...many.slice(0, 3)))
+    const { press, text } = await show()
+    await press('大圖，一檔一檔看')
+    expect(text()).toContain('1／3')
+    // The keyboard is there already, not left on the button of the bar.
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
+    )
+    await flushPromises()
+    expect(text()).toContain('1101')
+    ready(found(row('2330'), ...many.slice(0, 3)))
+    await flushPromises()
+    expect(text()).toContain('1101')
+    expect(text()).toContain('3／4')
+  })
+
+  it('are where they were left after a stock’s page', async () => {
+    ready(found(...many))
+    const main = document.body.appendChild(document.createElement('main'))
+    const { wrapper, press } = await show()
+    main.append(wrapper.element)
+    await press('顯示第 31–60 檔')
+    main.scrollTop = 1234
+    await wrapper.findAll('li[role=row]')[40]!.trigger('click')
+    wrapper.unmount()
+    main.scrollTop = 0
+    mounted = mount(ScreenPanel, { attachTo: main })
+    await vi.waitFor(() => expect(main.scrollTop).toBe(1234))
+    expect(mounted.findAll('li[role=row]')).toHaveLength(60)
+    main.remove()
+  })
+
+  it('go into the current group together, and out again', async () => {
+    const watchlist = useWatchlist()
+    await watchlist.ready
+    const before = [...watchlist.activeGroup.value!.items]
+    ready(found(...many.slice(0, 40)))
+    const { press } = await show()
+    await press('全部加入')
+    // All that was found, not only the thirty on screen.
+    expect(watchlist.activeGroup.value!.items).toHaveLength(before.length + 40)
+    currentToast.value!.action!.run()
+    await flushPromises()
+    expect(watchlist.activeGroup.value!.items).toEqual(before)
+  })
+})

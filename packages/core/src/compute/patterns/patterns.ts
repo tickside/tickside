@@ -1,5 +1,6 @@
 import type { Bars } from './bars'
 import {
+  FLOOR,
   curveThrough,
   distance,
   likeness,
@@ -488,7 +489,7 @@ export function findOutline(
   let best: { score: number; own: Stretch; turns: number[] } | null = null
   for (const length of lengths) {
     const own = stretch(chart, length)
-    const like = own && likeness(outline, own.heights)
+    const like = own && likeness(outline, own.heights, Math.min(FLOOR, least))
     if (
       own &&
       rival &&

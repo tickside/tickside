@@ -25,6 +25,7 @@ import {
   SectorsPanel,
 } from '@/features/market'
 import { HoldingPage, HoldingsPanel, HoldingsSettingsPage, TradeEditor } from '@/features/holdings'
+import { ScreenPanel } from '@/features/screen'
 import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import { useWorkAlias } from '@/features/watchlist/use-work-alias'
@@ -79,6 +80,7 @@ const props = defineProps<{ surface: Surface }>()
 const SECTIONS = [
   { id: 'watchlist', label: '自選', terminal: 'watch' },
   { id: 'sectors', label: '類股', terminal: 'sect' },
+  { id: 'screen', label: '選股', terminal: 'scan' },
   { id: 'rankings', label: '排行', terminal: 'rank' },
   { id: 'holdings', label: '帳務', terminal: 'acct' },
 ] as const
@@ -392,6 +394,7 @@ const statusText = computed(() => {
             @select-group="openGroup"
             @select-cmoney="nav.push({ kind: 'cmoney-group', id: $event.id, name: $event.name })"
           />
+          <ScreenPanel v-else-if="section === 'screen'" @open="openInstrument" />
           <HoldingsPanel
             v-else-if="section === 'holdings'"
             @open="nav.push({ kind: 'holding', id: $event })"
@@ -403,19 +406,25 @@ const statusText = computed(() => {
       </main>
       <ToastHost />
     </div>
-    <!-- Four sections: in the narrowest panel (320 px) the buttons and gaps tighten so the time
-         keeps its room; the word 更新 is in the hover there. -->
+    <!-- Five sections: they tighten in steps so that the time keeps its room down to 320 px; the
+         word 更新 is in the hover where it does not fit, as are the seconds in work mode, whose
+         section names are wider. -->
     <footer
-      class="@container/footer flex h-9 shrink-0 items-center gap-1 border-t px-1.5 text-2xs @[22rem]/footer:gap-2"
+      class="@container/footer flex h-9 shrink-0 items-center gap-1 border-t px-1.5 text-2xs @[26rem]/footer:gap-2"
     >
-      <nav class="flex items-center gap-0.5" aria-label="區塊" data-onboarding="tour-sections">
+      <nav
+        class="flex items-center"
+        :class="working ? '@[22rem]/footer:gap-0.5' : 'gap-0.5'"
+        aria-label="區塊"
+        data-onboarding="tour-sections"
+      >
         <Tooltip v-for="s in SECTIONS" :key="s.id" :text="working ? s.label : undefined">
           <button
             type="button"
             :aria-current="s.id === section && !top ? 'page' : undefined"
             :class="
               cn(
-                'h-6 rounded-md px-1.5 text-xs transition-colors @[22rem]/footer:px-2.5',
+                'h-6 rounded-md px-1 text-xs transition-colors @[22rem]/footer:px-1.5 @[26rem]/footer:px-2.5',
                 s.id === section
                   ? 'bg-accent font-medium text-foreground'
                   : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -448,8 +457,16 @@ const statusText = computed(() => {
             <span class="truncate">
               <template v-if="status.failing || !status.updatedAt">{{ statusText }}</template>
               <template v-else
-                >{{ timeFormat.format(status.updatedAt)
-                }}<span class="hidden @[22rem]/footer:inline"> 更新</span></template
+                >{{ timeFormat.format(status.updatedAt).slice(0, 5)
+                }}<span :class="working && 'hidden @[22rem]/footer:inline'">{{
+                  timeFormat.format(status.updatedAt).slice(5)
+                }}</span
+                ><span
+                  class="hidden"
+                  :class="working ? '@[28rem]/footer:inline' : '@[24rem]/footer:inline'"
+                >
+                  更新</span
+                ></template
               >
             </span>
           </Tooltip>
@@ -457,7 +474,7 @@ const statusText = computed(() => {
       </Tooltip>
       <!-- One target for the tour's last stop; the gap matches the footer's own. -->
       <span
-        class="flex shrink-0 items-center gap-1 @[22rem]/footer:gap-2"
+        class="flex shrink-0 items-center @[22rem]/footer:gap-1 @[26rem]/footer:gap-2"
         data-onboarding="tour-tools"
       >
         <Tooltip text="提醒">

@@ -11,6 +11,7 @@ import {
 import { marketDaysDb } from '@/platform/market-days-db'
 
 import { FILLING_REFRESH_MS, madeOfMarketDays, useMarketDaysFill } from './market-days'
+import { seedProgress } from './market-seed'
 
 export type { BreadthDay, FillProgress, ListingVenue }
 export { marketDaysStart }
@@ -18,7 +19,7 @@ export { marketDaysStart }
 /** The averages counted: 週線、月線、季線. */
 export const BREADTH_PERIODS = [5, 20, 60] as const
 
-/** Trading days a first visit fetches, and each 載入更早 adds: about 2.5 minutes. */
+/** Trading days a first visit shows, and each 載入更早 adds. */
 export const BREADTH_PAGE = 60
 
 /**
@@ -66,6 +67,8 @@ export function useMarketBreadth(
     filling: fill.isFetching,
     /** `null` while waiting for another page to finish its turn. */
     progress: computed(() => (fill.isFetching.value ? progress.value : null)),
+    /** The first download of the whole market, stocks at a time: days are only counted after it. */
+    seeding: computed(() => (fill.isFetching.value ? seedProgress.value : null)),
     /** The day due but not published yet. */
     awaiting: computed(() => fill.data.value?.awaiting ?? null),
     /** There is nothing older to load. */

@@ -1,23 +1,15 @@
 <script setup lang="ts">
 import { Check, Plus } from '@lucide/vue'
-import { computed, defineAsyncComponent, shallowRef } from 'vue'
+import { defineAsyncComponent } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import { addToGroup, removeFromGroup } from '@/features/watchlist/actions'
-import {
-  flagsView,
-  leadAndTagWidth,
-  tagRoomFor,
-  type FlagsView,
-  type TagRoom,
-} from '@/features/watchlist/trading-flags'
-import { useMarketCalendars } from '@/queries/calendars'
-import { useTradingFlags } from '@/queries/trading-notices'
-import { useWatchlist } from '@/stores/watchlist'
+import { leadAndTagWidth, tagRoomFor, type TagRoom } from '@/features/watchlist/trading-flags'
 import { cn } from '@/ui/cn'
 import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import Tooltip from '@/ui/tooltip/Tooltip'
+
+import { useRowActions } from './row-actions'
 
 export interface QuoteRow {
   id: InstrumentId
@@ -54,55 +46,14 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ open: [id: InstrumentId] }>()
 
-const trading = useTradingFlags(() => props.rows.map((row) => row.id))
-const calendars = useMarketCalendars()
-const flags = computed(() => {
-  const result = new Map<InstrumentId, FlagsView>()
-  for (const row of props.rows) {
-    const view = flagsView(trading.flagsOf.value(row.id), calendars.value.tse)
-    if (view) result.set(row.id, view)
-  }
-  return result
-})
-
-const watchlist = useWatchlist()
-const inGroup = computed(() => new Set(watchlist.activeGroup.value?.items ?? []))
-
-const activeId = computed(() => watchlist.activeGroup.value?.id)
-const groupName = computed(() => watchlist.activeGroup.value?.name ?? '自選')
-function toggle(row: QuoteRow) {
-  const groupId = activeId.value
-  if (!groupId) return
-  if (inGroup.value.has(row.id)) removeFromGroup(row.id, groupId, row.name)
-  else addToGroup(row.id, groupId, row.name)
-}
+const { flags, inGroup, groupName, toggle, menu, openMenuAt, onRowKeydown } = useRowActions(
+  () => props.rows,
+)
 
 // Loaded on the first right-click.
 const MembershipContextMenu = defineAsyncComponent(
   () => import('@/features/watchlist/MembershipContextMenu.vue'),
 )
-const menu = shallowRef<{
-  row: QuoteRow
-  reference: Element | { getBoundingClientRect: () => DOMRect }
-  returnFocus: HTMLElement | null
-} | null>(null)
-
-function openMenuAt(event: MouseEvent, row: QuoteRow) {
-  const { clientX: x, clientY: y } = event
-  const target = event.currentTarget
-  menu.value = {
-    row,
-    reference: { getBoundingClientRect: () => DOMRect.fromRect({ x, y, width: 0, height: 0 }) },
-    returnFocus: target instanceof HTMLElement ? target : null,
-  }
-}
-
-function onRowKeydown(event: KeyboardEvent, row: QuoteRow) {
-  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
-  event.preventDefault()
-  const element = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
-  if (element) menu.value = { row, reference: element, returnFocus: element }
-}
 
 /**
  * 漲停打開／跌停打開: touched the limit today, trading off it now. The price gets an outline in the

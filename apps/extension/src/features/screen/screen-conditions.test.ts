@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
+
 import {
+  candleOf,
   catalogue,
   catalogueWith,
   conditionText,
   fieldsOf,
-  furthestBack,
   isSame,
   restore,
   withSlot,
@@ -23,8 +25,10 @@ describe('catalogue', () => {
     expect(offered).toContain('volume-surge')
     for (const id of ['foreign-buy-run', 'margin-up', 'revenue-record', 'stronger-than-market'])
       expect(offered).not.toContain(id)
-    // 19 of core's: when it adds one for prices, it shows up without a line here.
-    expect(offered.size).toBe(19)
+    // Core's 19 of prices, 成交熱絡 and 17 candlesticks: one it adds shows up without a line here.
+    expect(offered.size).toBe(37)
+    // Every one has its place: 其他 is only for what is newer than this list.
+    expect(catalogue().map(({ title }) => title)).not.toContain('其他')
   })
 
   it('names each entry apart and says what it takes, without a missing number', () => {
@@ -45,6 +49,16 @@ describe('conditionText', () => {
       name: '站上季線',
       detail: '近 3 天內發生，之前 20 天都在季線之下',
     })
+  })
+})
+
+describe('candlesticks', () => {
+  it('say what the pattern takes, and how recent it may be', () => {
+    const today = entry('candle-doji')
+    expect(candleOf(today.feature)).toBe('doji')
+    expect(conditionText(today).detail).toBe(CANDLE_BY_ID.get('doji')!.detail)
+    expect(conditionText(withSlot(today, 'within', '3')).detail).toMatch(/^近 3 天出現過：/)
+    expect(candleOf('volume-surge')).toBeNull()
   })
 })
 
@@ -124,9 +138,4 @@ describe('averages that go by length', () => {
       long: 60,
     })
   })
-})
-
-it('finds the condition a long download is for', () => {
-  const year = entry('above-ma', { days: 240 })
-  expect(furthestBack([entry('volume-surge'), year, entry('rsi-high')])).toBe(year)
 })

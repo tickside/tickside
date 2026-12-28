@@ -5,7 +5,14 @@ import { computed } from 'vue'
 import { cn } from '@/ui/cn'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
-import { catalogueWith, conditionText, isSame, type ScreenCondition } from './screen-conditions'
+import CandleIcon from './CandleIcon.vue'
+import {
+  candleOf,
+  catalogueWith,
+  conditionText,
+  isSame,
+  type ScreenCondition,
+} from './screen-conditions'
 
 /**
  * Every condition 選股 offers, all in view: opposites side by side, a press picks or drops one.
@@ -21,7 +28,12 @@ const view = computed(() =>
     title,
     entries: entries.map((entry) => {
       const picked = props.chosen.find((one) => isSame(one, entry))
-      return { entry, ...conditionText(picked ?? entry), on: picked !== undefined }
+      return {
+        entry,
+        ...conditionText(picked ?? entry),
+        candle: candleOf(entry.feature),
+        on: picked !== undefined,
+      }
     }),
   })),
 )
@@ -54,6 +66,7 @@ const view = computed(() =>
             >
               <Check v-if="item.on" class="size-3" :stroke-width="3" />
             </span>
+            <CandleIcon v-if="item.candle" :pattern="item.candle" class="-ml-1" />
             <span class="truncate">{{ item.name }}</span>
           </button>
         </Tooltip>

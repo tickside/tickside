@@ -15,7 +15,7 @@ import {
   SelectValue,
   SelectViewport,
 } from 'reka-ui'
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 
 import { cn } from '../cn'
 
@@ -34,7 +34,7 @@ export interface SelectOptionGroup<V> {
  * floating layer like the menus and has typeahead and keyboard selection.
  */
 const model = defineModel<T>({ required: true })
-defineProps<{
+const props = defineProps<{
   groups: readonly SelectOptionGroup<T>[]
   /** Accessible name of the trigger. */
   label: string
@@ -43,6 +43,12 @@ defineProps<{
   class?: string
 }>()
 const noteId = useId()
+// By itself reka shows the text the option had when it was first seen, and a label can change
+// under the same value (a count in it).
+const chosen = computed(
+  () =>
+    props.groups.flatMap(({ options }) => options).find((one) => one.value === model.value)?.label,
+)
 </script>
 
 <template>
@@ -57,7 +63,7 @@ const noteId = useId()
         )
       "
     >
-      <span class="min-w-0 flex-1 truncate"><SelectValue /></span>
+      <span class="min-w-0 flex-1 truncate"><SelectValue>{{ chosen }}</SelectValue></span>
       <ChevronDown class="size-3.5 shrink-0 text-subtle-foreground" />
       <span v-if="note" :id="noteId" class="sr-only">{{ note }}</span>
     </SelectTrigger>

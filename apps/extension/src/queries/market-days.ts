@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -6,6 +6,7 @@ import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
 import type { DateState, ListingVenue } from '@tickside/core/domain/market-day'
 import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import {
+  fillAdjustments,
   fillMarketDays,
   latestMarketDay,
   marketDaysStart,
@@ -15,11 +16,42 @@ import { takeTurn } from '@/platform/exclusive'
 import { marketDaysDb } from '@/platform/market-days-db'
 
 import { taiwanHolidaysQuery } from './calendars'
+import { seedMarket } from './market-seed'
 
 /** While days come in, how often what is made of them is worked out again. */
 export const FILLING_REFRESH_MS = 3_000
 /** The latest day is due but not out: ask again. */
 const AWAITING_RETRY_MS = 10 * 60_000
+/**
+ * More days than this behind, the whole market's history comes from Yahoo at once (12 seconds),
+ * rather than a day a request from the exchange; what Yahoo lacks still comes from there. When
+ * Yahoo cannot be reached the exchange has it all too, but that takes minutes: see `ask`.
+ */
+const SEED_BEYOND = 5
+/** An exchange gives four days every ten seconds. */
+export const SECONDS_PER_DAY = 2.5
+/** Adjustments asked for while the history comes in: one round of the exchange's reports. */
+const FIRST_ADJUSTED_DAYS = 179
+
+/**
+ * The latest trading day when it was agreed to go on without Yahoo, for as long as this page
+ * lives: leaving the screen and coming back goes on with it, and another day asks again.
+ */
+const agreedOn = shallowRef<string | null>(null)
+
+/** Yahoo did not give the history (`cause`); the exchange would take `days` requests for it. */
+export class HistoryUnavailableError extends Error {
+  override readonly name = 'HistoryUnavailableError'
+  constructor(
+    readonly days: number,
+    cause: unknown,
+  ) {
+    super('the market history did not come from Yahoo', { cause })
+  }
+}
+
+/** Yahoo's history is 361 trading days long: older ones are no reason to ask it again. */
+const SEED_DAYS = 340
 /** A failed request (offline, the exchange busy): go on from there. */
 const FAILED_RETRY_MS = 2 * 60_000
 
@@ -42,7 +74,9 @@ function useTradingCalendar() {
   )
   // Without a schedule every weekday is asked for; that costs a request per holiday, once.
   // Offline the schedule is paused, not coming: the saved days must show all the same.
-  const ready = computed(() => !thisYear.isLoading.value && !lastYear.isLoading.value)
+  // Last year's is not waited for, as on a first visit it queues for half a minute: without it a
+  // holiday is found out to be one by its having no data.
+  const ready = computed(() => !thisYear.isLoading.value)
   const latest = computed(() => latestMarketDay(now.value, holidays.value))
   return { holidays, ready, latest }
 }
@@ -67,58 +101,76 @@ export function missingDays(
   return missing
 }
 
-/**
- * Tells how many of an exchange's latest `count` trading days would have to be downloaded, asking
- * nobody: for saying how long it takes before it starts. `undefined` until the disk is read.
- */
-export function useMissingMarketDays(venue: ListingVenue) {
-  const { holidays, ready, latest } = useTradingCalendar()
-  const settled = useQuery({
-    queryKey: madeOfMarketDays(venue, 'dates'),
-    queryFn: () => marketDaysDb.dates(venue),
-    // Read again on every visit: another page fills the same days.
-    staleTime: 0,
-    gcTime: 0,
-    networkMode: 'always',
-    structuralSharing: false,
-  })
-  return computed(() => (count: number) => {
-    const saved = settled.data.value
-    // Nothing saved: whatever the holidays, all of them. That is the first visit, when the
-    // schedule itself is still to come.
-    if (settled.isError.value || saved?.size === 0) return count
-    if (!saved || !ready.value) return undefined
-    return missingDays(saved, {
-      count,
-      latest: latest.value,
-      from: marketDaysStart(venue),
-      holidays: holidays.value,
-    })
-  })
-}
+/** The latest half year's price adjustments, saved as soon as they are in. */
+const adjustAhead = (client: QueryClient, venue: ListingVenue, to: string, signal: AbortSignal) =>
+  takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, () => {
+    const from = new Date(Date.parse(`${to}T00:00:00Z`) - FIRST_ADJUSTED_DAYS * 86_400_000)
+    const span = { from: from.toISOString().slice(0, 10), to }
+    return fillAdjustments(venue, span, marketDaysDb, { signal })
+  }).then(
+    () => client.invalidateQueries({ queryKey: madeOfMarketDays(venue) }),
+    () => {},
+  )
 
 /**
  * Keeps one exchange's latest `count` trading days on this device (ADR 0025) while something
- * shows what is made of them. A first visit fills in over minutes, newest day first; leaving stops
- * it, and coming back goes on from there. The popup and the side panel take turns, and the one
- * waiting shows what the other saves.
+ * shows what is made of them. A first visit takes the last year and a half from Yahoo; days older
+ * than that fill in over minutes, and leaving stops them until the next visit. The popup and the
+ * side panel take turns, and the one waiting shows what the other saves.
  */
 export function useMarketDaysFill(
   venue: MaybeRefOrGetter<ListingVenue>,
   count: MaybeRefOrGetter<number>,
-  enabled: MaybeRefOrGetter<boolean> = true,
+  {
+    enabled = true,
+    ask = false,
+  }: {
+    enabled?: MaybeRefOrGetter<boolean>
+    /**
+     * Without Yahoo the days take minutes: fail with a {@link HistoryUnavailableError} instead of
+     * going on, until `agree` is called.
+     */
+    ask?: boolean
+  } = {},
 ) {
   const { holidays, ready, latest } = useTradingCalendar()
+
+  const agreed = computed(() => ask && agreedOn.value === latest.value)
 
   const client = useQueryClient()
   const progress = shallowRef<FillProgress | null>(null)
   const fill = useQuery({
     // `latest` moves on when a new day's closes are due: a page left open then asks for them.
     queryKey: computed(
-      () => ['market-days-fill', toValue(venue), toValue(count), latest.value] as const,
+      () =>
+        ['market-days-fill', toValue(venue), toValue(count), latest.value, agreed.value] as const,
     ),
-    queryFn: ({ queryKey: [, of, days], signal }) => {
+    queryFn: async ({ queryKey: [, of, days, , withoutYahoo], signal }) => {
       progress.value = null
+      const behind = async () => {
+        const wanted = { count: Math.min(days, SEED_DAYS), latest: latest.value }
+        const from = marketDaysStart(of)
+        const settled = await marketDaysDb.dates(of)
+        return missingDays(settled, { ...wanted, from, holidays: holidays.value })
+      }
+      const missing = withoutYahoo ? 0 : await behind()
+      if (missing > SEED_BEYOND) {
+        // Alongside, as the exchange can take a minute over them; what fails is asked for again
+        // below, which says so.
+        const ahead = new AbortController()
+        const either = AbortSignal.any([signal, ahead.signal])
+        const adjusting = adjustAhead(client, of, latest.value, either)
+        const needed = async () => (await behind()) > SEED_BEYOND
+        await seedMarket(client, { holidays: holidays.value, needed, signal }).catch((cause) => {
+          signal.throwIfAborted()
+          // Going day by day asks for them by itself, and does not wait for them.
+          ahead.abort()
+          if (ask) throw new HistoryUnavailableError(missing, cause)
+          console.warn('[tickside] going on without the market history from Yahoo', cause)
+        })
+        await adjusting
+      }
+      signal.throwIfAborted()
       return takeTurn(`market-days:${of}`, { signal, onHandover: () => {} }, () =>
         fillMarketDays({
           venue: of,
@@ -141,5 +193,8 @@ export function useMarketDaysFill(
       return query.state.data?.awaiting ? AWAITING_RETRY_MS : false
     },
   })
-  return { fill, progress, holidays, ready, latest }
+  const agree = () => {
+    agreedOn.value = latest.value
+  }
+  return { fill, progress, holidays, ready, latest, agree }
 }

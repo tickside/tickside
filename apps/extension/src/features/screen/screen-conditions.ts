@@ -1,8 +1,5 @@
-import {
-  datasetsOf,
-  daysNeeded,
-  type Condition,
-} from '@tickside/core/compute/stock-features/condition'
+import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
+import { datasetsOf, type Condition } from '@tickside/core/compute/stock-features/condition'
 import { FEATURES, slotsOf, type Slot } from '@tickside/core/compute/stock-features/features'
 
 /**
@@ -18,7 +15,7 @@ export interface ScreenCondition {
 
 export const asCondition = ({ feature, slots }: ScreenCondition): Condition => ({ feature, slots })
 
-/** Only whole-market closes are at hand (ADR 0025): no comparison, chips or revenue yet. */
+/** Only whole-market prices are at hand (ADR 0025): no comparison, chips or revenue yet. */
 function isOffered(id: string): boolean {
   const datasets = datasetsOf({ feature: id })
   return datasets.size > 0 && [...datasets].every((dataset) => dataset === 'prices')
@@ -62,7 +59,7 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ['falling-days'],
     ],
   },
-  { title: '成交量', entries: [['volume-surge']] },
+  { title: '成交量', entries: [['average-volume'], ['volume-surge']] },
   {
     title: '技術指標',
     entries: [
@@ -72,6 +69,28 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ['rsi-low'],
       ['band-upper'],
       ['band-lower'],
+    ],
+  },
+  {
+    title: 'K 線型態',
+    entries: [
+      ['candle-long-up'],
+      ['candle-long-down'],
+      ['candle-engulfing-up'],
+      ['candle-engulfing-down'],
+      ['candle-three-swallowed-up'],
+      ['candle-three-swallowed-down'],
+      ['candle-inside-up'],
+      ['candle-inside-down'],
+      ['candle-island-bottom'],
+      ['candle-island-top'],
+      ['candle-morning-star'],
+      ['candle-evening-star'],
+      ['candle-three-up'],
+      ['candle-three-down'],
+      ['candle-lower-shadow'],
+      ['candle-upper-shadow'],
+      ['candle-doji'],
     ],
   },
 ]
@@ -235,8 +254,16 @@ const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
   'band-lower': (s) => `收盤到 ${s.period} 日、${s.width} 倍標準差的下軌`,
   'big-rise': (s) => `漲幅是平常的 ${s.times} 倍以上`,
   'big-fall': (s) => `跌幅是平常的 ${s.times} 倍以上`,
+  'average-volume': (s) => `近 ${s.days} 天平均每天 ${s.lots?.toLocaleString('en-US')} 張以上`,
   'volume-surge': (s) => `成交量是前 ${s.days} 天平均的 ${s.times} 倍以上`,
 }
+/** The candlestick pattern a condition asks for, if that is what it does. */
+export function candleOf(feature: string): string | null {
+  const id = feature.startsWith('candle-') ? feature.slice('candle-'.length) : ''
+  return CANDLE_BY_ID.has(id) ? id : null
+}
+const sinceOf = ({ within = 1 }: Slots) => (within === 1 ? '' : `近 ${within} 天出現過：`)
+
 /** As core names it: a year makes do with a few days fewer, so no number for it. */
 const spanOf = ({ days }: Slots) => (days === 250 ? '一年' : ` ${days} 天`)
 function crossed({ held, within }: Slots, name: string, side: string): string {
@@ -254,16 +281,12 @@ export interface ConditionText {
 export function conditionText(condition: ScreenCondition): ConditionText {
   const { feature: id, slots } = condition
   const name = FEATURES.get(id)?.name(slots) ?? id
+  const candle = candleOf(id)
   const detail =
+    (candle && `${sinceOf(slots)}${CANDLE_BY_ID.get(candle)!.detail}`) ??
     DETAILS[id]?.(slots, name) ??
     fieldsOf(condition)
       .map(({ label, value, unit }) => [label, value, unit].filter((part) => part !== '').join(' '))
       .join('、')
   return { name, detail }
-}
-
-/** The condition that reaches furthest back: whose days a long download is for. */
-export function furthestBack(conditions: readonly ScreenCondition[]): ScreenCondition | null {
-  const days = conditions.map((one) => daysNeeded(asCondition(one)))
-  return conditions[days.indexOf(Math.max(...days))] ?? null
 }

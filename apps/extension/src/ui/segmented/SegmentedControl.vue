@@ -19,6 +19,8 @@ defineProps<{
   /** Accessible name of the group, unless `labelledby` names an element that has it. */
   label?: string
   labelledby?: string
+  /** For a row shared with other choices: narrower until the container has 22rem. */
+  tight?: boolean
   class?: string
 }>()
 </script>
@@ -28,14 +30,19 @@ defineProps<{
     v-model="model"
     :aria-label="label"
     :aria-labelledby="labelledby"
-    :class="cn('flex flex-wrap gap-1', $props.class)"
+    :class="cn('flex flex-wrap gap-1', tight && 'gap-0.5 @[22rem]:gap-1', $props.class)"
   >
     <RadioGroupItem
       v-for="option in options"
       :key="option.value"
       :value="option.value"
       :disabled="option.disabled"
-      class="h-6 rounded-md px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 disabled:hover:bg-transparent data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-foreground"
+      :class="
+        cn(
+          'h-6 rounded-md px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 disabled:hover:bg-transparent data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-foreground',
+          tight && 'px-1.5 @[22rem]:px-2',
+        )
+      "
     >
       {{ option.label }}
     </RadioGroupItem>

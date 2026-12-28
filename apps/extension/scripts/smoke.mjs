@@ -110,6 +110,9 @@ const escapeProbe = (page) =>
     return escaped ? ['a sr-only label at the bottom of main grows the document'] : []
   })
 
+/** No requests for a moment; or, when a source hangs (as TWSE's TWT49U does some days), long enough. */
+const settled = (page) => page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
+
 const report = []
 for (const { name, label = name, viewport } of PAGES) {
   const page = await context.newPage()
@@ -119,7 +122,7 @@ for (const { name, label = name, viewport } of PAGES) {
   page.on('pageerror', (error) => errors.push(String(error)))
   const started = Date.now()
   await page.goto(`chrome-extension://${extensionId}/${name}.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   const loadMs = Date.now() - started
   // Prices must never be cut off: pinned tiles and list prices are the reason the panel exists.
   const clipped = await page.evaluate(() =>
@@ -143,7 +146,7 @@ for (const { name, label = name, viewport } of PAGES) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/popup.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   await page.locator('[aria-label="釘選區"] button').first().click()
   await page.waitForSelector('[aria-label="下半區分頁"]', { timeout: 15000 })
   await page.waitForTimeout(1500) // let the zones measure the page and the chart draw
@@ -176,7 +179,7 @@ for (const { name, label = name, viewport } of PAGES) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   await page.getByRole('button', { name: '類股', exact: true }).first().click()
   await page.getByRole('button', { name: '上市', exact: true }).first().click()
   await page
@@ -211,6 +214,96 @@ for (const { name, label = name, viewport } of PAGES) {
   await page.close()
 }
 
+// 選股 (ADR 0030, 0031) on a first visit: the five sections fit the narrowest footer, the whole
+// market comes in and something is found with its chart painted; then a line drawn by hand.
+{
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 320, height: 800 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  const shoot = async (label, loadMs = 0) => {
+    const file = join(OUT, `${label}${SUFFIX}-${RUN}.png`)
+    await page.screenshot({ path: file })
+    report.push({ page: label, loadMs, screenshot: file, errors: errors.splice(0) })
+  }
+  // Nothing in the footer or across the section may be cut off or pushed out, at any width.
+  const checkWidth = async (width) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.waitForTimeout(200)
+    const problems = await page.evaluate(() => {
+      const out = []
+      const footer = document.querySelector('footer')
+      for (const el of footer.querySelectorAll('button, span')) {
+        if (el.getBoundingClientRect().width < 2) continue
+        if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline')
+          out.push(`cut off in the footer: ${el.textContent.trim()}`)
+        if (el.getBoundingClientRect().right > innerWidth + 1)
+          out.push(`outside the footer: ${el.textContent.trim()}`)
+      }
+      const main = document.querySelector('main')
+      if (main.scrollWidth > main.clientWidth + 1) out.push('選股 is wider than the panel')
+      return out
+    })
+    for (const problem of [...problems, ...(await documentOverflow(page))])
+      errors.push(`at ${width} px: ${problem}`)
+  }
+  const started = Date.now()
+  await page.locator('footer nav button').nth(2).click()
+  const rows = page.locator('[aria-label="符合的股票"] li')
+  await rows
+    .first()
+    .waitFor({ timeout: 90_000 })
+    .catch(() => errors.push('選股 found nothing within 90 seconds'))
+  const loadMs = Date.now() - started
+  await page.waitForTimeout(500)
+  const painted = await page.evaluate(() => {
+    const canvas = document.querySelector('[aria-label="符合的股票"] li canvas')
+    if (!canvas?.width) return false
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
+    return data.some((value) => value > 0)
+  })
+  if (!painted) errors.push('the first result has no chart')
+  for (const width of [640, 384, 360, 320]) await checkWidth(width)
+  await shoot('screen', loadMs)
+
+  await page.getByRole('radio', { name: '自己畫' }).click()
+  const pad = await page.locator('svg[aria-label^="畫型態"]').boundingBox()
+  const line = [
+    [0.1, 0.8],
+    [0.35, 0.1],
+    [0.6, 0.6],
+    [0.95, 0.2],
+  ].map(([x, y]) => [pad.x + x * pad.width, pad.y + (1 - y) * pad.height])
+  await page.mouse.move(...line[0])
+  await page.mouse.down()
+  for (const [x, y] of line.slice(1)) await page.mouse.move(x, y, { steps: 10 })
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  const points = await page.locator('svg[aria-label^="畫型態"] [role="slider"]').count()
+  if (points !== 4) errors.push(`a line of four turns was kept as ${points} points`)
+  await checkWidth(380)
+  await shoot('screen-drawn')
+
+  // Nobody goes up and down like this: whoever comes nearest is listed, not nothing.
+  const zigzag = Array.from({ length: 10 }, (_, i) => [
+    pad.x + (0.05 + i * 0.1) * pad.width,
+    pad.y + (i % 2 ? 0.15 : 0.85) * pad.height,
+  ])
+  await page.mouse.move(...zigzag[0])
+  await page.mouse.down()
+  for (const [x, y] of zigzag.slice(1)) await page.mouse.move(x, y, { steps: 6 })
+  await page.mouse.up()
+  // Not before the whole market has been looked at.
+  await page
+    .getByText('最接近的是這')
+    .first()
+    .waitFor({ state: 'attached', timeout: 60_000 })
+    .catch(() => errors.push('a line like nobody lists nobody'))
+  await shoot('screen-closest')
+  await page.close()
+}
+
 // Every custom column at once in the narrowest panel: the columns scroll sideways inside the
 // table, never the page; the name column keeps its 5rem and stays put, and the header follows.
 {
@@ -236,7 +329,7 @@ for (const { name, label = name, viewport } of PAGES) {
     null,
     { timeout: 15000 },
   )
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   const table = page.locator('[aria-label="自選清單"]')
   await table.locator('ul').evaluate((rows) => (rows.parentElement.scrollLeft = 200))
   await page.waitForTimeout(300)
@@ -280,7 +373,7 @@ for (const { name, label = name, viewport } of PAGES) {
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   await page.locator('[data-tooltip="提醒"]').first().click()
   await page.getByRole('button', { name: /新增/ }).first().click()
   const group = page.getByRole('radiogroup', { name: '頻率' })
@@ -319,7 +412,7 @@ for (const [width, height, label] of [
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   // The section is remembered: the sector step above left it on 類股.
   await page.getByRole('button', { name: '自選', exact: true }).first().click()
   await page.locator('main nav button[data-active]').first().click({ button: 'right' })
@@ -427,11 +520,11 @@ for (const [width, height, label] of [
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   await page.getByRole('button', { name: '帳務', exact: true }).first().click()
   await page.getByRole('tab', { name: /^庫存/ }).click()
   await page.waitForSelector('[aria-label="持有中的部位"] li', { timeout: 15000 })
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   await page.waitForTimeout(500)
   // Quotes and payouts come from Yahoo, rate-limited across the run: wait for the figures, but a
   // slow source is not a layout failure.
@@ -598,7 +691,7 @@ for (const [width, height, label] of [
   }
   const openHolding = async (code) => {
     await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
-    await page.waitForLoadState('networkidle')
+    await settled(page)
     await page.getByRole('button', { name: '帳務', exact: true }).first().click()
     await page.getByRole('tab', { name: /^庫存/ }).click()
     await page.locator('[aria-label="持有中的部位"] li', { hasText: code }).click()
@@ -660,7 +753,7 @@ for (const [width, height, label] of [
   }
 
   await page.goto(`chrome-extension://${extensionId}/popup.html`)
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   for (let stop = 1; stop <= 4; stop++) {
     await bubble.getByText(`${stop} / 4`).waitFor({ timeout: 5000 })
     await shoot(`tour-${stop}`)
@@ -682,7 +775,7 @@ for (const [width, height, label] of [
     })
   }, day)
   await page.reload()
-  await page.waitForLoadState('networkidle')
+  await settled(page)
   await bubble.getByText('側邊欄').waitFor({ timeout: 5000 })
   await shoot('hint-side-panel')
   await bubble.getByRole('button', { name: '知道了' }).click()

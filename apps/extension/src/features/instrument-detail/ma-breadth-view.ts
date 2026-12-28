@@ -156,6 +156,13 @@ export type FillFooter =
   | { state: 'load' | 'loading' | 'start'; text: string }
   | { state: 'failed' | 'offline'; text: string }
 
+function seedingText({ stocks, total }: { stocks: number; total: number }): string {
+  if (total > 0 && stocks >= total) return '都抓完了，正在整理'
+  const far =
+    stocks > 0 ? `，${stocks.toLocaleString('en-US')}／${total.toLocaleString('en-US')} 檔` : ''
+  return `正在載入全市場的每日收盤${far}（約 12 秒）`
+}
+
 /** The row under the chart: load older days, how far the loading is, or why it stopped. */
 export function fillFooter(fill: {
   /** Days asked for, and how many can be shown so far. */
@@ -163,7 +170,9 @@ export function fillFooter(fill: {
   loaded: number
   filling: boolean
   progress: FillProgress | null
-  /** Another page of the extension has been doing the loading for a moment. */
+  /** The first download of the whole market is under way: seconds, in stocks rather than days. */
+  seeding: { stocks: number; total: number } | null
+  /** Nothing heard for a while: another page of the extension loads, or an exchange is slow. */
   waiting: boolean
   /** No network: the loading is on hold, neither under way nor failed. */
   offline: boolean
@@ -188,12 +197,15 @@ export function fillFooter(fill: {
   }
   const saved = progress?.saved ?? fill.loaded
   if (fill.filling && saved < count) {
+    if (fill.seeding) return { state: 'loading', text: seedingText(fill.seeding) }
     if (fill.waiting && !progress) {
       return {
         state: 'loading',
-        text: `另一個 tickside 視窗正在載入，已有 ${saved}／${count} 天，這裡會跟著更新`,
+        text: `還在等收盤，已有 ${saved}／${count} 天，有新的會自己補上`,
       }
     }
+    // Not known yet whether it comes at once or a day at a time.
+    if (!progress) return { state: 'loading', text: '正在準備每日收盤' }
     return {
       state: 'loading',
       text:
