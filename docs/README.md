@@ -66,6 +66,7 @@ ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢�
 | 文件 | 內容 |
 |---|---|
 | [plans/signalization-audit.md](plans/signalization-audit.md) | 訊號化稽核：每個畫面想辨識什麼變化、哪些可以由程式代勞、建議順序（第 1 步已實作） |
+| [plans/screening.md](plans/screening.md) | 選股重新規劃：獨立區塊、畫型態、補齊條件（提案，等使用者確認） |
 
 跨 session 工作需要暫存計畫時開 `docs/plans/<主題>.md`，完成後併入正式文件並刪除。
 
