@@ -17,6 +17,7 @@ import { SettingsPage } from '@/features/settings'
 import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
+import type { ScreenPeriod } from '@/queries/screen'
 import {
   CmoneyGroupPage,
   GroupPage,
@@ -25,7 +26,7 @@ import {
   SectorsPanel,
 } from '@/features/market'
 import { HoldingPage, HoldingsPanel, HoldingsSettingsPage, TradeEditor } from '@/features/holdings'
-import { ScreenPanel } from '@/features/screen'
+import { ScreenConditionsPage, ScreenPanel } from '@/features/screen'
 import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import { useWorkAlias } from '@/features/watchlist/use-work-alias'
@@ -138,6 +139,11 @@ onBeforeUnmount(() => {
 const covered = computed(() => coverEnabled.value && pointerAway.value && !terminalHome.value)
 
 const openInstrument = (id: InstrumentId) => nav.push({ kind: 'instrument', id })
+/** From 選股: to the chart it was found on, in the same bars (the period stays, as a tag's does). */
+function openChart(id: InstrumentId, period: ScreenPeriod) {
+  ui.set('chartPeriod', period)
+  nav.push({ kind: 'instrument', id, tab: 'technical' })
+}
 const openGroup = (group: StockGroup) => nav.push({ kind: 'group', group })
 function selectSection(id: SectionId) {
   nav.reset()
@@ -189,11 +195,12 @@ onBeforeUnmount(
 // (or `/`) to give the page the height, and folds away again when it loses focus.
 const searchOpen = ref(false)
 const search = ref<{ focus: () => void } | null>(null)
-// The instrument detail page folds the bar (its chart needs the height, ADR 0010), and so does
-// the alert editor (a form, not a place to search from); list pages keep search where it is.
+// The instrument detail page folds the bar (its chart needs the height, ADR 0010), and so do
+// the editors and 選股's conditions (not places to search from); list pages keep search where it is.
 const searchFolded = computed(
   () =>
     (top.value?.kind === 'instrument' ||
+      top.value?.kind === 'screen-conditions' ||
       top.value?.kind === 'alert-editor' ||
       top.value?.kind === 'trade-editor') &&
     !searchOpen.value,
@@ -295,6 +302,8 @@ const statusText = computed(() => {
           v-if="top?.kind === 'instrument'"
           :key="top.id"
           :instrument-id="top.id"
+          :start-tab="top.tab"
+          @leave-start-tab="nav.amend({ kind: 'instrument', id: top.id })"
           @back="nav.back()"
           @edit-alert="editAlert($event, $event ? undefined : top.id)"
           @all-alerts="openAlerts"
@@ -343,6 +352,7 @@ const statusText = computed(() => {
           @back="nav.back()"
           @done="nav.back()"
         />
+        <ScreenConditionsPage v-else-if="top?.kind === 'screen-conditions'" @back="nav.back()" />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
         <SettingsPage v-else-if="top?.kind === 'settings'" @back="nav.back()" />
         <AlertsPage
@@ -394,7 +404,11 @@ const statusText = computed(() => {
             @select-group="openGroup"
             @select-cmoney="nav.push({ kind: 'cmoney-group', id: $event.id, name: $event.name })"
           />
-          <ScreenPanel v-else-if="section === 'screen'" @open="openInstrument" />
+          <ScreenPanel
+            v-else-if="section === 'screen'"
+            @open="openChart"
+            @conditions="nav.push({ kind: 'screen-conditions' })"
+          />
           <HoldingsPanel
             v-else-if="section === 'holdings'"
             @open="nav.push({ kind: 'holding', id: $event })"

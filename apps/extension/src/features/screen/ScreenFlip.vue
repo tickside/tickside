@@ -58,7 +58,7 @@ function onKeydown(event: KeyboardEvent) {
 </script>
 
 <template>
-  <section aria-label="逐檔看圖" class="px-3 pt-2 pb-3" @keydown="onKeydown">
+  <section aria-label="逐檔看圖" class="px-3 pt-2" @keydown="onKeydown">
     <div class="flex items-start gap-2">
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium">{{ row.name }}</p>
@@ -69,7 +69,17 @@ function onKeydown(event: KeyboardEvent) {
         </p>
       </div>
       <div class="text-right whitespace-nowrap" :class="trendClass(row.changeRatio)">
-        <p class="text-base leading-[18px] font-semibold">{{ formatPriceOf(row.id, row.price) }}</p>
+        <p class="text-base leading-[18px] font-semibold">
+          <span
+            :class="[
+              row.limit === 'limit-up' &&
+                '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
+              row.limit === 'limit-down' &&
+                '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+            ]"
+            >{{ formatPriceOf(row.id, row.price) }}</span
+          >
+        </p>
         <p class="text-xs font-medium">{{ formatPercent(row.changeRatio) }}</p>
         <p class="text-2xs text-subtle-foreground">成交值 {{ row.turnover }}</p>
       </div>
@@ -91,33 +101,46 @@ function onKeydown(event: KeyboardEvent) {
       <span class="truncate text-foreground">{{ row.chartHint }}</span>
       <span>{{ edges.last }}</span>
     </p>
-    <div class="mt-2 flex flex-wrap items-center gap-0.5">
-      <Button variant="outline" size="icon" aria-label="上一檔" @click="go(-1)">
-        <ChevronLeft class="size-3.5" />
-      </Button>
+    <!-- In view also where the chart runs on below the fold: the popup, reopened on this view. -->
+    <div class="sticky bottom-0 flex flex-wrap items-center gap-0.5 bg-background pt-2 pb-3">
+      <Tooltip text="上一檔（←）">
+        <Button variant="outline" size="icon" aria-label="上一檔" @click="go(-1)">
+          <ChevronLeft class="size-3.5" />
+        </Button>
+      </Tooltip>
       <span class="min-w-12 text-center text-xs text-muted-foreground" aria-live="polite"
         ><span class="sr-only">{{ row.name }}，</span>{{ index + 1 }}／{{ total }}</span
       >
-      <Button ref="next" variant="outline" size="icon" aria-label="下一檔" @click="go(1)">
-        <ChevronRight class="size-3.5" />
-      </Button>
+      <Tooltip text="下一檔（→）">
+        <Button ref="next" variant="outline" size="icon" aria-label="下一檔" @click="go(1)">
+          <ChevronRight class="size-3.5" />
+        </Button>
+      </Tooltip>
       <span class="flex-1" />
       <Button
         v-if="row.bars"
         variant="ghost"
         size="sm"
-        class="px-1.5"
+        class="px-1.5 @[21rem]:px-2"
         @click="emit('alike', row.id)"
       >
         找像它的
       </Button>
       <Tooltip :text="added ? `移出「${groupName}」` : `加入「${groupName}」`">
-        <Button variant="ghost" size="sm" class="px-1.5" :aria-pressed="added" @click="toggle(row)">
+        <Button
+          variant="ghost"
+          size="sm"
+          class="px-1.5 @[21rem]:px-2"
+          :aria-pressed="added"
+          @click="toggle(row)"
+        >
           <component :is="added ? Check : Plus" class="size-3.5" :class="added && 'text-primary'" />
           {{ added ? '已加入' : '加入' }}
         </Button>
       </Tooltip>
-      <Button variant="ghost" size="sm" class="px-1.5" @click="emit('open', row.id)">看詳情</Button>
+      <Button variant="ghost" size="sm" class="px-1.5 @[21rem]:px-2" @click="emit('open', row.id)"
+        >看詳情</Button
+      >
     </div>
   </section>
 </template>

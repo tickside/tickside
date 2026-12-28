@@ -151,7 +151,10 @@ const describe = ([a, b]: Drawing[number]) =>
 </script>
 
 <template>
-  <div class="relative border-y bg-surface-sunken" :style="{ height: `${height + 2}px` }">
+  <div
+    class="relative overflow-hidden rounded-md border border-transparent bg-surface-sunken"
+    :style="{ height: `${height + 2}px` }"
+  >
     <div v-if="bars && !stroke" class="absolute inset-0 opacity-40">
       <MiniChart :bars="bars" :from="from" :inset="MARGIN" />
     </div>

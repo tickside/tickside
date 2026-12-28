@@ -6,7 +6,8 @@ import type { StockGroup } from '@tickside/core/domain/stock-groups'
 
 /** Pages stacked over the current section (ADR 0008). */
 export type Page =
-  | { kind: 'instrument'; id: InstrumentId }
+  /** `tab`: opened for what that tab shows, whichever was last in use. */
+  | { kind: 'instrument'; id: InstrumentId; tab?: 'technical' }
   | { kind: 'sector'; sector: Sector }
   /** A concept, business group or electronics industry (Yahoo's groups, no index). */
   | { kind: 'group'; group: StockGroup }
@@ -17,6 +18,8 @@ export type Page =
   | { kind: 'group-items'; groupId: string }
   /** Pasting codes into a watchlist group. */
   | { kind: 'group-import'; groupId: string }
+  /** What 選股 asks of a stock besides its shape: every condition there is. */
+  | { kind: 'screen-conditions' }
   | { kind: 'about' }
   | { kind: 'settings' }
   | { kind: 'alerts' }
@@ -48,6 +51,7 @@ export function parsePages(value: unknown): Page[] {
       item.kind === 'about' ||
       item.kind === 'settings' ||
       item.kind === 'alerts' ||
+      item.kind === 'screen-conditions' ||
       item.kind === 'holdings-settings'
     ) {
       return [{ kind: item.kind }]
@@ -94,7 +98,9 @@ export function parsePages(value: unknown): Page[] {
       return [{ kind: item.kind, groupId }]
     }
     if (item.kind === 'instrument' && 'id' in item && typeof item.id === 'string') {
-      return isInstrumentId(item.id) ? [{ kind: 'instrument', id: item.id }] : []
+      if (!isInstrumentId(item.id)) return []
+      const technical = 'tab' in item && item.tab === 'technical'
+      return [{ kind: 'instrument', id: item.id, ...(technical ? { tab: 'technical' } : {}) }]
     }
     if (item.kind === 'sector' && 'sector' in item) {
       const stored = item.sector
@@ -121,7 +127,11 @@ export function parsePages(value: unknown): Page[] {
   })
 }
 
-const samePage = (a: Page | undefined, b: Page) => JSON.stringify(a) === JSON.stringify(b)
+/** A stock is one page whichever tab it was opened on. */
+const samePage = (a: Page | undefined, b: Page) =>
+  a?.kind === 'instrument' && b.kind === 'instrument'
+    ? a.id === b.id
+    : JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * A page stack with browser-like back and forward. Pushing a new page drops the forward
@@ -147,6 +157,10 @@ export function createNavigation() {
     replace(page: Page) {
       stack.value = [...stack.value.slice(0, -1), page]
       ahead.value = []
+    },
+    /** The top page as it is now, after the user changed what it was opened with; history stays. */
+    amend(page: Page) {
+      stack.value = [...stack.value.slice(0, -1), page]
     },
     /** Returns false when already at the section (nothing to go back to). */
     back(): boolean {

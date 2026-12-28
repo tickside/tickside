@@ -3,6 +3,7 @@ import { PATTERN_BY_ID, type PatternGroup } from '@tickside/core/compute/pattern
 import type { Shape } from '@tickside/core/compute/patterns/search'
 import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { RankingMarket } from '@tickside/core/domain/ranking'
 import type { StoredCondition, StoredShape } from '@/platform/user-data/ui-state-storage'
 import type { ScreenPeriod, ScreenRow } from '@/queries/screen'
 
@@ -66,14 +67,26 @@ export function restoreChoice(stored: StoredShape | null): Choice {
           from: oneOf(BEFORE, like.from, 'pattern'),
         }
       : null
+  const points = restorePoints(stored.points)
   const kind = oneOf(KINDS, stored.kind, 'pattern')
+  const without = kind === 'like' && !own ? 'pattern' : kind
   return {
-    kind: kind === 'like' && !own ? 'pattern' : kind,
+    // No line is no shape to look for.
+    kind: without === 'drawing' && points.length === 0 ? 'any' : without,
     pattern: PATTERN_BY_ID.has(stored.pattern ?? '') ? stored.pattern! : DEFAULT_CHOICE.pattern,
-    points: restorePoints(stored.points),
+    points,
     snapped: stored.snapped,
     like: own,
   }
+}
+
+/** Whether both ask for the same: what is kept of the other kinds does not count. */
+export function looksForSame(a: Choice, b: Choice): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'any') return true
+  if (a.kind === 'pattern') return a.pattern === b.pattern
+  if (a.kind === 'like') return a.like?.id === b.like?.id && a.like?.length === b.like?.length
+  return a.snapped === b.snapped && JSON.stringify(a.points) === JSON.stringify(b.points)
 }
 
 /** One object a pattern: the same shape must not look like a new one (`useScreen`). */
@@ -83,11 +96,21 @@ const PATTERN_SHAPES: ReadonlyMap<string, Shape> = new Map(
 export const patternShape = (id: string): Shape => PATTERN_SHAPES.get(id)!
 
 export const STRICTNESS: readonly { value: Strictness; label: string }[] = [
-  { value: 'loose', label: '比對寬鬆' },
-  { value: 'normal', label: '比對一般' },
-  { value: 'strict', label: '比對嚴格' },
+  { value: 'loose', label: '寬鬆' },
+  { value: 'normal', label: '一般' },
+  { value: 'strict', label: '嚴格' },
 ]
 export const STRICTNESSES = STRICTNESS.map(({ value }) => value)
+
+export const MARKET_OPTIONS: readonly { value: RankingMarket; label: string }[] = [
+  { value: 'tse', label: '上市' },
+  { value: 'otc', label: '上櫃' },
+  { value: 'all', label: '全部' },
+]
+
+/** As said by itself: 全部 of what goes without saying only beside the other two. */
+export const marketText = (market: RankingMarket) =>
+  market === 'all' ? '上市櫃' : MARKET_OPTIONS.find(({ value }) => value === market)!.label
 
 export const PERIODS: readonly { value: ScreenPeriod; label: string }[] = [
   { value: '60m', label: '60 分' },
@@ -95,8 +118,7 @@ export const PERIODS: readonly { value: ScreenPeriod; label: string }[] = [
   { value: 'w', label: '週 K' },
 ]
 
-export const GROUPS: readonly { value: PatternGroup | 'all'; label: string }[] = [
-  { value: 'all', label: '全部' },
+export const GROUPS: readonly { value: PatternGroup; label: string }[] = [
   { value: 'bottom', label: '底部' },
   { value: 'top', label: '頭部' },
   { value: 'path', label: '走勢' },

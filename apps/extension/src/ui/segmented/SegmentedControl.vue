@@ -7,6 +7,8 @@ export interface SegmentOption<V> {
   value: V
   label: string
   disabled?: boolean
+  /** How many are picked in it. Its room is kept at 0, so that no option moves as it changes. */
+  count?: number
 }
 
 /**
@@ -41,10 +43,14 @@ defineProps<{
         cn(
           'h-6 rounded-md px-2.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 disabled:hover:bg-transparent data-[state=checked]:bg-accent data-[state=checked]:font-medium data-[state=checked]:text-foreground',
           tight && 'px-1.5 @[22rem]:px-2',
+          option.count !== undefined && 'pr-1 @[22rem]:pr-1',
         )
       "
     >
-      {{ option.label }}
+      {{ option.label
+      }}<span v-if="option.count !== undefined" class="ml-0.5 inline-block min-w-2 tabular-nums">{{
+        option.count || ''
+      }}</span>
     </RadioGroupItem>
   </RadioGroupRoot>
 </template>

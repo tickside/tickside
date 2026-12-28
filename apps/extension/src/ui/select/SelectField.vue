@@ -19,6 +19,8 @@ import { computed, useId } from 'vue'
 
 import { cn } from '../cn'
 
+import { selectTrigger } from './variants'
+
 export interface SelectOption<V> {
   value: V
   label: string
@@ -30,8 +32,9 @@ export interface SelectOptionGroup<V> {
 }
 
 /**
- * A form select in the app's field style (sunken, 32 px): a reka listbox, so the open list is a
- * floating layer like the menus and has typeahead and keyboard selection.
+ * A form select in the app's field style (sunken, 32 px; `look` for the smaller ones): a reka
+ * listbox, so the open list is a floating layer like the menus and has typeahead and keyboard
+ * selection.
  */
 const model = defineModel<T>({ required: true })
 const props = defineProps<{
@@ -40,6 +43,7 @@ const props = defineProps<{
   label: string
   /** A line after the options, e.g. why some are not offered. */
   note?: string
+  look?: 'field' | 'tool'
   class?: string
 }>()
 const noteId = useId()
@@ -56,12 +60,7 @@ const chosen = computed(
     <SelectTrigger
       :aria-label="label"
       :aria-describedby="note ? noteId : undefined"
-      :class="
-        cn(
-          'flex h-8 min-w-0 items-center gap-1 rounded-md border border-transparent bg-surface-sunken pr-1.5 pl-2.5 text-left text-sm transition-colors outline-none hover:bg-accent focus-visible:border-ring data-[state=open]:border-ring data-[state=open]:bg-surface',
-          $props.class,
-        )
-      "
+      :class="cn(selectTrigger({ look }), $props.class)"
     >
       <span class="min-w-0 flex-1 truncate"><SelectValue>{{ chosen }}</SelectValue></span>
       <ChevronDown class="size-3.5 shrink-0 text-subtle-foreground" />

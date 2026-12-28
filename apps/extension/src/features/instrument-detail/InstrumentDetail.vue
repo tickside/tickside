@@ -65,9 +65,15 @@ import ZoneTabRow from './ZoneTabRow.vue'
  * nothing. Either zone can be expanded over the other; the technical chart can also go full
  * screen (header and tab rows folded away). The tabs are remembered per kind, per device.
  */
-const props = defineProps<{ instrumentId: InstrumentId }>()
+const props = defineProps<{
+  instrumentId: InstrumentId
+  /** The upper tab to open on for this visit, instead of the one last used. */
+  startTab?: string
+}>()
 const emit = defineEmits<{
   back: []
+  /** Another tab was picked: coming back to this page is to be that one's. */
+  leaveStartTab: []
   editAlert: [alertId?: string]
   allAlerts: []
   openGroup: [group: StockGroup]
@@ -82,9 +88,14 @@ const layout = computed(() =>
 
 const save = (update: MemoryChange) =>
   ui.set('detailLayout', remember(ui.state.value.detailLayout, kind.value, update))
+const started = ref(props.startTab)
 const upperTab = computed({
-  get: () => layout.value.upperTab,
-  set: (tab: string) => save({ zone: 'upper', tab }),
+  get: () => layout.value.upper.find(({ id }) => id === started.value)?.id ?? layout.value.upperTab,
+  set: (tab: string) => {
+    if (started.value) emit('leaveStartTab')
+    started.value = undefined
+    save({ zone: 'upper', tab })
+  },
 })
 const lowerTab = computed({
   get: () => layout.value.lowerTab,

@@ -267,7 +267,31 @@ for (const { name, label = name, viewport } of PAGES) {
   for (const width of [640, 384, 360, 320]) await checkWidth(width)
   await shoot('screen', loadMs)
 
-  await page.getByRole('radio', { name: '自己畫' }).click()
+  await page.getByRole('button', { name: /^要找的型態/ }).click()
+  await page.waitForTimeout(200)
+  await shoot('screen-patterns')
+  await page.keyboard.press('Escape')
+
+  // The conditions have a page of their own, where each can be changed in its row.
+  await page.locator('[data-conditions]').click()
+  const kinds = page.getByRole('radiogroup', { name: '條件分類' })
+  await kinds.getByRole('radio', { name: /^成交量/ }).click()
+  const lots = page.getByLabel(/平均每天至少/)
+  await lots.fill('800')
+  await kinds.getByRole('radio', { name: /^均線/ }).click()
+  await page.waitForTimeout(500)
+  for (const width of [640, 384, 320]) await checkWidth(width)
+  await shoot('screen-conditions')
+  await kinds.getByRole('radio', { name: /^成交量/ }).click()
+  if ((await lots.inputValue()) !== '800') errors.push('a number typed was lost by leaving it')
+  // In a field Esc only leaves it; on the page it goes back.
+  await lots.focus()
+  await page.keyboard.press('Escape')
+  if (!(await lots.isVisible())) errors.push('Esc in a number left the page of conditions')
+  await page.keyboard.press('Escape')
+  await page.locator('[data-conditions]').waitFor({ timeout: 5_000 })
+
+  await page.getByRole('button', { name: '自己畫' }).click()
   const pad = await page.locator('svg[aria-label^="畫型態"]').boundingBox()
   const line = [
     [0.1, 0.8],
@@ -301,6 +325,24 @@ for (const { name, label = name, viewport } of PAGES) {
     .waitFor({ state: 'attached', timeout: 60_000 })
     .catch(() => errors.push('a line like nobody lists nobody'))
   await shoot('screen-closest')
+
+  // Nothing to open where the closes could not be had: said above already.
+  if ((await rows.count()) > 0) {
+    // On the chart it was found on, whichever tab was last in use.
+    await rows.first().click()
+    const tab = page.getByRole('tab', { name: '技術' })
+    await tab.waitFor({ timeout: 10_000 }).catch(() => {})
+    if ((await tab.getAttribute('aria-selected')) !== 'true')
+      errors.push('a stock found does not open on its chart')
+    // Another tab picked is the one to come back to.
+    await page.getByRole('tab', { name: '籌碼' }).click()
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.keyboard.press('Alt+ArrowRight')
+    await tab.waitFor({ timeout: 10_000 }).catch(() => {})
+    if ((await tab.getAttribute('aria-selected')) === 'true')
+      errors.push('a stock found goes back to its chart though another tab was picked')
+    await shoot('screen-opened')
+  }
   await page.close()
 }
 

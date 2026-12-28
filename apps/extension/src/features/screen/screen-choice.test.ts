@@ -28,6 +28,11 @@ describe('restoreChoice', () => {
     expect(restoreChoice(null)).toBe(DEFAULT_CHOICE)
   })
 
+  it('looks for any shape when there is no line of one’s own', () => {
+    expect(restoreChoice(stored).kind).toBe('drawing')
+    expect(restoreChoice({ ...stored, points: [] }).kind).toBe('any')
+  })
+
   it('falls back a field at a time', () => {
     const like = { id: 'nonsense', length: 60, points: line }
     expect(restoreChoice({ ...stored, kind: 'like', pattern: 'from-next-year', like })).toEqual({
@@ -67,6 +72,7 @@ const row = (code: string, change: number | null, turnover: number): ScreenRow =
   id: instrumentId('tse', code),
   close: 10,
   change,
+  limit: null,
   volume: 1,
   turnover,
   bars: null,

@@ -4,6 +4,7 @@ import { defineAsyncComponent } from 'vue'
 
 import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { PatternMatch } from '@tickside/core/compute/patterns/patterns'
+import type { LimitState } from '@tickside/core/compute/quote-metrics'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { useRowActions } from '@/features/market/row-actions'
 import { FlagTag } from '@/ui/flag-tag'
@@ -22,6 +23,7 @@ export interface ChartRow {
   name: string
   price: number
   changeRatio: number | null
+  limit: LimitState
   /** Formatted, with its unit. */
   turnover: string
   bars: Bars | null
@@ -85,7 +87,7 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
               v-if="row.bars"
               type="button"
               :aria-label="`用${row.name}最近的走勢再找`"
-              class="rounded-sm text-subtle-foreground underline decoration-border-strong underline-offset-2 hover:text-foreground"
+              class="-my-1 rounded-sm py-1 text-subtle-foreground underline-offset-2 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-foreground hover:underline focus-visible:opacity-100"
               @click.stop="emit('alike', row.id)"
             >
               找像它的
@@ -122,7 +124,15 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
         </Tooltip>
         <div role="cell" class="min-w-0 text-right whitespace-nowrap">
           <div class="text-base leading-[18px] font-semibold" :class="trendClass(row.changeRatio)">
-            {{ formatPriceOf(row.id, row.price) }}
+            <span
+              :class="[
+                row.limit === 'limit-up' &&
+                  '-mr-1 rounded-sm bg-limit-up px-1 text-limit-up-foreground',
+                row.limit === 'limit-down' &&
+                  '-mr-1 rounded-sm bg-limit-down px-1 text-limit-down-foreground',
+              ]"
+              >{{ formatPriceOf(row.id, row.price) }}</span
+            >
           </div>
           <div class="text-xs font-medium" :class="trendClass(row.changeRatio)">
             {{ formatPercent(row.changeRatio) }}

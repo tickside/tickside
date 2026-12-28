@@ -24,3 +24,12 @@ export function recallPlace(key: string): Place | null {
   last = null
   return place
 }
+
+let away = false
+/** 選股 is left for the page of its conditions; asked once on the way back, for the keyboard. */
+export const leaveForConditions = () => (away = true)
+export function backFromConditions(): boolean {
+  const back = away
+  away = false
+  return back
+}

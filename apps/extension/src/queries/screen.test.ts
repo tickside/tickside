@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, ref, watch } from 'vue'
 
 import { PATTERN_BY_ID } from '@tickside/core/compute/patterns/patterns'
 import type { Condition } from '@tickside/core/compute/stock-features/condition'
@@ -556,6 +556,78 @@ describe('useScreen', () => {
     expect(rows[0]!.close).toBe(110)
     expect(rows[1]!.change).toBeCloseTo(96 / 95 - 1, 10)
     expect(page.screen.behind.value).toBe(true)
+    page.leave()
+  })
+})
+
+describe('what the page of conditions shows before any is picked', () => {
+  it('counts a condition by itself, and not where days it takes are missing', async () => {
+    const page = open({ conditions: [surge] })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1103'])
+    expect(page.screen.countOf(above)).toBe(2)
+    expect(page.screen.countOf({ feature: 'below-ma', slots: { days: 20 } })).toBe(1)
+    // Counted once more after the same with other numbers.
+    expect(page.screen.countOf({ feature: 'above-ma', slots: { days: 60 } })).toBe(2)
+    expect(page.screen.countOf(above)).toBe(2)
+    expect(page.screen.countOf({ feature: 'above-ma', slots: { days: 240 } })).toBeNull()
+    page.leave()
+  })
+
+  it('counts anew once the ex-dividends are in', async () => {
+    let release!: () => void
+    eventsGate = new Promise((resolve) => (release = resolve))
+    events = [['1102', LAST, 100, 50]]
+    listed[1102] = ending(60)
+    const page = open({})
+    await vi.waitFor(() => expect(page.screen.countOf(above)).toBe(2), { timeout: 5000 })
+    release()
+    await page.done()
+    expect(page.screen.countOf(above)).toBe(3)
+    page.leave()
+  })
+
+  it('does not count half of both exchanges', async () => {
+    const page = open({ market: 'tse' })
+    await page.done()
+    expect(page.screen.countOf(above)).toBe(2)
+    page.change({ market: 'all' })
+    expect(page.screen.countOf(above)).toBeUndefined()
+    await page.done()
+    expect(page.screen.countOf(above)).toBeGreaterThanOrEqual(2)
+    page.leave()
+  })
+
+  it('goes on showing what there is while a condition has more days fetched', async () => {
+    const page = open({})
+    await page.done()
+    const seen = page.ids()
+    const days: (string | null)[] = []
+    watch(
+      () => page.screen.result.value.date,
+      (day) => days.push(day),
+      { flush: 'sync' },
+    )
+    const before = page.screen.daysNeeded.value
+    page.change({ conditions: [{ feature: 'above-ma', slots: { days: 240 } }] })
+    expect(page.screen.daysNeeded.value).toBeGreaterThan(before)
+    await flushPromises()
+    await page.done()
+    page.change({ conditions: [] })
+    await flushPromises()
+    await page.done()
+    expect(days).not.toContain(null)
+    expect(page.ids()).toEqual(seen)
+    page.leave()
+  })
+
+  it('knows every industry, also those nothing is found in', async () => {
+    const page = open({ conditions: [surge] })
+    await page.done()
+    await vi.waitFor(() =>
+      expect(page.screen.industryNames.value).toEqual(new Set(['水泥工業', '食品工業'])),
+    )
+    expect(page.screen.result.value.industries).toEqual([{ name: '食品工業', count: 1 }])
     page.leave()
   })
 })

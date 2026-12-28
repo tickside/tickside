@@ -1,77 +1,33 @@
 <script setup lang="ts">
-import {
-  ChartCandlestick,
-  ChevronDown,
-  ChevronRight,
-  List,
-  Plus,
-  TriangleAlert,
-  Undo2,
-  X,
-} from '@lucide/vue'
-import { refDebounced, useIntersectionObserver, useOnline, useThrottleFn } from '@vueuse/core'
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuPortal,
-  DropdownMenuRoot,
-  DropdownMenuTrigger,
-} from 'reka-ui'
-import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { ChartCandlestick, List, PencilLine, TriangleAlert, Undo2, X } from '@lucide/vue'
+import { useIntersectionObserver } from '@vueuse/core'
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 
-import type { Bars } from '@tickside/core/compute/patterns/bars'
-import type { Drawing } from '@tickside/core/compute/patterns/outline'
-import {
-  chartOf,
-  drawingOf,
-  PATTERN_BY_ID,
-  PATTERNS,
-  recognise,
-} from '@tickside/core/compute/patterns/patterns'
-import type { Shape } from '@tickside/core/compute/patterns/search'
+import { PATTERN_BY_ID } from '@tickside/core/compute/patterns/patterns'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
-import type { RankingMarket } from '@tickside/core/domain/ranking'
-import {
-  formatRemaining,
-  formatYi,
-  shortDate,
-} from '@/features/instrument-detail/chips/chips-format'
-import { CHIPS_MORE } from '@/features/instrument-detail/chips/grid'
+import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/chips-format'
 import HistoryFooter from '@/features/instrument-detail/chips/HistoryFooter.vue'
-import { addItems } from '@/features/watchlist/batch-actions'
-import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import { describeFailure } from '@/queries/errors'
-import { useKnownNames } from '@/queries/known-names'
-import { seedProgress } from '@/queries/market-seed'
-import { useScreen, type ScreenRow } from '@/queries/screen'
-import { useWatchlist } from '@/stores/watchlist'
+import type { ScreenPeriod, ScreenRow } from '@/queries/screen'
 import { Button } from '@/ui/button'
-import { cn } from '@/ui/cn'
 import HelpTip from '@/ui/help/HelpTip.vue'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
+import { formatCompact } from '@/ui/format'
 import { toast } from '@/ui/toast/toast'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
+import AddAll from './AddAll.vue'
+import ConditionSummary from './ConditionSummary.vue'
 import DrawPad from './DrawPad.vue'
-import PatternIcon from './PatternIcon.vue'
+import { shortIndustry } from './industries'
 import PatternPicker from './PatternPicker.vue'
-import { mainTurns } from './drawing'
-import { recallPlace, rememberPlace } from './place'
-import {
-  patternShape,
-  PERIODS,
-  SORTS,
-  sortRows,
-  spanNear,
-  SPANS,
-  STRICTNESS,
-  type Choice,
-} from './screen-choice'
-import { asCondition, conditionText, isSame, type ScreenCondition } from './screen-conditions'
+import { backFromConditions, leaveForConditions, recallPlace, rememberPlace } from './place'
+import { marketText, PERIODS, SORTS, sortRows, spanNear } from './screen-choice'
+import { conditionText, isSame } from './screen-conditions'
 import { SCREEN_HELP } from './screen-help'
 import {
   closestTitle,
@@ -81,7 +37,6 @@ import {
   lengthText,
   LIST_STEP,
   listFooter,
-  loadingOf,
   matchText,
   sortLabel,
   spaced,
@@ -89,103 +44,71 @@ import {
   waysOut,
   type WayOut,
 } from './screen-view'
-import ScreenCatalogue from './ScreenCatalogue.vue'
-import ScreenConditions from './ScreenConditions.vue'
 import ScreenFlip from './ScreenFlip.vue'
 import ScreenRows, { type ChartRow } from './ScreenRows.vue'
-import { useScreenState } from './use-screen-state'
+import { useScreening } from './use-screening'
+import WaysOut from './WaysOut.vue'
 
 /**
  * 選股: which stocks of the whole market look the way one wants, today (docs/plans/screening.md).
- * The shape on top (picked, drawn, or another stock's), what else they must meet under it, and
- * what is found right below, worked out again with every change.
+ * What is looked for is one panel on top, two rows until something is opened: the shape (picked,
+ * drawn, or another stock's), and what else they must meet. What is found is right below it,
+ * worked out again with every change.
  */
-const emit = defineEmits<{ open: [id: InstrumentId] }>()
+const emit = defineEmits<{
+  open: [id: InstrumentId, period: ScreenPeriod]
+  /** To the page of every condition. */
+  conditions: []
+}>()
 
-const { choice, conditions, market, strictness, period, industry, sort, view } = useScreenState()
-
-// ── The shape ──────────────────────────────────────────────────────────────────────────────
-
-const MODES = [
-  { value: 'pattern', label: '現成型態' },
-  { value: 'drawing', label: '自己畫' },
-  { value: 'any', label: '不限型態' },
-] as const
-type Mode = (typeof MODES)[number]['value']
-const edit = (change: Partial<Choice>) => (choice.value = { ...choice.value, ...change })
-
-const mode = computed<Mode>({
-  get: () => (choice.value.kind === 'like' ? 'drawing' : choice.value.kind),
-  set: (next) => {
-    if (next === mode.value) return
-    const { pattern, points, like } = choice.value
-    if (next !== 'drawing') return edit({ kind: next })
-    if (like) return edit({ kind: 'like' })
-    // The first time, the pattern one was looking at is there to be pulled into shape.
-    const start = PATTERN_BY_ID.get(pattern)
-    edit({
-      kind: 'drawing',
-      points: points.length > 0 || !start?.drawn ? points : start.icon[0]!,
-      snapped: false,
-    })
-  },
-})
-const pattern = computed({
-  get: () => choice.value.pattern,
-  set: (id: string) => edit({ kind: 'pattern', pattern: id }),
-})
-
-/** The line while it is being drawn; not kept until it is let go. */
-const live = shallowRef<Drawing | null>(null)
-// The whole market is compared at every step: a few times a second is as good as following.
-const follow = useThrottleFn((points: Drawing | null) => (live.value = points), 120, true)
-const likeBars = shallowRef<Bars | null>(null)
-const like = computed(() => (choice.value.kind === 'like' ? choice.value.like : null))
-const likeLength = computed(() => (like.value ? spanNear(period.value, like.value.length) : 0))
-const likeLine = computed(() => {
-  if (!like.value) return null
-  if (!likeBars.value) return like.value.points
-  // Hardly any move over so long: no line, and then nothing is like it.
-  return mainTurns(drawingOf(chartOf(likeBars.value), likeLength.value) ?? [])
-})
-const line = computed<Drawing>(() => live.value ?? likeLine.value ?? choice.value.points)
-const drawn = computed<Shape>(() => ({ kind: 'drawing', points: line.value }))
-const nearest = computed(() =>
-  choice.value.kind === 'drawing' && !live.value ? recognise(line.value) : null,
-)
-const snapped = computed(() => choice.value.snapped && nearest.value !== null)
-const shape = computed<Shape | null>(() => {
-  const { kind } = choice.value
-  if (kind === 'any') return null
-  if (kind === 'pattern') return patternShape(choice.value.pattern)
-  return snapped.value ? patternShape(nearest.value!.pattern.id) : drawn.value
-})
-/** What is looked for in effect, for the words: the pattern a drawing goes by is that pattern. */
-const wanted = computed<Choice>(() =>
-  snapped.value
-    ? { ...choice.value, kind: 'pattern', pattern: nearest.value!.pattern.id }
-    : choice.value,
-)
-
-/** Lines before the one on the pad, for 上一步. */
-const history = shallowRef<Drawing[]>([])
-function draw(points: Drawing) {
-  history.value = [
-    ...history.value,
-    choice.value.kind === 'like' ? line.value : choice.value.points,
-  ].slice(-50)
-  live.value = null
-  // In place of the step still held back, which would otherwise arrive after this.
-  void follow(null)
-  edit({ kind: 'drawing', points, like: null, snapped: false })
-}
-function undo() {
-  const before = history.value.at(-1)
-  if (!before) return
-  history.value = history.value.slice(0, -1)
-  edit({ kind: 'drawing', points: before, like: null, snapped: false })
-}
-const STARTS = PATTERNS.filter((one) => one.drawn)
+const {
+  choice,
+  conditions,
+  market,
+  strictness,
+  period,
+  industry,
+  sort,
+  view,
+  screen,
+  choose,
+  draw,
+  clear,
+  undo,
+  canUndo,
+  follow,
+  live,
+  line,
+  padded,
+  drawing,
+  nearest,
+  snapped,
+  by,
+  like,
+  likeBars,
+  likeLength,
+  likeName,
+  lookLike,
+  spans,
+  span,
+  shape,
+  wanted,
+  has,
+  unadjusted,
+  online,
+  loading,
+  settled,
+  still,
+  closest,
+  found,
+  listed,
+  empty,
+  directory,
+  naming,
+  labelOf,
+  ...screening
+} = useScreening()
+const { result, patternCounts, filling, days, daysNeeded, failed, retry } = screen
 
 /** Why the line of the stock looked like stays as it was: its own bars are not here. */
 const likeStays = computed(() => {
@@ -199,38 +122,19 @@ const likeStays = computed(() => {
     ? `${likeName.value}今天沒有成交或剛除權息，沒有可以比的 60 分 K，所以沿用原本的線`
     : `沒有${likeName.value}最近的 K 線，所以沿用原本的線`
 })
-const spans = computed(() =>
-  SPANS[period.value].map(({ length, label }) => ({ value: String(length), label })),
-)
-const span = computed({
-  get: () => String(likeLength.value),
-  set: (length: string) =>
-    like.value && edit({ like: { ...like.value, length: Number(length), points: line.value } }),
-})
-
 // ── What else they must meet ───────────────────────────────────────────────────────────────
 
-const MARKET_OPTIONS: readonly { value: RankingMarket; label: string }[] = [
-  { value: 'tse', label: '上市' },
-  { value: 'otc', label: '上櫃' },
-  { value: 'all', label: '全部' },
-]
+/** Where to look: all industries are the usual, so only one picked is worth the room. */
+const scope = computed(() => [
+  marketText(market.value),
+  ...(industry.value === null ? [] : [shortIndustry(industry.value)]),
+])
 const names = computed(() => conditions.value.map((one) => conditionText(one).name))
-const picking = ref(false)
-function toggle(entry: ScreenCondition) {
-  const others = conditions.value.filter((one) => !isSame(one, entry))
-  conditions.value = others.length < conditions.value.length ? others : [...conditions.value, entry]
-}
-/** One changed into another that is there already takes its place. */
-const change = (index: number, condition: ScreenCondition) =>
-  (conditions.value = conditions.value
-    .with(index, condition)
-    .filter((one, i) => i === index || !isSame(one, condition)))
-// What was pressed goes away with its row: the keyboard carries on from 加條件.
+// What was pressed goes away with its row: the keyboard carries on from the conditions.
 const root = useTemplateRef<HTMLElement>('root')
 const carryOn = () =>
   nextTick(() =>
-    root.value?.querySelector<HTMLElement>('[data-add]')?.focus({ preventScroll: true }),
+    root.value?.querySelector<HTMLElement>('[data-conditions]')?.focus({ preventScroll: true }),
   )
 function remove(index: number) {
   const removed = conditions.value[index]
@@ -250,68 +154,6 @@ function remove(index: number) {
 
 // ── What is found ──────────────────────────────────────────────────────────────────────────
 
-const judged = computed(() => conditions.value.map(asCondition))
-const screen = useScreen(() => ({
-  market: market.value,
-  period: period.value,
-  shape: shape.value,
-  strictness: strictness.value,
-  conditions: judged.value,
-  industry: industry.value,
-  except: like.value?.id ?? null,
-}))
-const { result, patternCounts, fetching, filling, complete, days, daysNeeded, failed, retry } =
-  screen
-watch(
-  () => (like.value ? screen.barsOf(like.value.id) : null),
-  (bars) => (likeBars.value = bars),
-  { immediate: true },
-)
-
-// Our own download reports within seconds; still nothing after that is another page's turn.
-const silent = computed(
-  () => fetching.value === null && filling.value.every(({ progress }) => progress === null),
-)
-const silentFor = refDebounced(silent, 4000)
-const has = computed(() => result.value.date !== null)
-/** All closes are in, and only ex-dividends still to come: the tables can take minutes. */
-const adjusting = computed(
-  () =>
-    has.value &&
-    filling.value.length > 0 &&
-    filling.value.every(({ progress }) => progress !== null && progress.saved >= progress.count),
-)
-const enough = computed(() => has.value && (days.value >= daysNeeded.value || adjusting.value))
-const unadjusted = computed(
-  () => screen.unadjusted.value || (adjusting.value && days.value < daysNeeded.value),
-)
-const online = useOnline()
-const loading = computed(() => {
-  if (!online.value) return null
-  return loadingOf({
-    fetching: fetching.value,
-    period: period.value,
-    seeding: seedProgress.value !== null,
-    filling: filling.value,
-    need: daysNeeded.value,
-    shown: has.value,
-    enough: enough.value,
-    waiting: silent.value && silentFor.value && failed.value.length === 0,
-  })
-})
-/** Nothing more is coming that could change the count. */
-const settled = computed(
-  () =>
-    has.value &&
-    !screen.awaitingIndustries.value &&
-    (complete.value ||
-      (enough.value &&
-        !loading.value?.long &&
-        // All stocks may be in, but only the most traded listed until they are saved.
-        fetching.value === null &&
-        // The hourly bars are there once patterns are counted in them.
-        (period.value !== '60m' || patternCounts.value !== null))),
-)
 const failures = computed(() =>
   failed.value.map(({ venue, error }) => ({
     venue,
@@ -345,54 +187,38 @@ function goOn() {
 }
 
 const day = computed(() => (result.value.date ? shortDate(result.value.date) : null))
-/** None is alike enough, and those that come nearest are listed; not before that is certain. */
-const closest = computed(() => settled.value && result.value.closest)
-const found = computed(() => (result.value.closest ? 0 : result.value.rows.length))
-const listed = computed(() => (closest.value ? result.value.rows.length : found.value))
-const empty = computed(() => settled.value && !blank.value && !still.value && found.value === 0)
 /** Hourly bars run on into today, past the day whose closes are listed. */
 const hourDay = computed(() => {
   const last = period.value === '60m' ? result.value.rows[0]?.bars?.date.at(-1) : undefined
   return last ? shortDate(last) : null
 })
-const { nameOf, directory } = useKnownNames(() => has.value)
-const naming = computed(() => directory.isPlaceholderData.value && directory.isFetching.value)
-const labelOf = (id: InstrumentId) => nameOf(id) ?? id.slice(id.indexOf(':') + 1)
-const likeName = computed(() => (like.value ? labelOf(like.value.id) : ''))
-const blank = computed(() => choice.value.kind === 'drawing' && line.value.length === 0)
-const still = computed(() => like.value !== null && line.value.length === 0)
+/** What the list goes by, in parts that a line may break between. */
+const basis = computed(() => {
+  const parts: { text: string; hint?: string; runsOn?: boolean }[] =
+    shape.value && period.value === '60m'
+      ? [
+          {
+            text: `走勢看 60 分 K${hourDay.value ? `（到 ${hourDay.value}）` : ''}，`,
+            runsOn: true,
+          },
+          { text: `股價和條件看 ${day.value} 收盤` },
+        ]
+      : [{ text: `${day.value} 收盤` }]
+  if (shape.value && period.value === 'w') parts.push({ text: '走勢看週 K，條件看日 K' })
+  const { unknown } = result.value
+  if (settled.value && unknown > 0)
+    parts.push({
+      text: `另有 ${unknown.toLocaleString('en-US')} 檔資料不足`,
+      hint: '上市不久，或當天沒有成交，看不出符不符合條件，所以沒有列入',
+    })
+  return parts
+})
 const finding = computed(() => findingText(wanted.value, likeName.value, conditions.value.length))
 const nothing = computed(() =>
   closest.value
     ? closestTitle(listed.value)
     : emptyTitle(finding.value, shape.value !== null && (names.value.length > 0 || industry.value)),
 )
-const alone = computed(() =>
-  conditions.value.map((_, i) => {
-    const own = result.value.alone[i] ?? 0
-    return settled.value || own > 0 ? own : null
-  }),
-)
-
-const industryOptions = computed(() => {
-  const all = result.value.industries
-  const own = industry.value
-  const missing = own !== null && !all.some(({ name }) => name === own)
-  return [
-    { options: [{ value: ALL, label: '全部產業' }] },
-    {
-      options: [...all, ...(missing ? [{ name: own, count: 0 }] : [])].map(({ name, count }) => ({
-        value: name,
-        label: `${name} ${count}`,
-      })),
-    },
-  ]
-})
-const ALL = '*'
-const industryPicked = computed({
-  get: () => industry.value ?? ALL,
-  set: (next: string) => (industry.value = next === ALL ? null : next),
-})
 const sortOptions = computed(() => [
   {
     options: SORTS.filter((one) => one !== 'alike' || shape.value).map((value) => ({
@@ -417,7 +243,8 @@ function rowOf(row: ScreenRow): ChartRow {
   made.value.set(row, known)
   return known
 }
-function makeRow({ id, close, change: ratio, turnover, bars, match }: ScreenRow): ChartRow {
+function makeRow(row: ScreenRow): ChartRow {
+  const { id, close, change: ratio, limit, turnover, bars, match } = row
   const long = bars && match ? lengthText(bars.close.length, match, period.value) : ''
   const likeness = matchText(match)
   return {
@@ -425,7 +252,8 @@ function makeRow({ id, close, change: ratio, turnover, bars, match }: ScreenRow)
     name: labelOf(id),
     price: close,
     changeRatio: ratio,
-    turnover: turnover < 1e7 ? '不到 0.1 億' : `${formatYi(turnover)} 億`,
+    limit,
+    turnover: formatCompact(turnover),
     bars,
     match,
     likeness,
@@ -496,8 +324,23 @@ function open(id: InstrumentId) {
     flipped: view.value === 'chart' ? id : null,
     scroll: scroller()?.scrollTop ?? 0,
   })
-  emit('open', id)
+  emit('open', id, period.value)
 }
+function toConditions() {
+  rememberPlace(key.value, {
+    count: count.value,
+    flipped: view.value === 'chart' ? (flip.value?.id ?? null) : null,
+    scroll: scroller()?.scrollTop ?? 0,
+  })
+  leaveForConditions()
+  emit('conditions')
+}
+onMounted(() => {
+  if (!backFromConditions()) return
+  // Something else is found now, or it is scrolled to below.
+  scroller()?.scrollTo({ top: 0 })
+  void carryOn()
+})
 if (before) {
   const stop = watch(
     () => rows.value.length > 0 && !naming.value,
@@ -511,7 +354,10 @@ if (before) {
   )
 }
 
-const leaveLike = () => like.value && edit({ kind: like.value.from, like: null })
+function leaveLike() {
+  screening.leaveLike()
+  void carryOn()
+}
 function findAlike(id: InstrumentId) {
   const row = result.value.rows.find((one) => one.id === id)
   if (!row?.bars) return
@@ -519,21 +365,8 @@ function findAlike(id: InstrumentId) {
     period.value,
     row.match ? row.bars.close.length - row.match.from : period.value === 'w' ? 26 : 60,
   )
-  const { kind } = choice.value
-  const from = kind === 'like' ? (like.value?.from ?? 'pattern') : kind
-  const points = mainTurns(drawingOf(chartOf(row.bars), length) ?? [])
-  edit({ kind: 'like', like: { id, length, points, from } })
+  lookLike(id, row.bars, length)
   scroller()?.scrollTo({ top: 0 })
-}
-
-const watchlist = useWatchlist()
-const group = computed(() => watchlist.activeGroup.value)
-function addAll() {
-  if (!group.value) return
-  const ids = sorted.value.map(({ id }) => id)
-  const present = new Set(group.value.items)
-  if (ids.every((id) => present.has(id))) toast(`「${group.value.name}」已經有這 ${ids.length} 檔`)
-  else addItems(group.value.id, ids)
 }
 
 const allWays = computed(() =>
@@ -549,10 +382,11 @@ const ways = computed(() =>
 )
 function take(way: WayOut) {
   if (way.kind === 'condition') return remove(way.index)
+  if (way.kind === 'conditions') return toConditions()
   void carryOn()
   if (way.kind === 'industry') industry.value = null
   else if (way.kind === 'loosen') strictness.value = 'loose'
-  else pattern.value = way.id
+  else choose(way.id)
 }
 
 /** For screen readers: the outcome, not every stock that comes in. */
@@ -562,252 +396,167 @@ const announcement = computed(() => {
   return empty.value ? nothing.value : `${found.value} 檔${finding.value}`
 })
 
-const COMPACT =
-  'h-6 gap-0.5 bg-transparent pr-0.5 pl-1.5 text-xs text-muted-foreground hover:text-foreground'
+/** The shape looked for as the menu shows it while closed. */
+const looked = computed(() => {
+  const { kind, pattern } = wanted.value
+  if (kind === 'any') return { chosen: 'any', name: '不限型態', lines: [] }
+  if (kind === 'like') return { chosen: null, name: `像${likeName.value}`, lines: [line.value] }
+  if (kind === 'drawing')
+    return { chosen: 'drawing', name: '我畫的線', lines: line.value.length > 0 ? [line.value] : [] }
+  const { name, icon } = PATTERN_BY_ID.get(pattern)!
+  return { chosen: pattern, name, lines: icon }
+})
+// What to know about the list, under its title; one that can be tried again is pressed as a whole.
+const NOTE = 'flex w-full items-start gap-1 px-3 pb-1.5 text-left text-2xs text-muted-foreground'
+const RETRY = 'text-foreground underline underline-offset-2'
 </script>
 
 <template>
   <section ref="root" aria-label="選股" class="@container">
     <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
-    <div class="flex min-h-9 flex-wrap items-center justify-between gap-x-1 px-3 py-1.5">
-      <SegmentedControl
-        v-model="mode"
-        :options="MODES"
-        label="要找的走勢"
-        tight
-        class="flex-nowrap"
-      />
-      <SegmentedControl
-        v-model="period"
-        :options="PERIODS"
-        label="看哪種 K 線"
-        tight
-        class="flex-nowrap"
-      />
-    </div>
+    <div role="group" aria-label="要找什麼" class="space-y-2 px-3 pt-2">
+      <div class="flex items-center gap-1.5">
+        <PatternPicker
+          v-model:strictness="strictness"
+          v-bind="looked"
+          :own="choice.points"
+          :counts="has ? patternCounts : null"
+          :counting="online && !offer && !screen.hoursError.value"
+          :day="day"
+          class="-ml-2"
+          @choose="choose"
+        />
+        <SelectField
+          v-model="period"
+          :groups="[{ options: PERIODS }]"
+          label="看哪種 K 線"
+          look="tool"
+          class="shrink-0"
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          class="ml-auto aria-expanded:bg-accent aria-expanded:font-medium aria-expanded:text-foreground aria-expanded:hover:bg-accent-hover"
+          :aria-expanded="drawing"
+          @click="drawing = !drawing"
+        >
+          <PencilLine class="size-3.5" />自己畫
+        </Button>
+      </div>
 
-    <PatternPicker
-      v-if="mode === 'pattern'"
-      v-model="pattern"
-      :counts="has ? patternCounts : null"
-      :counting="online && !offer && !screen.hoursError.value"
-      :day="day"
-    />
-    <template v-else-if="mode === 'drawing'">
-      <DrawPad
-        :points="like ? line : choice.points"
-        :ghost="snapped ? nearest!.pattern.icon[0] : null"
-        :bars="likeBars"
-        :from="likeBars ? Math.max(0, likeBars.close.length - likeLength) : 0"
-        @live="follow"
-        @commit="draw"
-      />
-      <div class="flex h-8 items-center gap-1 pr-1.5 pl-3">
-        <template v-if="like">
-          <Tooltip :text="likeName">
-            <span class="min-w-0 truncate text-xs font-medium">{{ likeName }}</span>
-          </Tooltip>
-          <Tooltip v-if="likeStays" :text="likeStays">
-            <span class="shrink-0 text-xs text-muted-foreground">沿用原本的線</span>
-          </Tooltip>
-          <span v-if="likeBars" class="shrink-0 text-xs text-muted-foreground">最近</span>
+      <div v-if="drawing">
+        <DrawPad
+          :points="padded"
+          :ghost="snapped ? nearest!.pattern.icon[0] : null"
+          :bars="likeBars"
+          :from="likeBars ? Math.max(0, likeBars.close.length - likeLength) : 0"
+          @live="follow"
+          @commit="draw"
+        />
+        <div class="mt-1 -mr-1.5 flex h-6 items-center gap-1">
+          <template v-if="like">
+            <Tooltip v-if="likeStays" :text="likeStays">
+              <span class="min-w-0 truncate text-xs text-muted-foreground">沿用原本的線</span>
+            </Tooltip>
+            <span v-if="likeBars" class="shrink-0 text-xs text-muted-foreground">最近</span>
+            <SegmentedControl
+              v-if="likeBars"
+              v-model="span"
+              :options="spans"
+              label="看最近多久"
+              tight
+              class="shrink-0 flex-nowrap"
+            />
+          </template>
           <SegmentedControl
-            v-if="likeBars"
-            v-model="span"
-            :options="spans"
-            label="看最近多久"
+            v-else-if="nearest"
+            v-model="by"
+            :options="[
+              { value: 'own', label: '照我畫的' },
+              { value: 'pattern', label: `照${spaced(nearest.pattern.name)}` },
+            ]"
+            label="比對方式"
             tight
-            class="shrink-0"
+            class="shrink-0 flex-nowrap"
           />
-        </template>
-        <template v-else>
-          <div v-if="nearest" class="flex gap-0.5" role="group" aria-label="比對方式">
-            <button
-              v-for="own in [true, false]"
-              :key="String(own)"
-              type="button"
-              :aria-pressed="own !== snapped"
-              class="h-6 rounded-md px-1.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-pressed:bg-accent aria-pressed:font-medium aria-pressed:text-foreground"
-              @click="edit({ snapped: !own })"
-            >
-              {{ own ? '照我畫的' : `照${spaced(nearest.pattern.name)}` }}
-            </button>
-          </div>
           <span v-else class="min-w-0 truncate text-2xs text-subtle-foreground">
-            拖圓點修改，或重畫一條
+            {{ padded.length > 0 ? '拖圓點修改，或重畫一條' : '也可以先選一個型態再改' }}
           </span>
-        </template>
-        <span class="flex-1" />
-        <Tooltip v-if="like" :text="`不找像${likeName}的了`">
-          <Button
-            variant="ghost"
-            size="icon"
-            :aria-label="`不找像${likeName}的了`"
-            @click="leaveLike"
-          >
-            <X class="size-3.5" />
-          </Button>
-        </Tooltip>
-        <template v-else>
-          <DropdownMenuRoot>
-            <DropdownMenuTrigger
-              class="flex h-6 items-center gap-0.5 rounded-md pr-0.5 pl-1.5 text-xs whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
-            >
-              套型態<ChevronDown class="size-3.5" />
-            </DropdownMenuTrigger>
-            <DropdownMenuPortal>
-              <DropdownMenuContent
-                align="end"
-                :side-offset="4"
-                :collision-padding="8"
-                class="scroll-y z-20 max-h-(--reka-dropdown-menu-content-available-height) rounded-lg border bg-surface-raised p-1 text-sm shadow-lg"
-              >
-                <DropdownMenuItem
-                  v-for="start in STARTS"
-                  :key="start.id"
-                  class="flex h-7 cursor-pointer items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-accent-raised"
-                  @select="draw(start.icon[0]!)"
-                >
-                  <PatternIcon :lines="start.icon" class="text-muted-foreground" />
-                  {{ start.name }}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenuPortal>
-          </DropdownMenuRoot>
-          <Tooltip text="上一步">
+          <span class="flex-1" />
+          <Tooltip v-if="like" :text="`不找像${likeName}的了`">
             <Button
               variant="ghost"
               size="icon"
-              aria-label="上一步"
-              :disabled="history.length === 0"
-              @click="undo"
-            >
-              <Undo2 class="size-3.5" />
-            </Button>
-          </Tooltip>
-          <Tooltip text="清掉重畫">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="清掉重畫"
-              :disabled="line.length === 0"
-              @click="draw([])"
+              :aria-label="`不找像${likeName}的了`"
+              @click="leaveLike"
             >
               <X class="size-3.5" />
             </Button>
           </Tooltip>
-        </template>
-      </div>
-    </template>
-
-    <div class="mt-1 border-t">
-      <div class="flex h-8 items-center gap-1 px-3">
-        <SegmentedControl v-model="market" :options="MARKET_OPTIONS" label="市場" tight />
-        <span class="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-        <SelectField
-          v-model="industryPicked"
-          :groups="industryOptions"
-          label="產業，數字是符合其他條件的檔數"
-          :class="cn(COMPACT, 'max-w-36', industry && 'font-medium text-foreground')"
-        />
-        <span class="flex-1" />
-        <Button
-          variant="ghost"
-          size="sm"
-          data-add
-          class="-mr-1.5 px-1.5"
-          :aria-expanded="picking"
-          @click="picking = !picking"
-        >
-          <Plus class="size-3.5" />條件
-        </Button>
-      </div>
-      <button
-        v-if="screen.industriesError.value && industry"
-        type="button"
-        :class="CHIPS_MORE"
-        class="h-auto min-h-7 px-3 py-1"
-        @click="retry"
-      >
-        產業資料沒有載入（{{ describeFailure(screen.industriesError.value) }}），先列全部產業 · 重試
-      </button>
-      <p
-        v-else-if="screen.awaitingIndustries.value"
-        class="px-3 pb-1.5 text-2xs text-subtle-foreground"
-      >
-        正在載入產業資料，先列全部產業
-      </p>
-      <ScreenConditions
-        v-if="conditions.length > 0 && !picking"
-        :conditions="conditions"
-        :alone="alone"
-        @change="change"
-        @remove="remove"
-      />
-    </div>
-
-    <template v-if="picking">
-      <div
-        class="sticky top-0 z-[1] flex h-9 items-center gap-2 border-y bg-background px-3 text-xs"
-      >
-        <span class="min-w-0 flex-1 truncate text-muted-foreground">
-          已選 {{ conditions.length }} 個條件<template v-if="has && !blank">
-            · {{ settled ? '' : '目前 '
-            }}<span class="font-medium text-foreground"
-              >{{ found.toLocaleString('en-US') }} 檔</span
-            ></template
-          >
-        </span>
-        <Button size="sm" @click="picking = false">看結果</Button>
-      </div>
-      <ScreenCatalogue :chosen="conditions" @toggle="toggle" />
-      <p class="border-t px-3 py-2 text-2xs text-subtle-foreground">
-        選了就會列在上面，天數和倍數都還能改。條件一律看日 K 的收盤。
-      </p>
-    </template>
-
-    <template v-else>
-      <div ref="results" class="border-t">
-        <div class="flex items-start gap-0.5 pt-1.5 pr-1.5 pl-3">
-          <p class="min-w-0 flex-1 pt-0.5 text-sm text-muted-foreground">
-            <span v-if="empty" class="font-semibold text-foreground">{{ nothing }}</span>
-            <template v-else-if="has && !blank && !still && (settled || found > 0)">
-              <span class="font-semibold text-foreground"
-                >{{ settled ? '' : '目前 ' }}{{ found.toLocaleString('en-US') }} 檔</span
-              >{{ finding }}
-            </template>
-            <template v-else-if="blank">畫一條線，像它的股票會列在這裡</template>
-            <template v-else>{{ finding }}的股票</template>
-          </p>
-          <HelpTip v-if="shape" :help="SCREEN_HELP" />
-          <template v-if="found > 0">
-            <Tooltip :text="`把這 ${found} 檔全部加入「${group?.name ?? ''}」`">
-              <Button variant="ghost" size="sm" class="px-1.5" @click="addAll">
-                <Plus class="size-3.5" />全部加入
+          <template v-else>
+            <Tooltip text="上一步">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="上一步"
+                :disabled="!canUndo"
+                @click="undo"
+              >
+                <Undo2 class="size-3.5" />
               </Button>
             </Tooltip>
-            <CurrentGroupPicker label-class="hidden" />
+            <Tooltip text="清掉重畫">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="清掉重畫"
+                :disabled="padded.length === 0"
+                @click="clear"
+              >
+                <X class="size-3.5" />
+              </Button>
+            </Tooltip>
           </template>
         </div>
-        <p class="px-3 pb-1.5 text-2xs text-subtle-foreground">
-          <template v-if="shape && period === '60m'">
-            走勢看 60 分 K{{ hourDay ? `（到 ${hourDay}）` : '' }}，股價和條件看 {{ day }} 收盤
-          </template>
-          <template v-else-if="day">{{ day }} 收盤</template>
-          <template v-if="shape && period === 'w'"> · 走勢看週 K，條件看日 K</template>
-          <Tooltip
-            v-if="settled && result.unknown > 0"
-            text="上市不久，或當天沒有成交，看不出符不符合條件，所以沒有列入"
-          >
-            <span class="whitespace-nowrap">
-              · 另有 {{ result.unknown.toLocaleString('en-US') }} 檔資料不足</span
-            >
-          </Tooltip>
-        </p>
       </div>
 
-      <div v-if="offer" class="border-t px-3 py-3">
+      <ConditionSummary data-conditions :scope="scope" :names="names" @click="toConditions" />
+    </div>
+    <button
+      v-if="screen.industriesError.value && industry"
+      type="button"
+      :class="NOTE"
+      class="pt-1.5"
+      @click="retry"
+    >
+      <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+      <span
+        >產業資料沒有載入（{{ describeFailure(screen.industriesError.value) }}），先列全部產業 ·
+        <span :class="RETRY">重試</span></span
+      >
+    </button>
+    <p v-else-if="screen.awaitingIndustries.value" :class="NOTE" class="pt-1.5">
+      正在載入產業資料，先列全部產業
+    </p>
+
+    <section aria-label="找到的股票">
+      <div ref="results" class="flex min-h-8 items-center gap-0.5 px-3 pt-3 pb-1">
+        <h2 class="min-w-0 text-sm text-muted-foreground">
+          <span v-if="empty" class="font-semibold text-foreground">{{ nothing }}</span>
+          <template v-else-if="has && !still && (settled || found > 0)">
+            <span class="font-semibold text-foreground"
+              >{{ settled ? '' : '目前 ' }}{{ found.toLocaleString('en-US') }} 檔</span
+            >{{ finding }}
+          </template>
+          <template v-else>{{ finding }}的股票</template>
+        </h2>
+        <HelpTip v-if="shape" :help="SCREEN_HELP" />
+        <span class="flex-1" />
+        <AddAll v-if="found > 0" :ids="sorted.map(({ id }) => id)" />
+      </div>
+
+      <div v-if="offer" class="px-3 pb-3">
         <p class="text-xs font-medium">{{ offer }}</p>
         <p class="mt-0.5 text-2xs text-muted-foreground">
           交易所一次只給一天的資料，所以要等。離開這一頁會暫停，回來再接著下載。
@@ -817,7 +566,7 @@ const COMPACT =
           <Button variant="ghost" size="sm" @click="retry">再試一次</Button>
         </div>
       </div>
-      <div v-else-if="loading" class="border-t px-3 py-2">
+      <div v-else-if="loading" class="px-3 pb-2">
         <p class="text-xs" :class="loading.long ? 'font-medium' : 'text-muted-foreground'">
           {{ loading.text }}
         </p>
@@ -843,36 +592,72 @@ const COMPACT =
         :is="online ? 'button' : 'p'"
         v-else-if="halted"
         :type="online ? 'button' : undefined"
-        class="w-full border-t px-3 py-2.5 text-left text-xs font-medium"
-        :class="online && 'transition-colors hover:bg-accent'"
+        :class="NOTE"
         @click="online && retry()"
       >
-        {{ halted }}{{ online ? ' · 重試' : '' }}
+        <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+        <span
+          >{{ halted }}<template v-if="online"> · <span :class="RETRY">重試</span></template></span
+        >
       </component>
       <button
         v-for="failure in settled && !offer ? failures : []"
         :key="failure.venue"
         type="button"
-        :class="CHIPS_MORE"
-        class="h-auto min-h-7 border-t px-3 py-1"
+        :class="NOTE"
         @click="retry"
       >
-        {{ failure.text }} · 重試
+        <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+        <span>{{ failure.text }} · <span :class="RETRY">重試</span></span>
       </button>
-      <p v-if="has && unadjusted" class="flex items-center gap-1 px-3 pb-1.5 text-2xs">
-        <TriangleAlert class="size-3 shrink-0 text-warning" aria-hidden="true" />
+      <p v-if="has && unadjusted" :class="NOTE">
+        <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
         {{ unadjustedText(filling.length > 0) }}
       </p>
-      <p v-if="settled && screen.behind.value && !online" class="px-3 pb-1.5 text-2xs">
+      <p v-if="settled && screen.behind.value && !online" :class="NOTE">
         目前沒有網路，先用 {{ day }} 的收盤
       </p>
-      <p
-        v-if="settled && screen.awaiting.value"
-        class="flex items-center gap-1 px-3 pb-1.5 text-2xs"
-      >
-        <TriangleAlert class="size-3 shrink-0 text-warning" aria-hidden="true" />
+      <p v-if="settled && screen.awaiting.value" :class="NOTE">
+        <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
         {{ shortDate(screen.awaiting.value) }} 的收盤還沒公布，先用 {{ day }} 的
       </p>
+
+      <WaysOut v-if="closest && ways.length > 0" :ways="ways" @take="take" />
+      <!-- The head of the list, as the other lists have theirs: what day it is of, and its tools. -->
+      <div
+        v-if="has"
+        class="flex items-center gap-0.5 pr-1.5 pl-3"
+        :class="listed > 0 ? 'sticky top-0 z-[1] min-h-8 border-y bg-background py-1' : 'pb-2'"
+      >
+        <p class="min-w-0 flex-1 text-2xs text-subtle-foreground">
+          <!-- Breaks between the parts, not within one (「日 K」). -->
+          <template v-for="(part, index) in basis" :key="part.text"
+            >{{ index > 0 && !basis[index - 1]!.runsOn ? ' ' : ''
+            }}<Tooltip :text="part.hint"
+              ><span class="whitespace-nowrap"
+                >{{ part.text }}{{ index < basis.length - 1 && !part.runsOn ? ' ·' : '' }}</span
+              ></Tooltip
+            ></template
+          >
+        </p>
+        <template v-if="listed > 0">
+          <SelectField v-model="sorting" :groups="sortOptions" label="排序" look="tool" />
+          <Tooltip v-for="option in VIEW_BUTTONS" :key="option.value" :text="option.label">
+            <Button
+              variant="ghost"
+              size="icon"
+              :aria-label="option.label"
+              :aria-pressed="view === option.value"
+              class="aria-pressed:bg-accent aria-pressed:text-foreground aria-pressed:hover:bg-accent-hover"
+              @click="show(option.value)"
+            >
+              <component :is="option.icon" class="size-3.5" />
+            </Button>
+          </Tooltip>
+        </template>
+      </div>
+
+      <WaysOut v-if="empty && ways.length > 0" :ways="ways" @take="take" />
 
       <ErrorState
         v-if="screen.hoursError.value"
@@ -881,41 +666,6 @@ const COMPACT =
         @retry="retry"
       />
       <template v-else-if="listed > 0 && !naming">
-        <ul v-if="closest && ways.length > 0" class="divide-y border-t" aria-label="可以怎麼改">
-          <li v-for="way in ways" :key="way.text">
-            <button
-              type="button"
-              class="flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-xs font-medium transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
-              @click="take(way)"
-            >
-              {{ way.text }}
-              <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" />
-            </button>
-          </li>
-        </ul>
-        <div class="sticky top-0 z-[1] flex h-8 items-center gap-0.5 border-y bg-background px-1.5">
-          <SelectField
-            v-if="shape"
-            v-model="strictness"
-            :groups="[{ options: STRICTNESS }]"
-            label="比對的嚴格程度"
-            :class="COMPACT"
-          />
-          <SelectField v-model="sorting" :groups="sortOptions" label="排序" :class="COMPACT" />
-          <span class="flex-1" />
-          <Tooltip v-for="option in VIEW_BUTTONS" :key="option.value" :text="option.label">
-            <Button
-              variant="ghost"
-              size="icon"
-              :aria-label="option.label"
-              :aria-pressed="view === option.value"
-              class="aria-pressed:bg-accent aria-pressed:text-foreground"
-              @click="show(option.value)"
-            >
-              <component :is="option.icon" class="size-3.5" />
-            </Button>
-          </Tooltip>
-        </div>
         <ScreenFlip
           v-if="view === 'chart' && flip"
           ref="large"
@@ -938,24 +688,9 @@ const COMPACT =
           </div>
         </template>
       </template>
-      <p v-else-if="blank" class="border-t px-3 py-6 text-center text-xs text-muted-foreground">
-        也可以從「套型態」選一個來改
-      </p>
       <p v-else-if="still" class="border-t px-3 py-6 text-center text-xs text-muted-foreground">
         {{ likeName }}這段時間幾乎沒有起伏，比不出形狀，換長一點的時間看看
       </p>
-      <ul v-else-if="empty" class="divide-y border-t" aria-label="可以怎麼改">
-        <li v-for="way in ways" :key="way.text">
-          <button
-            type="button"
-            class="flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-xs font-medium transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
-            @click="take(way)"
-          >
-            {{ way.text }}
-            <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" />
-          </button>
-        </li>
-      </ul>
       <ErrorState
         v-else-if="!has && !loading && !offer && failures.length > 0"
         title="無法取得每日收盤"
@@ -968,7 +703,13 @@ const COMPACT =
       >
         目前沒有網路，連上後會開始載入收盤資料。
       </p>
-      <ul v-else-if="!halted && !offer" class="divide-y border-t" role="status" aria-label="載入中">
+      <ul
+        v-else-if="!empty && !halted && !offer"
+        class="divide-y"
+        :class="listed === 0 && 'border-t'"
+        role="status"
+        aria-label="載入中"
+      >
         <li v-for="n in 5" :key="n" class="flex h-16 items-center gap-2 px-3" aria-hidden="true">
           <div class="flex-1 space-y-1.5">
             <Skeleton class="h-3.5 w-16" />
@@ -981,6 +722,6 @@ const COMPACT =
           </div>
         </li>
       </ul>
-    </template>
+    </section>
   </section>
 </template>

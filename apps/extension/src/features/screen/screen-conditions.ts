@@ -21,7 +21,7 @@ function isOffered(id: string): boolean {
   return datasets.size > 0 && [...datasets].every((dataset) => dataset === 'prices')
 }
 
-const defaultsOf = (id: string, given: Slots = {}): ScreenCondition => ({
+export const defaultsOf = (id: string, given: Slots = {}): ScreenCondition => ({
   feature: id,
   slots: Object.fromEntries(
     Object.entries(slotsOf(FEATURES.get(id)!, given)).map(([key, value]) => [key, Number(value)]),
@@ -61,7 +61,7 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
   },
   { title: '成交量', entries: [['average-volume'], ['volume-surge']] },
   {
-    title: '技術指標',
+    title: '指標',
     entries: [
       ['kd-golden'],
       ['kd-dead'],
@@ -72,7 +72,7 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
     ],
   },
   {
-    title: 'K 線型態',
+    title: 'K 棒',
     entries: [
       ['candle-long-up'],
       ['candle-long-down'],
@@ -122,21 +122,6 @@ const nameOf = ({ feature, slots }: ScreenCondition) =>
 export const isSame = (a: ScreenCondition, b: ScreenCondition) =>
   a.feature === b.feature && nameOf(a) === nameOf(b)
 
-/** The catalogue with `chosen` in it: those renamed by their numbers join the end of a section. */
-export function catalogueWith(chosen: readonly ScreenCondition[]): CatalogueSection[] {
-  return catalogue().map(({ title, entries }) => ({
-    title,
-    entries: [
-      ...entries,
-      ...chosen.filter(
-        (one) =>
-          entries.some(({ feature }) => feature === one.feature) &&
-          !entries.some((entry) => isSame(entry, one)),
-      ),
-    ],
-  }))
-}
-
 /** Days, weeks and an index are whole; a ratio is typed as a percentage. */
 const isWhole = ({ unit }: Slot) => unit !== 'times' && unit !== 'ratio' && unit !== 'price'
 const scaleOf = ({ unit }: Slot) => (unit === 'ratio' ? 100 : 1)
@@ -170,7 +155,7 @@ const inOrder = (id: string, slots: Slots) =>
 
 /** What was stored, as far as this version can judge it: the rest is left out. */
 export function restore(stored: readonly ScreenCondition[] | null): ScreenCondition[] {
-  return (stored ?? []).flatMap(({ feature: id, slots }) => {
+  const known = (stored ?? []).flatMap(({ feature: id, slots }) => {
     const feature = FEATURES.get(id)
     if (!feature || !isOffered(id)) return []
     const kept = Object.fromEntries(
@@ -181,6 +166,12 @@ export function restore(stored: readonly ScreenCondition[] | null): ScreenCondit
     )
     return [inOrder(id, kept) ? { feature: id, slots: kept } : defaultsOf(id)]
   })
+  // Candlesticks share the one number shown for them all.
+  const candles = known.filter(({ feature }) => candleOf(feature))
+  const within = candles[0]?.slots['within']
+  return candles.every(({ slots }) => slots['within'] === within)
+    ? known
+    : known.map((one) => (candles.includes(one) ? { ...one, slots: { within: within! } } : one))
 }
 
 const UNITS: Partial<Record<Slot['unit'], string>> = {
@@ -193,8 +184,14 @@ const UNITS: Partial<Record<Slot['unit'], string>> = {
 
 export interface SlotField {
   key: string
+  /** By itself, for screen readers. */
   label: string
   unit: string
+  /** The words around the number: all of a condition's in a row say what it takes. */
+  before: string
+  after: string
+  /** Of the lesser ones, for a line of their own. */
+  more: boolean
   /** As typed: a ratio in percent. */
   value: number
   min: number
@@ -210,14 +207,99 @@ const LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'rsi-low': { value: 'RSI 最多' },
 }
 
+/** `more`: a lesser number, said after the rest. */
+type Phrase = readonly [key: string, before: string, after: string, more?: 'more']
+/**
+ * A condition in words around its numbers, in the order they are said. Opposites share theirs: which
+ * way is on the button that picks it (`condition-rows.ts`), so the words must hold for both.
+ */
+const PHRASES: Readonly<Record<string, readonly Phrase[]>> = Object.fromEntries(
+  (
+    [
+      [
+        ['ma-cross-up', 'ma-cross-down'],
+        [
+          ['days', '', '日均線'],
+          ['held', '之前', '天都在另一邊，', 'more'],
+          ['within', '', '天內發生', 'more'],
+        ],
+      ],
+      [['above-ma', 'below-ma'], [['days', '收盤在', '日均線']]],
+      [
+        ['ma-bullish', 'ma-bearish'],
+        [
+          ['short', '', '、'],
+          ['middle', '', '、'],
+          ['long', '', '日均線'],
+        ],
+      ],
+      [['new-high', 'new-low'], [['days', '盤中創近', '天']]],
+      [['big-rise', 'big-fall'], [['times', '漲跌是平常的', '倍以上']]],
+      [['rising-days', 'falling-days'], [['days', '連續', '天以上']]],
+      [['kd-golden', 'kd-dead'], [['period', '', '日 KD']]],
+      [
+        ['rsi-high'],
+        [
+          ['period', '', '日 RSI 在'],
+          ['value', '', '以上'],
+        ],
+      ],
+      [
+        ['rsi-low'],
+        [
+          ['period', '', '日 RSI 在'],
+          ['value', '', '以下'],
+        ],
+      ],
+      [
+        ['band-upper', 'band-lower'],
+        [
+          ['period', '收盤到布林', '日、'],
+          ['width', '', '倍的'],
+        ],
+      ],
+      [
+        ['average-volume'],
+        [
+          ['days', '近', '天平均每天'],
+          ['lots', '', '張以上'],
+        ],
+      ],
+      [
+        ['volume-surge'],
+        [
+          ['days', '成交量是前', '天平均的'],
+          ['times', '', '倍以上'],
+        ],
+      ],
+    ] satisfies [string[], Phrase[]][]
+  ).flatMap(([ids, phrases]) => ids.map((id) => [id, phrases])),
+)
+/** One without words of its own yet makes do with core's label and unit. */
+function phrasesOf(id: string): readonly Phrase[] {
+  if (candleOf(id)) return [['within', '近', '天內出現過']]
+  return (
+    PHRASES[id] ??
+    Object.entries(FEATURES.get(id)?.slots ?? {}).map(([key, { label, unit }]): Phrase => [
+      key,
+      label,
+      UNITS[unit] ?? '',
+    ])
+  )
+}
+
 export function fieldsOf({ feature: id, slots }: ScreenCondition): SlotField[] {
-  return Object.entries(FEATURES.get(id)?.slots ?? {}).map(([key, own]) => {
+  return phrasesOf(id).map(([key, before, after, more]) => {
+    const own = FEATURES.get(id)!.slots[key]!
     const slot = boundedBy(id, key, own, slots)
     const typed = (value: number) => Number((value * scaleOf(slot)).toFixed(4))
     return {
       key,
       label: LABELS[id]?.[key] ?? slot.label,
       unit: UNITS[slot.unit] ?? '',
+      before,
+      after,
+      more: more !== undefined,
       value: typed(slots[key] ?? slot.default),
       min: typed(slot.min),
       max: typed(slot.max),

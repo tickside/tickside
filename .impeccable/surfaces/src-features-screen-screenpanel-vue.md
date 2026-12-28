@@ -2,7 +2,7 @@
 version: 1
 slug: "src-features-screen-screenpanel-vue"
 primary_target: "src/features/screen/ScreenPanel.vue"
-related_targets: ["src/features/screen/DrawPad.vue", "src/features/market/QuoteRows.vue"]
+related_targets: ["src/features/screen/ScreenConditionsPage.vue", "src/features/screen/DrawPad.vue", "src/features/market/QuoteRows.vue"]
 ---
 
 # 選股
@@ -16,9 +16,11 @@ THESIS: 打開就有結果，用圖找圖。「想要的樣子」和「找到的
 
 OWN-WORLD: 沿用「安靜的行情表」：中性灰、髮絲線、11–14 px、數字右對齊。紅綠只用在漲跌；要找的線與疊在 K 棒上的線都用 `series-2`，讓人一眼對上。
 
-STORY: 先有一個型態和它今天的檔數；每個型態旁邊都寫著幾檔，挑有的看。想要別的就自己畫，或從找到的一檔「找像它的」接著找。找不到時直接說拿掉哪個條件會有幾檔。
+STORY: 先有一個型態和找到的股票；打開型態選單，每種都寫著今天幾檔，挑有的看。想要別的就自己畫，或從找到的一檔「找像它的」接著找。找不到時直接說拿掉哪個條件會有幾檔。
 
-FIRST VIEWPORT: 第一列是「現成型態／自己畫／不限型態」和週期，接著是型態圖示或畫板，再一列市場、產業、條件，然後是一句「23 檔走勢像 W 底」和資料日期。380 px 寬時第一屏就看得到前幾檔的 K 線圖。
+FIRST VIEWPORT: 看盤工具，不是表單：改了立刻有結果，所以控制項靜止時無底，和排行、類股、清單工具同一類（使用者 2026-12-28：「為啥是做的像表單下拉選單的樣式」）。第一列是型態（圖示加 14 px 600，這一頁的主角）、週期、自己畫；第二列是一行條件摘要「上市 · 在季線之上、大漲 +4　條件 ›」，選幾個都不換行。下面是「23 檔走勢像 W 底」一句結論、清單的頭與 K 線圖列。兩段靠大小與間距分開，不用色塊、外框或橫線。型態選單與畫板按下才出現。
+
+條件頁（`ScreenConditionsPage.vue`，使用者 2026-12-28：「popup 不夠承載容量了，那麼應該是要換設計」）：摘要按下推進的一頁，一打開是「已選」，沒有選時就是分類的目錄。左邊是帶數字的句子、右邊是要選的方向，按鈕上直接寫單獨符合幾檔，選之前就看得到；K 棒與產業排成格子；K 棒可以選好幾種，產業一次一種，所以選中的樣子不同。底部固定一列結果，邊改邊變。
 
 FORM: canon（沿用首頁的 direction contract，底部的第三個區塊）。畫板是這一頁唯一的新元件；結果列沿用行情列的解剖，中間換成把它選出來的那張圖，seed:0f267d60ad6117fe
 

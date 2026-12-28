@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
 
+import { emptyRows } from './condition-rows'
 import {
   candleOf,
   catalogue,
-  catalogueWith,
   conditionText,
   fieldsOf,
   isSame,
@@ -50,6 +50,25 @@ describe('conditionText', () => {
       detail: '近 3 天內發生，之前 20 天都在季線之下',
     })
   })
+})
+
+it('has words around every number a condition takes', () => {
+  for (const one of entries()) {
+    const fields = fieldsOf(one)
+    expect(new Set(fields.map(({ key }) => key))).toEqual(new Set(Object.keys(one.slots)))
+    for (const { before, after } of fields) expect(before + after).not.toBe('')
+    // What it mostly goes by comes first.
+    expect(fields[0]!.more).toBe(false)
+  }
+})
+
+const words = ({ condition }: { condition: ScreenCondition }) =>
+  fieldsOf(entry(condition.feature)).map(({ before, after }) => [before, after])
+it('says the same of opposites: which way is on the button beside it', () => {
+  const pairs = emptyRows().filter(({ sides }) => sides.length === 2)
+  expect(pairs.map(({ sides }) => words(sides[1]!))).toEqual(
+    pairs.map(({ sides }) => words(sides[0]!)),
+  )
 })
 
 describe('candlesticks', () => {
@@ -113,13 +132,6 @@ it('types a ratio in percent and keeps it as a ratio', () => {
 it('goes by the name: other numbers under the same one are the same condition', () => {
   expect(isSame(entry('volume-surge'), entry('volume-surge', { times: 4 }))).toBe(true)
   expect(isSame(entry('above-ma'), entry('above-ma', { days: 60 }))).toBe(false)
-})
-
-it('lists one renamed by its numbers with its kind, and no other twice', () => {
-  const hundred = entry('above-ma', { days: 100 })
-  const averages = catalogueWith([hundred, entry('volume-surge', { times: 4 })])
-  expect(averages[0]!.entries.at(-1)).toEqual(hundred)
-  expect(averages.flatMap(({ entries: all }) => all)).toHaveLength(entries().length + 1)
 })
 
 describe('averages that go by length', () => {

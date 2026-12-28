@@ -22,6 +22,7 @@ import { currentToast } from '@/ui/toast/toast'
 
 import DrawPad from './DrawPad.vue'
 import ScreenPanel from './ScreenPanel.vue'
+import { forgetPad } from './use-screening'
 
 const NOTHING: Screening = {
   date: null,
@@ -93,6 +94,7 @@ const row = (code: string, over: Partial<ScreenRow> = {}): ScreenRow => ({
   id: instrumentId('tse', code),
   close: 110,
   change: 0.1,
+  limit: null,
   volume: 1000,
   turnover: 5e8,
   bars: BARS,
@@ -140,6 +142,17 @@ async function show(state: Stored = {}) {
   const text = () => wrapper.text().replace(/\s+/g, ' ')
   return { wrapper, press, text, ui }
 }
+/** Presses what an open menu or popover shows, which is not inside the panel. */
+async function choose(selector: string) {
+  const item = document.querySelector<HTMLElement>(selector)
+  if (!item) throw new Error(`nothing to choose: ${selector}`)
+  item.click()
+  await flushPromises()
+}
+const openPatterns = async (wrapper: VueWrapper) => {
+  await wrapper.get('[aria-label^="要找的型態"]').trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+}
 const ready = (result: Screening) => {
   answer.result.value = result
   answer.days.value = 140
@@ -166,6 +179,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   mounted.unmount()
+  forgetPad()
   vi.restoreAllMocks()
 })
 
@@ -182,21 +196,25 @@ describe('選股 finds something at once', () => {
     })
     expect(text()).toContain('2 檔走勢像 W 底')
     expect(text()).toContain('12/23 收盤')
-    expect(text()).toContain('單獨 479 檔')
     const rows = wrapper.findAll('li[role=row]')
-    expect(rows[0]!.text().replace(/\s+/g, ' ')).toMatch(/台積電.*像 87.*110.*\+10\.00%.*5\.0 億/)
+    expect(rows[0]!.text().replace(/\s+/g, ' ')).toMatch(/台積電.*像 87.*110.*\+10\.00%.*5億/)
     // A name the list of securities lacks: its code.
     expect(rows[1]!.text()).toContain('1101')
     await rows[0]!.trigger('click')
-    expect(wrapper.emitted('open')).toEqual([['tse:2330']])
+    expect(wrapper.emitted('open')).toEqual([['tse:2330', 'd']])
+    // What else they must meet is told in a line, which leads to the page of it.
+    const conditions = wrapper.get('[data-conditions]')
+    expect(conditions.attributes('aria-label')).toBe('選股條件：上市，成交熱絡')
+    await conditions.trigger('click')
+    expect(wrapper.emitted('conditions')).toHaveLength(1)
   })
 
   it('shows how many each pattern has, and looks for the one pressed', async () => {
     ready(found(row('2330')))
     answer.patternCounts.value = new Map([['v-bottom', 41]])
     const { wrapper, ui } = await show()
-    await wrapper.get('[aria-label="V 轉，12/23 有 41 檔"]').trigger('click')
-    await flushPromises()
+    await openPatterns(wrapper)
+    await choose('[aria-label="V 轉，12/23 有 41 檔"]')
     expect(asked().shape).toEqual({ kind: 'pattern', id: 'v-bottom' })
     expect(ui.state.value.screenShape).toMatchObject({ kind: 'pattern', pattern: 'v-bottom' })
   })
@@ -204,9 +222,9 @@ describe('選股 finds something at once', () => {
 
 describe('what is kept', () => {
   it('has a shape along with the conditions, which are nobody’s without one', async () => {
-    ready(found(row('2330')))
+    ready(found())
     const { press, ui } = await show()
-    await press('移除「成交熱絡」')
+    await press('拿掉「成交熱絡」')
     await ui.flush()
     expect(await loadUiState()).toMatchObject({
       screenConditions: [],
@@ -226,26 +244,124 @@ const line = (low: number): Drawing => [
 describe('a line of one’s own', () => {
   it('starts from the pattern on screen, and can go by it or by the line', async () => {
     ready(found(row('2330')))
-    const { press, text } = await show()
+    const { wrapper, press, text } = await show()
     await press('自己畫')
-    expect(asked().shape).toMatchObject({ kind: 'drawing' })
+    // Only once it is changed: opening the pad finds nothing else.
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
+    const pad = wrapper.getComponent(DrawPad)
+    expect(pad.props('points')).toHaveLength(5)
+    pad.vm.$emit('live', line(0.2))
+    await flushPromises()
+    expect(drawn()).toEqual(line(0.2))
+    pad.vm.$emit('commit', line(0.1))
+    await flushPromises()
+    expect(drawn()).toEqual(line(0.1))
     expect(text()).toContain('長得像你畫的線')
     await press('照 W 底')
     expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
     expect(text()).toContain('走勢像 W 底')
     await press('清掉重畫')
-    expect(asked().shape).toEqual({ kind: 'drawing', points: [] })
-    expect(text()).toContain('畫一條線')
+    // Any shape, not a line that is not there; the pad stays for another.
+    expect(asked().shape).toBeNull()
+    expect(wrapper.get('[aria-label^="要找的型態"]').text()).toContain('不限型態')
+    expect(pad.props('points')).toEqual([])
+    expect(text()).toContain('1 檔符合條件')
     await press('上一步')
-    expect(asked().shape).toMatchObject({ kind: 'drawing' })
-    expect(drawn().length).toBeGreaterThan(2)
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
+    // Another pattern goes on the pad; the line drawn is still there to go back to.
+    await press('照我畫的')
+    await openPatterns(wrapper)
+    await choose('[role=menuitemradio][aria-label^="V 轉"]')
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'v-bottom' })
+    expect(pad.props('points')).toHaveLength(3)
+    await openPatterns(wrapper)
+    await choose('[role=menuitemradio][aria-label^="下降趨勢線"]')
+    expect(wrapper.findComponent(DrawPad).exists()).toBe(false)
+    await openPatterns(wrapper)
+    await choose('[role=menuitemradio]:nth-of-type(2)')
+    expect(drawn()).toEqual(line(0.1))
+  })
+
+  it('goes back a step at a time, over a pattern picked since', async () => {
+    ready(found(row('2330')))
+    const { wrapper, press } = await show()
+    await press('自己畫')
+    wrapper.getComponent(DrawPad).vm.$emit('commit', line(0.1))
+    await openPatterns(wrapper)
+    await choose('[role=menuitemradio][aria-label^="V 轉"]')
+    await press('上一步')
+    expect(drawn()).toEqual(line(0.1))
+    await press('上一步')
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
+  })
+
+  it('keeps what a stock’s line is pulled into, though held still before letting go', async () => {
+    ready(found(row('2330')))
+    const { wrapper, press, text } = await show()
+    await press('用台積電最近的走勢再找')
+    const pad = wrapper.get('svg[aria-label^="畫型態"]')
+    pad.element.setPointerCapture = () => {}
+    vi.spyOn(pad.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 356, 152))
+    const [x, y] = drawn()[1]!
+    const at = { button: 0, pointerId: 1, clientX: 14 + x * 328, clientY: 138 - y * 124 }
+    const up = { ...at, clientY: at.clientY - 40 }
+    await pad.trigger('pointerdown', at)
+    await pad.trigger('pointermove', { ...at, clientY: at.clientY - 20 })
+    await pad.trigger('pointermove', up)
+    // Longer than the steps are held back for.
+    await new Promise((done) => setTimeout(done, 200))
+    await pad.trigger('pointerup', up)
+    await flushPromises()
+    expect(text()).toContain('長得像你畫的線')
+    expect(drawn()[1]![1]).toBeCloseTo(y + 40 / 124)
+  })
+
+  it('goes back past what changed nothing', async () => {
+    ready(found(row('2330')))
+    const { wrapper, press } = await show()
+    await press('自己畫')
+    wrapper.getComponent(DrawPad).vm.$emit('commit', line(0.1))
+    for (let i = 0; i < 2; i++) {
+      await openPatterns(wrapper)
+      await choose('[role=menuitemradio][aria-label^="V 轉"]')
+    }
+    await press('上一步')
+    expect(drawn()).toEqual(line(0.1))
+    await press('用台積電最近的走勢再找')
+    await press('不找像台積電的了')
+    expect(drawn()).toEqual(line(0.1))
+    await press('上一步')
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
+  })
+
+  it('goes on where it was after another page, and leaves no empty pad behind', async () => {
+    ready(found(row('2330')))
+    const first = await show()
+    await first.press('自己畫')
+    first.wrapper.getComponent(DrawPad).vm.$emit('commit', line(0.1))
+    await flushPromises()
+    first.wrapper.unmount()
+    mounted = mount(ScreenPanel, { attachTo: document.body })
+    await flushPromises()
+    expect(mounted.findComponent(DrawPad).exists()).toBe(true)
+    await mounted.get('[aria-label="上一步"]').trigger('click')
+    expect(asked().shape).toEqual({ kind: 'pattern', id: 'double-bottom' })
+    mounted.unmount()
+
+    const { wrapper, press } = await show({
+      screenShape: { kind: 'any', pattern: null, points: null, snapped: false, like: null },
+    })
+    await press('用台積電最近的走勢再找')
+    expect(wrapper.findComponent(DrawPad).exists()).toBe(true)
+    await press('不找像台積電的了')
+    expect(wrapper.findComponent(DrawPad).exists()).toBe(false)
   })
 
   it('goes by the line let go, not by a step of it still on its way', async () => {
     ready(found(row('2330')))
-    const { wrapper, text } = await show({
-      screenShape: { kind: 'drawing', pattern: null, points: null, snapped: false, like: null },
-    })
+    const { wrapper, press, text } = await show()
+    await press('自己畫')
+    await press('清掉重畫')
     const pad = wrapper.getComponent(DrawPad)
     for (const low of [0.5, 0.4, 0.3, 0.2]) pad.vm.$emit('live', line(low))
     pad.vm.$emit('commit', line(0.1))
@@ -269,7 +385,8 @@ describe('a line of one’s own', () => {
     await press('不找像台積電的了')
     expect(asked()).toMatchObject({ except: null, shape: { kind: 'pattern' } })
     // From a line of one's own it is back to that line.
-    await press('自己畫')
+    mounted.getComponent(DrawPad).vm.$emit('commit', line(0.1))
+    await flushPromises()
     const before = drawn()
     await press('用台積電最近的走勢再找')
     expect(drawn()).not.toEqual(before)
@@ -315,10 +432,10 @@ describe('when nothing is found', () => {
     ready({ ...found(), alone: [479], without: [5] })
     const { wrapper, press } = await show()
     await press('拿掉「成交熱絡」會有 5 檔')
-    expect(document.activeElement?.hasAttribute('data-add')).toBe(true)
-    wrapper.get<HTMLElement>('[data-add]').element.blur()
+    expect(document.activeElement?.hasAttribute('data-conditions')).toBe(true)
+    wrapper.get<HTMLElement>('[data-conditions]').element.blur()
     await press('比對放寬')
-    expect(document.activeElement?.hasAttribute('data-add')).toBe(true)
+    expect(document.activeElement?.hasAttribute('data-conditions')).toBe(true)
   })
 
   it('lists what comes nearest to a line, as not alike, and not before all is in', async () => {
@@ -384,6 +501,57 @@ describe('when nothing is found', () => {
   })
 })
 
+describe('the line of conditions', () => {
+  const kept: UiState['screenConditions'] = [
+    { feature: 'above-ma', slots: { days: 60 } },
+    { feature: 'average-volume', slots: { lots: 500, days: 5 } },
+  ]
+  it('names what is asked for, and says so when nothing is', async () => {
+    ready(found(row('2330')))
+    const { wrapper, ui } = await show({ screenConditions: kept })
+    ui.set('screenIndustry', '半導體業')
+    await flushPromises()
+    const said = () => wrapper.get('[data-conditions]').text().replace(/\s+/g, ' ')
+    expect(said()).toContain('上市 · 半導體')
+    expect(said()).toContain('在季線之上、成交熱絡')
+    ui.set('screenIndustry', null)
+    ui.set('screenConditions', [])
+    await flushPromises()
+    expect(said()).toContain('加條件')
+  })
+
+  it('has the keyboard again after the page of conditions, but not after a stock’s', async () => {
+    ready(found(row('2330')))
+    const again = async () => {
+      mounted.unmount()
+      mounted = mount(ScreenPanel, { attachTo: document.body })
+      await flushPromises()
+      return document.activeElement?.hasAttribute('data-conditions')
+    }
+    const { wrapper } = await show()
+    await wrapper.get('[data-conditions]').trigger('click')
+    expect(await again()).toBe(true)
+    await mounted.get('li[role=row]').trigger('click')
+    expect(await again()).toBe(false)
+  })
+})
+
+describe('how closely it is matched', () => {
+  it('is said beside the pattern once it is not the usual', async () => {
+    ready(found(row('2330')))
+    const { wrapper, ui } = await show()
+    ui.set('screenStrictness', null)
+    await flushPromises()
+    const trigger = () => wrapper.get('[aria-label^="要找的型態"]')
+    expect(trigger().text()).toBe('W 底')
+    ui.set('screenStrictness', 'loose')
+    await flushPromises()
+    expect(trigger().text()).toMatch(/寬鬆/)
+    expect(trigger().attributes('aria-label')).toBe('要找的型態：W 底，比對寬鬆')
+    ui.set('screenStrictness', null)
+  })
+})
+
 describe('the download', () => {
   it('takes minutes of the exchanges only once agreed to', async () => {
     answer.failed.value = [{ venue: 'tse', error: new Error('no Yahoo') }]
@@ -425,6 +593,9 @@ describe('the download', () => {
     const { text } = await show({ screenPeriod: '60m' })
     expect(asked().period).toBe('60m')
     expect(text()).toContain('走勢看 60 分 K（到 12/24），股價和條件看 12/23 收盤')
+    answer.result.value = { ...answer.result.value, unknown: 15 }
+    await flushPromises()
+    expect(text()).toContain('12/23 收盤 · 另有 15 檔資料不足')
   })
 
   it('keeps the list when an exchange fails, and says so', async () => {
@@ -496,10 +667,52 @@ describe('the results', () => {
     ready(found(...many.slice(0, 40)))
     const { press } = await show()
     await press('全部加入')
+    expect(document.body.textContent).toContain('把這 40 檔加入')
+    expect(watchlist.activeGroup.value!.items).toEqual(before)
+    await choose('[aria-label="全部加入群組"] button:last-child')
     // All that was found, not only the thirty on screen.
     expect(watchlist.activeGroup.value!.items).toHaveLength(before.length + 40)
     currentToast.value!.action!.run()
     await flushPromises()
+    expect(watchlist.activeGroup.value!.items).toEqual(before)
+  })
+
+  it('go into the group picked, without the watchlist going there', async () => {
+    const watchlist = useWatchlist()
+    await watchlist.ready
+    const active = watchlist.activeGroup.value!
+    const other = watchlist.createGroup('候選', { activate: false })
+    watchlist.add('tse:1100', other)
+    ready(found(...many.slice(0, 5)))
+    const { press } = await show()
+    await press('全部加入')
+    document
+      .querySelector('[aria-label="加入哪個群組"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    const option = [...document.querySelectorAll('[role=option]')].find((one) =>
+      one.textContent.includes('候選'),
+    )
+    option?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
+    expect(document.body.textContent).toContain('其中 1 檔已經在裡面')
+    expect(watchlist.activeGroup.value!.id).toBe(active.id)
+    await choose('[aria-label="全部加入群組"] button:last-child')
+    const itemsOf = (id: string) => watchlist.groups.value!.find((one) => one.id === id)!.items
+    expect(itemsOf(other)).toHaveLength(5)
+    expect(itemsOf(active.id)).toEqual(active.items)
+  })
+
+  it('say so when the group has no room for them, and add none', async () => {
+    const watchlist = useWatchlist()
+    await watchlist.ready
+    const before = [...watchlist.activeGroup.value!.items]
+    ready(found(...Array.from({ length: 205 }, (_, i) => row(String(3000 + i)))))
+    const { press } = await show()
+    await press('全部加入')
+    expect(document.body.textContent).toContain('每個群組最多 200 檔')
+    const add = document.querySelector('[aria-label="全部加入群組"] button:last-child')
+    expect(add?.hasAttribute('disabled')).toBe(true)
     expect(watchlist.activeGroup.value!.items).toEqual(before)
   })
 })

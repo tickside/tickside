@@ -6,7 +6,8 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        ghost: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+        ghost:
+          'text-muted-foreground hover:bg-accent hover:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground',
         outline: 'border border-input hover:bg-accent hover:text-accent-foreground',
       },
       size: {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_CHOICE, type Choice } from './screen-choice'
 import {
+  howManyFit,
   emptyTitle,
   findingText,
   haltedText,
@@ -125,6 +126,16 @@ describe('waysOut', () => {
     ])
   })
 
+  it('leads to the conditions when leaving out a single one of several is not enough', () => {
+    const none = { without: [0, 0, 0], industries: [] }
+    const kinds = (own: readonly string[], choice = DEFAULT_CHOICE) =>
+      waysOut(none, own, choice, free).map(({ kind }) => kind)
+    expect(kinds(names)).toContain('conditions')
+    expect(kinds(names, { ...DEFAULT_CHOICE, kind: 'any' })).toEqual(['conditions'])
+    // The only one is not to blame then.
+    expect(kinds(names.slice(0, 1))).not.toContain('conditions')
+  })
+
   it('counts what all industries together would give', () => {
     const industries = [
       { name: '半導體業', count: 12 },
@@ -159,4 +170,17 @@ it('lists on to the last one', () => {
   expect(listFooter(30, 412)).toMatchObject({ state: 'load', loadLabel: '顯示第 31–60 檔' })
   expect(listFooter(390, 412).loadLabel).toBe('顯示第 391–412 檔')
   expect(listFooter(412, 412)).toMatchObject({ state: 'start', status: '已列出全部 412 檔' })
+})
+
+describe('howManyFit', () => {
+  it('fills the line, and leaves room for the rest only where there is a rest', () => {
+    expect(howManyFit([40, 40, 40], 20, 120)).toBe(3)
+    // Two and 「+1」 are 100, though the third alone would need 120.
+    expect(howManyFit([40, 40, 40], 20, 119)).toBe(2)
+    expect(howManyFit([40, 40, 40], 20, 99)).toBe(1)
+    expect(howManyFit([40, 40], 20, 30)).toBe(0)
+    // Both fit, though the first and 「+1」 would not.
+    expect(howManyFit([50, 10], 20, 65)).toBe(2)
+    expect(howManyFit([], 20, 30)).toBe(0)
+  })
 })

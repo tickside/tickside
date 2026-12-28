@@ -213,8 +213,10 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   // Each step by itself, so that a query merely starting or ending judges nothing again: that
   // takes some 150 ms for a year of both exchanges.
   const loaded = LISTING_VENUES.map((venue) =>
-    computed(() => {
-      const data = stored.value[active.value.findIndex((of) => of.venue === venue)]?.data
+    computed<VenueStocks | undefined>((before) => {
+      const query = stored.value[active.value.findIndex((of) => of.venue === venue)]
+      // More days are being read, for a condition that takes them: those there were do meanwhile.
+      const data = query && (query.data ?? before)
       return data?.days.length ? data : undefined
     }),
   )
@@ -281,7 +283,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     computed(() => {
       const [data, day] = [loaded[i]!.value, date.value]
       if (!data || day === null) return null
-      const { days, stocks } = data
+      const { days, stocks, adjustments } = data
       const wanted = conditions.value
       const at = days.findLastIndex((one) => one.date <= day)
       const own = days[at]
@@ -289,13 +291,15 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         own?.date === day
           ? byId(
               venue,
-              tradedRows(own, stocks, stocks.keys()).map((r) => [r.code, r]),
+              tradedRows(own, stocks, stocks.keys(), adjustments).map((r) => [r.code, r]),
             )
           : []
       const found = screenAll(stocks, day, wanted)
       const idsOf = (codes: readonly string[]) =>
         new Set(codes.map((code) => instrumentId(venue, code)))
       return {
+        day,
+        stocks,
         days: at + 1,
         traded: new Map<InstrumentId, TradedRow>(traded),
         met: wanted.length === 0 ? new Set(traded.map(([id]) => id)) : idsOf(found.codes),
@@ -414,8 +418,33 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       null
     )
   }
+  /** Asked about and still being fetched or read, as against an exchange that has failed. */
+  function isToCome(venue: ListingVenue): boolean {
+    const at = active.value.findIndex((of) => of.venue === venue)
+    if (at < 0) return false
+    const { fill } = active.value[at]!
+    return !fill.isError.value && (!fill.isSuccess.value || stored.value[at]?.isFetching !== false)
+  }
+  /**
+   * How many stocks meet `condition` by itself, picked or not, so that one can tell before picking
+   * it; `null` where there are not the days it takes, `undefined` while an exchange is to come.
+   */
+  function countOf(condition: Condition): number | null | undefined {
+    let stocks = 0
+    for (const [i, { value }] of judged.entries()) {
+      if (!value) {
+        if (isToCome(LISTING_VENUES[i]!)) return undefined
+        continue
+      }
+      if (value.days < daysNeeded(condition)) return null
+      stocks += countedAlone(value.stocks, value.day, condition)
+    }
+    return stocks
+  }
+
   return {
     result,
+    countOf,
     /** Any stock's bars of the period asked about, found or not; `null` while there are none. */
     barsOf: (id: InstrumentId): Bars | null =>
       charts[LISTING_VENUES.findIndex((venue) => venue === venueOf(id))]?.value?.get(id)?.bars ??
@@ -492,6 +521,15 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       hourly.value && !hours.isFetching.value ? hours.error.value : null,
     ),
     awaitingIndustries,
+    /** Every industry of the exchanges asked about, found in or not; empty until known. */
+    industryNames: computed<ReadonlySet<string>>(
+      () =>
+        new Set(
+          [...(industries.value ?? [])].flatMap(([id, name]) =>
+            name && venues.value.some((venue) => venue === venueOf(id)) ? [name] : [],
+          ),
+        ),
+    ),
     /** Why industries cannot be picked. */
     industriesError,
     retry: () => {
@@ -501,6 +539,21 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       retryIndustries()
     },
   }
+}
+
+const counted = new WeakMap<ReadonlyMap<string, StockHistory>, Map<string, number>>()
+/** Kept with the closes it was counted in: a page of conditions shows dozens, and one changes. */
+function countedAlone(
+  stocks: ReadonlyMap<string, StockHistory>,
+  day: string,
+  condition: Condition,
+): number {
+  const known = counted.get(stocks) ?? new Map<string, number>()
+  counted.set(stocks, known)
+  const key = JSON.stringify([day, condition])
+  const count = known.get(key) ?? screenAll(stocks, day, [condition]).alone[0]!
+  known.set(key, count)
+  return count
 }
 
 /** The saved days, or while the first download runs its most traded stocks, if that is more. */

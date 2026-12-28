@@ -154,7 +154,27 @@ describe('bindNavigationInputs', () => {
   })
 })
 
+describe('a stock opened on a tab', () => {
+  it('is one page with the same stock, and forgets the tab without losing the way forward', () => {
+    const nav = createNavigation()
+    nav.push({ ...stock('tse:2330'), tab: 'technical' })
+    nav.push(stock('tse:2330'))
+    expect(nav.stack.value).toHaveLength(1)
+    nav.push({ kind: 'alerts' })
+    nav.back()
+    nav.amend(stock('tse:2330'))
+    expect(nav.stack.value).toEqual([stock('tse:2330')])
+    expect(nav.canGoForward.value).toBe(true)
+  })
+})
+
 describe('parsePages', () => {
+  it('hands the page of 選股’s conditions over', () => {
+    expect(parsePages([{ kind: 'screen-conditions', left: 1 }])).toEqual([
+      { kind: 'screen-conditions' },
+    ])
+  })
+
   it('keeps valid pages, re-resolves sectors by id and drops the rest', () => {
     const pages = parsePages([
       { kind: 'sector', sector: { id: '40', name: 'forged', market: 'tse', symbol: 'X' } },
@@ -167,6 +187,14 @@ describe('parsePages', () => {
     ])
     expect(pages.map((p) => p.kind)).toEqual(['sector', 'instrument', 'about', 'settings'])
     expect(pages[0]).toMatchObject({ sector: { id: '40', name: '半導體' } })
+  })
+
+  it('keeps the tab a stock was opened on, if it is one that can be', () => {
+    const stored = ['technical', 'nope'].map((tab) => ({ kind: 'instrument', id: 'tse:2330', tab }))
+    expect(parsePages(stored)).toEqual([
+      { ...stock('tse:2330'), tab: 'technical' },
+      stock('tse:2330'),
+    ])
   })
 
   it('keeps a watchlist group page with a plausible group id, and only that id', () => {

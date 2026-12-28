@@ -145,6 +145,8 @@ export function haltedText(
 export type WayOut =
   | { kind: 'condition'; index: number; text: string }
   | { kind: 'industry'; text: string }
+  /** To where they are picked. */
+  | { kind: 'conditions'; text: string }
   | { kind: 'loosen'; text: string }
   | { kind: 'pattern'; id: string; text: string }
 
@@ -184,8 +186,11 @@ export function waysOut(
   if (industry !== null && elsewhere > 0) {
     ways.push({ kind: 'industry', text: `不限產業會有 ${count(elsewhere)} 檔` })
   }
+  // Several are too much together, and which is for the user to say.
+  if (ways.length === 0 && names.length > 1)
+    ways.push({ kind: 'conditions', text: '只拿掉一個條件還是沒有，要多放寬幾個' })
   if (choice.kind === 'any') return ways
-  const known = ways.length > 0
+  const known = ways.some(({ kind }) => kind !== 'conditions')
   if (strict) ways.push({ kind: 'loosen', text: '比對放寬一點再找' })
   // One who draws is after that line, not another shape.
   if (known || choice.kind !== 'pattern') return ways
@@ -208,6 +213,14 @@ export const emptyTitle = (finding: string, limited: unknown) =>
   `沒有股票${finding}${limited ? '，又符合條件' : ''}`
 
 export const closestTitle = (listed: number) => `沒有很像的，最接近的是這 ${listed} 檔`
+
+/** How many of `widths` go in one line of `room`, with `more` after them if any are left out. */
+export function howManyFit(widths: readonly number[], more: number, room: number): number {
+  // All of them need no room for how many more there are.
+  if (widths.reduce((sum, width) => sum + width, 0) <= room) return widths.length
+  let used = more
+  return widths.findIndex((width) => (used += width) > room)
+}
 
 export const LIST_STEP = 30
 

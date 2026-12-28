@@ -39,6 +39,8 @@
   --accent-foreground: oklch(0.23 0.008 260);
   /* Highlight inside floating layers (menus, search results): on white it can equal accent. */
   --accent-raised: oklch(0.955 0.004 260);
+  /* How far --color-accent-hover goes past --accent; the eye needs more of it in the dark. */
+  --hover-step: 7%;
   --selection: oklch(0.89 0.05 255);
   /* Selected rows (group management): a tint of the focus blue over the page, light enough that
      11 px subtle text keeps 4.5:1 (DESIGN.md Token 目錄). Same formula in dark. */
@@ -116,6 +118,7 @@
   --accent-foreground: oklch(0.95 0.003 260);
   /* surface-raised is the same lightness as accent in dark: highlights there need a step more. */
   --accent-raised: oklch(0.3 0.006 260);
+  --hover-step: 10%;
   --selection: oklch(0.38 0.08 255);
 
   --danger: oklch(0.68 0.18 15);
@@ -252,6 +255,9 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent-raised: var(--accent-raised);
+  /* What has a ground already (a field, a chip, what is pressed) under the pointer: a step past
+     --accent, which it cannot be told from. Mixed where it is used, so it follows .on-raised. */
+  --color-accent-hover: color-mix(in oklab, var(--foreground) var(--hover-step), var(--accent));
   --color-selection: var(--selection);
   --color-selected: var(--selected);
   --color-danger: var(--danger);
@@ -318,6 +324,13 @@
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei',
     'Noto Sans TC', sans-serif;
+}
+
+/* Controls in a floating layer: in the dark it is as light as their usual grounds, so they take
+   the menus' highlight. */
+@utility on-raised {
+  --accent: var(--accent-raised);
+  --surface-sunken: var(--accent-raised);
 }
 
 /* Price-change flash (features/watchlist/use-price-flash.ts). */
