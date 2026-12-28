@@ -49,6 +49,11 @@ export interface PriceAdjustment {
   before: number
   /** The exchange's reference price for `date`. */
   reference: number
+  /**
+   * The one with only the dividends taken off (減除股利參考價), where it is another: with new
+   * shares sold to the holders. The day's limits are set from both, up from the higher.
+   */
+  dividendsOnly?: number
 }
 
 /**

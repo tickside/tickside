@@ -45,3 +45,14 @@ export function roundToTick(id: InstrumentId, price: number, direction: 'up' | '
   const whole = direction === 'up' ? Math.ceil(steps - 1e-9) : Math.floor(steps + 1e-9)
   return Number((whole * tick).toFixed(4))
 }
+
+/**
+ * A Taiwan common stock's daily limits: 10% either way of the day's reference price, to the tick
+ * within. Not for leveraged ETFs, those of foreign shares, or a stock's first five days.
+ */
+export function limitPrices(id: InstrumentId, reference: number): { up: number; down: number } {
+  return {
+    up: roundToTick(id, reference * 1.1, 'down'),
+    down: roundToTick(id, reference * 0.9, 'up'),
+  }
+}

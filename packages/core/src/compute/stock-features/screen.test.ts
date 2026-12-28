@@ -113,6 +113,66 @@ describe('screenAll', () => {
     // 90 after a reference price of 80, not a fall from 100.
     expect(rows[0]!.change).toBeCloseTo(0.125, 10)
   })
+
+  it('tells a close at the limit, from the reference price of the day', () => {
+    const closes = {
+      // 66.4 × 0.9 = 59.76, within which the last tick is 59.8.
+      2468: [...flat(29, 66.4).fill(66.4), 59.8],
+      2469: [...flat(29, 66.4).fill(66.4), 59.9],
+      8374: [...flat(29, 68.3).fill(68.3), 75.1],
+      // Ex-dividend, from 80: 88 is the limit though it fell from 100.
+      1102: flat(30, 88),
+      // Fifth day listed, without limits, and the sixth.
+      6001: [...Array.from({ length: 25 }, () => NaN), 100, 100, 100, 100, 110],
+      6002: [...Array.from({ length: 24 }, () => NaN), 100, 100, 100, 100, 100, 110],
+    }
+    const all = market(closes)
+    const event = { code: '1102', date: dateOf(29), before: 100, reference: 80 }
+    const own = new Map(
+      [...marketHistories(all, [event])].map(([code, daily]) => [code, pricesOf(daily)]),
+    )
+    const limits = tradedRows(all.at(-1)!, own, own.keys()).map((row) => [row.code, row.limit])
+    expect(Object.fromEntries(limits)).toEqual({
+      2468: 'limit-down',
+      2469: null,
+      8374: 'limit-up',
+      1102: 'limit-up',
+      6001: null,
+      6002: 'limit-up',
+    })
+  })
+
+  it('goes by both reference prices of a day new shares are sold on', () => {
+    // 2442 on 2026-01-06: limits 27.25 and 21.75. 1312 on 2026-06-11: 14.70 and 11.90.
+    const events = [
+      { code: '2442', date: dateOf(29), before: 24.8, reference: 24.12, dividendsOnly: 24.8 },
+      { code: '1312', date: dateOf(29), before: 13.2, reference: 13.4, dividendsOnly: 13.2 },
+    ]
+    const closing = (closes: Record<string, number>) => {
+      const all = market({
+        2442: [...flat(29, 24.8).fill(24.8), closes['2442']!],
+        1312: [...flat(29, 13.2).fill(13.2), closes['1312']!],
+      })
+      const own = new Map(
+        [...marketHistories(all, events)].map(([code, daily]) => [code, pricesOf(daily)]),
+      )
+      const rows = tradedRows(all.at(-1)!, own, own.keys(), events)
+      return Object.fromEntries(rows.map(({ code, limit }) => [code, limit]))
+    }
+    expect(closing({ 2442: 27.25, 1312: 14.7 })).toEqual({ 2442: 'limit-up', 1312: 'limit-up' })
+    expect(closing({ 2442: 21.75, 1312: 11.9 })).toEqual({ 2442: 'limit-down', 1312: 'limit-down' })
+    // Where the limits of a single reference price would be.
+    expect(closing({ 2442: 26.5, 1312: 14.5 })).toEqual({ 2442: null, 1312: null })
+  })
+
+  it('tells the limit of a day before a later ex-dividend', () => {
+    const all = market({ 8374: [...flat(29, 68.3).fill(68.3), 75.1, 70] })
+    const event = { code: '8374', date: dateOf(30), before: 75.1, reference: 72.33 }
+    const own = new Map(
+      [...marketHistories(all, [event])].map(([code, daily]) => [code, pricesOf(daily)]),
+    )
+    expect(tradedRows(all[29]!, own, ['8374'], [event])[0]!.limit).toBe('limit-up')
+  })
 })
 
 /** Restless enough that no metric is stuck, as a flat series would leave RSI. */

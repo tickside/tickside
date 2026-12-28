@@ -155,6 +155,14 @@ describe('whole-market closes', () => {
 })
 
 describe('price adjustments', () => {
+  it('keeps the price with only dividends off where new shares are sold as well', () => {
+    const events = normalizeTwseAdjustments(twseEvents(twseDividends), 'TWT49U')
+    const of = (wanted: string) => events.find(({ code }) => code === wanted)
+    expect(of('2442')).toMatchObject({ reference: 24.12, dividendsOnly: 24.8 })
+    expect(of('1312')).toMatchObject({ reference: 13.4, dividendsOnly: 13.2 })
+    expect(of('1817')).not.toHaveProperty('dividendsOnly')
+  })
+
   it('reads each TWSE report’s own column names and dates', () => {
     expect(normalizeTwseAdjustments(twseEvents(twseDividends), 'TWT49U')).toContainEqual({
       code: '00713',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { priceDecimals, roundToTick, tickSize } from './tick'
+import { limitPrices, priceDecimals, roundToTick, tickSize } from './tick'
 
 describe('priceDecimals', () => {
   it('follows the TWSE stock tick ladder', () => {
@@ -41,5 +41,21 @@ describe('tickSize / roundToTick', () => {
     expect(roundToTick('tse:2317', 225.23, 'up')).toBe(225.5)
     expect(roundToTick('tse:2603', 44.56, 'down')).toBe(44.55)
     expect(roundToTick('tse:2330', 2300, 'up')).toBe(2300)
+  })
+})
+
+describe('limitPrices', () => {
+  // As the exchanges gave them, from the recorded quotes in tests/fixtures.
+  it.each([
+    ['tse:1220', 9.25, 10.15, 8.33],
+    ['tse:3051', 19.15, 21.05, 17.25],
+    ['tse:1101', 25, 27.5, 22.5],
+    ['otc:2249', 59.9, 65.8, 54],
+    ['tse:2465', 106, 116.5, 95.4],
+    ['tse:3715', 148, 162.5, 133.5],
+    ['tse:2330', 2310, 2540, 2080],
+    ['tse:2330', 2140, 2350, 1930],
+  ] as const)('%s from %d: %d and %d', (id, reference, up, down) => {
+    expect(limitPrices(id, reference)).toEqual({ up, down })
   })
 })

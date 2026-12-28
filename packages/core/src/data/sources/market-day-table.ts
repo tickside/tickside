@@ -131,11 +131,20 @@ export function readAdjustments(
     at('before'),
     at('reference'),
   ]
+  // Only the ex-dividend tables have it.
+  const dividendsOnlyAt = table.fields.findIndex((name) => name.trim() === '減除股利參考價')
   return table.data.map((row) => {
     const code = row[codeAt]?.trim() || fail('a row without a code')
     const text = row[dateAt] ?? ''
     const [before, reference] = [price(row[beforeAt], fail), price(row[referenceAt], fail)]
     if (Number.isNaN(before) || Number.isNaN(reference)) fail(`${code} ${text} without prices`)
-    return { code, date: eventDate(text) ?? fail(`date ${text}`), before, reference }
+    const dividendsOnly = dividendsOnlyAt < 0 ? Number.NaN : price(row[dividendsOnlyAt], fail)
+    return {
+      code,
+      date: eventDate(text) ?? fail(`date ${text}`),
+      before,
+      reference,
+      ...(!Number.isNaN(dividendsOnly) && dividendsOnly !== reference && { dividendsOnly }),
+    }
   })
 }

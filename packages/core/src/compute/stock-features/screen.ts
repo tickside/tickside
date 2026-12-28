@@ -1,4 +1,7 @@
+import { instrumentId } from '../../domain/instrument'
 import { isCommonStockCode, type MarketDay, type PriceAdjustment } from '../../domain/market-day'
+import { limitPrices } from '../../domain/tick'
+import type { LimitState } from '../quote-metrics'
 import { holds, valueOn, type Condition } from './condition'
 import { adjusted, type DailyHistory, type StockHistory } from './history'
 
@@ -111,10 +114,29 @@ export interface TradedRow {
   close: number
   /** Against the last close before it, adjusted; `null` on its first day. */
   change: number | null
+  /** Closed at the day's limit. */
+  limit: LimitState
   /** Shares. */
   volume: number
   /** NT$. */
   turnover: number
+}
+
+/** A stock listed for no longer than this many trading days has no limits. */
+const UNLIMITED_DAYS = 5
+
+function limitOf(
+  day: MarketDay,
+  code: string,
+  close: number,
+  change: number,
+  dividendsOnly?: number,
+): LimitState {
+  // The day's reference price, which the exchanges give to the cent.
+  const reference = Math.round((close / (1 + change)) * 100) / 100
+  const [id, other] = [instrumentId(day.venue, code), dividendsOnly ?? reference]
+  if (close === limitPrices(id, Math.max(reference, other)).up) return 'limit-up'
+  return close === limitPrices(id, Math.min(reference, other)).down ? 'limit-down' : null
 }
 
 /** The figures of `codes` on `day`, the most traded first; those without a trade left out. */
@@ -122,15 +144,32 @@ export function tradedRows(
   day: MarketDay,
   stocks: ReadonlyMap<string, StockHistory>,
   codes: Iterable<string>,
+  adjustments: readonly PriceAdjustment[] = [],
 ): TradedRow[] {
   const wanted = new Set(codes)
+  const dividendsOnly = new Map(
+    adjustments.filter(({ date }) => date === day.date).map((one) => [one.code, one.dividendsOnly]),
+  )
   return day.codes
     .flatMap((code, row): TradedRow[] => {
       const close = day.close[row]!
       if (!wanted.has(code) || Number.isNaN(close)) return []
       const history = stocks.get(code)
       const change = history ? valueOn({ metric: 'change' }, history, day.date) : null
-      return [{ code, close, change, volume: day.volume[row]!, turnover: day.turnover[row]! }]
+      const age = history?.prices?.date.findLastIndex((date) => date <= day.date) ?? 0
+      return [
+        {
+          code,
+          close,
+          change,
+          limit:
+            change === null || age < UNLIMITED_DAYS
+              ? null
+              : limitOf(day, code, close, change, dividendsOnly.get(code)),
+          volume: day.volume[row]!,
+          turnover: day.turnover[row]!,
+        },
+      ]
     })
     .toSorted((a, b) => b.turnover - a.turnover)
 }
