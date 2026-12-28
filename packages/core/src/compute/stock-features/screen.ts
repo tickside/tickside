@@ -25,15 +25,17 @@ export function marketHistories(
       if (!isCommonStockCode(code)) return
       let own = histories.get(code)
       if (!own) {
-        own = { date: [], high: [], low: [], close: [], volume: [], rescales: [] }
+        own = { date: [], open: [], high: [], low: [], close: [], volume: [], rescales: [] }
         histories.set(code, own)
       }
       if (Number.isNaN(day.close[row])) return
       own.date.push(day.date)
+      own.open!.push(day.open[row]!)
       own.high.push(day.high[row]!)
       own.low.push(day.low[row]!)
       own.close.push(day.close[row]!)
-      own.volume.push(day.volume[row]!)
+      // Lots, as every other history counts them; the exchanges give shares.
+      own.volume.push(day.volume[row]! / 1000)
     })
   }
   for (const { code, date, before, reference } of adjustments.toSorted((a, b) =>
@@ -68,6 +70,8 @@ export function screen(
 export interface ScreenAllResult extends ScreenResult {
   /** How many meet each condition by itself: which one leaves so few. */
   alone: number[]
+  /** By condition, those that meet all but that one: what dropping it would add. */
+  allBut: string[][]
 }
 
 /** Which of `stocks` meet every one of `conditions` on `date`; without conditions, none. */
@@ -76,14 +80,25 @@ export function screenAll(
   date: string,
   conditions: readonly Condition[],
 ): ScreenAllResult {
-  const result: ScreenAllResult = { date, codes: [], unknown: [], alone: conditions.map(() => 0) }
+  const result: ScreenAllResult = {
+    date,
+    codes: [],
+    unknown: [],
+    alone: conditions.map(() => 0),
+    allBut: conditions.map(() => []),
+  }
   if (conditions.length === 0) return result
   for (const [code, history] of stocks) {
     const verdicts = conditions.map((condition) => holds(condition, history, date))
     verdicts.forEach((verdict, i) => {
       if (verdict) result.alone[i]! += 1
     })
-    if (verdicts.includes(false)) continue
+    const failing = verdicts.indexOf(false)
+    if (failing >= 0) {
+      const alone = verdicts.every((verdict, i) => verdict === true || i === failing)
+      if (alone) result.allBut[failing]!.push(code)
+      continue
+    }
     if (verdicts.includes(null)) result.unknown.push(code)
     else result.codes.push(code)
   }

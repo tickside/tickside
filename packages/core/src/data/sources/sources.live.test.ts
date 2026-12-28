@@ -40,6 +40,8 @@ import { fetchYahooCandles } from './yahoo/chart'
 import { fetchTpexDirectory } from './tpex/mainboard-quotes'
 import { fetchTpexExRights, fetchTpexValuation } from './tpex/fundamentals'
 import { fetchTwseExRights, fetchTwseValuation } from './twse/fundamentals'
+import { fetchTwseMonthlyRevenue } from './twse/monthly-revenue'
+import { fetchTpexMonthlyRevenue } from './tpex/monthly-revenue'
 import { fetchTwseHolidays } from './twse/holiday-schedule'
 import {
   fetchTwseAdjustments,
@@ -244,6 +246,17 @@ describe('valuation and ex-rights (TWSE, TPEx)', () => {
     const [twse, tpex] = await Promise.all([fetchTwseValuation(), fetchTpexValuation()])
     expect(twse['tse:2330']?.pe).toEqual(expect.any(Number))
     expect(tpex['otc:6488']?.pb).toEqual(expect.any(Number))
+  })
+
+  it('names every company’s industry with its latest month of revenue', async () => {
+    const [listed, otc] = await Promise.all([fetchTwseMonthlyRevenue(), fetchTpexMonthlyRevenue()])
+    expect(listed.length).toBeGreaterThan(900)
+    expect(otc.length).toBeGreaterThan(700)
+    expect(listed.find(({ id }) => id === 'tse:2330')).toMatchObject({ industry: '半導體業' })
+    // One name for each industry: the filter lists them once.
+    const names = (rows: typeof listed) => new Set(rows.map(({ industry }) => industry))
+    expect(names(listed).has('')).toBe(false)
+    expect([...names(otc)].filter((name) => /業業|^$/.test(name))).toEqual([])
   })
 
   it('lists announced ex-rights dates on both markets', async () => {

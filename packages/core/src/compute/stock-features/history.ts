@@ -63,7 +63,7 @@ export type Column = ArrayLike<number | null>
 /** Oldest first. */
 export type Series<D extends DatasetId> = { readonly date: readonly string[] } & {
   readonly [C in DatasetColumns[D]]: Column
-}
+} & (D extends 'prices' ? { readonly open?: Column } : unknown)
 /** A dataset left out or `null` is unknown, never "nothing happened". */
 export type StockHistory = { readonly [D in DatasetId]?: Series<D> | null }
 
@@ -147,14 +147,14 @@ export function priceSeries(
 
 /** Prices on the last date's scale; volumes from before a change of the share count left out. */
 export function adjusted(
-  { date, high, low, close, volume }: Omit<DailyHistory, 'rescales'>,
+  { date, open, high, low, close, volume }: Omit<DailyHistory, 'rescales'>,
   rescales: DailyHistory['rescales'],
   hasVolume = true,
 ): Series<'prices'> {
   const end = date.at(-1) ?? ''
   const events = rescales.filter((event) => event.date <= end)
   if (events.length === 0) {
-    return { date, high, low, close, volume: hasVolume ? volume : volume.map(() => null) }
+    return { date, open, high, low, close, volume: hasVolume ? volume : volume.map(() => null) }
   }
   const factors: number[] = date.map(() => 1)
   const shares: boolean[] = date.map(() => true)
@@ -172,6 +172,7 @@ export function adjusted(
   const scaled = (values: readonly number[]) => values.map((value, i) => value * factors[i]!)
   return {
     date,
+    open: open && scaled(open),
     high: scaled(high),
     low: scaled(low),
     close: scaled(close),

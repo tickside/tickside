@@ -4,7 +4,7 @@ import type { DayChanges, MarketDay, PriceAdjustment } from '../../../domain/mar
 import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
 import { isClosesTable, readAdjustments, readDayChanges, readMarketDay } from '../market-day-table'
-import { TWSE_SOURCE, twseLimiter } from './client'
+import { TWSE_SOURCE, twseLimiter, twseSlowLimiter } from './client'
 
 const RWD = 'https://www.twse.com.tw/rwd/zh'
 
@@ -141,7 +141,7 @@ export async function fetchTwseAdjustments(
     const response = await requestJson(
       `${RWD}/${report}?startDate=${compact(from)}&endDate=${compact(to)}&response=json`,
       eventsSchema,
-      { source: TWSE_SOURCE, signal, limiter: twseLimiter, timeoutMs: 60_000 },
+      { source: TWSE_SOURCE, signal, limiter: twseSlowLimiter, timeoutMs: 60_000 },
     )
     events.push(...normalizeTwseAdjustments(response, report))
   }

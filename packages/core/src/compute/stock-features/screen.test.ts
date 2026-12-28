@@ -82,10 +82,22 @@ describe('screenAll', () => {
       // 1104 rose, but is too new for an average; 1103 did not trade.
       unknown: ['1103', '1104'],
       alone: [1, 2],
+      allBut: [[], []],
     })
     // One that fails is out, whatever is not known of the rest.
     expect(screenAll(stocks, dateOf(29), [rose, { not: up }]).unknown).toEqual(['1103'])
     expect(screenAll(stocks, dateOf(29), []).codes).toEqual([])
+  })
+
+  it('says what each condition alone keeps out, never one that could not be told', () => {
+    const fell = { metric: 'change', op: '<', than: 0 } as const
+    // 1101 rose above its average, 1102 fell below; of 1104 the average is not known.
+    expect(screenAll(stocks, dateOf(29), [rose, fell]).allBut).toEqual([['1102'], ['1101']])
+    expect(screenAll(stocks, dateOf(29), [rose, fell, { not: up }]).allBut).toEqual([
+      ['1102'],
+      [],
+      [],
+    ])
   })
 
   it('lists those found by what they traded, with the adjusted change', () => {
@@ -108,7 +120,8 @@ const walk = (n: number): StockHistory => {
   const close = Array.from({ length: n }, (_, i) => 100 + 9 * Math.sin(i * 1.7) + (i % 7))
   const date = close.map((_, i) => dateOf(i))
   const [high, low] = [close.map((v) => v + 1), close.map((v) => v - 1)]
-  return { prices: { date, high, low, close, volume: close.map((v) => v * 10) } }
+  const open = close.map((v, i) => close[i - 1] ?? v)
+  return { prices: { date, open, high, low, close, volume: close.map((v) => v * 10) } }
 }
 const parts = (condition: Condition): Condition[] => {
   if ('all' in condition) return condition.all.flatMap(parts)

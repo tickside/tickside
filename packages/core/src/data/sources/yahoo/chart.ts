@@ -120,6 +120,7 @@ const chartUrl = (symbols: readonly string[], period: CandlePeriod) =>
 interface CallState {
   period: CandlePeriod
   signal: AbortSignal | undefined
+  timeoutMs: number | undefined
   /** Whether Yahoo answered the TAIEX check; unset until a 404 asks. */
   yahooUp?: boolean
   unknown: string[]
@@ -155,6 +156,7 @@ async function fetchChartBatch(
       {
         source: YAHOO_SOURCE,
         signal: state.signal,
+        timeoutMs: state.timeoutMs,
         limiter: yahooLimiter,
       },
     )
@@ -184,13 +186,22 @@ export async function fetchYahooCandles(
   ids: readonly InstrumentId[],
   period: CandlePeriod,
   signal?: AbortSignal,
+  {
+    timeoutMs,
+    recheck = false,
+  }: {
+    timeoutMs?: number
+    /** Asks also for those Yahoo did not know a moment ago. */
+    recheck?: boolean
+  } = {},
 ): Promise<Partial<Record<InstrumentId, Candle[]>>> {
   if (ids.length === 0) return {}
   const now = Date.now()
+  if (recheck) for (const symbol of yahooLookup(ids).keys()) unknownUntil.delete(symbol)
   const known = [...yahooLookup(ids)].filter(([symbol]) => (unknownUntil.get(symbol) ?? 0) <= now)
   // 50 symbols per request is verified (data-sources.md §2.1); larger batches are untested.
   const result: Partial<Record<InstrumentId, Candle[]>> = {}
-  const state: CallState = { period, signal, unknown: [] }
+  const state: CallState = { period, signal, timeoutMs, unknown: [] }
   for (let i = 0; i < known.length; i += MAX_SYMBOLS_PER_REQUEST) {
     Object.assign(
       result,

@@ -28,6 +28,10 @@ let requests: string[]
 let noData: Set<string>
 /** Ex-dividends the fake exchange has: code, date, last close before, reference price. */
 let dividends: [code: string, date: string, before: string, reference: string][]
+/** Spans of events longer than this many days time out. */
+let slowBeyond: number
+/** The time a request has; the fake exchange runs it out when it is slow. */
+let clock: AbortController
 /** Thrown by the fake exchange when it is asked for this date. */
 let failOn: string | null
 
@@ -41,6 +45,10 @@ function exchange(url: string): Response {
     if (url.includes('TWT49U')) {
       const [from, to] = [iso(query.get('startDate')!), iso(query.get('endDate')!)]
       requests.push(`events ${from}..${to}`)
+      if (Date.parse(to) - Date.parse(from) > slowBeyond * 86_400_000) {
+        clock.abort()
+        throw new Error('aborted')
+      }
       const rows = dividends.filter(([, on]) => on >= from && on <= to)
       if (rows.length > 0) {
         return Response.json({
@@ -112,6 +120,7 @@ beforeEach(() => {
   noData = new Set()
   dividends = []
   failOn = null
+  slowBeyond = Infinity
   vi.stubGlobal('fetch', async (url: string) => exchange(url))
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -354,6 +363,44 @@ describe('fillMarketDays', () => {
   })
 })
 
+describe('a slow exchange', () => {
+  beforeEach(() => {
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => {
+      clock = new AbortController()
+      return clock.signal
+    })
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is asked for shorter spans when a long one does not come, the latest first', async () => {
+    slowBeyond = 100
+    const { store, record } = memoryStore()
+    await fillAdjustments('tse', { from: '2026-07-01', to: '2026-12-21' }, store)
+    const spans = [...new Set(eventRequests())]
+    expect(spans[0]).toBe('2026-07-01..2026-12-21')
+    expect(spans[1]).toBe('2026-09-23..2026-12-21')
+    expect(record()).toMatchObject({ from: '2026-07-01', to: '2026-12-21' })
+  })
+
+  it('leaves no day out between the spans, going forward either', async () => {
+    const { store, record } = memoryStore()
+    await store.saveAdjustments('tse', { from: '2026-01-01', to: '2026-01-31', events: [] })
+    // On the first day of the second span.
+    dividends = [['2330', '2026-07-30', '100', '95']]
+    await fillAdjustments('tse', { from: '2026-01-01', to: '2026-12-21' }, store)
+    expect(eventRequests()).toEqual(['2026-01-31..2026-07-29', '2026-07-30..2026-12-21'])
+    expect(record()!.events).toHaveLength(1)
+  })
+
+  it('is given up on when even the shortest does not come', async () => {
+    slowBeyond = 10
+    const { store, record } = memoryStore()
+    const span = { from: '2026-07-01', to: '2026-12-21' }
+    await expect(fillAdjustments('tse', span, store)).rejects.toThrow('timeout')
+    expect(record()).toBeNull()
+  })
+})
+
 describe('loadMarketDays', () => {
   it('stops at a gap rather than skip over it', async () => {
     const { store } = memoryStore()
@@ -369,10 +416,24 @@ describe('loadMarketDays', () => {
     expect(await loaded(store, 4)).toEqual(['2026-12-17', '2026-12-18'])
   })
 
+  it('has days whose adjustments are not known only for one who asks, and says so', async () => {
+    const { store } = memoryStore()
+    await fill(store, 4)
+    await store.saveAdjustments('tse', { from: '2026-12-18', to: '2026-12-21', events: [] })
+    const known = await loadMarketDays({ venue: 'tse', count: 4, store })
+    expect(known).toMatchObject({ adjusted: true, days: [{ date: '2026-12-18' }, {}] })
+    const all = await loadMarketDays({ venue: 'tse', count: 4, store, unadjusted: true })
+    expect(all.adjusted).toBe(false)
+    expect(all.days).toHaveLength(4)
+    const some = await loadMarketDays({ venue: 'tse', count: 2, store, unadjusted: true })
+    expect(some.adjusted).toBe(true)
+  })
+
   it('has nothing before the first fill', async () => {
     expect(await loadMarketDays({ venue: 'tse', count: 5, store: memoryStore().store })).toEqual({
       days: [],
       adjustments: [],
+      adjusted: true,
     })
   })
 })

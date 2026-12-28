@@ -1,3 +1,4 @@
+import { isSourceError } from '../data/http/errors'
 import type { HolidayCalendar } from '../domain/market'
 import type {
   AdjustmentRecord,
@@ -39,6 +40,10 @@ export function fetchDayChanges(
   return (venue === 'tse' ? fetchTwseDayChanges : fetchTpexDayChanges)(date, signal)
 }
 
+/** Every security of one exchange on `date`; `null` when it has nothing for it. */
+export const fetchMarketDay = (venue: ListingVenue, date: string, signal?: AbortSignal) =>
+  SOURCES[venue].day(date, signal)
+
 /** The latest trading day whose closes should be out by `now`. */
 export const latestMarketDay = (now: Date, holidays?: HolidayCalendar) =>
   latestDue('marketDays', now, holidays)
@@ -49,6 +54,8 @@ const shift = (date: string, days: number) =>
 
 /** Longest period asked of the adjustment reports at once: a year has timed out. */
 const EVENT_SPAN_DAYS = 180
+/** On a slow day half a year does too, while a month takes 27 seconds (2026-12-28). */
+const SHORTEST_EVENT_SPAN_DAYS = 45
 
 /**
  * Extends what is known to cover `from` through `to`, asking only for the dates outside it and for the
@@ -63,8 +70,21 @@ async function coverAdjustments(
   recheck = false,
 ): Promise<void> {
   const known = await store.adjustments(venue)
-  // Nothing known yet: an empty period just before `from`, for the dates after it to extend.
-  let record: AdjustmentRecord = known ?? { from, to: shift(from, -1), events: [] }
+  // Nothing known yet: an empty period just after `to`, for the dates before it to extend, so that
+  // the latest days are the first that can be used.
+  let record: AdjustmentRecord = known ?? { from: shift(to, 1), to, events: [] }
+  let longest = EVENT_SPAN_DAYS
+  /** `run` with the longest span the exchange answers in time. */
+  const patiently = async (run: () => Promise<AdjustmentRecord>): Promise<AdjustmentRecord> => {
+    try {
+      return await run()
+    } catch (error) {
+      const slow = isSourceError(error) && error.kind === 'timeout'
+      if (!slow || longest <= SHORTEST_EVENT_SPAN_DAYS) throw error
+      longest = Math.max(SHORTEST_EVENT_SPAN_DAYS, longest >> 1)
+      return patiently(run)
+    }
+  }
   const add = async (span: { from: string; to: string }) => {
     const events = await SOURCES[venue].events(span, signal)
     const next = {
@@ -82,14 +102,18 @@ async function coverAdjustments(
   // Newer dates first, oldest to newest, so the record never has a hole in it.
   let newer = known ? known.to : from
   while (record.to < to) {
-    const end = shift(newer, EVENT_SPAN_DAYS - 1)
-    record = await add({ from: newer, to: end < to ? end : to })
+    record = await patiently(() => {
+      const end = shift(newer, longest - 1)
+      return add({ from: newer, to: end < to ? end : to })
+    })
     newer = shift(record.to, 1)
   }
   while (record.from > from) {
-    const end = shift(record.from, -1)
-    const start = shift(end, 1 - EVENT_SPAN_DAYS)
-    record = await add({ from: start > from ? start : from, to: end })
+    record = await patiently(() => {
+      const end = shift(record.from, -1)
+      const start = shift(end, 1 - longest)
+      return add({ from: start > from ? start : from, to: end })
+    })
   }
 }
 
@@ -296,22 +320,29 @@ function unbroken(
  * The latest saved days, at most `count`, oldest first, with their price adjustments: only days
  * without a gap between them and within the dates the adjustments are known for, so whatever is
  * computed from them is right even while {@link fillMarketDays} is still at work.
+ *
+ * `unadjusted`: days the adjustments are not known for as well, for one who says so; `adjusted`
+ * tells whether there are any.
  */
 export async function loadMarketDays({
   venue,
   count,
   store,
   holidays,
+  unadjusted = false,
 }: {
   venue: ListingVenue
   count: number
   store: MarketDayStore
   holidays?: HolidayCalendar
-}): Promise<{ days: MarketDay[]; adjustments: PriceAdjustment[] }> {
+  unadjusted?: boolean
+}): Promise<{ days: MarketDay[]; adjustments: PriceAdjustment[]; adjusted: boolean }> {
   const [settled, record] = await Promise.all([store.dates(venue), store.adjustments(venue)])
   const saved = unbroken(settled, { count, holidays })
-  const dates = saved.filter((date) => record && date >= record.from && date <= record.to)
+  const known = saved.filter((date) => record && date >= record.from && date <= record.to)
+  const dates = unadjusted ? saved : known
   const [newest, oldest] = [dates[0], dates.at(-1)]
-  if (!record || !newest || !oldest) return { days: [], adjustments: [] }
-  return { days: await store.days(venue, oldest, newest), adjustments: record.events }
+  const [adjustments, adjusted] = [record?.events ?? [], known.length === dates.length]
+  if (!newest || !oldest) return { days: [], adjustments, adjusted }
+  return { days: await store.days(venue, oldest, newest), adjustments, adjusted }
 }

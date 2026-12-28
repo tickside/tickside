@@ -102,6 +102,7 @@ const histories = ids.flatMap((id) => {
   const prices = adjusted(
     {
       date: own.map((bar) => taipei(bar.time)),
+      open: column('open'),
       high: column('high'),
       low: column('low'),
       close: column('close'),

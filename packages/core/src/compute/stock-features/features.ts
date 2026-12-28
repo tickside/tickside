@@ -1,3 +1,4 @@
+import { CANDLES } from '../patterns/candlesticks'
 import type { Condition, MetricRef } from './condition'
 import type { Params, Unit } from './metrics'
 
@@ -507,6 +508,41 @@ const ALL: readonly Feature[] = [
       },
     ],
   },
+  {
+    id: 'average-volume',
+    name: () => '成交熱絡',
+    side: 'none',
+    family: 'liquidity',
+    slots: {
+      lots: slot('平均每天至少', 'lots', 500, 1, 100_000),
+      days: days('幾天平均', 5, 1, 60),
+    },
+    when: (s) => ({
+      metric: 'average-volume',
+      params: { days: n(s, 'days') },
+      op: '>=',
+      than: n(s, 'lots'),
+    }),
+    facts: (s) => [
+      {
+        label: `近 ${n(s, 'days')} 天平均`,
+        metric: 'average-volume',
+        params: { days: n(s, 'days') },
+      },
+    ],
+  },
+  ...CANDLES.map(({ id, name, side }): Feature => ({
+    id: `candle-${id}`,
+    name: () => name,
+    side,
+    family: 'candle',
+    slots: { within: days('最近幾天內', 1, 1, 20) },
+    when: (s) => ({
+      within: n(s, 'within'),
+      of: { metric: 'candle', params: { pattern: id }, op: '>=', than: 1 },
+    }),
+    facts: () => [],
+  })),
   ...(['foreign', 'trust'] as const).flatMap((group) =>
     SIDES.flatMap((side) => flows(group, side)),
   ),

@@ -452,3 +452,31 @@ describe('findFeatures', () => {
     expect(isNew(-5, 5, 5, 5, 5)).toBe(false)
   })
 })
+
+const lots = (volume: number[]) => prices(flat(volume.length), { volume })
+
+describe('what the whole market’s days add', () => {
+  it('takes the average of the days asked about, the last included', () => {
+    const busy: Condition = { feature: 'average-volume' }
+    expect(now(busy, lots([9000, 400, 500, 600, 500, 500]))).toBe(true)
+    expect(now(busy, lots([9000, 400, 500, 600, 500, 499]))).toBe(false)
+    expect(now(busy, lots([9000, 9000, 9000, 9000]))).toBeNull()
+  })
+
+  it('finds a candlestick on the day, or within the days before it', () => {
+    const red = { open: [100, 100, 100], close: [100, 104, 104.1] }
+    const own = prices(red.close, {})
+    const history: StockHistory = {
+      prices: {
+        ...own.prices!,
+        open: red.open.with(2, 104),
+        high: [101, 104, 105],
+        low: [99, 100, 103],
+      },
+    }
+    expect(now({ feature: 'candle-long-up' }, history)).toBe(false)
+    expect(now({ feature: 'candle-long-up', slots: { within: 2 } }, history)).toBe(true)
+    // What is stored for single stocks has no opening prices.
+    expect(now({ feature: 'candle-long-up' }, own)).toBeNull()
+  })
+})

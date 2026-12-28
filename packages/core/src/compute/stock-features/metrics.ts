@@ -1,4 +1,5 @@
 import { bollinger, kd, rsi } from '../indicators'
+import { CANDLE_BY_ID, candleAt } from '../patterns/candlesticks'
 import type { Column, DatasetId, Series, StockHistory } from './history'
 
 /**
@@ -247,6 +248,31 @@ const ALL: readonly Metric[] = [
       return now === null || !total ? null : now / (total / days)
     },
     (p) => number(p, 'days', 20) + 1,
+  ),
+
+  /** The average volume of `days` days, this one included, lots. */
+  define(
+    'average-volume',
+    'prices',
+    'lots',
+    (s, i, p) => {
+      const days = number(p, 'days', 5)
+      const total = sum(s.volume, i, days)
+      return total === null ? null : total / days
+    },
+    (p) => number(p, 'days', 5),
+  ),
+  /** 1 when the candlestick `pattern` ends on the day, else 0. */
+  define(
+    'candle',
+    'prices',
+    'index',
+    ({ open, high, low, close }, i, p) => {
+      const pattern = CANDLE_BY_ID.get(String(p.pattern))
+      const found = pattern && open ? candleAt({ open, high, low, close }, i, pattern) : null
+      return found === null ? null : Number(found)
+    },
+    (p) => CANDLE_BY_ID.get(String(p.pattern))?.bars ?? 1,
   ),
 
   define('relative-ratio', 'relative', 'ratio', (s, i) => read(s.ratio, i)),

@@ -39,6 +39,8 @@ export function periodKey(date: string, period: 'w' | 'm'): string {
 /** Daily bars as traded and the changes of their price scale; small enough to store. */
 export interface DailyHistory {
   date: string[]
+  /** Only the whole market's days have it; what was stored for single stocks does not. */
+  open?: number[]
   high: number[]
   low: number[]
   close: number[]

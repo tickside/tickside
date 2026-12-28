@@ -1,3 +1,5 @@
+import type { InstrumentId } from './instrument'
+
 /**
  * Per-instrument context beyond the live quote: intraday trade statistics, daily valuation and
  * upcoming ex-rights / ex-dividend events. Each comes from a different source and refreshes at
@@ -259,4 +261,19 @@ export interface PeRiver {
   multiples: number[]
   /** One price series per multiple, aligned with `months`. */
   bands: (number | null)[][]
+}
+
+/** A company's latest monthly revenue as its exchange lists it, with its industry. */
+export interface CompanyMonth {
+  id: InstrumentId
+  name: string
+  /** 產業別, named alike on both exchanges. */
+  industry: string
+  /** `YYYY-MM`. */
+  month: string
+  /** NT$. */
+  revenue: number | null
+  /** Ratios against the month before and the same month a year before. */
+  mom: number | null
+  yoy: number | null
 }
