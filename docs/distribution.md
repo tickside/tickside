@@ -25,9 +25,10 @@
    - 檢查會呼叫真實來源，任何一個來源失敗都算不通過；先看訊息是來源暫時故障還是套件問題。
 3. 提交並 push。README 與 `repository` 連到 GitHub，要先看得到同一版原始碼。
 4. 使用者執行 `npm login`，然後在 `apps/mcp/` 執行 `pnpm publish`（會先重新 build）。要在 `main` 上而且沒有未提交的變更，否則 pnpm 會拒絕。
+   - 要在一般終端機執行：npm 的二次驗證需要互動，在 agent 的 shell 會失敗（`ERR_PNPM_OTP_NON_INTERACTIVE`）。
+   - 完成後幾分鐘內 `npm view` 可能還查不到新版本。先等，不要重發；看到「cannot publish over the previously published versions」就是已經成功。
    - **發布後很難收回**：npm 只在有限條件下允許 unpublish，同一個版本號不能再用。
 5. 在空目錄執行 `npx -y tickside-mcp </dev/null; echo $?`，印出 0 就是從 npm 裝得起來（server 平常不印東西，只等 client 連線）；再建 tag `mcp-vX.Y.Z`（擴充功能用 `vX.Y.Z`）並 push。
-6. 第一次發布後，把根目錄 README「給 AI 助手用（MCP）」的安裝方式改成 `npx`。
 
 ## 首次安裝（手動載入）
 

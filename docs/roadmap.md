@@ -8,7 +8,7 @@
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：**全市場排序與技術面選股**（[feature-gaps.md](feature-gaps.md) D17），用已經存進 IndexedDB 的全市場每日收盤（[ADR 0025](decisions/0025-market-days-indexeddb.md)）。第一個用途「站上均線家數的歷史走勢」已完成（上市、上櫃分開，取代 Yahoo 的單日數字）；需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。全市場篩選的第一版介面在「排行 → 選股」；歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
-- **MCP 發布到 npm**（[ADR 0032](decisions/0032-publish-mcp-to-npm.md)）：`tickside-mcp` 0.1.0 已改到可發布的狀態，**還沒發布**；要使用者登入 npm 後照 [distribution.md](distribution.md)「MCP 發布到 npm」執行。
+- **MCP server**：`tickside-mcp` 0.1.0，2026-12-29 發布到 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](decisions/0032-publish-mcp-to-npm.md)）。Windows 與 Linux 還沒實測。發版見 [distribution.md](distribution.md)「MCP 發布到 npm」。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
 ## 已完成里程碑摘要

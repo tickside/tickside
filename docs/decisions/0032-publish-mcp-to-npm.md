@@ -1,7 +1,7 @@
 # 0032 MCP server 以 `tickside-mcp` 發布到 npm
 
 - **狀態**：accepted（owner）＋ provisional
-  - 使用者裁決（2026-12-29）：知道 Yahoo 與證交所 MIS 的條款風險後，同意以 `tickside-mcp` 為名把套件改到可發布的狀態。實際發布由使用者執行。
+  - 使用者裁決（2026-12-29）：知道 Yahoo 與證交所 MIS 的條款風險後，同意以 `tickside-mcp` 為名把套件改到可發布的狀態。實際發布由使用者執行，0.1.0 於同日上架。
   - 套件形式、版本與支援範圍由 agent 決定，標為 provisional。
 - **日期**：2026-12-29
 

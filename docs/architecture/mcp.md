@@ -7,7 +7,7 @@
 - stdio MCP server，讓 Claude 等 MCP client 直接查台股、台指期、美股的免費公開行情。
 - 只組合 `@tickside/core`：資料、驗證、限流、指標都在 core，這裡只負責「呼叫 core → 轉成給 LLM 讀的格式」。
 - `pnpm build` 會用 Vite 的 SSR build 產出 `apps/mcp/dist/server.js`（core 打包進去，延遲載入的部分在 `dist/assets/`，npm 依賴保持 external），用 `node` 執行，最低 Node 22。
-- 套件名稱是 `tickside-mcp`，準備發布到 npm（[ADR 0032](../decisions/0032-publish-mcp-to-npm.md)）；給使用者看的說明是 [apps/mcp/README.md](../../apps/mcp/README.md)，發布步驟見 [distribution.md](../distribution.md)「MCP 發布到 npm」。
+- 套件名稱是 `tickside-mcp`，發布在 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](../decisions/0032-publish-mcp-to-npm.md)）；給使用者看的說明是 [apps/mcp/README.md](../../apps/mcp/README.md)，發布步驟見 [distribution.md](../distribution.md)「MCP 發布到 npm」。
 - 版本號只寫在 `apps/mcp/package.json`，server 回報的版本由它帶入。
 
 ## 工具
@@ -84,6 +84,8 @@ LLM 會照字面解讀數字，所以語意要寫在結果裡：
 - **stdout 是協定通道**：`apps/mcp/src/` 禁止 `console.log`（lint 只允許 `console.error`）。
 
 ## 使用
+
+一般使用：`claude mcp add tickside -- npx -y tickside-mcp`。用這個 repo 的版本：
 
 ```sh
 pnpm --filter tickside-mcp build

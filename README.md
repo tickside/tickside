@@ -66,15 +66,13 @@
 
 ## 給 AI 助手用（MCP）
 
-同一套資料與計算也包成 MCP server，讓 Claude 等 AI 助手直接查詢行情、K 線指標、籌碼、基本面與族群排行，例如「幫我看台積電最近一個月外資的動向」。工具清單見 [docs/architecture/mcp.md](docs/architecture/mcp.md)。
-
-目前從原始碼建置：
+同一套資料與計算也包成 MCP server，讓 Claude 等 AI 助手直接查詢行情、K 線指標、籌碼、基本面與族群排行，例如「幫我看台積電最近一個月外資的動向」。需要 Node 22 以上。
 
 ```sh
-pnpm install
-pnpm --filter tickside-mcp build
-claude mcp add tickside -- node "$PWD/apps/mcp/dist/server.js"
+claude mcp add tickside -- npx -y tickside-mcp
 ```
+
+其他 AI 助手的設定、工具清單與使用前注意事項見 [tickside-mcp](apps/mcp/README.md)。
 
 ## 開發
 
