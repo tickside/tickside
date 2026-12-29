@@ -65,8 +65,8 @@
 
 - `https://tw.stock.yahoo.com/*`：台股／期貨／美股報價、K 線、個股籌碼、公司歷史、分價明細、類股與概念排行、搜尋。
 - `https://mis.twse.com.tw/*`：台股報價備援、盤中／盤後零股報價、ETF 預估淨值。
-- `https://www.twse.com.tw/*`、`https://openapi.twse.com.tw/*`：上市證券清單、本益比與除權息、休市日、大盤三大法人、注意與處置公告。
-- `https://www.tpex.org.tw/*`：上櫃證券清單、本益比與除權息、上櫃三大法人、注意與處置公告。
+- `https://www.twse.com.tw/*`、`https://openapi.twse.com.tw/*`：上市證券清單、每日收盤行情、本益比、除權息與減資、月營收與財報、外資持股、休市日、大盤三大法人、注意與處置公告。
+- `https://www.tpex.org.tw/*`：上櫃證券清單、每日收盤行情、本益比、除權息與減資、月營收與財報、上櫃三大法人、注意與處置公告。
 - `https://mis.taifex.com.tw/*`、`https://openapi.taifex.com.tw/*`、`https://www.taifex.com.tw/*`：台指期日盤收盤補價、期貨與選擇權法人歷史、TXO 未平倉結構與 Put/Call 比歷史。
 - `https://opendata.tdcc.com.tw/*`：集保股權分散表最新一週開放資料 CSV。
 

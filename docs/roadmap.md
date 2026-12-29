@@ -12,6 +12,7 @@
 - **MCP server**：`tickside-mcp` 0.1.0，2026-12-29 發布到 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](decisions/0032-publish-mcp-to-npm.md)）。Windows 與 Linux 還沒實測。發版見 [distribution.md](distribution.md)「MCP 發布到 npm」。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
+- **待上架**：1.3.0，版本號、CHANGELOG 與 zip 已備妥（2026-12-29），待使用者上傳商店；沒有新增權限。
 - **發版順序**（使用者 2026-12-29）：先發 1.3.0，再做選股第 3 步籌碼。
 - **1.3.0 之前的資料層盤點**（2026-12-29）：不需要整體重做；唯一要處理的價格口徑不一致已改好，技術頁（可切換，預設還原）、自選技術欄位與 MCP 都用還原除權息的價格（[ADR 0033](decisions/0033-adjusted-chart.md)）。
 
