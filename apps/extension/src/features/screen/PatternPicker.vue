@@ -60,11 +60,9 @@ const hint = ({ name, side }: Pattern) => `${name}：${LEAN[side]}`
 const countOf = (id: string) => props.counts?.get(id) ?? 0
 const label = ({ id, name }: Pattern) =>
   props.counts ? `${name}，${props.day ?? ''} 有 ${countOf(id)} 檔` : name
-/** How closely it is matched, once that is not the usual: what is found hangs on it. */
-const unusual = computed(() =>
-  props.chosen === 'any' || strictness.value === 'normal'
-    ? ''
-    : STRICTNESS.find(({ value }) => value === strictness.value)!.label,
+/** How closely it is matched, the usual too: nobody would look for the choice in the menu. */
+const matched = computed(() =>
+  props.chosen === 'any' ? '' : STRICTNESS.find(({ value }) => value === strictness.value)!.label,
 )
 const others = computed(() => [
   { id: 'any', name: '不限型態', lines: [] },
@@ -78,19 +76,19 @@ const ITEM =
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger
-      :aria-label="`要找的型態：${name}${unusual && `，比對${unusual}`}`"
+      :aria-label="`要找的型態：${name}${matched && `，比對${matched}`}`"
       :class="
         cn(
           selectTrigger({ look: 'tool' }),
-          'h-8 gap-2 text-base font-semibold text-foreground',
+          'h-8 gap-1.5 text-base font-semibold text-foreground',
           $props.class,
         )
       "
     >
       <PatternIcon v-if="lines.length > 0" :lines="lines" :width="28" class="shrink-0" />
       <span class="min-w-0 truncate">{{ name }}</span>
-      <span v-if="unusual" class="shrink-0 text-xs font-normal text-muted-foreground">{{
-        unusual
+      <span v-if="matched" class="shrink-0 text-xs font-normal text-muted-foreground">{{
+        matched
       }}</span>
       <ChevronDown class="size-3.5 shrink-0 text-subtle-foreground" />
     </DropdownMenuTrigger>

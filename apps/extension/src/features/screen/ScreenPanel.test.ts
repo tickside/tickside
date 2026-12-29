@@ -23,6 +23,7 @@ import { useWatchlist } from '@/stores/watchlist'
 import { currentToast } from '@/ui/toast/toast'
 
 import DrawPad from './DrawPad.vue'
+import { DEFAULT_CHOICE } from './screen-choice'
 import ScreenPanel from './ScreenPanel.vue'
 import { forgetPad } from './use-screening'
 
@@ -567,18 +568,22 @@ describe('the line of conditions', () => {
 })
 
 describe('how closely it is matched', () => {
-  it('is said beside the pattern once it is not the usual', async () => {
+  it('is said beside the pattern, and not where any shape will do', async () => {
     ready(found(row('2330')))
     const { wrapper, ui } = await show()
     ui.set('screenStrictness', null)
     await flushPromises()
     const trigger = () => wrapper.get('[aria-label^="要找的型態"]')
-    expect(trigger().text()).toBe('W 底')
+    expect(trigger().text()).toBe('W 底一般')
     ui.set('screenStrictness', 'loose')
     await flushPromises()
     expect(trigger().text()).toMatch(/寬鬆/)
     expect(trigger().attributes('aria-label')).toBe('要找的型態：W 底，比對寬鬆')
     ui.set('screenStrictness', null)
+    ui.set('screenShape', { ...DEFAULT_CHOICE, kind: 'any' })
+    await flushPromises()
+    expect(trigger().text()).toBe('不限型態')
+    ui.set('screenShape', null)
   })
 })
 
