@@ -43,6 +43,8 @@ const ending = (...closes: number[]) => [
 ]
 
 let requests: string[]
+/** What TWSE is asked for, by address. */
+let order: string[]
 /** By code, one close for each of `DATES`; what Yahoo and the exchange both have. */
 let listed: Record<string, number[]>
 /** NT$ on the last day. */
@@ -76,7 +78,9 @@ async function answer(address: string): Promise<Response> {
       symbols.flatMap((symbol) => {
         const own = listed[symbol.slice(0, 4)]
         if (!own || !symbol.endsWith('.TW')) return []
-        const closes = hourly ? own.slice(-60).map((close) => 250 - close) : own
+        const closes = hourly
+          ? own.slice(-60).map((close) => 250 - close)
+          : own.filter((close) => !Number.isNaN(close))
         const dates = DATES.slice(-closes.length)
         if (hourly && quiet.includes(symbol.slice(0, 4))) {
           closes.pop()
@@ -95,6 +99,7 @@ async function answer(address: string): Promise<Response> {
       }),
     )
   }
+  if (address.includes('twse') && /TWT49U|date=/.test(address)) order.push(address)
   if (address.includes('t187ap03')) {
     if (!address.includes('twse')) return Response.json([])
     return Response.json(
@@ -178,6 +183,7 @@ beforeEach(async () => {
     now: new Date(`${LAST}T18:00:00+08:00`),
   })
   requests = []
+  order = []
   // 1101 closes above its average on the last day, 1102 below it, 1103 far above it.
   listed = { 1101: ending(110), 1102: ending(90), 1103: ending(150) }
   turnover = { 1101: 5, 1102: 9, 1103: 7 }
@@ -274,6 +280,31 @@ describe('useScreen', () => {
     page.leave()
   })
 
+  it('asks for the day it starts from before anything that can wait', async () => {
+    const page = open({ conditions: [above] })
+    await page.done()
+    const day = order.findIndex((address) => address.includes('MI_INDEX'))
+    const adjusting = order.findIndex((address) => address.includes('TWT49U'))
+    expect(day).toBeGreaterThanOrEqual(0)
+    expect(adjusting).toBeGreaterThan(day)
+    page.leave()
+  })
+
+  it('counts those it cannot tell of the industries asked about, and for want of a chart', async () => {
+    // Listed ten days ago.
+    listed[1104] = DATES.map((_, i) => (i < DATES.length - 10 ? Number.NaN : 100))
+    industries[1104] = '食品工業'
+    const page = open({ conditions: [above] })
+    await page.done()
+    await vi.waitFor(() => expect(page.screen.result.value.unknown).toBe(1))
+    page.change({ industries: ['水泥工業'] })
+    expect(page.screen.result.value.unknown).toBe(0)
+    // Nothing but the shape is asked for, and there are too few bars to see one in.
+    page.change({ industries: [], conditions: [], shape: { kind: 'pattern', id: 'v-bottom' } })
+    await vi.waitFor(() => expect(page.screen.result.value.unknown).toBe(1))
+    page.leave()
+  })
+
   it('lists every stock that traded when nothing is asked of them', async () => {
     const page = open({})
     await page.done()
@@ -288,6 +319,8 @@ describe('useScreen', () => {
       timeout: 15_000,
     })
     expect(page.screen.failed.value[0]).toMatchObject({ venue: 'tse', error: { source: 'yahoo' } })
+    // Not known, as against none.
+    expect(page.screen.countOf(above)).toBeUndefined()
     expect(asked('twse')).toBeLessThan(5)
     page.leave()
   }, 20_000)
@@ -442,6 +475,57 @@ describe('useScreen', () => {
     await vi.waitFor(() => expect(page.screen.barsOf('tse:1103')).toBeNull())
     expect(page.screen.barsOf('tse:1102')).toBeNull()
     expect(page.screen.barsOf('tse:1101')).not.toBeNull()
+    page.leave()
+  })
+
+  it('fetches the hourly ones again while the market is open, and once after it', async () => {
+    vi.setSystemTime(new Date(`${LAST}T12:50:00+08:00`))
+    const page = open({ period: '60m' })
+    await page.done()
+    const first = asked('yahoo 60m')
+    expect(first).toBeGreaterThan(0)
+    await vi.advanceTimersByTimeAsync(31 * 60_000)
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBeGreaterThan(first))
+    await page.done()
+    // Those there are stay on screen meanwhile.
+    expect(page.screen.fetching.value).toBeNull()
+    const second = asked('yahoo 60m')
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBeGreaterThan(second))
+    const last = asked('yahoo 60m')
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+    expect(asked('yahoo 60m')).toBe(last)
+    page.leave()
+  }, 20_000)
+
+  it('fetches the last hourly bars also when it was elsewhere at the close, until they come', async () => {
+    vi.setSystemTime(new Date(`${LAST}T13:25:00+08:00`))
+    const page = open({ period: '60m' })
+    await page.done()
+    const before = asked('yahoo 60m')
+    page.change({ period: 'd' })
+    vi.setSystemTime(new Date(`${LAST}T13:52:00+08:00`))
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(asked('yahoo 60m')).toBe(before)
+    yahoo = 'down'
+    page.change({ period: '60m' })
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBeGreaterThan(before))
+    // Those there are stay on screen.
+    expect(page.screen.hoursError.value).toBeNull()
+    await vi.advanceTimersByTimeAsync(30_000)
+    yahoo = 'up'
+    const failed = page.screen.hoursAt.value!.getTime()
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    await vi.waitFor(() => expect(page.screen.hoursAt.value!.getTime()).toBeGreaterThan(failed))
+    page.leave()
+  }, 20_000)
+
+  it('keeps yesterday’s hourly charts while few have traded today', async () => {
+    quiet = ['1102', '1103']
+    const page = open({ period: '60m' })
+    await page.done()
+    const charted = ['tse:1101', 'tse:1102', 'tse:1103'] as const
+    expect(charted.filter((id) => page.screen.barsOf(id) !== null)).toEqual(charted)
     page.leave()
   })
 

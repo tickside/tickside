@@ -9,7 +9,7 @@ import type { Choice, Sort } from './screen-choice'
 
 /** This many days are a normal visit's: up to a week away from the screen. */
 const FEW_DAYS = 5
-/** What the whole market's bars take, measured (ADR 0030). */
+/** What the whole market's hourly bars take, measured (ADR 0030). */
 const WHOLE_MARKET_SECONDS = 12
 
 const count = (value: number) => value.toLocaleString('en-US')
@@ -96,7 +96,8 @@ export function loadingOf(state: {
     return {
       text: shown
         ? `已比對 ${count(stocks)}／${count(total)} 檔，成交值大的先列`
-        : `正在載入全市場一年半的日 K，${wait}`,
+        : // With the exchanges' own lists before it: 22 seconds from the first visit (2026-12-29).
+          '正在載入全市場一年半的日 K，約半分鐘',
       long: { done: stocks, total, note: '第一次要等，之後常看的話，每天只補新的一天。' },
     }
   }

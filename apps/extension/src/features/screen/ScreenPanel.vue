@@ -4,9 +4,12 @@ import { useIntersectionObserver } from '@vueuse/core'
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { PATTERN_BY_ID } from '@tickside/core/compute/patterns/patterns'
+import { changeRatio, type Quote } from '@tickside/core/domain/quote'
+import { limitState } from '@tickside/core/compute/quote-metrics'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { MARKETS } from '@tickside/core/domain/market'
-import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/chips-format'
+import { MARKETS, taipeiDate } from '@tickside/core/domain/market'
+import { shortDate } from '@/features/instrument-detail/chips/chips-format'
+import { stampLabel } from '@/features/instrument-detail/stamps'
 import HistoryFooter from '@/features/instrument-detail/chips/HistoryFooter.vue'
 import { describeFailure } from '@/queries/errors'
 import type { ScreenPeriod, ScreenRow } from '@/queries/screen'
@@ -23,10 +26,11 @@ import Tooltip from '@/ui/tooltip/Tooltip'
 import AddAll from './AddAll.vue'
 import ConditionSummary from './ConditionSummary.vue'
 import DrawPad from './DrawPad.vue'
+import ExchangeOffer from './ExchangeOffer.vue'
 import { industriesText } from './industries'
 import PatternPicker from './PatternPicker.vue'
 import { backFromConditions, leaveForConditions, recallPlace, rememberPlace } from './place'
-import { marketText, PERIODS, SORTS, sortRows, spanNear } from './screen-choice'
+import { marketText, PERIODS, SORTS, sortRows, spanNear, type Sort } from './screen-choice'
 import { conditionText, isSame } from './screen-conditions'
 import { SCREEN_HELP } from './screen-help'
 import {
@@ -46,6 +50,7 @@ import {
 } from './screen-view'
 import ScreenFlip from './ScreenFlip.vue'
 import ScreenRows, { type ChartRow } from './ScreenRows.vue'
+import { useLiveQuotes } from './use-live-quotes'
 import { useScreening } from './use-screening'
 import WaysOut from './WaysOut.vue'
 
@@ -97,6 +102,8 @@ const {
   unadjusted,
   online,
   loading,
+  offer,
+  failures,
   settled,
   still,
   closest,
@@ -154,12 +161,6 @@ function remove(index: number) {
 
 // ── What is found ──────────────────────────────────────────────────────────────────────────
 
-const failures = computed(() =>
-  failed.value.map(({ venue, error }) => ({
-    venue,
-    text: `${MARKETS[venue].label}的收盤沒有更新（${describeFailure(error)}）`,
-  })),
-)
 const halted = computed(() =>
   has.value &&
   !settled.value &&
@@ -173,24 +174,16 @@ const halted = computed(() =>
     : null,
 )
 
-/** Minutes of asking the exchanges a day at a time: only once agreed to. */
-const offer = computed(() => {
-  const seconds = screen.exchangeSeconds.value
-  return online.value && seconds !== null
-    ? `Yahoo 連不上，可以改從交易所下載，${formatRemaining(seconds)}`
-    : null
-})
-
 function goOn() {
   screen.fetchFromExchange()
   void carryOn()
 }
 
 const day = computed(() => (result.value.date ? shortDate(result.value.date) : null))
-/** Hourly bars run on into today, past the day whose closes are listed. */
-const hourDay = computed(() => {
-  const last = period.value === '60m' ? result.value.rows[0]?.bars?.date.at(-1) : undefined
-  return last ? shortDate(last) : null
+/** Hourly bars run on into today, past the day whose closes are listed: as of when. */
+const hoursAt = computed(() => {
+  const at = screen.hoursAt.value
+  return at === null ? '' : `（${stampLabel(at.getTime(), new Date())} 更新）`
 })
 /** What the list goes by, in parts that a line may break between. */
 const basis = computed(() => {
@@ -198,12 +191,16 @@ const basis = computed(() => {
     shape.value && period.value === '60m'
       ? [
           {
-            text: `走勢看 60 分 K${hourDay.value ? `（到 ${hourDay.value}）` : ''}，`,
+            text: `走勢看 60 分 K${hoursAt.value}，`,
             runsOn: true,
           },
-          { text: `股價和條件看 ${day.value} 收盤` },
+          { text: `${pricedOn.value ? '' : '股價和'}條件看 ${day.value} 收盤` },
         ]
-      : [{ text: `${day.value} 收盤` }]
+      : [{ text: `${pricedOn.value ? '依 ' : ''}${day.value} 收盤` }]
+  if (pricedOn.value) {
+    const today = pricedOn.value === taipeiDate(new Date())
+    parts.push({ text: `股價是${today ? '今天' : ` ${shortDate(pricedOn.value)} `}的` })
+  }
   if (shape.value && period.value === 'w') parts.push({ text: '走勢看週 K，條件看日 K' })
   const { unknown } = result.value
   if (settled.value && unknown > 0)
@@ -222,11 +219,14 @@ const nothing = computed(() =>
         shape.value !== null && (names.value.length > 0 || industries.value.length > 0),
       ),
 )
+/** The order is by the closes, while the changes listed are today's. */
+const dayOfChange = (order: Sort) =>
+  pricedOn.value && (order === 'rise' || order === 'fall') ? `${day.value} ` : ''
 const sortOptions = computed(() => [
   {
     options: SORTS.filter((one) => one !== 'alike' || shape.value).map((value) => ({
       value,
-      label: sortLabel(value, wanted.value),
+      label: `${dayOfChange(value)}${sortLabel(value, wanted.value)}`,
     })),
   },
 ])
@@ -238,25 +238,35 @@ const sorted = computed(() => sortRows(result.value.rows, sorting.value))
 
 // The same object for the same stock: the list can then leave alone the rows it has (`v-memo`).
 const made = computed(() => {
-  void [market.value, period.value, directory.data.value]
-  return new WeakMap<ScreenRow, ChartRow>()
+  void [market.value, period.value, directory.data.value, pricedOn.value]
+  return new WeakMap<ScreenRow, { quote: Quote | undefined; row: ChartRow }>()
 })
 function rowOf(row: ScreenRow): ChartRow {
-  const known = made.value.get(row) ?? makeRow(row)
-  made.value.set(row, known)
-  return known
+  const quote = quoteOf(row.id)
+  const known = made.value.get(row)
+  if (known && known.quote === quote) return known.row
+  const own = makeRow(row, quote)
+  made.value.set(row, { quote, row: own })
+  return own
 }
-function makeRow(row: ScreenRow): ChartRow {
-  const { id, close, change: ratio, limit, turnover, bars, match } = row
+/** The last line: what was traded, or that the price above is not of the day the others are. */
+function figureOf(turnover: number, quoted: boolean) {
+  if (!pricedOn.value) return { turnover: formatCompact(turnover), turnoverHint: '成交值' }
+  return quoted
+    ? { turnover: formatCompact(turnover), turnoverHint: `${day.value} 的成交值` }
+    : { turnover: `${day.value} 收盤`, turnoverHint: '還沒有更新的股價' }
+}
+function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
+  const { id, turnover, bars, match } = row
   const long = bars && match ? lengthText(bars.close.length, match, period.value) : ''
   const likeness = matchText(match)
   return {
     id,
     name: labelOf(id),
-    price: close,
-    changeRatio: ratio,
-    limit,
-    turnover: formatCompact(turnover),
+    price: quote?.price ?? row.close,
+    changeRatio: quote ? changeRatio(quote) : row.change,
+    limit: quote ? limitState(quote) : row.limit,
+    ...figureOf(turnover, quote !== undefined),
     bars,
     match,
     likeness,
@@ -284,7 +294,8 @@ const grown = shallowRef({ key: key.value, count: before?.count ?? LIST_STEP })
 const count = computed(() =>
   grown.value.key === key.value && !live.value ? grown.value.count : LIST_STEP,
 )
-const rows = computed(() => sorted.value.slice(0, count.value).map(rowOf))
+const listedRows = computed(() => sorted.value.slice(0, count.value))
+const rows = computed(() => listedRows.value.map(rowOf))
 const footer = computed(() => listFooter(rows.value.length, listed.value))
 const more = () => (grown.value = { key: key.value, count: rows.value.length + LIST_STEP })
 // Every row is on hand, so the list goes on by itself; the button is for the keyboard.
@@ -299,6 +310,14 @@ const at = computed(() =>
     0,
     sorted.value.findIndex(({ id }) => id === flipped.value),
   ),
+)
+// Below what it reads: with the result still at hand it asks for them right here.
+const { pricedOn, quoteOf } = useLiveQuotes(
+  () =>
+    (view.value === 'chart' ? sorted.value.slice(at.value, at.value + 1) : listedRows.value).map(
+      ({ id }) => id,
+    ),
+  () => result.value.date,
 )
 const flip = computed(() => {
   const row = sorted.value[at.value]
@@ -559,16 +578,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
         <AddAll v-if="found > 0" :ids="sorted.map(({ id }) => id)" />
       </div>
 
-      <div v-if="offer" class="px-3 pb-3">
-        <p class="text-xs font-medium">{{ offer }}</p>
-        <p class="mt-0.5 text-2xs text-muted-foreground">
-          交易所一次只給一天的資料，所以要等。離開這一頁會暫停，回來再接著下載。
-        </p>
-        <div class="mt-2 flex gap-1">
-          <Button size="sm" @click="goOn">從交易所下載</Button>
-          <Button variant="ghost" size="sm" @click="retry">再試一次</Button>
-        </div>
-      </div>
+      <ExchangeOffer v-if="offer" :text="offer" @agree="goOn" @retry="retry" />
       <div v-else-if="loading" class="px-3 pb-2">
         <p class="text-xs" :class="loading.long ? 'font-medium' : 'text-muted-foreground'">
           {{ loading.text }}
@@ -660,7 +670,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
         </template>
       </div>
 
-      <WaysOut v-if="empty && ways.length > 0" :ways="ways" @take="take" />
+      <WaysOut v-if="empty && !closest && ways.length > 0" :ways="ways" @take="take" />
 
       <ErrorState
         v-if="screen.hoursError.value"

@@ -81,7 +81,7 @@ function onKeydown(event: KeyboardEvent) {
           >
         </p>
         <p class="text-xs font-medium">{{ formatPercent(row.changeRatio) }}</p>
-        <p class="text-2xs text-subtle-foreground">成交值 {{ row.turnover }}</p>
+        <p class="text-2xs text-subtle-foreground">{{ row.turnoverHint }} {{ row.turnover }}</p>
       </div>
     </div>
     <div class="relative mt-2 h-[clamp(13rem,calc(100vh-26rem),24rem)] pl-11">

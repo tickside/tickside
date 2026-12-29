@@ -14,9 +14,12 @@ import ScreenConditionsPage from './ScreenConditionsPage.vue'
 /** Of each condition by itself; none for those whose days are missing. */
 const alone = ref<Record<string, number>>({})
 const fewer = ref(0)
-const counting = vi.fn<(one: ScreenCondition) => number | null>()
+const counting = vi.fn<(one: ScreenCondition) => number | null | undefined>()
 const result = shallowRef<Screening>()
 let asked: () => ScreenWish
+const failed = ref<{ venue: 'tse' | 'otc'; error: Error }[]>([])
+const exchangeSeconds = ref<number | null>(null)
+const [fetchFromExchange, retry] = [vi.fn<() => void>(), vi.fn<() => void>()]
 vi.mock('@/queries/screen', async (original) => ({
   ...(await original<typeof ScreenQuery>()),
   useScreen: (wish: MaybeRefOrGetter<ScreenWish>) => {
@@ -41,7 +44,10 @@ vi.mock('@/queries/screen', async (original) => ({
       daysNeeded: ref(140),
       filling: ref([]),
       complete: ref(true),
-      failed: ref([]),
+      failed,
+      exchangeSeconds,
+      fetchFromExchange,
+      retry,
       unadjusted: ref(false),
       awaitingIndustries: ref(false),
     }
@@ -115,6 +121,8 @@ async function type(input: ReturnType<typeof inputs>[number], value: string) {
 
 beforeEach(() => {
   fewer.value = 0
+  failed.value = []
+  exchangeSeconds.value = null
   alone.value = { 'above-ma 20': 443, 'below-ma 20': 628, 'candle-doji 1': 58, 'candle-doji 3': 90 }
   counting.mockImplementation(
     ({ feature, slots }) => alone.value[`${feature} ${Object.values(slots)[0]}`] ?? null,
@@ -376,4 +384,44 @@ it('counts a few at a time, all of them in the end', async () => {
   expect(counting).not.toHaveBeenCalled()
   page = mount(ScreenConditionsPage, { attachTo: document.body })
   clock.mockRestore()
+})
+
+describe('when there are no closes to count in', () => {
+  beforeEach(() => {
+    counting.mockReturnValue(undefined)
+    result.value = { ...result.value!, date: null }
+  })
+
+  it('says what failed and tries again, and counts nothing as none', async () => {
+    failed.value = [{ venue: 'tse', error: new Error('down') }]
+    await show([average(20)])
+    expect(text()).toContain('上市的收盤沒有更新')
+    expect(text()).toContain('還沒有收盤資料')
+    expect(text()).not.toMatch(/\d 檔/)
+    await page
+      .findAll('button')
+      .find((one) => one.text().includes('重試'))!
+      .trigger('click')
+    expect(retry).toHaveBeenCalledOnce()
+  })
+
+  it('offers to go to the exchanges', async () => {
+    failed.value = [{ venue: 'tse', error: new Error('down') }]
+    exchangeSeconds.value = 325
+    await show([])
+    expect(text()).toContain('可以改從交易所下載')
+    expect(text()).not.toContain('沒有更新')
+    await press('從交易所下載')
+    expect(fetchFromExchange).toHaveBeenCalledOnce()
+  })
+
+  it('does not go on showing how many there are on the other exchange', async () => {
+    counting.mockReturnValue(3)
+    const ui = await show([average(20)])
+    expect(row('above-ma:0').text()).toContain('3 檔')
+    counting.mockReturnValue(undefined)
+    ui.set('twMarket', 'otc')
+    await flushPromises()
+    expect(row('above-ma:0').text()).not.toContain('檔')
+  })
 })

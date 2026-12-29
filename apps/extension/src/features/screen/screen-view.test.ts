@@ -59,7 +59,7 @@ describe('loadingOf', () => {
   } as const
   it('counts stocks while the whole market comes in, and says what the list is meanwhile', () => {
     const first = { ...idle, seeding: true, fetching: { stocks: 0, total: 1995 } }
-    expect(loadingOf(first)?.text).toBe('正在載入全市場一年半的日 K，約 12 秒')
+    expect(loadingOf(first)?.text).toBe('正在載入全市場一年半的日 K，約半分鐘')
     const shown = loadingOf({ ...first, shown: true, fetching: { stocks: 850, total: 1995 } })
     expect(shown?.text).toBe('已比對 850／1,995 檔，成交值大的先列')
     expect(shown?.long).toMatchObject({ done: 850, total: 1995 })

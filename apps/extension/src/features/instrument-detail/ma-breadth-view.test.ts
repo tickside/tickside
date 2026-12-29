@@ -170,8 +170,8 @@ describe('fillFooter', () => {
   it('tells the first download of the whole market from a day at a time', () => {
     const first = { ...idle, filling: true, loaded: 0, waiting: true }
     const text = (stocks: number) => fillFooter({ ...first, seeding: { stocks, total: 1995 } }).text
-    expect(text(0)).toBe('正在載入全市場的每日收盤（約 12 秒）')
-    expect(text(850)).toBe('正在載入全市場的每日收盤，850／1,995 檔（約 12 秒）')
+    expect(text(0)).toBe('正在載入全市場的每日收盤（約半分鐘）')
+    expect(text(850)).toBe('正在載入全市場的每日收盤，850／1,995 檔（約半分鐘）')
     expect(text(1995)).toBe('都抓完了，正在整理')
     // Before anything is known it promises neither.
     expect(fillFooter({ ...first, waiting: false }).text).toBe('正在準備每日收盤')

@@ -1,4 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, onScopeDispose, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
 import { hourlyReader, type Bars } from '@tickside/core/compute/patterns/bars'
@@ -28,12 +29,14 @@ import {
   type MarketDay,
   type PriceAdjustment,
 } from '@tickside/core/domain/market-day'
+import { isQuoteWindow } from '@tickside/core/domain/market'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 import { loadMarketDays } from '@tickside/core/services/market-days'
 import { fetchMarketHours } from '@tickside/core/services/market-hours'
 import type { MarketFetchProgress } from '@tickside/core/services/market-seed'
 import { marketDaysDb } from '@/platform/market-days-db'
 
+import { useMarketCalendars } from './calendars'
 import { useIndustries } from './company-months'
 import { useExDates } from './exchange-tables'
 import {
@@ -44,6 +47,7 @@ import {
   useMarketDaysFill,
 } from './market-days'
 import { seedPreview, seedProgress } from './market-seed'
+import { usePollWhileOpen } from './poll'
 
 /** 60 分 K、日 K、週 K. */
 export type ScreenPeriod = '60m' | 'd' | 'w'
@@ -70,8 +74,13 @@ const LENGTHS: Readonly<Record<ScreenPeriod, readonly number[]>> = {
 const ENOUGH = 0.9
 /** Hourly bars are good for as long as one is in the making. */
 const HOURS_STALE_MS = 30 * 60_000
+/** After the close, until the day's last bars are in. */
+const HOURS_CUT_RETRY_MS = 2 * 60_000
+const HOURS_KEY = ['market-hours'] as const
 /** Charts gone through at once while counting patterns: about a frame. */
 const COUNTED_AT_ONCE = 100
+/** Further a flag's pole must go in twelve weeks than in twelve days, and less far in hours. */
+const STEEP: Readonly<Record<ScreenPeriod, number>> = { '60m': 0.06, d: 0.12, w: 0.27 }
 
 export type { MarketFetchProgress }
 
@@ -120,7 +129,10 @@ export interface Screening {
   closest: boolean
   /** Stocks looked at. */
   total: number
-  /** Stocks too new for a condition to tell, or not traded that day. */
+  /**
+   * Stocks, of the industries asked about, too new for a condition or the shape to tell, not
+   * traded that day, or without hourly bars to go by.
+   */
   unknown: number
   /** How many meet each condition by itself, in the order given. */
   alone: number[]
@@ -155,6 +167,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const options = computed(() => ({
     strictness: strictness.value,
     lengths: LENGTHS[period.value],
+    steep: STEEP[period.value],
   }))
 
   const venues = computed(() =>
@@ -217,7 +230,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       const query = stored.value[active.value.findIndex((of) => of.venue === venue)]
       // More days are being read, for a condition that takes them: those there were do meanwhile.
       const data = query && (query.data ?? before)
-      return data?.days.length ? data : undefined
+      // Read while the exchanges change, the queries may still be those of the ones before.
+      return data?.days.at(-1)?.venue === venue ? data : undefined
     }),
   )
   /** One exchange may be a day ahead: both are judged on the same day. */
@@ -228,8 +242,19 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
 
   const hourly = computed(() => period.value === '60m')
   const hoursProgress = shallowRef<MarketFetchProgress | null>(null)
+  const hoursOpen = usePollWhileOpen(HOURS_STALE_MS, LISTING_VENUES)
+  const calendars = useMarketCalendars()
+  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+  /** Fetched before the close, which has been since: the last bars are not whole. */
+  const hoursCut = computed(() => {
+    // The clock first, also while there are none: nothing else tells that they have come.
+    const time = now.value.getTime()
+    const at = client.getQueryState(HOURS_KEY)?.dataUpdatedAt
+    const holidays = calendars.value.tse
+    return !!at && at < time && !hoursOpen.value && isQuoteWindow('tse', new Date(at), holidays)
+  })
   const hours = useQuery({
-    queryKey: ['market-hours'],
+    queryKey: HOURS_KEY,
     queryFn: async ({ signal }) => {
       hoursProgress.value = null
       return fetchMarketHours({
@@ -243,7 +268,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     shallow: true,
     // After the daily closes, which the first visit fetches from the same source.
     enabled: computed(() => hourly.value && date.value !== null && !seedProgress.value),
-    staleTime: HOURS_STALE_MS,
+    staleTime: computed(() => (hoursCut.value ? 0 : HOURS_STALE_MS)),
+    refetchInterval: computed(() => hoursOpen.value || (hoursCut.value && HOURS_CUT_RETRY_MS)),
     structuralSharing: false,
     gcTime: 5 * 60_000,
   })
@@ -267,13 +293,15 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         const bars = read(candles, events.get(id.slice(id.indexOf(':') + 1)) ?? [])
         return bars ? [{ id, bars, last: bars.date.at(-1)!.slice(0, 10) }] : []
       })
-      const last = all.reduce((max, one) => (one.last > max ? one.last : max), '')
+      // The latest day that most have traded on: minutes after the open only a few have.
+      const days = all.map((one) => one.last).toSorted()
+      const last = days[days.length >> 1] ?? ''
       return new Map(
         all
           // One that has not traded today would be compared by where it ended days ago; and what a
           // price going ex today is worth against yesterday's is only published after the close.
-          .filter((one) => one.last === last)
-          .filter(({ id }) => !exDates.value.get(id)?.some((on) => on > day && on <= last))
+          .filter((one) => one.last >= last)
+          .filter((one) => !exDates.value.get(one.id)?.some((on) => on > day && on <= one.last))
           .map(({ id, bars }) => [id, chartOf(bars)]),
       )
     }),
@@ -305,7 +333,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         met: wanted.length === 0 ? new Set(traded.map(([id]) => id)) : idsOf(found.codes),
         allBut: found.allBut.map(idsOf),
         alone: found.alone,
-        unknown: found.unknown.length,
+        unknown: idsOf(found.unknown),
       }
     }),
   )
@@ -352,6 +380,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       .slice(0, CLOSEST)
   }
 
+  const hasChart = (id: InstrumentId) => charts.some(({ value }) => value?.has(id))
+
   const result = computed((): Screening => {
     const parts = judged.flatMap(({ value }) => (value ? [value] : []))
     const matches = shaped.value
@@ -384,7 +414,12 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       ),
       closest: nearest.length > 0,
       total: parts.reduce((sum, { traded }) => sum + traded.size, 0),
-      unknown: parts.reduce((sum, { unknown }) => sum + unknown, 0),
+      unknown: parts
+        .flatMap(({ met, unknown }) => [
+          ...unknown,
+          ...(shape.value ? [...met].filter((id) => id !== except.value && !hasChart(id)) : []),
+        ])
+        .filter(inIndustry.value).length,
       alone: conditions.value.map((_, i) =>
         parts.reduce((sum, { alone }) => sum + (alone[i] ?? 0), 0),
       ),
@@ -430,6 +465,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
    * it; `null` where there are not the days it takes, `undefined` while an exchange is to come.
    */
   function countOf(condition: Condition): number | null | undefined {
+    // None at all, and none to come: not to be taken for no stocks.
+    if (judged.every(({ value }) => !value)) return undefined
     let stocks = 0
     for (const [i, { value }] of judged.entries()) {
       if (!value) {
@@ -458,7 +495,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     fetching: computed(
       () =>
         seedProgress.value ??
-        (hourly.value && hours.isFetching.value
+        // Fetched again while they are on screen, those there are do meanwhile.
+        (hourly.value && hours.isFetching.value && !hours.data.value
           ? (hoursProgress.value ?? { stocks: 0, total: 0 })
           : null),
     ),
@@ -516,9 +554,13 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
      * found may change, and a fall on such a day looks like one.
      */
     unadjusted: computed(() => loaded.some(({ value }) => value && !value.adjusted)),
+    /** When the hourly bars were fetched; `null` while they are not what is looked at. */
+    hoursAt: computed(() =>
+      hourly.value && hours.data.value ? new Date(hours.dataUpdatedAt.value) : null,
+    ),
     /** Why there are no hourly bars. */
     hoursError: computed(() =>
-      hourly.value && !hours.isFetching.value ? hours.error.value : null,
+      hourly.value && !hours.isFetching.value && !hours.data.value ? hours.error.value : null,
     ),
     awaitingIndustries,
     /** Every industry of the exchanges asked about, found in or not; empty until known. */

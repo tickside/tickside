@@ -26,6 +26,8 @@ export interface ChartRow {
   limit: LimitState
   /** Formatted, with its unit. */
   turnover: string
+  /** Of which day, when the price is of another. */
+  turnoverHint: string
   bars: Bars | null
   match: PatternMatch | null
   /** 「像 87」. */
@@ -137,7 +139,7 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
           <div class="text-xs font-medium" :class="trendClass(row.changeRatio)">
             {{ formatPercent(row.changeRatio) }}
           </div>
-          <Tooltip text="成交值">
+          <Tooltip :text="row.turnoverHint">
             <div class="text-2xs text-subtle-foreground">{{ row.turnover }}</div>
           </Tooltip>
         </div>

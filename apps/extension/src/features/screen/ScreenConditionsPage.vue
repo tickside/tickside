@@ -12,6 +12,7 @@ import { toast } from '@/ui/toast/toast'
 
 import ConditionItem from './ConditionItem.vue'
 import { isTyped, moreAfter, nameOfRow, type ConditionRow } from './condition-rows'
+import ExchangeOffer from './ExchangeOffer.vue'
 import IndustryGrid from './IndustryGrid.vue'
 import { industryGroups, shortIndustry } from './industries'
 import { MARKET_OPTIONS, marketText } from './screen-choice'
@@ -38,6 +39,9 @@ const {
   settled,
   has,
   loading,
+  online,
+  offer,
+  failures,
   empty,
 } = useScreening()
 const { rows, toggle, change, add, settle, clear, putBack } = useConditionRows(conditions)
@@ -78,6 +82,7 @@ const countOf = useConditionCounts(
   () => shown.value.map(({ condition }) => condition),
   screen.result,
   (condition) => screen.countOf(asCondition(condition)),
+  () => market.value,
 )
 
 /** What else there is to add, a word on each. */
@@ -191,6 +196,27 @@ async function focusBar() {
       :aria-label="tab === PICKED ? '已選的條件' : tab"
       role="group"
     >
+      <ExchangeOffer
+        v-if="offer"
+        :text="offer"
+        @agree="screen.fetchFromExchange"
+        @retry="screen.retry"
+      />
+      <template v-else-if="!loading">
+        <button
+          v-for="failure in failures"
+          :key="failure.venue"
+          type="button"
+          class="flex w-full items-start gap-1 px-3 py-1.5 text-left text-xs text-muted-foreground"
+          @click="screen.retry"
+        >
+          <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
+          <span
+            >{{ failure.text }} ·
+            <span class="text-foreground underline underline-offset-2">重試</span></span
+          >
+        </button>
+      </template>
       <template v-if="tab === PICKED">
         <div class="flex min-h-9 items-center gap-2 px-3 text-sm text-muted-foreground">
           市場
@@ -288,15 +314,15 @@ async function focusBar() {
         <section aria-label="加條件" class="pt-3">
           <h2 class="px-3 pb-1 text-sm font-medium">加條件</h2>
           <button
-            v-for="offer in offers"
-            :key="offer.section"
+            v-for="more in offers"
+            :key="more.section"
             type="button"
             class="flex h-8 w-full items-center gap-3 px-3 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
-            @click="tab = offer.section"
+            @click="tab = more.section"
           >
-            <span class="w-14 shrink-0 text-xs whitespace-nowrap">{{ offer.section }}</span>
+            <span class="w-14 shrink-0 text-xs whitespace-nowrap">{{ more.section }}</span>
             <span class="min-w-0 flex-1 truncate text-2xs text-subtle-foreground">{{
-              offer.examples.join('、')
+              more.examples.join('、')
             }}</span>
             <ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
           </button>
@@ -315,7 +341,10 @@ async function focusBar() {
           >{{ finding }}
         </p>
         <p v-else class="truncate text-sm text-muted-foreground">
-          {{ loading?.text ?? '正在準備收盤資料' }}
+          {{
+            loading?.text ??
+            (offer || failures.length > 0 || !online ? '還沒有收盤資料' : '正在準備收盤資料')
+          }}
         </p>
         <button
           v-if="wayOut"

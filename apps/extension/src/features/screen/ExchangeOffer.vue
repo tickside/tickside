@@ -1,0 +1,20 @@
+<script setup lang="ts">
+import { Button } from '@/ui/button'
+
+/** Yahoo cannot be reached: minutes of asking the exchanges a day at a time, once agreed to. */
+defineProps<{ text: string }>()
+const emit = defineEmits<{ agree: []; retry: [] }>()
+</script>
+
+<template>
+  <div class="px-3 pb-3">
+    <p class="text-xs font-medium">{{ text }}</p>
+    <p class="mt-0.5 text-2xs text-muted-foreground">
+      交易所一次只給一天的資料，所以要等。離開選股會暫停，回來再接著下載。
+    </p>
+    <div class="mt-2 flex gap-1">
+      <Button size="sm" @click="emit('agree')">從交易所下載</Button>
+      <Button variant="ghost" size="sm" @click="emit('retry')">再試一次</Button>
+    </div>
+  </div>
+</template>

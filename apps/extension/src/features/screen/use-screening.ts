@@ -11,6 +11,9 @@ import {
 } from '@tickside/core/compute/patterns/patterns'
 import type { Shape } from '@tickside/core/compute/patterns/search'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { MARKETS } from '@tickside/core/domain/market'
+import { formatRemaining } from '@/features/instrument-detail/chips/chips-format'
+import { describeFailure } from '@/queries/errors'
 import { useKnownNames } from '@/queries/known-names'
 import { seedProgress } from '@/queries/market-seed'
 import { useScreen } from '@/queries/screen'
@@ -203,6 +206,19 @@ export function useScreening() {
       waiting: silent.value && silentFor.value && failed.value.length === 0,
     })
   })
+  /** Minutes of asking the exchanges a day at a time: only once agreed to. */
+  const offer = computed(() => {
+    const seconds = screen.exchangeSeconds.value
+    return online.value && seconds !== null
+      ? `Yahoo 連不上，可以改從交易所下載，${formatRemaining(seconds)}`
+      : null
+  })
+  const failures = computed(() =>
+    failed.value.map(({ venue, error }) => ({
+      venue,
+      text: `${MARKETS[venue].label}的收盤沒有更新（${describeFailure(error)}）`,
+    })),
+  )
   /** Nothing more is coming that could change the count. */
   const settled = computed(
     () =>
@@ -260,6 +276,8 @@ export function useScreening() {
     unadjusted,
     online,
     loading,
+    offer,
+    failures,
     settled,
     still,
     closest,

@@ -15,6 +15,7 @@ import type {
   ScreenRow,
   ScreenWish,
 } from '@/queries/screen'
+import type { Quote } from '@tickside/core/domain/quote'
 import { loadUiState } from '@/platform/user-data/ui-state-storage'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
@@ -53,6 +54,7 @@ const answer = {
   fetchFromExchange: vi.fn<() => void>(),
   unadjusted: ref(false),
   awaitingIndustries: ref(false),
+  hoursAt: shallowRef<Date | null>(null),
   hoursError: ref<Error | null>(null),
   industriesError: ref<Error | null>(null),
   retry: vi.fn<() => void>(),
@@ -70,6 +72,17 @@ vi.mock('@/queries/known-names', () => ({
     nameOf: (id: string) => ({ 'tse:2330': '台積電' })[id],
     directory: { data: ref([]), isPlaceholderData: ref(false), isFetching: ref(false) },
   }),
+}))
+const quotes = shallowRef<Record<string, Quote>>({})
+/** Those whose quotes are asked for. */
+let quoted: () => readonly string[]
+vi.mock('@/queries/quotes', () => ({
+  useQuotes: (ids: MaybeRefOrGetter<readonly string[]>) => {
+    quoted = () => toValue(ids)
+    // At once, as the real one does.
+    quoted()
+    return { data: quotes }
+  },
 }))
 vi.mock('@/queries/trading-notices', () => ({
   useTradingFlags: () => ({ flagsOf: computed(() => () => undefined) }),
@@ -160,6 +173,9 @@ const ready = (result: Screening) => {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T16:00:00+08:00') })
+  quotes.value = {}
+  answer.hoursAt.value = null
   answer.result.value = NOTHING
   answer.patternCounts.value = null
   answer.fetching.value = null
@@ -180,6 +196,7 @@ beforeEach(() => {
 afterEach(() => {
   mounted.unmount()
   forgetPad()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -445,7 +462,7 @@ describe('when nothing is found', () => {
     const { wrapper, text } = await show({ screenShape: { ...own, points: line(0.1) } })
     expect(text()).toContain('沒有很像的，最接近的是這 1 檔')
     expect(text()).toContain('台積電')
-    expect(text()).toContain('拿掉「成交熱絡」會有 3 檔')
+    expect(text().split('拿掉「成交熱絡」會有 3 檔')).toHaveLength(2)
     expect(text()).not.toMatch(/全部加入|改看|放寬一點再找/)
     answer.complete.value = false
     answer.days.value = 20
@@ -590,12 +607,12 @@ describe('the download', () => {
     expect(text()).toContain('除權息資料還在下載，結果可能會變')
   })
 
-  it('tells the day of hourly bars from the day of the prices', async () => {
-    const hourly = { ...BARS, date: BARS.date.map(() => '2026-12-24 10:00') }
-    ready(found(row('2330', { bars: hourly })))
+  it('tells when the hourly bars are of from the day of the prices', async () => {
+    ready(found(row('2330')))
+    answer.hoursAt.value = new Date('2026-12-23T15:55:00+08:00')
     const { text } = await show({ screenPeriod: '60m' })
     expect(asked().period).toBe('60m')
-    expect(text()).toContain('走勢看 60 分 K（到 12/24），股價和條件看 12/23 收盤')
+    expect(text()).toContain('走勢看 60 分 K（15:55 更新），股價和條件看 12/23 收盤')
     answer.result.value = { ...answer.result.value, unknown: 15 }
     await flushPromises()
     expect(text()).toContain('12/23 收盤 · 另有 15 檔資料不足')
@@ -718,4 +735,81 @@ describe('the results', () => {
     expect(add?.hasAttribute('disabled')).toBe(true)
     expect(watchlist.activeGroup.value!.items).toEqual(before)
   })
+})
+
+const quote = (over: Partial<Quote> = {}): Quote => ({
+  id: instrumentId('tse', '2330'),
+  name: '台積電',
+  price: 121,
+  prevClose: 110,
+  open: 112,
+  high: 121,
+  low: 111,
+  volume: 1,
+  limitUp: 121,
+  limitDown: 99,
+  bids: [],
+  asks: [],
+  time: Date.parse('2026-12-24T10:00:00+08:00'),
+  ...over,
+})
+
+describe('while the next session runs', () => {
+  it('has today’s prices beside what was found by the last closes, and says which is which', async () => {
+    vi.setSystemTime(new Date('2026-12-24T10:00:10+08:00'))
+    ready(found(row('2330', { change: -0.05 }), row('2317')))
+    quotes.value = { 'tse:2330': quote() }
+    const { wrapper, text } = await show()
+    expect(quoted()).toEqual(['tse:2330', 'tse:2317'])
+    const [first, second] = wrapper.findAll('li[role=row]').map((one) => one.text())
+    expect(first).toContain('121')
+    expect(first).toContain('+10.00%')
+    expect(wrapper.find('.bg-limit-up').exists()).toBe(true)
+    // One without a trade today stays at its close.
+    expect(second).toContain('110')
+    expect(second).toContain('12/23 收盤')
+    expect(first).not.toContain('收盤')
+    expect(text()).toContain('依 12/23 收盤 · 股價是今天的')
+    quotes.value = { 'tse:2330': quote({ price: 115.5 }) }
+    await flushPromises()
+    expect(wrapper.find('li[role=row]').text()).toContain('+5.00%')
+  })
+
+  it('takes no quote from the day it was found by for today’s', async () => {
+    vi.setSystemTime(new Date('2026-12-24T09:00:10+08:00'))
+    ready(found(row('2330')))
+    quotes.value = { 'tse:2330': quote({ time: Date.parse('2026-12-23T13:30:00+08:00') }) }
+    const { wrapper, text } = await show()
+    expect(wrapper.find('li[role=row]').text()).toContain('110')
+    // Nor is anything said of prices that are not there.
+    expect(text()).not.toContain('股價是')
+  })
+
+  it('names the day of prices that are not today’s', async () => {
+    // Saturday, and Friday's closes did not come.
+    vi.setSystemTime(new Date('2026-12-26T10:00:00+08:00'))
+    ready(found(row('2330')))
+    quotes.value = { 'tse:2330': quote() }
+    expect((await show()).text()).toContain('依 12/23 收盤 · 股價是 12/24 的')
+  })
+
+  it('opens large on coming back too', async () => {
+    vi.setSystemTime(new Date('2026-12-24T10:00:10+08:00'))
+    ready(found(row('2330'), row('2317')))
+    quotes.value = { 'tse:2330': quote() }
+    const { text } = await show({ screenView: 'chart' })
+    expect(quoted()).toEqual(['tse:2330'])
+    expect(text()).toContain('121')
+  })
+
+  it.each(['2026-12-23T16:00:00+08:00', '2026-12-24T08:40:00+08:00'])(
+    'asks for none at %s',
+    async (now) => {
+      vi.setSystemTime(new Date(now))
+      ready(found(row('2330')))
+      const { text } = await show()
+      expect(quoted()).toEqual([])
+      expect(text()).not.toContain('股價是今天的')
+    },
+  )
 })

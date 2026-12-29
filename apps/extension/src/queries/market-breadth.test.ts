@@ -32,7 +32,7 @@ vi.mock('@tickside/core/services/calendars', () => ({
 // the first download.
 vi.mock('./market-seed', async () => {
   const { shallowRef } = await import('vue')
-  return { seedMarket: async () => {}, seedProgress: shallowRef(null) }
+  return { seedMarket: async () => {}, seedListed: async () => {}, seedProgress: shallowRef(null) }
 })
 
 let requested: string[]

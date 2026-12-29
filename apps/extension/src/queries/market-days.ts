@@ -2,6 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
+import { background } from '@tickside/core/data/http/rate-limiter'
 import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
 import type { DateState, ListingVenue } from '@tickside/core/domain/market-day'
 import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
@@ -16,7 +17,7 @@ import { takeTurn } from '@/platform/exclusive'
 import { marketDaysDb } from '@/platform/market-days-db'
 
 import { taiwanHolidaysQuery } from './calendars'
-import { seedMarket } from './market-seed'
+import { seedListed, seedMarket } from './market-seed'
 
 /** While days come in, how often what is made of them is worked out again. */
 export const FILLING_REFRESH_MS = 3_000
@@ -68,7 +69,7 @@ function useTradingCalendar() {
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
   const year = computed(() => Number(taipeiDate(now.value).slice(0, 4)))
   const thisYear = useQuery(computed(() => taiwanHolidaysQuery(year.value)))
-  const lastYear = useQuery(computed(() => taiwanHolidaysQuery(year.value - 1)))
+  const lastYear = useQuery(computed(() => taiwanHolidaysQuery(year.value - 1, background)))
   const holidays = computed<HolidayCalendar>(
     () => new Set([...(lastYear.data.value ?? []), ...(thisYear.data.value ?? [])]),
   )
@@ -101,15 +102,18 @@ export function missingDays(
   return missing
 }
 
-/** The latest half year's price adjustments, saved as soon as they are in. */
+/** The latest half year's price adjustments, saved as soon as they are in; whether they came. */
 const adjustAhead = (client: QueryClient, venue: ListingVenue, to: string, signal: AbortSignal) =>
   takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, () => {
     const from = new Date(Date.parse(`${to}T00:00:00Z`) - FIRST_ADJUSTED_DAYS * 86_400_000)
     const span = { from: from.toISOString().slice(0, 10), to }
     return fillAdjustments(venue, span, marketDaysDb, { signal })
   }).then(
-    () => client.invalidateQueries({ queryKey: madeOfMarketDays(venue) }),
-    () => {},
+    () => {
+      void client.invalidateQueries({ queryKey: madeOfMarketDays(venue) })
+      return true
+    },
+    () => false,
   )
 
 /**
@@ -154,21 +158,25 @@ export function useMarketDaysFill(
         return missingDays(settled, { ...wanted, from, holidays: holidays.value })
       }
       const missing = withoutYahoo ? 0 : await behind()
+      let justAdjusted = false
       if (missing > SEED_BEYOND) {
         // Alongside, as the exchange can take a minute over them; what fails is asked for again
         // below, which says so.
         const ahead = new AbortController()
         const either = AbortSignal.any([signal, ahead.signal])
-        const adjusting = adjustAhead(client, of, latest.value, either)
         const needed = async () => (await behind()) > SEED_BEYOND
-        await seedMarket(client, { holidays: holidays.value, needed, signal }).catch((cause) => {
+        const seeding = seedMarket(client, { holidays: holidays.value, needed, signal })
+        const adjusting = seedListed().then(() =>
+          either.aborted ? false : adjustAhead(client, of, latest.value, either),
+        )
+        await seeding.catch((cause) => {
           signal.throwIfAborted()
           // Going day by day asks for them by itself, and does not wait for them.
           ahead.abort()
           if (ask) throw new HistoryUnavailableError(missing, cause)
           console.warn('[tickside] going on without the market history from Yahoo', cause)
         })
-        await adjusting
+        justAdjusted = await adjusting
       }
       signal.throwIfAborted()
       return takeTurn(`market-days:${of}`, { signal, onHandover: () => {} }, () =>
@@ -178,6 +186,7 @@ export function useMarketDaysFill(
           store: marketDaysDb,
           holidays: holidays.value,
           signal,
+          askAgain: !justAdjusted,
           onProgress: (next) => {
             if (!signal.aborted) progress.value = next
           },

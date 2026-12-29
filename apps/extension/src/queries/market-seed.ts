@@ -19,6 +19,8 @@ export const seedProgress = shallowRef<MarketFetchProgress | null>(null)
 export const seedPreview = shallowRef<Readonly<Record<ListingVenue, MarketDay[]>> | null>(null)
 
 let running: Promise<void> | null = null
+/** Settled once the exchanges have given the lists it starts from, or it is over. */
+let listed = Promise.resolve()
 
 /** Everything made of an exchange's days, see `madeOfMarketDays`. */
 const refresh = (client: QueryClient) =>
@@ -32,15 +34,18 @@ async function seed(
   client: QueryClient,
   holidays: HolidayCalendar,
   needed: () => Promise<boolean>,
+  onListed: () => void,
 ): Promise<void> {
   try {
     await takeTurn('market-seed', { onHandover: () => {} }, async () => {
       // Another page may have done it while this one waited.
       if (!(await needed())) return
+      seedProgress.value = { stocks: 0, total: 0 }
       await seedMarketDays({
         store: marketDaysDb,
         holidays,
         onProgress: (progress) => {
+          onListed()
           seedProgress.value = progress
         },
         onFirst: (days) => {
@@ -57,6 +62,12 @@ async function seed(
   }
 }
 
+/**
+ * When other requests to the exchanges no longer hold the download up: it cannot begin before their
+ * latest day is in, and TWSE lets four requests through every ten seconds.
+ */
+export const seedListed = () => listed
+
 /** Resolves once the history is saved; rejects when it cannot be had, or `signal` aborts. */
 export async function seedMarket(
   client: QueryClient,
@@ -67,7 +78,9 @@ export async function seedMarket(
   }: { holidays: HolidayCalendar; needed: () => Promise<boolean>; signal: AbortSignal },
 ): Promise<void> {
   if (!running) {
-    running = seed(client, holidays, needed)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    listed = promise
+    running = seed(client, holidays, needed, resolve).finally(resolve)
     // Whoever still waits is told; nobody may be.
     running.catch(() => {})
   }

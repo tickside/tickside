@@ -160,7 +160,7 @@ function seedingText({ stocks, total }: { stocks: number; total: number }): stri
   if (total > 0 && stocks >= total) return '都抓完了，正在整理'
   const far =
     stocks > 0 ? `，${stocks.toLocaleString('en-US')}／${total.toLocaleString('en-US')} 檔` : ''
-  return `正在載入全市場的每日收盤${far}（約 12 秒）`
+  return `正在載入全市場的每日收盤${far}（約半分鐘）`
 }
 
 /** The row under the chart: load older days, how far the loading is, or why it stopped. */

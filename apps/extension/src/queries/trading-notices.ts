@@ -6,6 +6,7 @@ import { tradingFlagsOn, type TradingFlags } from '@tickside/core/compute/tradin
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { zonedClock, type HolidayCalendar } from '@tickside/core/domain/market'
 import { isTaiwanTradingDate, PUBLISHED_BY } from '@tickside/core/domain/publication'
+import { background } from '@tickside/core/data/http/rate-limiter'
 import type { NoticeMarket, TradingNotices } from '@tickside/core/services/trading-notices'
 
 import { useMarketCalendars } from './calendars'
@@ -121,7 +122,12 @@ export function useTradingFlags(ids: MaybeRefOrGetter<readonly InstrumentId[]>) 
     // Loaded on first use: the parsers and schemas stay out of the first-paint chunk.
     queryFn: async ({ signal }) => {
       const { fetchTradingNotices } = await import('@tickside/core/services/trading-notices')
-      return fetchTradingNotices(new Date(), calendars.value.tse, signal)
+      return fetchTradingNotices(
+        new Date(),
+        calendars.value.tse,
+        // A tag on a row: not worth holding up what a page waits for (選股's first download).
+        background(signal),
+      )
     },
     enabled,
     staleTime: (q) => (q.state.data && anyListFailed(q.state.data) ? RETRY_FAILED_MS : DAY_MS),

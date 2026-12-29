@@ -17,6 +17,8 @@ export function useConditionCounts(
   result: { readonly value: Screening },
   /** `undefined` while the closes are on their way. */
   countOf: (condition: ScreenCondition) => number | null | undefined,
+  /** Where it is counted: what was counted elsewhere is of no use meanwhile. */
+  where: () => string,
 ) {
   const counts = shallowRef<ReadonlyMap<string, number | null>>(new Map())
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -41,6 +43,7 @@ export function useConditionCounts(
     },
     { immediate: true },
   )
+  watch(where, () => (counts.value = new Map()), { flush: 'sync' })
   onScopeDispose(() => clearTimeout(timer))
   /** `undefined` until counted, `null` where it cannot be told. */
   return (condition: ScreenCondition) => counts.value.get(keyOf(condition))

@@ -13,9 +13,13 @@ const DAY = 24 * 60 * 60_000
  * The TWSE holiday schedule for `year` and the next, as query options: shared by
  * `useMarketCalendars` and a `queryFn` that must not run without it (`client.fetchQuery`).
  */
-export const taiwanHolidaysQuery = (year: number) => ({
+export const taiwanHolidaysQuery = (
+  year: number,
+  /** `background` for one that nothing waits for. */
+  under: (signal: AbortSignal) => AbortSignal = (signal) => signal,
+) => ({
   queryKey: ['calendars', 'twse', year] as const,
-  queryFn: ({ signal }: { signal: AbortSignal }) => fetchTaiwanHolidays(year, signal),
+  queryFn: ({ signal }: { signal: AbortSignal }) => fetchTaiwanHolidays(year, under(signal)),
   staleTime: 7 * DAY,
 })
 
