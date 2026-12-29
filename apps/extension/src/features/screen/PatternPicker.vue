@@ -44,10 +44,15 @@ const props = defineProps<{
 const emit = defineEmits<{ choose: [id: string] }>()
 const strictness = defineModel<Strictness>('strictness', { required: true })
 
-const sections = GROUPS.map(({ value, label }) => ({
-  label,
-  patterns: PATTERNS.filter(({ group }) => group === value),
-}))
+/**
+ * Characters a third of the menu has room for, beside the icon, a count of four digits and a
+ * scrollbar that takes up space.
+ */
+const NAME_FITS = 3
+const sections = GROUPS.map(({ value, label }) => {
+  const patterns = PATTERNS.filter(({ group }) => group === value)
+  return { label, patterns, long: patterns.some(({ name }) => name.length > NAME_FITS) }
+})
 const LEAN = { up: '通常看成偏多', down: '通常看成偏空', none: '不分多空' } as const
 const hint = ({ name, side }: Pattern) => `${name}：${LEAN[side]}`
 const countOf = (id: string) => props.counts?.get(id) ?? 0
@@ -114,7 +119,7 @@ const ITEM =
             <DropdownMenuLabel class="px-2 pt-2 pb-0.5 text-2xs text-subtle-foreground">
               {{ section.label }}
             </DropdownMenuLabel>
-            <div class="grid grid-cols-2 @[21rem]:grid-cols-3">
+            <div class="grid grid-cols-2" :class="!section.long && '@[21rem]:grid-cols-3'">
               <Tooltip v-for="pattern in section.patterns" :key="pattern.id" :text="hint(pattern)">
                 <DropdownMenuRadioItem
                   :value="pattern.id"

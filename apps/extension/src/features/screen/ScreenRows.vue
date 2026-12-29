@@ -52,6 +52,8 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
 <template>
   <div role="table" aria-label="符合的股票" class="@container/list">
     <ul class="divide-y" role="rowgroup">
+      <!-- The first column has room for the longest of its lines (「碰過 12 次 找像它的」); the
+           rest is the chart's, which is what a likeness is judged by. -->
       <li
         v-for="row in rows"
         :key="row.id"
@@ -59,7 +61,7 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
         role="row"
         tabindex="0"
         :aria-label="row.name"
-        class="group grid h-16 cursor-default grid-cols-[minmax(0,1fr)_7.25rem_4rem] items-center gap-2 px-3 transition-colors [contain-intrinsic-size:auto_64px] [content-visibility:auto] hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px] @[23rem]/list:grid-cols-[minmax(0,1fr)_9rem_4.5rem] @[32rem]/list:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_5rem]"
+        class="group grid h-16 cursor-default grid-cols-[minmax(6.5rem,1fr)_minmax(0,2fr)_4rem] items-center gap-2 px-3 transition-colors [contain-intrinsic-size:auto_64px] [content-visibility:auto] hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
         @click="emit('open', row.id)"
         @keydown.enter.self="emit('open', row.id)"
         @keydown.self="onRowKeydown($event, row)"
@@ -110,7 +112,7 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
                   ? `把 ${row.name} 移出「${groupName}」`
                   : `把 ${row.name} 加入「${groupName}」`
               "
-              class="absolute top-0 right-0 grid size-6 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
+              class="absolute -top-1.5 right-0 grid size-6 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground"
               @click.stop="toggle(row)"
             >
               <Check v-if="inGroup.has(row.id)" class="size-3.5 text-primary" />

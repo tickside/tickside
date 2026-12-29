@@ -723,13 +723,19 @@ const RETRY = 'text-foreground underline underline-offset-2'
         role="status"
         aria-label="載入中"
       >
-        <li v-for="n in 5" :key="n" class="flex h-16 items-center gap-2 px-3" aria-hidden="true">
-          <div class="flex-1 space-y-1.5">
+        <!-- In the columns of `ScreenRows`. -->
+        <li
+          v-for="n in 5"
+          :key="n"
+          class="grid h-16 grid-cols-[minmax(6.5rem,1fr)_minmax(0,2fr)_4rem] items-center gap-2 px-3"
+          aria-hidden="true"
+        >
+          <div class="space-y-1.5">
             <Skeleton class="h-3.5 w-16" />
             <Skeleton class="h-2.5 w-10" />
           </div>
-          <Skeleton class="h-11 w-29 @[23rem]:w-36" />
-          <div class="w-16 space-y-1.5">
+          <Skeleton class="h-11" />
+          <div class="space-y-1.5">
             <Skeleton class="ml-auto h-3.5 w-12" />
             <Skeleton class="ml-auto h-2.5 w-10" />
           </div>
