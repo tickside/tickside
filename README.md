@@ -15,25 +15,31 @@
 
 它不只有報價。看到哪檔在動，點進去就有 K 線和技術指標、法人與主力的進出、營收和股利。盤後想多看一層，大盤的籌碼和期貨選擇權的法人部位也都在這裡。平常畫面保持精簡，要深入時再展開。
 
+想找新標的，就用選股：挑一種線型，或直接畫出你要的走勢，再加上技術和基本面條件，從上市櫃約 2,000 檔裡找出來。
+
 台股、台指期（含夜盤）和美股放在同一份自選裡，白天看台股，晚上接著看夜盤和美股。不想一直盯著，就設個提醒，條件成立時桌面通知會告訴你；買賣也可以順手記下來，庫存損益和已實現獲利會自動算好。
 
 ## 畫面
 
 <table>
   <tr>
-    <td align="center" width="25%">
+    <td align="center" width="20%">
       <img src="docs/assets/watchlist-dark.png" alt="自選清單" /><br/>
       <sub>自選清單：台股、期貨、美股放一起</sub>
     </td>
-    <td align="center" width="25%">
+    <td align="center" width="20%">
+      <img src="docs/assets/screen-dark.png" alt="選股" /><br/>
+      <sub>選股：畫出走勢，找像它的股票</sub>
+    </td>
+    <td align="center" width="20%">
       <img src="docs/assets/detail-technical.png" alt="個股的 K 線與五檔" /><br/>
       <sub>點進個股：上面看 K 線，下面看五檔</sub>
     </td>
-    <td align="center" width="25%">
+    <td align="center" width="20%">
       <img src="docs/assets/detail-chips.png" alt="個股籌碼" /><br/>
       <sub>籌碼：法人、資券、大戶、主力</sub>
     </td>
-    <td align="center" width="25%">
+    <td align="center" width="20%">
       <img src="docs/assets/holdings-dark.png" alt="庫存損益" /><br/>
       <sub>帳務：庫存損益與已實現獲利</sub>
     </td>

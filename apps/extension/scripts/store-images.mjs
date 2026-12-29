@@ -25,9 +25,14 @@ const SCREENSHOTS = [
     body: '台股、台指期夜盤和美股放在同一份自選裡，\n瞄一眼就關，或常駐在側邊欄。',
   },
   {
+    image: 'screen-dark.png',
+    title: '畫出你要的走勢，\n找出像它的股票',
+    body: '36 種現成線型，也可以自己畫，\n再加上技術和基本面條件。',
+  },
+  {
     image: 'detail-technical.png',
     title: '想深入，點進去就有',
-    body: 'K 線、技術指標和五檔在同一頁上下對照，\n不用另開網站。',
+    body: 'K 線會標出現在的型態，\n和五檔在同一頁上下對照。',
   },
   {
     image: 'detail-chips.png',
