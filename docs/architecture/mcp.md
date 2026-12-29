@@ -6,7 +6,9 @@
 
 - stdio MCP server，讓 Claude 等 MCP client 直接查台股、台指期、美股的免費公開行情。
 - 只組合 `@tickside/core`：資料、驗證、限流、指標都在 core，這裡只負責「呼叫 core → 轉成給 LLM 讀的格式」。
-- `pnpm build` 會用 Vite 的 SSR build 產出單一檔 `apps/mcp/dist/server.js`（core 打包進去，npm 依賴保持 external），用 `node` 執行。
+- `pnpm build` 會用 Vite 的 SSR build 產出 `apps/mcp/dist/server.js`（core 打包進去，延遲載入的部分在 `dist/assets/`，npm 依賴保持 external），用 `node` 執行，最低 Node 22。
+- 套件名稱是 `tickside-mcp`，發布在 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](../decisions/0032-publish-mcp-to-npm.md)）；給使用者看的說明是 [apps/mcp/README.md](../../apps/mcp/README.md)，發布步驟見 [distribution.md](../distribution.md)「MCP 發布到 npm」。
+- 版本號只寫在 `apps/mcp/package.json`，server 回報的版本由它帶入。
 
 ## 工具
 
@@ -83,8 +85,10 @@ LLM 會照字面解讀數字，所以語意要寫在結果裡：
 
 ## 使用
 
+一般使用：`claude mcp add tickside -- npx -y tickside-mcp`。用這個 repo 的版本：
+
 ```sh
-pnpm --filter @tickside/mcp build
+pnpm --filter tickside-mcp build
 claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 ```
 
@@ -97,6 +101,7 @@ claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 - `apps/mcp/src/tools.test.ts` 用 SDK 的 `InMemoryTransport` 加上真正的 `Client` 走完整的 MCP 協定，資料換成假的 `MarketData`。驗證的是給 LLM 的語意：百分比、單位、純代號解析、來源失敗的回報、指標先算再截取、休市日、時區偏移。
 - 真實端點的契約由 core 的 `pnpm test:live` 負責；MCP 本身的端到端只在改動時用 stdio 實際呼叫一次。[已驗證 2026-12-07 盤中] 五個工具都對真實資料回傳正確結果。
 
+- `pnpm check:mcp-package` 檢查「別人裝得起來」：打包、用 npm 裝到空目錄、從 `bin` 啟動，再對真實端點把每個工具各呼叫一次（約 15 秒）；工具有回答、但註明某個來源失敗的，也算不通過。測試直接 import 原始碼，看不到套件內容或依賴的錯誤。新增工具時要在 `scripts/check-package.mjs` 的 `CALLS` 補一筆，否則檢查會失敗。
 - `apps/mcp/src/events.test.ts` 用真正的 `Client` 走 2026-07-28 協定（`createMcpHandler` 的 in-process fetch，因為 `InMemoryTransport` 只支援舊協定），固定時鐘、換掉報價，驗證穿越、冷卻、續傳、休市與來源失敗。[已驗證 2026-12-23 盤中] 以 stdio 對真實報價訂閱，poll 與 stream 都收到事件，重啟後帶 cursor 不重複，舊協定的 client 仍可列出全部工具。
 
 ## 新增工具
@@ -105,7 +110,8 @@ claude mcp add tickside -- node <repo>/apps/mcp/dist/server.js
 2. 在 `market-data.ts` 的 `MarketData` 加方法，並在 `liveMarketData()` 接上 core。要組合多個來源時，組合寫在 core 的 `services/`，不要寫在這裡。
 3. 在 `views.ts` 寫給 LLM 的格式，遵守上面的格式規則。
 4. 在 `tools.ts` 用 `registerTool` 註冊：輸入用 zod 定義並附說明，`annotations` 標為唯讀。
-5. 在 `tools.test.ts` 透過 client 測試語意。
+5. 在 `tools.test.ts` 透過 client 測試語意，並在 `scripts/check-package.mjs` 補一筆呼叫。
+6. 更新 `apps/mcp/README.md` 的工具表；連到新的網站時，也要更新它的來源表。
 
 ## 新增事件
 

@@ -9,6 +9,7 @@
 - **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步也完成了：技術與基本面條件、必要與加分、型態的階段與突破價。單一個股的型態放在詳情頁〔技術〕（使用者 2026-12-29 同意），也完成了。
 - 需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
+- **MCP server**：`tickside-mcp` 0.1.0，2026-12-29 發布到 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](decisions/0032-publish-mcp-to-npm.md)）。Windows 與 Linux 還沒實測。發版見 [distribution.md](distribution.md)「MCP 發布到 npm」。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
 - **發版順序**（使用者 2026-12-29）：先發 1.3.0，再做選股第 3 步籌碼。
@@ -21,7 +22,7 @@
 - **M1 自選股與多市場報價**（2026-12-04）：台股／台指期（含夜盤）／美股報價與市場資料表、同步儲存（ADR 0007）、搜尋、自選清單（群組、排序、檢視模式、欄位登錄表、迷你走勢、釘選區（原稱置頂區）、跨區拖放）。
 - **M2 個股詳情與計算層**（2026-12-04）：堆疊導覽（ADR 0008）、分時圖、K 線與多副圖（ADR 0010）、均線扣抵與技術指標。
 - **M3 大盤總覽、類股與排行**（2026-12-04）：指數詳情、上市櫃類股漲跌與成分股、價量與法人排行、底部區塊切換。
-- **Monorepo 與 MCP server**（2026-12-07）：拆出 `@tickside/core`（含 `services/`）與 `@tickside/mcp`（ADR 0012、0013），現有 18 個唯讀工具，以及可訂閱的到價事件 `price.reached`（ADR 0028，2026-12-23），見 [mcp.md](architecture/mcp.md)。
+- **Monorepo 與 MCP server**（2026-12-07）：拆出 `@tickside/core`（含 `services/`）與 MCP server（ADR 0012、0013），現有 18 個唯讀工具，以及可訂閱的到價事件 `price.reached`（ADR 0028，2026-12-23），見 [mcp.md](architecture/mcp.md)。
 - **M4 背景、badge 與提醒 v2 主體**（2026-12-04–12-08）：背景 30 秒 tick、工具列 badge、指標登錄表與群組提醒、AND 組合條件、報價／K 線／盤後籌碼條件（ADR 0009、0011）。
 - **M5 籌碼主體**（2026-12-07）：個股法人／資券／主力／集保大戶與分級歷史（選用權限，ADR 0014）、大盤法人日週月歷史、期貨與選擇權法人一年走勢、TXO 最大痛點與未平倉牆、Put/Call 歷史。
 - **試用版打包與資料備份**（2026-12-08）：固定擴充功能 ID、設定頁（主題、漲跌色、備份匯出匯入，ADR 0015）。

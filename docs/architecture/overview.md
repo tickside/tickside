@@ -12,7 +12,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 |---|---|---|
 | `@tickside/core` | `packages/core/` | 市場資料與客觀計算：`domain/`、`data/`、`compute/`。只發佈 TypeScript 原始碼，由使用端編譯 |
 | `@tickside/extension` | `apps/extension/` | 瀏覽器擴充功能（WXT + Vue），本文其餘段落主要描述它 |
-| `@tickside/mcp` | `apps/mcp/` | stdio MCP server，見 [mcp.md](mcp.md) |
+| `tickside-mcp` | `apps/mcp/` | stdio MCP server，見 [mcp.md](mcp.md)；唯一會發布到 npm 的套件（[ADR 0032](../decisions/0032-publish-mcp-to-npm.md)） |
 
 - 使用端用子路徑 import core，一個檔一個入口，例如 `@tickside/core/services/quotes`、`@tickside/core/domain/market`。
 - **core 只放客觀事實與計算**：上游資料、市場規則、指標。使用者狀態與產品邏輯留在 app：自選、釘選、提醒的模型在 `apps/extension/src/domain/`，提醒的條件引擎在 `apps/extension/src/compute/`；它的日 K 與籌碼條件用的是 core 的特徵。

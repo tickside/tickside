@@ -16,6 +16,20 @@
    - 建 annotated tag `vX.Y.Z`（訊息 `tickside vX.Y.Z`），push `main` 與 tag。
    - 建 GitHub Release `vX.Y.Z`：內文取 CHANGELOG 這一版，附上安裝方式（商店連結與手動安裝的 zip），上傳同一份 zip。
 
+## MCP 發布到 npm
+
+套件是 `tickside-mcp`（`apps/mcp`），版本號與擴充功能無關。範圍與風險見 [ADR 0032](decisions/0032-publish-mcp-to-npm.md)。
+
+1. 更新 [apps/mcp/package.json](../apps/mcp/package.json) 的 `version`。依 semver，1.0 以前：工具改名、移除，或輸入輸出不相容時加 minor。
+2. 執行 `pnpm verify`、`pnpm test:live`、`pnpm check:mcp-package`，全部通過。再用最低支援的 Node 22 跑一次檢查：`mise exec node@22 -- node apps/mcp/scripts/check-package.mjs`。
+   - 檢查會呼叫真實來源，任何一個來源失敗都算不通過；先看訊息是來源暫時故障還是套件問題。
+3. 提交並 push。README 與 `repository` 連到 GitHub，要先看得到同一版原始碼。
+4. 使用者執行 `npm login`，然後在 `apps/mcp/` 執行 `pnpm publish`（會先重新 build）。要在 `main` 上而且沒有未提交的變更，否則 pnpm 會拒絕。
+   - 要在一般終端機執行：npm 的二次驗證需要互動，在 agent 的 shell 會失敗（`ERR_PNPM_OTP_NON_INTERACTIVE`）。
+   - 完成後幾分鐘內 `npm view` 可能還查不到新版本。先等，不要重發；看到「cannot publish over the previously published versions」就是已經成功。
+   - **發布後很難收回**：npm 只在有限條件下允許 unpublish，同一個版本號不能再用。
+5. 在空目錄執行 `npx -y tickside-mcp </dev/null; echo $?`，印出 0 就是從 npm 裝得起來（server 平常不印東西，只等 client 連線）；再建 tag `mcp-vX.Y.Z`（擴充功能用 `vX.Y.Z`）並 push。
+
 ## 首次安裝（手動載入）
 
 1. 將 zip 解壓縮到一個固定資料夾。
