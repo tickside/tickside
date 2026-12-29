@@ -401,6 +401,53 @@ describe('a slow exchange', () => {
   })
 })
 
+const at = (time: string) => ({ now: new Date(`2026-12-21T${time}:00+08:00`) })
+
+describe('events that come out after the closes', () => {
+  it('are asked for again until the closes are final', async () => {
+    const { store } = memoryStore()
+    const known = async () => (await loadMarketDays({ venue: 'tse', count: 3, store })).adjustments
+    await fill(store, 3, at('15:05'))
+    expect(await known()).toEqual([])
+
+    dividends = [['2330', '2026-12-21', '100', '95']]
+    await fill(store, 3, at('18:00'))
+    expect(await known()).toMatchObject([{ code: '2330', date: '2026-12-21' }])
+
+    // And no more after that.
+    const asked = eventRequests().length
+    await fill(store, 3, at('23:00'))
+    expect(eventRequests()).toHaveLength(asked)
+  })
+
+  it('are kept when older days are asked for along with them', async () => {
+    const { store, record } = memoryStore()
+    await fill(store, 3, at('15:05'))
+    dividends = [['2330', '2026-12-21', '100', '95']]
+    await fill(store, 20, at('17:00'))
+    expect(record()!.events).toMatchObject([{ code: '2330', date: '2026-12-21' }])
+  })
+
+  it('are asked for also when the day was known before its closes were', async () => {
+    const { store, record } = memoryStore()
+    await fillAdjustments('tse', { from: '2026-12-01', to: '2026-12-21' }, store)
+    dividends = [['2330', '2026-12-21', '100', '95']]
+    await fill(store, 3, at('18:00'))
+    expect(record()!.events).toHaveLength(1)
+  })
+
+  it('do not fail what is all there when they are slow, nor are asked for twice at once', async () => {
+    const { store } = memoryStore()
+    await fill(store, 3, at('15:05'))
+    const asked = eventRequests().length
+    await fillMarketDays({ venue: 'tse', count: 3, store, ...at('16:00'), askAgain: false })
+    expect(eventRequests()).toHaveLength(asked)
+    slowBeyond = -1
+    await expect(fill(store, 3, at('16:00'))).resolves.toMatchObject({ saved: 3 })
+    expect(eventRequests()).toHaveLength(asked + 1)
+  })
+})
+
 describe('loadMarketDays', () => {
   it('stops at a gap rather than skip over it', async () => {
     const { store } = memoryStore()

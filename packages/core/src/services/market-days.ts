@@ -98,7 +98,15 @@ async function coverAdjustments(
     await store.saveAdjustments(venue, next)
     return next
   }
-  if (recheck && known && known.to >= to) await add({ from: to, to })
+  if (recheck && known && known.to >= to) {
+    try {
+      record = await add({ from: to, to })
+    } catch (error) {
+      // The day is known as it was: no reason to fail what has everything it takes.
+      signal?.throwIfAborted()
+      if (!isSourceError(error)) throw error
+    }
+  }
   // Newer dates first, oldest to newest, so the record never has a hole in it.
   let newer = known ? known.to : from
   while (record.to < to) {
@@ -182,6 +190,7 @@ export async function fillMarketDays({
   holidays,
   now = new Date(),
   signal,
+  askAgain = true,
   onProgress,
 }: {
   venue: ListingVenue
@@ -190,6 +199,8 @@ export async function fillMarketDays({
   holidays?: HolidayCalendar
   now?: Date
   signal?: AbortSignal
+  /** Not for one who has just asked for the adjustments. */
+  askAgain?: boolean
   onProgress?: (progress: FillProgress) => void
 }): Promise<FillResult> {
   const source = SOURCES[venue]
@@ -239,7 +250,10 @@ export async function fillMarketDays({
     failure.abort(error)
     throw error
   }
-  const covering = coverAdjustments(venue, { from: wantedFrom, to: latest }, store, either)
+  // The latest day's events may come out after its closes. Until those are final they may still be
+  // missing though the day was asked for.
+  const recheck = askAgain && settled.get(latest) !== 'final'
+  const covering = coverAdjustments(venue, { from: wantedFrom, to: latest }, store, either, recheck)
   const [, result] = await settleBoth(covering.catch(stopping), fillDays().catch(stopping))
   if (result.oldest) {
     await coverAdjustments(venue, { from: result.oldest, to: latest }, store, signal)

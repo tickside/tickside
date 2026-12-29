@@ -16,7 +16,10 @@ export interface Metric {
   data: DatasetId
   /** On the series' `i`-th day; `null` when there is too little to tell. */
   at: (history: StockHistory, i: number, params: Params) => number | null
-  /** How many of the series' days it reads, the `i`-th included, before it can tell. */
+  /**
+   * How many of the series' days it reads, the `i`-th included, before more of them make no
+   * difference. A recent listing may be told from fewer.
+   */
   reach: (params: Params) => number
 }
 
@@ -108,9 +111,12 @@ function tail(column: Column, i: number, n = SETTLED): number[] | null {
 /** Bars before KD, which starts from 50, has settled enough to go by: 29 for the usual nine. */
 const barsOfKd = (params: Params) => number(params, 'period', 9) + 20
 function kdOf(s: Series<'prices'>, i: number, params: Params): { k: number; d: number } | null {
-  const [high, low, close] = [tail(s.high, i), tail(s.low, i), tail(s.close, i)]
+  const period = number(params, 'period', 9)
+  // Each bar takes away a third of what it started from: after sixty nothing is left of it.
+  const n = period + 60
+  const [high, low, close] = [tail(s.high, i, n), tail(s.low, i, n), tail(s.close, i, n)]
   if (!high || !low || !close || close.length < barsOfKd(params)) return null
-  const lines = kd(high, low, close, number(params, 'period', 9))
+  const lines = kd(high, low, close, period)
   const [k, d] = [lines.k.at(-1), lines.d.at(-1)]
   return k == null || d == null ? null : { k, d }
 }
@@ -219,7 +225,9 @@ const ALL: readonly Metric[] = [
       const closes = tail(s.close, i)
       return closes && (rsi(closes, number(p, 'period', 14)).at(-1) ?? null)
     },
-    (p) => number(p, 'period', 14) + 1,
+    // It starts from a plain average, of which 1% is left after five periods. With fewer bars it
+    // depends on how many there happen to be: 182 stocks differed at 60 days (2026-12-29).
+    (p) => Math.min(SETTLED, number(p, 'period', 14) * 5 + 1),
   ),
   define('kd-k', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.k ?? null, barsOfKd),
   define('kd-d', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.d ?? null, barsOfKd),

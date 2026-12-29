@@ -4,7 +4,7 @@ import type { MarketDay } from '../../domain/market-day'
 import { backtest, isSignal, type BacktestResult } from './backtest'
 import type { Condition } from './condition'
 import type { StockHistory } from './history'
-import { daysNeeded, holds } from './condition'
+import { daysNeeded, holds, valueOn } from './condition'
 import { FEATURES, slotsOf } from './features'
 import { marketHistories, pricesOf, screen, screenAll, tradedRows } from './screen'
 
@@ -32,6 +32,8 @@ const market = (closes: Record<string, number[]>): MarketDay[] => {
 const flat = (n: number, last: number) => [...Array.from({ length: n - 1 }, () => 100), last]
 const rose = { feature: 'above-ma', slots: { days: 20 } }
 
+const least = (lots: number) => ({ feature: 'average-volume', slots: { days: 5, lots } })
+
 describe('screen', () => {
   it('tells those that meet the condition from those it cannot tell of', () => {
     const days = market({
@@ -48,6 +50,16 @@ describe('screen', () => {
     })
     // Not knowing is not meeting the opposite either.
     expect(screen(marketHistories(days, []), dateOf(29), { not: rose }).codes).toEqual(['1102'])
+  })
+
+  it('counts volume in lots, though the exchanges give shares', () => {
+    const days = market({ 1101: flat(30, 110) }).map((day) => ({
+      ...day,
+      volume: Float64Array.from([499_000]),
+    }))
+    const met = (lots: number) => screen(marketHistories(days, []), dateOf(29), least(lots)).codes
+    expect(met(499)).toEqual(['1101'])
+    expect(met(500)).toEqual([])
   })
 
   it('adjusts each stock by its own events, and joins other data in one question', () => {
@@ -202,12 +214,29 @@ describe('daysNeeded', () => {
   it.each(onPrices.map(({ id }) => id))('is enough to judge %s', (feature) => {
     expect(verdicts(feature, daysNeeded({ feature }))).not.toContain(null)
   })
-  it.each(['above-ma', 'new-high', 'rising-days', 'rsi-high', 'band-upper', 'kd-golden'])(
+  it.each(['above-ma', 'new-high', 'rising-days', 'band-upper', 'kd-golden'])(
     'is no more than %s takes',
     (feature) => {
       expect(verdicts(feature, daysNeeded({ feature }) - 1)).toContain(null)
     },
   )
+  it.each([14, 40, 60])('is enough for RSI of %i not to change with more days', (period) => {
+    const rsi = { metric: 'rsi', params: { period } }
+    const n = daysNeeded({ ...rsi, op: '>', than: 0 })
+    // It fell for long before it went up and down: what it starts from matters.
+    const closes = Array.from({ length: 600 }, (_, i) =>
+      i < 600 - period * 2 ? 1000 - i : 400 + ((i * 7) % 11),
+    )
+    const on = (days: number) => {
+      const close = closes.slice(-days)
+      const date = close.map((_, i) => dateOf(i))
+      const prices = { date, high: close, low: close, close, volume: close }
+      return valueOn(rsi, { prices }, date.at(-1)!)!
+    }
+    expect(Math.abs(on(n) - on(600))).toBeLessThan(1)
+    // As few as it can be worked out from say something else.
+    expect(Math.abs(on(period + 1) - on(600))).toBeGreaterThan(1)
+  })
   it.each([5, 9, 30, 60])('grows with the period of KD: %i', (period) => {
     const known = { metric: 'kd-k', params: { period }, op: '>', than: -1 } as const
     const n = daysNeeded(known)
