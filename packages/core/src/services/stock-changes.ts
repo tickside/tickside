@@ -16,12 +16,7 @@ import { fetchYahooSectorConstituents } from '../data/sources/yahoo/sectors'
 import { fetchYahooQuoteExtras } from '../data/sources/yahoo/stock-list'
 import { isIndex, parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
 import { marketDate, marketOf, zonedClock, type HolidayCalendar } from '../domain/market'
-import {
-  LISTING_VENUES,
-  type ListingVenue,
-  type MarketDayStore,
-  type PriceAdjustment,
-} from '../domain/market-day'
+import { type ListingVenue, type MarketDayStore, type PriceAdjustment } from '../domain/market-day'
 import { sectorNamed, type Sector } from '../domain/sectors'
 import { fetchCandles } from './candles'
 import { fillAdjustments, latestMarketDay } from './market-days'
@@ -30,12 +25,6 @@ import { fetchQuoteGroup } from './quotes'
 const DAY_MS = 86_400_000
 const shift = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-
-/** The exchange whose reports hold the security's price adjustments; `null` for all others. */
-export function listingVenueOf(id: InstrumentId): ListingVenue | null {
-  const venue = venueOf(id)
-  return isIndex(id) ? null : (LISTING_VENUES.find((v) => v === venue) ?? null)
-}
 
 /** Whether `store` knows the exchange's adjustments of any day at all. */
 export const knowsAdjustments = async (venue: ListingVenue, store: MarketDayStore) =>

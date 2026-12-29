@@ -2,8 +2,10 @@ import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { isBarInProgress } from '@tickside/core/compute/live-bars'
+import type { Line } from '@tickside/core/compute/patterns/outline'
 import { ownPatterns, type OwnPattern } from '@tickside/core/compute/patterns/own'
 import type { PatternPeriod } from '@tickside/core/compute/patterns/patterns'
+import type { Rescales } from '@tickside/core/compute/price-scale'
 import { isRescaled } from '@tickside/core/compute/stock-features/history'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
@@ -19,7 +21,7 @@ import {
   type LaterPrice,
 } from '@/features/patterns/pattern-text'
 import { useCandles } from '@/queries/candles'
-import { listingVenueOf, useRescales } from '@/queries/stock-changes'
+import { listingVenueOf } from '@tickside/core/domain/market-day'
 import { useUi } from '@/stores/ui'
 import { formatPriceOf } from '@/ui/format'
 
@@ -40,7 +42,7 @@ export interface ShownPattern {
   long: string
   /** 「碰過 4 次」 alone: likeness only orders a list, which this is not one of. */
   touches: string
-  /** An ex-dividend falls within it, at which its lines step with the price. */
+  /** An ex-dividend falls within it, at which its lines step with a price as traded. */
   steps: boolean
   /** Bars it takes, up to the last one gone by. */
   length: number
@@ -71,12 +73,16 @@ export function usePatterns(
   quote: MaybeRefOrGetter<Quote | undefined>,
   /** When `shown` were fetched (epoch ms): whether the last was over is told by that, not by now. */
   shownAt: MaybeRefOrGetter<number>,
+  /** What the price scale changed by, `undefined` until known (`queries/price-scale.ts`). */
+  rescales: MaybeRefOrGetter<Rescales | undefined>,
+  /** What the chart multiplies the closes of `shown` by; `null` where it has them as traded. */
+  factors: MaybeRefOrGetter<readonly number[] | null> = null,
 ) {
   const ui = useUi()
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 30_000) })
   const period = computed(() => periodOfPatterns(toValue(chartPeriod)))
   const strictness = computed(() => oneOf(STRICTNESSES, ui.state.value.screenStrictness, 'normal'))
-  const rescales = useRescales(id, () => period.value !== null)
+  const scale = computed(() => toValue(rescales))
   // Weeks are made of days, as in 選股: so a day going ex falls between two of them.
   const weekly = computed(() => period.value === 'w')
   const days = useCandles(() => [toValue(id)], 'd', weekly)
@@ -90,7 +96,7 @@ export function usePatterns(
     if (!live || live.time <= 0 || listingVenueOf(toValue(id)) === null || !isRescaled(live))
       return null
     const today = dateOf(live.time)
-    return rescales.data.value?.some(({ date }) => date === today) ? null : today
+    return scale.value?.some(({ date }) => date === today) ? null : today
   })
   const forming = computed(() => {
     const last = basis.value?.at(-1)
@@ -109,17 +115,28 @@ export function usePatterns(
   })
 
   const own = computed(() =>
-    period.value === null || rescales.data.value === undefined
+    period.value === null || scale.value === undefined
       ? null
       : ownPatterns({
           period: period.value,
           timeZone: marketOf(toValue(id)).timeZone,
           shown: toValue(shown),
           finished: finished.value,
-          rescales: rescales.data.value,
+          rescales: scale.value,
           strictness: strictness.value,
         }),
   )
+  /**
+   * What the price scale has changed by since the last bar gone by: that of a stock ex today, by
+   * its dividend. What was found is told on today's scale, as the price beside it is.
+   */
+  const since = computed(() => {
+    const last = own.value?.last.slice(0, 10)
+    return (scale.value ?? []).reduce(
+      (all, { date, factor }) => (last !== undefined && date > last ? all * factor : all),
+      1,
+    )
+  })
   /** The price in the header, where that is later than the last bar gone by. */
   const later = computed((): LaterPrice | null => {
     const live = toValue(quote)
@@ -143,7 +160,18 @@ export function usePatterns(
   // Apart from the words, which follow the price: the chart is then not drawn again with each quote.
   const drawings = computed(() =>
     own.value?.found.map(({ match }) => {
-      const { trace, candleAt } = own.value!
+      const { candleAt } = own.value!
+      const by = toValue(factors)
+      const trace = (line: Line) => {
+        const prices = own.value!.trace(line)
+        // A week that a day of went ex today is itself on today's scale, its days gone by not.
+        const mixed = weekly.value
+          ? own.value!.candleAt(own.value!.chart.bars.close.length - 1)
+          : -1
+        const factorAt = (i: number) =>
+          i === mixed && by?.[i] === 1 ? since.value : (by?.[i] ?? 1)
+        return by ? prices.map((price, i) => price && price * factorAt(i)) : prices
+      }
       const { lines, level } = drawnOf(match)
       return {
         from: candleAt(match.from),
@@ -154,7 +182,7 @@ export function usePatterns(
   )
   const show = ({ pattern, match }: OwnPattern, i: number): ShownPattern => {
     const { chart } = own.value!
-    const { stage } = match
+    const stage = match.stage && { ...match.stage, price: match.stage.price * since.value }
     const price = stage && formatPriceOf(toValue(id), stage.price)
     const along = stage && price ? stageText(stage, price, period.value!, later.value) : null
     const count = chart.bars.close.length
@@ -166,9 +194,9 @@ export function usePatterns(
       loud: along?.loud ?? false,
       likeness: matchText(match),
       touches: match.touches === undefined ? '' : matchText(match),
-      steps: (rescales.data.value ?? []).some(
-        ({ date }) => date > chart.bars.date[match.from]! && date <= chart.bars.date.at(-1)!,
-      ),
+      steps:
+        toValue(factors) === null &&
+        (scale.value ?? []).some(({ date }) => date > chart.bars.date[match.from]!),
       long: lengthText(count, match, period.value!),
       length: count - match.from,
       ...drawings.value![i]!,
@@ -188,13 +216,11 @@ export function usePatterns(
     waiting: computed(
       () =>
         nothingYet.value &&
-        (rescales.data.value === undefined || (daysMissing.value && !days.isError.value)),
+        (scale.value === undefined || (daysMissing.value && !days.isError.value)),
     ),
     /** What to look at did not come, though the chart itself did. */
     failed: computed(() => nothingYet.value && daysMissing.value && days.isError.value),
     retry: () => void days.refetch(),
-    /** Still to come, or not to be had: then an ex-dividend may pass for a fall. */
-    adjustments: rescales.state,
     /** 「12/28 」: what it goes by. */
     lastText,
     chart: computed(() => own.value?.chart ?? null),

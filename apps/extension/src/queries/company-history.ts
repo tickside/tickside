@@ -58,12 +58,14 @@ export function useDividendHistory(
   id: MaybeRefOrGetter<InstrumentId>,
   /** The Taipei day; reactive, so the key and `upcoming` move together at midnight. */
   today: MaybeRefOrGetter<string>,
+  wanted?: MaybeRefOrGetter<boolean>,
 ) {
   return useCompanyPart(
     'dividends',
     id,
     (instrument, signal) => fetchYahooDividends(instrument, signal, toValue(today)),
     () => [toValue(today)],
+    wanted,
   )
 }
 

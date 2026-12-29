@@ -57,10 +57,22 @@ export const screenPeriodOf = (period: CandlePeriod) =>
 /** Why a straight line is not, which in 選股 it is. */
 export const STEPS = '除權息或減資那天，線會跟著股價跳一階'
 
-/** Ex-dividends not all there: such a day may then pass for a fall. */
-export const adjustmentsText = (state: 'all' | 'coming' | 'missing') =>
+/** Ex-dividends or reductions not all there: such a day may then pass for a fall or a jump. */
+export type ScaleState = 'all' | 'coming' | 'missing'
+export const adjustmentsText = (state: ScaleState) =>
   state === 'all'
     ? null
     : state === 'coming'
-      ? '除權息資料還在下載，型態可能會變'
-      : '除權息資料沒下載到，除權息那天會被當成下跌'
+      ? '除權息與減資資料還在下載，型態可能會變'
+      : '除權息或減資資料沒下載到，型態可能不準'
+
+const SCALE_GAPS: Readonly<Record<ScaleState, string>> = {
+  all: '',
+  coming: '除權息與減資資料還在下載，較早的價格可能會變\n',
+  missing: '有些除權息或減資資料沒下載到，那幾天的跳空可能還在\n',
+}
+/** What 還原 does, by what the chart shows now. */
+export const adjustingText = (adjusting: boolean, state: ScaleState) =>
+  adjusting
+    ? `${SCALE_GAPS[state]}現在是還原價：把除權息、減資、分割造成的跳空補平，所以較早的價格和當時的成交價不同。成交量沒有還原。\n點一下看當時的成交價`
+    : '現在是當時的成交價：除權息、減資、分割那天會有跳空。\n點一下看還原價'

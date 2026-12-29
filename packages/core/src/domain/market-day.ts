@@ -1,6 +1,14 @@
+import { isIndex, venueOf, type InstrumentId } from './instrument'
+
 /** The two exchanges whose whole-market closes come as one report a day; also their id venues. */
 export const LISTING_VENUES = ['tse', 'otc'] as const
 export type ListingVenue = (typeof LISTING_VENUES)[number]
+
+/** The exchange whose reports hold the security's price adjustments; `null` for all others. */
+export function listingVenueOf(id: InstrumentId): ListingVenue | null {
+  const venue = venueOf(id)
+  return isIndex(id) ? null : (LISTING_VENUES.find((v) => v === venue) ?? null)
+}
 
 /**
  * Every security of one exchange on one trading day, as columns in the order of `codes`: a year

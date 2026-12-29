@@ -78,6 +78,8 @@ export interface UiState {
   chartPeriod: string | null
   /** The technical chart names its patterns without drawing one. */
   patternLinesHidden: boolean
+  /** 〔技術〕 as traded, not adjusted for ex-dividends (還原). */
+  chartAsTraded: boolean
   /** Period of the market institutional history (`d`, `w`, `m`). */
   institutionalPeriod: string | null
   /**
@@ -136,6 +138,7 @@ export const DEFAULT_UI_STATE: UiState = {
   detailLayout: null,
   chartPeriod: null,
   patternLinesHidden: false,
+  chartAsTraded: false,
   institutionalPeriod: null,
   breadthDays: null,
   screenShape: null,
@@ -186,6 +189,7 @@ const uiSchema = z.object({
   detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
   patternLinesHidden: z.catch(z.optional(z.boolean()), false),
+  chartAsTraded: z.catch(z.optional(z.boolean()), false),
   institutionalPeriod: text,
   breadthDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
   screenShape: z.catch(
@@ -264,6 +268,7 @@ export async function loadUiState(): Promise<UiState> {
     detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
     patternLinesHidden: stored.patternLinesHidden ?? false,
+    chartAsTraded: stored.chartAsTraded ?? false,
     institutionalPeriod: stored.institutionalPeriod ?? null,
     breadthDays: stored.breadthDays ?? null,
     screenShape: stored.screenShape ?? null,

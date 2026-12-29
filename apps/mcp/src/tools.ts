@@ -17,6 +17,7 @@ import {
 import { MARKETS, zonedClock, type HolidayCalendar } from '@tickside/core/domain/market'
 import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
 import { FUNDAMENTAL_PARTS } from '@tickside/core/services/fundamentals'
+import { listingVenueOf } from '@tickside/core/domain/market-day'
 import { tradingFlagsOn } from '@tickside/core/compute/trading-flags'
 import {
   isTaiwanTradingDate,
@@ -38,7 +39,9 @@ import { cmoneyMemberIds } from '@tickside/core/services/cmoney-groups'
 import { describeError, type MarketData, type QuoteBatch } from './market-data'
 import { dateInZone, isoInZone } from './time'
 import {
+  adjustedCandles,
   candlesView,
+  PRICE_NOTES,
   fallbackView,
   flagsView,
   fundamentalsView,
@@ -432,7 +435,7 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
     'get_candles',
     {
       title: 'K 線與技術指標',
-      description: `一檔商品的 K 線（1、5、15、30、60 分，日、週、月），可附上技術指標：均線 ma5–ma240、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量。指標用來源提供的全部 K 棒計算後才截取最後 limit 根。${ID_HELP}`,
+      description: `一檔商品的 K 線（1、5、15、30、60 分，日、週、月），可附上技術指標：均線 ma5–ma240、布林、KD、MACD、RSI、ATR、OBV、乖離率、均量。指標用來源提供的全部 K 棒計算後才截取最後 limit 根。上市櫃股票與 ETF 預設還原除權息、減資與分割，較早的價格因此和當時的成交價不同；要當時的成交價傳 adjusted: false。${ID_HELP}`,
       inputSchema: {
         id: z.string().describe('商品 id 或台股代號'),
         period: z
@@ -441,21 +444,43 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
           .describe('1m、5m、15m、30m、60m、d（日）、w（週）、m（月）'),
         limit: z.number().int().min(1).max(300).default(60).describe('回傳最後幾根'),
         indicators: z.array(z.enum(INDICATORS)).default([]),
+        adjusted: z
+          .boolean()
+          .default(true)
+          .describe('還原除權息、減資與分割（還原日、還原週、還原月）；false 是當時的成交價'),
       },
       annotations: READ_ONLY,
     },
-    ({ id: input, period, limit, indicators }) =>
+    ({ id: input, period, limit, indicators, adjusted }) =>
       run(async () => {
         const found = await resolveIds([input], data)
         const id = found.ids[0]
         if (!id) return notFound(found)
         const at = now()
-        const [bars, holidays] = await Promise.all([
+        const [traded, holidays, sources] = await Promise.all([
           data.candles(id, period),
           holidaysFor(data, venueOf(id), at),
+          // The candles are worth having without it, as long as that is told.
+          adjusted
+            ? data.scaleSources(id, period === 'w' || period === 'm').catch(() => null)
+            : null,
         ])
-        if (bars.length === 0) return fail(`來源沒有 ${id} 的 ${period} K 線。`)
-        return ok(candlesView(id, period, bars, indicators, limit, at, holidays))
+        if (traded.length === 0) return fail(`來源沒有 ${id} 的 ${period} K 線。`)
+        const bars = sources ? adjustedCandles(id, period, traded, sources) : traded
+        const view = candlesView(id, period, bars, indicators, limit, at, holidays)
+        const scale =
+          listingVenueOf(id) === null
+            ? {}
+            : {
+                adjusted: sources !== null,
+                priceNote: sources
+                  ? PRICE_NOTES.adjusted
+                  : adjusted
+                    ? PRICE_NOTES.failed
+                    : PRICE_NOTES.traded,
+              }
+        const { bars: rows, ...head } = view
+        return ok({ ...head, ...scale, bars: rows })
       }),
   )
 

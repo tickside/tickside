@@ -76,7 +76,10 @@ const offerExtended = computed(
     !ui.state.value.nasdaqPromptDismissed,
 )
 const intraday = useIntradayCandles(items, () => columnsNeed(columns.value, 'intraday'))
-const daily = useDailyReferences(items, () => columnsNeed(columns.value, 'daily'))
+// Adjusted, as the tags are: 「站上月線」 and the column never disagree.
+const daily = useDailyReferences(items, () => columnsNeed(columns.value, 'daily'), {
+  adjusted: true,
+})
 const extras = useQuoteExtrasList(items, () => columnsNeed(columns.value, 'extras'))
 
 // Whether a futures row is in its night session decides if 今/昨量 means anything; re-checked

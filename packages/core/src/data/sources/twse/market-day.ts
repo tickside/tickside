@@ -104,13 +104,17 @@ const eventsSchema = z.object({
 })
 export { eventsSchema as twseEventsSchema }
 
-/** Ex-rights and ex-dividends, capital reductions, par value changes, ETF splits. */
-const EVENT_REPORTS = [
-  'exRight/TWT49U',
+/** Capital reductions, par value changes, ETF splits. */
+const SHARE_REPORTS = [
   'reducation/TWTAUU', // TWSE's spelling
   'change/TWTB8U',
   'split/TWTCAU',
 ] as const
+/** Ex-rights and ex-dividends too. */
+const DIVIDEND_REPORT = 'exRight/TWT49U'
+const EVENT_REPORTS = [DIVIDEND_REPORT, ...SHARE_REPORTS] as const
+/** Asked from any earlier, the reductions are an error [verified 2026-12-22]. */
+const FIRST_SHARE_REPORT = '2011-01-03'
 
 export function normalizeTwseAdjustments(
   response: z.infer<typeof eventsSchema>,
@@ -130,20 +134,41 @@ export function normalizeTwseAdjustments(
 
 /**
  * Listed securities' price adjustments from `from` through `to`, four requests one after another.
- * TWSE builds these on request, in 1 to over 20 seconds whatever the period (data-sources §19).
+ * TWSE builds the ex-dividends on request, in 1 to over 20 seconds whatever the period, the rest
+ * within one (data-sources §19).
  */
 export async function fetchTwseAdjustments(
   { from, to }: { from: string; to: string },
   signal?: AbortSignal,
+  reports: readonly string[] = EVENT_REPORTS,
 ): Promise<PriceAdjustment[]> {
   const events: PriceAdjustment[] = []
-  for (const report of EVENT_REPORTS) {
+  for (const report of reports) {
     const response = await requestJson(
       `${RWD}/${report}?startDate=${compact(from)}&endDate=${compact(to)}&response=json`,
       eventsSchema,
-      { source: TWSE_SOURCE, signal, limiter: twseSlowLimiter, timeoutMs: 60_000 },
+      {
+        source: TWSE_SOURCE,
+        signal,
+        limiter: report === DIVIDEND_REPORT ? twseSlowLimiter : twseLimiter,
+        timeoutMs: 60_000,
+      },
     )
     events.push(...normalizeTwseAdjustments(response, report))
   }
   return events
 }
+
+/**
+ * The adjustments but for the ex-dividends, back to 2011 in one round of a second: few enough for
+ * any number of years (432 through 2026).
+ */
+export const fetchTwseShareChanges = (
+  { from, to }: { from: string; to: string },
+  signal?: AbortSignal,
+) =>
+  fetchTwseAdjustments(
+    { from: from < FIRST_SHARE_REPORT ? FIRST_SHARE_REPORT : from, to },
+    signal,
+    SHARE_REPORTS,
+  )

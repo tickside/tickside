@@ -18,7 +18,9 @@ import { venueOf, type InstrumentId, type Venue } from '@tickside/core/domain/in
 import type { HolidayCalendar } from '@tickside/core/domain/market'
 import type { Ranking, RankingKind, RankingMarket } from '@tickside/core/domain/ranking'
 import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
-import type { DayChanges, ListingVenue } from '@tickside/core/domain/market-day'
+import type { DayChanges, ListingVenue, PriceAdjustment } from '@tickside/core/domain/market-day'
+import type { ScaleSources } from '@tickside/core/compute/price-scale'
+import { fetchScaleSources, fetchShareChanges } from '@tickside/core/services/price-scale'
 import { fetchDayChanges } from '@tickside/core/services/market-days'
 import { usHolidayCalendar } from '@tickside/core/services/calendars'
 import { fetchCandles } from '@tickside/core/services/candles'
@@ -106,6 +108,11 @@ export interface MarketData {
     count: number,
   ): Promise<DistributionHistoryPage>
   candles(id: InstrumentId, period: CandlePeriod): Promise<Candle[]>
+  /**
+   * What a listed stock's prices are adjusted by (還原權息); `null` for what has none. `long`: back
+   * to the first reduction there is a report of, some 12 seconds for TPEx, else two years. Cached.
+   */
+  scaleSources(id: InstrumentId, long: boolean): Promise<ScaleSources | null>
   ranking(kind: RankingKind, market: RankingMarket, window: RankingWindow): Promise<Ranking>
   /** Live quotes of a sector's members (one request per 30); not cached. */
   sectorConstituents(sector: Sector): Promise<Quote[]>
@@ -208,6 +215,8 @@ export function liveMarketData(): MarketData {
   const dayChangePages = new Map<string, () => Promise<DayChanges | null>>()
   // TAIFEX downloads: post-close data, but today's arrives in the afternoon; keep it briefly.
   const derivatives = new Map<string, () => Promise<DerivativesPositioning>>()
+  const scalePages = new Map<string, () => Promise<ScaleSources | null>>()
+  const shareChanges = new Map<string, () => Promise<PriceAdjustment[]>>()
   const options = new Map<string, () => Promise<OptionsStructure | null>>()
   const fundamentalPages = new Map<string, () => Promise<Fundamentals>>()
   const institutionalPages = new Map<string, () => Promise<InstitutionalHistoryPage>>()
@@ -357,6 +366,17 @@ export function liveMarketData(): MarketData {
           ? new Set([...(await holidays('fut', year - 1)), ...(await holidays('fut', year))])
           : undefined
       return (await fetchCandles([id], period, { futuresHolidays }))[id] ?? []
+    },
+    scaleSources: (id, long) => {
+      const today = taipeiDate(new Date())
+      const from = long ? undefined : `${yearOf(today) - 2}-01-01`
+      const sharesOf = (venue: ListingVenue) =>
+        memo(shareChanges, `${venue}:${from ?? 'all'}`, () =>
+          cached(12 * HOUR, () => fetchShareChanges(venue, { from })),
+        )()
+      return memo(scalePages, `${id}:${today}:${from ?? 'all'}`, () =>
+        cached(12 * HOUR, () => fetchScaleSources(id, sharesOf)),
+      )()
     },
     async tradingNotices() {
       const at = new Date()

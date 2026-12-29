@@ -17,6 +17,7 @@ import { SourceError } from '../http/errors'
 import { parseJson } from '../http/request'
 import {
   fetchTpexAdjustments,
+  fetchTpexShareChanges,
   normalizeTpexAdjustments,
   normalizeTpexDayChanges,
   normalizeTpexMarketDay,
@@ -24,12 +25,19 @@ import {
 } from './tpex/market-day'
 import {
   fetchTwseMarketDay,
+  fetchTwseShareChanges,
   normalizeTwseAdjustments,
   normalizeTwseDayChanges,
   normalizeTwseMarketDay,
   twseClosesSchema,
   twseEventsSchema,
 } from './twse/market-day'
+
+// The pace of a host has its own tests; nine requests would take twenty seconds here.
+vi.mock('../http/rate-limiter', async (original) => ({
+  ...(await original<object>()),
+  createRateLimiter: () => ({ schedule: (task: () => Promise<unknown>) => task() }),
+}))
 
 const DATE = '2026-12-21'
 const twse = (json: unknown) =>
@@ -224,5 +232,29 @@ describe('price adjustments', () => {
     await expect(fetchTpexAdjustments({ from: DATE, to: DATE })).rejects.toMatchObject({
       kind: 'http',
     })
+  })
+
+  it('asks for the years of reductions and splits no further back than each exchange answers', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      return new Response(
+        JSON.stringify(url.includes('tpex') ? tpexSplits : { stat: '很抱歉，沒有符合條件的資料!' }),
+      )
+    })
+    const span = { from: '2000-01-01', to: DATE }
+    await Promise.all([fetchTwseShareChanges(span), fetchTpexShareChanges(span)])
+    const spans = (report: string) =>
+      urls
+        .filter((url) => url.includes(report))
+        .map((url) => new URL(url).searchParams)
+        .map((params) => `${params.get('startDate')}-${params.get('endDate')}`)
+    expect(spans('TWTAUU')).toEqual(['20110103-20261221'])
+    // Without a day between them left out.
+    const parts = ['2013/01/01-2019/12/31', '2020/01/01-2026/12/21']
+    expect(spans('revivt')).toEqual(parts)
+    expect(spans('pvChgRslt')).toEqual(parts)
+    // The ex-dividends are what takes minutes.
+    expect(urls.some((url) => /TWT49U|exDailyQ/.test(url))).toBe(false)
   })
 })

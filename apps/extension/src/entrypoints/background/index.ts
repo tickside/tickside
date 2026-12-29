@@ -1,3 +1,4 @@
+import { listingVenueOf } from '@tickside/core/domain/market-day'
 import { defineBackground } from 'wxt/utils/define-background'
 
 import { fetchTwseHolidays } from '@tickside/core/data/sources/twse/holiday-schedule'
@@ -8,7 +9,6 @@ import { fetchQuoteBatch } from '@tickside/core/services/quotes'
 import {
   fetchDailyHistories,
   knowsAdjustments,
-  listingVenueOf,
   refreshAdjustments,
 } from '@tickside/core/services/stock-changes'
 import {

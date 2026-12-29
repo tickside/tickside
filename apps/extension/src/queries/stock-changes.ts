@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -13,32 +13,26 @@ import {
   type DailyHistory,
   type Series,
 } from '@tickside/core/compute/stock-features/history'
-import { parseInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import type { HolidayCalendar } from '@tickside/core/domain/market'
-import type { ListingVenue, PriceAdjustment } from '@tickside/core/domain/market-day'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { listingVenueOf, type ListingVenue } from '@tickside/core/domain/market-day'
 import { SECTORS } from '@tickside/core/domain/sectors'
 import { latestDue } from '@tickside/core/domain/publication'
-import { latestMarketDay } from '@tickside/core/services/market-days'
 import {
   fetchCompanionMoves,
   fetchDailyHistories,
   fetchMarketShares,
   fetchSectorIds,
   fetchSectorShares,
-  listingVenueOf,
-  refreshAdjustments,
 } from '@tickside/core/services/stock-changes'
-import { takeTurn } from '@/platform/exclusive'
 import { dailyHistoryDb } from '@/platform/daily-history-db'
 import { marketDaysDb } from '@/platform/market-days-db'
 
+import { askAdjustments, PRICES_KEPT_MS, RETRY_MS, retryAfter, settledOn } from './adjustments'
 import { useMarketCalendars } from './calendars'
 import { institutionalDays, marginDays } from './chip-days'
 import { hasStockChips } from './chips-scope'
 import { usePollWhileOpen } from './poll'
 import { askPostClose } from './post-close'
-
-export { listingVenueOf }
 
 const CHIP_DATASETS = ['institutional', 'margin'] as const
 type ChipDataset = (typeof CHIP_DATASETS)[number]
@@ -46,16 +40,6 @@ type ChipSeries = Series<'institutional'> | Series<'margin'>
 
 /** Without an exchange report to key them by, references are fetched again at this pace. */
 const REFERENCE_STALE_MS = 30 * 60_000
-/** A failed request, or a day that is due but not out: ask again, ever less often. */
-const RETRY_MS = 5 * 60_000
-const RETRY_MAX_MS = 2 * 60 * 60_000
-/** After `tries`: a delisted stock never answers, a day the market closed for never comes. */
-const retryAfter = (tries: number) => Math.min(RETRY_MS * 2 ** Math.max(0, tries - 1), RETRY_MAX_MS)
-/**
- * Kept as long as `persistence.ts` keeps them: opening a security, or another group, drops these
- * queries' observers, and collected ones would be fetched again (and leave the stored cache).
- */
-const PRICES_KEPT_MS = 12 * 60 * 60_000
 /** Which sector a stock is in hardly ever changes. */
 const SECTOR_IDS_STALE_MS = 24 * 60 * 60_000
 /** A sector's shares take some ten requests and serve every group: until the next evening. */
@@ -84,89 +68,6 @@ function createQueue(gapMs: number) {
 }
 const paced = createQueue(CHIP_GAP_MS)
 const oneSector = createQueue(0)
-
-/** Moves when a day's closes are due, and again in the evening, by when they are final. */
-const settledOn = (now: Date, holidays: HolidayCalendar | undefined) =>
-  [latestMarketDay(now, holidays), latestDue('marketDaysFinal', now, holidays)].join('|')
-
-/**
- * One round of an exchange's price adjustments, after which `marketDaysDb` has them, serves every
- * group and page. The popup and the side panel would ask for the same ones: one at a time.
- */
-const askAdjustments = (
-  client: QueryClient,
-  venue: ListingVenue,
-  settled: string,
-  holidays: HolidayCalendar | undefined,
-) =>
-  client.fetchQuery({
-    queryKey: ['price-adjustments', venue, settled],
-    queryFn: ({ signal }) =>
-      takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, async () => {
-        await refreshAdjustments(venue, { store: marketDaysDb, holidays, signal })
-        return true
-      }),
-    staleTime: Infinity,
-    gcTime: PRICES_KEPT_MS,
-  })
-
-export type Rescales = DailyHistory['rescales']
-const NO_RESCALES: Rescales = []
-const factorsOf = (events: readonly PriceAdjustment[], code: string): Rescales =>
-  events
-    .filter((event) => event.code === code)
-    .map(({ date, before, reference }) => ({ date, factor: reference / before }))
-    .toSorted((a, b) => a.date.localeCompare(b.date))
-
-/**
- * The changes of one security's price scale (ex-dividends, reductions) over some 14 months. What
- * is known already comes at once; the exchange's reports, a minute or two the first time, follow.
- * Nothing but a Taiwan stock has any.
- */
-export function useRescales(
-  id: MaybeRefOrGetter<InstrumentId>,
-  enabled: MaybeRefOrGetter<boolean> = true,
-) {
-  const client = useQueryClient()
-  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
-  const calendars = useMarketCalendars()
-  const venue = computed(() => (toValue(enabled) ? listingVenueOf(toValue(id)) : null))
-  const settled = computed(() => settledOn(now.value, calendars.value.tse))
-  const round = useQuery({
-    queryKey: computed(() => ['price-adjustments-in', venue.value, settled.value] as const),
-    queryFn: () => askAdjustments(client, venue.value!, settled.value, calendars.value.tse),
-    enabled: computed(() => venue.value !== null),
-    staleTime: Infinity,
-    gcTime: PRICES_KEPT_MS,
-    refetchInterval: ({ state }) =>
-      state.status === 'error' ? retryAfter(state.errorUpdateCount) : false,
-  })
-  const known = useQuery({
-    // Read again once the round is over.
-    queryKey: computed(() => ['rescales', toValue(id), settled.value, round.isSuccess.value]),
-    queryFn: async () =>
-      factorsOf(
-        (await marketDaysDb.adjustments(venue.value!))?.events ?? [],
-        parseInstrumentId(toValue(id)).code,
-      ),
-    enabled: computed(() => venue.value !== null),
-    staleTime: Infinity,
-    // Those of another security are none of this one's.
-    placeholderData: (before, query) => (query?.queryKey[1] === toValue(id) ? before : undefined),
-  })
-  return {
-    /** `undefined` for a moment, until what is known has been read. */
-    data: computed(() =>
-      venue.value === null || known.isError.value ? NO_RESCALES : known.data.value,
-    ),
-    /** `missing`: an ex-dividend may still pass for a fall. */
-    state: computed((): 'all' | 'coming' | 'missing' => {
-      if (venue.value === null) return 'all'
-      if (known.isError.value || round.isError.value) return 'missing'
-      return round.isSuccess.value ? 'all' : 'coming'
-    }),
-  }
-}
 
 export interface ChipAnswer {
   id: InstrumentId

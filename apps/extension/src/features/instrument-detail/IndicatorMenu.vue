@@ -48,7 +48,7 @@ const label = 'px-2 py-1 text-2xs text-subtle-foreground'
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger
-      class="flex h-6 shrink-0 items-center gap-0.5 rounded-md pr-1 pl-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+      class="flex h-6 shrink-0 items-center gap-0.5 rounded-md pr-0.5 pl-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent @[23rem]/bar:pr-1 @[23rem]/bar:pl-2"
     >
       指標
       <ChevronDown class="size-3.5" />

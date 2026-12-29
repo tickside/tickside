@@ -60,6 +60,7 @@
 | [0029](decisions/0029-post-close-store.md) | 盤後資料：存到下一筆該公布為止 | provisional |
 | [0030](decisions/0030-market-history-from-yahoo.md) | 全市場歷史：第一次從 Yahoo 一次抓完，之後每天用交易所 | provisional |
 | [0031](decisions/0031-chart-patterns.md) | 型態：手繪線用轉折比對，三角與通道用趨勢線 | accepted（owner）＋ provisional |
+| [0033](decisions/0033-adjusted-chart.md) | 技術頁預設還原權息，用交易所事件加歷年股利 | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 

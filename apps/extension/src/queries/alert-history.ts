@@ -15,7 +15,8 @@ import {
 } from '@tickside/core/domain/market'
 import { fetchCandles } from '@tickside/core/services/candles'
 import { fetchInstitutionalSeries, fetchMarginSeries } from '@tickside/core/services/chip-series'
-import { fetchDailyHistories, listingVenueOf } from '@tickside/core/services/stock-changes'
+import { listingVenueOf } from '@tickside/core/domain/market-day'
+import { fetchDailyHistories } from '@tickside/core/services/stock-changes'
 import { takeTurn } from '@/platform/exclusive'
 import { marketDaysDb } from '@/platform/market-days-db'
 

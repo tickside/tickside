@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DailyHistory } from '@tickside/core/compute/stock-features/history'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import { listingVenueOf } from '@tickside/core/services/stock-changes'
+import { listingVenueOf } from '@tickside/core/domain/market-day'
 
 import { createDailyHistory, FILL_WAIT_MS, type DailyHistoryDeps } from './daily-history'
 

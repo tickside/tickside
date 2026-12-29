@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { Maximize, Minimize } from '@lucide/vue'
+import { Maximize, Minimize, TriangleAlert } from '@lucide/vue'
 import type { UTCTimestamp } from 'lightweight-charts'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
+import { rescaleCandles } from '@tickside/core/compute/price-scale'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
+import { listingVenueOf } from '@tickside/core/domain/market-day'
 import type { Quote } from '@tickside/core/domain/quote'
 import { askForLikeness } from '@/features/screen/look-like'
 import { useCandles } from '@/queries/candles'
+import { usePriceScale } from '@/queries/price-scale'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import CandleChart, { type ChartPane, type PaneBox } from '@/ui/chart/CandleChart.vue'
@@ -31,7 +34,7 @@ import {
 } from './indicators'
 import { detailKindOf } from './layout'
 import PaneMenu from './PaneMenu.vue'
-import { drawnPattern, screenPeriodOf } from './pattern-row'
+import { adjustingText, drawnPattern, screenPeriodOf } from './pattern-row'
 import PatternRow from './PatternRow.vue'
 import { PERIODS, periodOf } from './periods'
 import { usePatterns, type ShownPattern } from './use-patterns'
@@ -70,10 +73,33 @@ const minuteBars = computed(() => period.value.endsWith('m') && period.value !==
 
 const candles = useCandles(() => [props.instrumentId], period)
 // While another period loads, placeholder data belongs to the previous period: show nothing.
-const bars = computed(() =>
+const traded = computed(() =>
   candles.isPlaceholderData.value ? [] : (candles.data.value?.[props.instrumentId] ?? []),
 )
 const market = computed(() => marketOf(props.instrumentId))
+
+/** 還原: everything on the chart is on today's price scale (ADR 0033). */
+const canAdjust = computed(() => listingVenueOf(props.instrumentId) !== null)
+const adjusting = computed(() => canAdjust.value && !ui.state.value.chartAsTraded)
+const scale = usePriceScale(
+  () => props.instrumentId,
+  {
+    period,
+    bars: traded,
+  },
+  // As traded the patterns go by it all the same; there are none in months.
+  () => adjusting.value || period.value !== 'm',
+)
+const rescaled = computed(() =>
+  adjusting.value && scale.data.value
+    ? rescaleCandles(traded.value, period.value, market.value.timeZone, scale.data.value)
+    : null,
+)
+const bars = computed(() => (adjusting.value ? (rescaled.value?.candles ?? []) : traded.value))
+/** The bars are in, but not yet what to put them on one scale by. */
+const awaitingScale = computed(
+  () => adjusting.value && traded.value.length > 0 && scale.data.value === undefined,
+)
 const priceFormatter = computed(() => priceFormatterOf(props.instrumentId))
 const price = (value: number | null | undefined) => formatPriceOf(props.instrumentId, value)
 
@@ -116,20 +142,22 @@ function onResize(weights: number[]) {
 const own = usePatterns(
   () => props.instrumentId,
   period,
-  bars,
+  traded,
   () => props.quote,
   candles.dataUpdatedAt,
+  scale.data,
+  () => rescaled.value?.factors ?? null,
 )
 const drawnNow = computed(() =>
   drawnPattern(own.patterns.value, props.pattern, ui.state.value.patternLinesHidden),
 )
 /** The same object while the lines are: the words beside them change with every quote. */
 const drawing = computed<ChartDrawing | null>((before) => {
-  const now = drawnNow.value
-  if (!now) return null
-  return before && before.lines === now.lines && before.level === now.level
+  const shown = drawnNow.value
+  if (!shown) return null
+  return before && before.lines === shown.lines && before.level === shown.level
     ? before
-    : { lines: now.lines, level: now.level }
+    : { lines: shown.lines, level: shown.level }
 })
 const patternRow = computed(
   () =>
@@ -137,7 +165,7 @@ const patternRow = computed(
     ((own.patterns.value?.length ?? 0) > 0 ||
       own.waiting.value ||
       own.failed.value ||
-      (own.patterns.value !== null && own.adjustments.value !== 'all')),
+      (own.patterns.value !== null && scale.state.value !== 'all')),
 )
 // Brought into view when the chart opens with one and when one is picked. Not when data comes in
 // later: the user may have zoomed since.
@@ -223,7 +251,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 const tab = (active: boolean) =>
   cn(
-    'h-6 rounded-md px-2 text-xs whitespace-nowrap transition-colors',
+    'h-6 rounded-md px-1.25 text-xs whitespace-nowrap transition-colors @[23rem]/bar:px-2',
     active
       ? 'bg-accent font-medium text-foreground'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -232,32 +260,59 @@ const tab = (active: boolean) =>
 
 <template>
   <section class="flex min-h-0 flex-1 flex-col" aria-label="技術線圖">
-    <nav class="flex h-8 shrink-0 items-center gap-0.5 px-3" aria-label="週期">
-      <button
-        v-for="p in PERIODS"
-        :key="p.period"
-        type="button"
-        :aria-pressed="p.period === period"
-        :class="tab(p.period === period)"
-        @click="ui.set('chartPeriod', p.period)"
+    <!-- Down to 320 px, with the warning in it too, all of it has to stay on one line: below 23rem
+         the buttons are narrower and their padding runs into the gutter. -->
+    <div class="@container/bar flex h-8 shrink-0 items-center gap-0.5 px-3">
+      <nav
+        class="-ml-1.25 flex items-center @[23rem]/bar:ml-0 @[23rem]/bar:gap-0.5"
+        aria-label="週期"
       >
-        {{ p.label }}
-      </button>
+        <button
+          v-for="p in PERIODS"
+          :key="p.period"
+          type="button"
+          :aria-pressed="p.period === period"
+          :class="tab(p.period === period)"
+          @click="ui.set('chartPeriod', p.period)"
+        >
+          {{ p.label }}
+        </button>
+      </nav>
       <div class="flex-1" />
+      <Tooltip v-if="canAdjust" :text="adjustingText(adjusting, scale.state.value)">
+        <button
+          type="button"
+          :aria-pressed="adjusting"
+          :class="
+            cn(
+              tab(adjusting),
+              'flex shrink-0 items-center gap-0.5',
+              adjusting && 'hover:bg-accent-hover',
+            )
+          "
+          @click="ui.set('chartAsTraded', adjusting)"
+        >
+          <TriangleAlert
+            v-if="adjusting && scale.state.value !== 'all'"
+            class="size-3 text-warning"
+            aria-hidden="true"
+          />還原
+        </button>
+      </Tooltip>
       <IndicatorMenu />
       <Tooltip :text="fullscreen ? '離開全螢幕（Esc）' : '全螢幕（收起標題列與分頁列）'">
         <button
           type="button"
           :aria-pressed="fullscreen"
           :aria-label="fullscreen ? '離開全螢幕' : '全螢幕'"
-          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground"
+          class="grid size-6 shrink-0 place-items-center rounded-md text-subtle-foreground hover:bg-accent hover:text-foreground @max-[23rem]/bar:-mr-1"
           @click="fullscreen = !fullscreen"
         >
           <Minimize v-if="fullscreen" class="size-3.5" />
           <Maximize v-else class="size-3.5" />
         </button>
       </Tooltip>
-    </nav>
+    </div>
 
     <div class="relative flex-1 border-t" :class="preview ? 'min-h-0' : 'min-h-72'">
       <CandleChart
@@ -279,7 +334,7 @@ const tab = (active: boolean) =>
         @layout="boxes = $event"
         @resize="onResize"
       />
-      <Spinner v-else-if="candles.isFetching.value" class="absolute inset-0" />
+      <Spinner v-else-if="candles.isFetching.value || awaitingScale" class="absolute inset-0" />
       <ErrorState
         v-else-if="candles.isError.value"
         class="absolute inset-0"
@@ -317,7 +372,8 @@ const tab = (active: boolean) =>
           :patterns="own.patterns.value"
           :drawn="drawnNow?.id ?? null"
           :last-text="own.lastText.value"
-          :adjustments="own.adjustments.value"
+          :adjustments="scale.state.value"
+          :marked="adjusting"
           :waiting="own.waiting.value"
           :failed="own.failed.value"
           :can-find-alike="canFindAlike"

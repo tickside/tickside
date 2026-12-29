@@ -89,8 +89,14 @@ function requestCloses(date: string, signal?: AbortSignal) {
   )
 }
 
-/** Ex-rights and ex-dividends, capital reductions, par value changes, ETF splits. */
-const EVENT_REPORTS = ['exDailyQ', 'revivt', 'pvChgRslt', 'etfSplitRslt'] as const
+/** Capital reductions, par value changes, ETF splits. */
+const SHARE_REPORTS = ['revivt', 'pvChgRslt', 'etfSplitRslt'] as const
+/** Ex-rights and ex-dividends too. */
+const EVENT_REPORTS = ['exDailyQ', ...SHARE_REPORTS] as const
+/** Asked from 2008, the par value changes come back empty, without an error [verified 2026-12-29]. */
+const FIRST_SHARE_REPORT = '2013-01-01'
+/** The reductions take a second for every year asked for. */
+const SHARE_REPORT_YEARS = 7
 
 export function normalizeTpexAdjustments(
   response: z.infer<typeof tableSchema>,
@@ -105,15 +111,32 @@ export function normalizeTpexAdjustments(
 export async function fetchTpexAdjustments(
   { from, to }: { from: string; to: string },
   signal?: AbortSignal,
+  reports: readonly string[] = EVENT_REPORTS,
 ): Promise<PriceAdjustment[]> {
   const events: PriceAdjustment[] = []
-  for (const report of EVENT_REPORTS) {
+  for (const report of reports) {
     const response = await requestJson(
       `${SITE}/bulletin/${report}?startDate=${slashed(from)}&endDate=${slashed(to)}&response=json`,
       tableSchema,
       { source: TPEX_SOURCE, signal, limiter: tpexLimiter, timeoutMs: 20_000 },
     )
     events.push(...normalizeTpexAdjustments(response, report))
+  }
+  return events
+}
+
+/** The adjustments but for the ex-dividends, back to 2013: some 12 seconds for all of them. */
+export async function fetchTpexShareChanges(
+  { from, to }: { from: string; to: string },
+  signal?: AbortSignal,
+): Promise<PriceAdjustment[]> {
+  const events: PriceAdjustment[] = []
+  let start = from < FIRST_SHARE_REPORT ? FIRST_SHARE_REPORT : from
+  while (start <= to) {
+    const next = `${Number(start.slice(0, 4)) + SHARE_REPORT_YEARS}-01-01`
+    const end = next > to ? to : `${Number(next.slice(0, 4)) - 1}-12-31`
+    events.push(...(await fetchTpexAdjustments({ from: start, to: end }, signal, SHARE_REPORTS)))
+    start = next
   }
   return events
 }

@@ -2,6 +2,9 @@ import type { Candle } from '../domain/candle'
 import { zonedClock } from '../domain/market'
 import type { Quote } from '../domain/quote'
 
+import { rescaleCandles, type Rescales } from './price-scale'
+import { isRescaled } from './stock-features/history'
+
 /**
  * Daily-bar context for list columns (distance to the 20-day average, 5-day return, 52-week
  * position), reduced to what those columns need so it is small enough to cache for every
@@ -18,12 +21,23 @@ export interface DailyReference {
   low: number | null
   /** Bars available before the last one (a 52-week figure needs about 250). */
   history: number
+  /**
+   * The last change of the price scale these are adjusted for, `null` without one; left out where
+   * they are as traded.
+   */
+  rescaled?: string | null
 }
 
 const RECENT = 21
 const YEAR = 250
 
-export function dailyReference(bars: readonly Candle[], timeZone: string): DailyReference {
+/** `rescales`: put the bars on the scale after the last of them (還原權息). */
+export function dailyReference(
+  traded: readonly Candle[],
+  timeZone: string,
+  rescales?: Rescales,
+): DailyReference {
+  const bars = rescales ? rescaleCandles(traded, 'd', timeZone, rescales).candles : traded
   const date = (bar: Candle) => zonedClock(new Date(bar.time * 1000), timeZone).date
   const lastBar = bars.at(-1)
   const window = bars.slice(-YEAR - 1, -1)
@@ -33,6 +47,7 @@ export function dailyReference(bars: readonly Candle[], timeZone: string): Daily
     high: window.length > 0 ? Math.max(...window.map((bar) => bar.high)) : null,
     low: window.length > 0 ? Math.min(...window.map((bar) => bar.low)) : null,
     history: window.length,
+    ...(rescales && { rescaled: rescales.at(-1)?.date ?? null }),
   }
 }
 
@@ -48,18 +63,44 @@ export interface TechnicalSnapshot {
 const EMPTY: TechnicalSnapshot = { ma20Gap: null, return5d: null, range52w: null }
 
 /**
+ * An adjusted reference on the scale of today's quote. On an ex-dividend day the exchange's report
+ * comes after the close, but its reference price is midway between the day's limits, within half
+ * a tick; `null` for a security without limits.
+ */
+function onScaleOf(reference: DailyReference, quote: Quote, today: string): DailyReference | null {
+  const { rescaled, last } = reference
+  if (rescaled === undefined || rescaled === today || !isRescaled(quote)) return reference
+  if (quote.limitUp === null || quote.limitDown === null) return null
+  const factor = (quote.limitUp + quote.limitDown) / 2 / quote.prevClose
+  const scaled = (value: number | null) => value && value * factor
+  // Today's own bar, if it is there, is on today's scale; it is not used.
+  return {
+    ...reference,
+    recent: reference.recent.map((bar) => ({ ...bar, close: bar.close * factor })),
+    last:
+      last && last.date < today
+        ? { ...last, high: last.high * factor, low: last.low * factor }
+        : last,
+    high: scaled(reference.high),
+    low: scaled(reference.low),
+  }
+}
+
+/**
  * Combines history with the live quote. Bars dated on or after the quote's trading day are
  * dropped, so today (or, at the weekend, Friday) is counted once — as the quote — whether or not
  * the daily series already contains it.
  */
 export function technicalSnapshot(
-  reference: DailyReference,
+  before: DailyReference,
   quote: Quote,
   timeZone: string,
 ): TechnicalSnapshot {
   const price = quote.price
   if (price === null || quote.time <= 0) return EMPTY
   const today = zonedClock(new Date(quote.time), timeZone).date
+  const reference = onScaleOf(before, quote, today)
+  if (!reference) return EMPTY
   const prior = reference.recent.filter((bar) => bar.date < today).map((bar) => bar.close)
 
   const last19 = prior.slice(-19)

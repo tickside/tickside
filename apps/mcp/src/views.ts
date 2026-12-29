@@ -1,6 +1,7 @@
 import { amplitude, basis, limitState } from '@tickside/core/compute/quote-metrics'
 import type { HolderConcentration, MarginSummary } from '@tickside/core/compute/chips'
 import { isBarInProgress } from '@tickside/core/compute/live-bars'
+import { rescaleCandles, rescalesOf, type ScaleSources } from '@tickside/core/compute/price-scale'
 import {
   atr,
   bias,
@@ -21,6 +22,7 @@ import type {
 import type { DirectoryEntry } from '@tickside/core/domain/directory'
 import {
   isIndex,
+  parseInstrumentId,
   TAIEX,
   TPEX_INDEX,
   TX_NEAR,
@@ -273,6 +275,34 @@ const DAILY_OR_LONGER: ReadonlySet<CandlePeriod> = new Set(['d', 'w', 'm'])
  * Bars with the requested indicators. Indicators are computed over every bar the source returns
  * and only then cut to the last `limit`, so the first returned values are already warmed up.
  */
+export const PRICE_NOTES = {
+  adjusted:
+    '價格已還原除權息、減資與分割，以最後一根為準；較早的價格和當時的成交價不同。現金增資、以及上市 2011 年、上櫃 2013 年以前的減資沒有還原。成交量不還原。',
+  failed: '還原資料沒有取得，價格是當時的成交價，除權息、減資、分割會留下跳空，指標也受影響。',
+  traded: '價格是當時的成交價，除權息、減資、分割會留下跳空，指標也受影響。',
+} as const
+
+const cents = (price: number) => round(price, 2)!
+
+/** Candles on the price scale of the last one, prices rounded to the smallest tick there is. */
+export function adjustedCandles(
+  id: InstrumentId,
+  period: CandlePeriod,
+  traded: readonly Candle[],
+  sources: ScaleSources,
+): Candle[] {
+  const { timeZone } = marketOf(id)
+  const { code } = parseInstrumentId(id)
+  const rescales = rescalesOf(code, sources, traded, { period, timeZone })
+  return rescaleCandles(traded, period, timeZone, rescales).candles.map((bar) => ({
+    ...bar,
+    open: cents(bar.open),
+    high: cents(bar.high),
+    low: cents(bar.low),
+    close: cents(bar.close),
+  }))
+}
+
 export function candlesView(
   id: InstrumentId,
   period: CandlePeriod,

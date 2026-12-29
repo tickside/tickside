@@ -2,7 +2,7 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, defineComponent, ref } from 'vue'
+import { computed, defineComponent, ref, type Ref } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { SectorShares } from '@tickside/core/compute/relative-move'
@@ -10,7 +10,8 @@ import type { Sector } from '@tickside/core/domain/sectors'
 import type * as StockChangesService from '@tickside/core/services/stock-changes'
 
 import { snapshotQueries } from './persistence'
-import { CHIP_GAP_MS, useRescales, useStockChanges } from './stock-changes'
+import { useAdjustmentRecords } from './adjustments'
+import { CHIP_GAP_MS, useStockChanges } from './stock-changes'
 
 const calls: string[] = []
 /** How many chip requests were out at once, at most. */
@@ -375,11 +376,19 @@ function lookAt(
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 ) {
   const own = ref(id)
-  let result!: ReturnType<typeof useRescales>
+  let result!: { data: Ref<unknown[] | undefined>; state: Ref<string> }
   const wrapper = mount(
     defineComponent({
       setup() {
-        result = useRescales(own)
+        const { records, state } = useAdjustmentRecords(() => [own.value])
+        const factors = () =>
+          records.value &&
+          [...records.value.values()].flatMap((record) =>
+            (record?.events ?? [])
+              .map(({ date, before, reference }) => ({ date, factor: reference / before }))
+              .toSorted((a, b) => a.date.localeCompare(b.date)),
+          )
+        result = { data: computed(factors), state }
         return () => null
       },
     }),
@@ -388,7 +397,7 @@ function lookAt(
   return { own, wrapper, result }
 }
 
-describe('useRescales', () => {
+describe('useAdjustmentRecords', () => {
   beforeEach(() => {
     calls.length = 0
     events.broken = false

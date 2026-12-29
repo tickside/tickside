@@ -32,7 +32,6 @@ vi.mock('@/queries/candles', () => ({
 const own = {
   patterns: shallowRef<ShownPattern[] | null>(null),
   supported: ref(true),
-  adjustments: ref<'all' | 'coming' | 'missing'>('all'),
   waiting: ref(false),
   failed: ref(false),
   lastText: ref('12/28 '),
@@ -40,6 +39,11 @@ const own = {
   retry: vi.fn<() => void>(),
 }
 vi.mock('./use-patterns', () => ({ usePatterns: () => own }))
+const scale = {
+  data: ref<{ date: string; factor: number }[] | undefined>([]),
+  state: ref<'all' | 'coming' | 'missing'>('all'),
+}
+vi.mock('@/queries/price-scale', () => ({ usePriceScale: () => scale }))
 const asked = vi.hoisted(() => vi.fn<(wish: unknown) => void>())
 vi.mock('@/features/screen/look-like', () => ({
   askForLikeness: (_: unknown, wish: unknown) => asked(wish),
@@ -47,6 +51,7 @@ vi.mock('@/features/screen/look-like', () => ({
 const Chart = defineComponent({
   name: 'CandleChart',
   props: {
+    bars: { type: Array as PropType<readonly Candle[]>, default: () => [] },
     drawing: { type: Object as PropType<ChartDrawing | null>, default: null },
     reveal: { type: Number, default: 0 },
   },
@@ -114,7 +119,7 @@ describe('the patterns on 技術', () => {
   beforeEach(async () => {
     own.patterns.value = [W, BOX]
     own.supported.value = true
-    own.adjustments.value = 'all'
+    scale.state.value = 'all'
     own.waiting.value = own.failed.value = false
     asked.mockClear()
     await useUi().ready
@@ -224,12 +229,12 @@ describe('the patterns on 技術', () => {
     own.patterns.value = []
     const { wrapper } = await open()
     expect(wrapper.text()).not.toContain('型態')
-    own.adjustments.value = 'coming'
+    scale.state.value = 'coming'
     await flushPromises()
-    expect(wrapper.text()).toContain('除權息資料還在下載，型態可能會變')
-    own.adjustments.value = 'missing'
+    expect(wrapper.text()).toContain('資料還在下載，型態可能會變')
+    scale.state.value = 'missing'
     await flushPromises()
-    expect(wrapper.text()).toContain('除權息那天會被當成下跌')
+    expect(wrapper.text()).toContain('資料沒下載到，型態可能不準')
     own.patterns.value = null
     own.failed.value = true
     await flushPromises()
@@ -255,5 +260,76 @@ describe('the patterns on 技術', () => {
     own.patterns.value = []
     await flushPromises()
     expect(wrapper.text()).not.toContain('型態')
+  })
+})
+
+const closesOf = (panel: Awaited<ReturnType<typeof open>>) =>
+  [0, 19, 20, 39].map((i) => panel.chart().bars[i]!.close)
+
+describe('還原', () => {
+  /** Half the price from the 20th bar on: one share became two. */
+  const SPLIT = [{ date: new Date(bars[20]!.time * 1000).toISOString().slice(0, 10), factor: 0.5 }]
+  beforeEach(async () => {
+    own.patterns.value = []
+    own.waiting.value = own.failed.value = false
+    scale.data.value = SPLIT
+    scale.state.value = 'all'
+    await useUi().ready
+    useUi().set('chartPeriod', 'd')
+    useUi().set('chartAsTraded', false)
+  })
+
+  it('is on until turned off, and then off on every stock, until turned on again', async () => {
+    const first = await open()
+    expect(first.named('還原')!.attributes('aria-pressed')).toBe('true')
+    expect(closesOf(first)).toEqual([5, 5, 10, 10])
+    await first.press('還原')
+    expect(first.named('還原')!.attributes('aria-pressed')).toBe('false')
+    expect(closesOf(first)).toEqual([10, 10, 10, 10])
+    const other = await open({ id: 'otc:6488' })
+    expect(other.named('還原')!.attributes('aria-pressed')).toBe('false')
+    expect(closesOf(other)).toEqual([10, 10, 10, 10])
+    await other.press('還原')
+    expect(closesOf(other)).toEqual([5, 5, 10, 10])
+  })
+
+  it('is there in full screen and in months, not for what has nothing to adjust', async () => {
+    const { wrapper, named } = await open({ preview: false })
+    await wrapper.setProps({ fullscreen: true })
+    expect(named('還原')).toBeDefined()
+    useUi().set('chartPeriod', 'm')
+    await flushPromises()
+    expect(named('還原')).toBeDefined()
+    for (const id of ['tse:t00', 'fut:WTX&', 'us:AAPL'] as const) {
+      const panel = await open({ id })
+      expect(panel.named('還原')).toBeUndefined()
+      expect(closesOf(panel)).toEqual([10, 10, 10, 10])
+    }
+  })
+
+  it('waits for what to go by, rather than saying there are no bars', async () => {
+    scale.data.value = undefined
+    const { wrapper } = await open()
+    expect(wrapper.findComponent(Chart).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('尚無 K 線資料')
+    scale.data.value = SPLIT
+    await flushPromises()
+    expect(wrapper.findComponent(Chart).exists()).toBe(true)
+  })
+
+  it('is marked while the gaps may not all be filled, and says why', async () => {
+    const { named, press } = await open()
+    const marked = () => named('還原')!.find('svg').exists()
+    const hint = () => named('還原')!.attributes('data-tooltip')
+    expect(marked()).toBe(false)
+    scale.state.value = 'coming'
+    await flushPromises()
+    expect([marked(), hint()]).toEqual([true, expect.stringContaining('還在下載')])
+    scale.state.value = 'missing'
+    await flushPromises()
+    expect([marked(), hint()]).toEqual([true, expect.stringContaining('沒下載到')])
+    // As traded nothing is missing from the prices.
+    await press('還原')
+    expect([marked(), hint()]).toEqual([false, expect.stringContaining('當時的成交價')])
   })
 })

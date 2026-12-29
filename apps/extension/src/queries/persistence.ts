@@ -26,6 +26,8 @@ const PERSISTED: Record<string, number> = {
   // by them. The reports take seconds, and every page opened would wait for them; not kept longer,
   // as when the last event of a day is out was never measured.
   'price-adjustments': 4 * 60 * 60_000,
+  // An exchange's reductions and splits since 2011 (queries/price-scale.ts): ~15 KB, up to 12 s.
+  'share-changes': 7 * 24 * 60 * 60_000,
   // What a sector's stocks share with it and the market: up to ~20 KB for some ten requests, keyed
   // by the day fitted through. Each is kept as it comes, for a popup closed before the last.
   'sector-shares': 24 * 60 * 60_000,
@@ -54,8 +56,8 @@ export async function restoreQueryCache(client: QueryClient, now = Date.now()): 
     const maxAge = maxAgeOf(key)
     if (maxAge !== undefined && now - updatedAt < maxAge) {
       // Nothing observes this one, and by default it would be dropped after five minutes.
-      if (key[0] === 'price-adjustments') {
-        client.setQueryDefaults(['price-adjustments'], { gcTime: maxAge })
+      if (key[0] === 'price-adjustments' || key[0] === 'share-changes') {
+        client.setQueryDefaults([key[0]], { gcTime: maxAge })
       }
       client.setQueryData(key, data, { updatedAt })
     }

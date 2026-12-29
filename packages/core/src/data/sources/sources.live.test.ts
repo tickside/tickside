@@ -45,12 +45,14 @@ import { fetchTpexMonthlyRevenue } from './tpex/monthly-revenue'
 import { fetchTwseHolidays } from './twse/holiday-schedule'
 import {
   fetchTwseAdjustments,
+  fetchTwseShareChanges,
   fetchTwseDayChanges,
   fetchTwseMarketDay,
   TWSE_MARKET_DAYS_FROM,
 } from './twse/market-day'
 import {
   fetchTpexAdjustments,
+  fetchTpexShareChanges,
   fetchTpexDayChanges,
   fetchTpexMarketDay,
   TPEX_MARKET_DAYS_FROM,
@@ -707,6 +709,16 @@ describe('whole-market closes and price adjustments (data-sources §19)', () => 
       expect(event.date >= span.from && event.date <= span.to).toBe(true)
     }
   }, 150_000)
+
+  it('has the reductions and splits of all the years there are', async () => {
+    const span = { from: '2000-01-01', to: daysAgo(1) }
+    const [tse, otc] = await Promise.all([fetchTwseShareChanges(span), fetchTpexShareChanges(span)])
+    expect(tse).toContainEqual({ code: '2412', date: '2011-01-25', before: 73.1, reference: 88.87 })
+    // 0050's split, and a par value change that is missing when asked for from too early a year.
+    expect(tse.find(({ code, date }) => code === '0050' && date === '2025-06-18')).toBeDefined()
+    expect(otc).toContainEqual({ code: '6548', date: '2019-09-09', before: 312, reference: 31.2 })
+    expect(otc.find(({ date }) => date === '2013-01-16')).toBeDefined()
+  }, 90_000)
 })
 
 it("both exchanges' closes state each change, and none on an ex-dividend day", async () => {

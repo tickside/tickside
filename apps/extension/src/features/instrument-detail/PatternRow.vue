@@ -8,7 +8,7 @@ import { cn } from '@/ui/cn'
 import PanelPopover from '@/ui/popover/PanelPopover.vue'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
-import { adjustmentsText, inRow, STEPS } from './pattern-row'
+import { adjustmentsText, inRow, STEPS, type ScaleState } from './pattern-row'
 import type { ShownPattern } from './use-patterns'
 
 /**
@@ -22,7 +22,9 @@ const props = defineProps<{
   drawn: string | null
   /** 「12/28 」: whose close they go by. */
   lastText: string
-  adjustments: 'all' | 'coming' | 'missing'
+  adjustments: ScaleState
+  /** That those are not all there is already marked above, on 還原. */
+  marked: boolean
   /** None are known yet for want of the data. */
   waiting: boolean
   failed: boolean
@@ -130,7 +132,11 @@ const hintOf = (pattern: ShownPattern) => {
           content-class="w-72"
         >
           <template #trigger>
-            <TriangleAlert v-if="unadjusted" class="size-3 text-warning" aria-hidden="true" />
+            <TriangleAlert
+              v-if="unadjusted && !marked"
+              class="size-3 text-warning"
+              aria-hidden="true"
+            />
             <span v-if="more > 0">+{{ more }}</span>
             <ChevronDown class="size-3.5" aria-hidden="true" />
           </template>

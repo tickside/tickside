@@ -16,7 +16,7 @@ const daysFailed = ref(false)
 const daysOfBefore = ref(false)
 /** When the candles were fetched: those of the chart, and the days that weeks are made of. */
 const fetched = ref(0)
-const asked = vi.hoisted(() => ({ days: false, rescales: (): boolean => false }))
+const asked = vi.hoisted(() => ({ days: false }))
 vi.mock('@/queries/candles', () => ({
   useCandles: (ids: () => InstrumentId[], _: string, enabled: { value: boolean }) => ({
     data: computed(() => {
@@ -28,14 +28,9 @@ vi.mock('@/queries/candles', () => ({
     dataUpdatedAt: fetched,
   }),
 }))
+/** What the chart multiplies its closes by. */
+const factors = shallowRef<number[] | null>(null)
 const rescales = ref<{ date: string; factor: number }[] | undefined>([])
-vi.mock('@/queries/stock-changes', () => ({
-  useRescales: (_: unknown, enabled: () => boolean) => {
-    asked.rescales = enabled
-    return { data: rescales, state: ref('all') }
-  },
-  listingVenueOf: (id: string) => (id.startsWith('tse') ? 'tse' : null),
-}))
 vi.mock('@/queries/calendars', () => ({
   useMarketCalendars: () => ref({ tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() }),
 }))
@@ -55,6 +50,7 @@ function heightAt(x: number) {
 const LAST = Date.parse('2026-12-23T13:30:00+08:00') / 1000
 /** The `back`-th weekday before the last. */
 const dayAt = (back: number) => {
+  if (back === -1) return LAST + 86_400
   let time = LAST
   for (let left = back; left > 0;) {
     time -= 86_400
@@ -106,7 +102,7 @@ function look() {
   wrapper = mount(
     defineComponent({
       setup() {
-        result = usePatterns(id, period, shown, quote, fetched)
+        result = usePatterns(id, period, shown, quote, fetched, rescales, factors)
         return () => null
       },
     }),
@@ -124,6 +120,7 @@ describe('usePatterns', () => {
     shown.value = w
     quote.value = undefined
     rescales.value = []
+    factors.value = null
     fetched.value = Date.now()
     daysOfBefore.value = false
     daysFailed.value = asked.days = false
@@ -259,6 +256,42 @@ describe('usePatterns', () => {
     expect([result.patterns.value, result.waiting.value]).toEqual([null, true])
   })
 
+  it('draws at the prices of an adjusted chart, without steps', async () => {
+    rescales.value = [{ date: ago(20), factor: 0.999 }]
+    const result = look()
+    expect(result.patterns.value!.some(({ steps }) => steps)).toBe(true)
+    const traded = result.patterns.value!
+    const raw = traded.flatMap(({ lines }) => lines).find((line) => line.some((p) => p !== null))!
+    const by = shown.value.map((_, i) => (i < 30 ? 0.5 : 1))
+    factors.value = by
+    await nextTick()
+    const line = result.patterns
+      .value!.flatMap(({ lines }) => lines)
+      .find((own) => own.some((p) => p !== null))!
+    expect(line).toEqual(raw.map((price, i) => price && price * by[i]!))
+    expect(result.patterns.value!.some(({ steps }) => steps)).toBe(false)
+  })
+
+  it('tells a price on the scale of today once it is known what today went ex', async () => {
+    // Ex a tenth today: 111 is above what 116 has become, 104.4.
+    vi.setSystemTime(new Date('2026-12-24T11:00:00+08:00'))
+    fetched.value = Date.now()
+    shown.value = [...shown.value.filter(({ time }) => time <= LAST), bar(dayAt(-1), 111)]
+    quote.value = quoteAt(111, { prevClose: closes.at(-1)!, time: Date.now() })
+    rescales.value = [{ date: '2026-12-24', factor: 0.9 }]
+    factors.value = shown.value.map((_, i) => (i < shown.value.length - 1 ? 0.9 : 1))
+    const result = look()
+    const own = bottomOf(result)!
+    expect(own.stage).toMatch(/^突破 104\.\d+ 第 \d+ 天$/)
+    expect(own.levelHint).toContain(own.price)
+    // The line and the words are of one price.
+    const level = own.level!.findLast((price) => price !== null)!
+    expect(level).toBeCloseTo(Number(own.price), 0)
+    quote.value = quoteAt(100, { prevClose: closes.at(-1)!, time: Date.now() })
+    await nextTick()
+    expect(bottomOf(result)!.stage).toMatch(/今天跌回$/)
+  })
+
   it('goes by the minutes that are over, and says where the price is now', async () => {
     // Hours, the last over at eleven and one on its way to twelve.
     const eleven = Date.parse('2026-12-24T11:00:00+08:00') / 1000
@@ -315,10 +348,8 @@ describe('usePatterns', () => {
     rescales.value = []
     await nextTick()
     expect(result.patterns.value).not.toBeNull()
-    expect(asked.rescales()).toBe(true)
     period.value = 'm'
     await nextTick()
     expect([result.supported.value, result.patterns.value]).toEqual([false, null])
-    expect(asked.rescales()).toBe(false)
   })
 })

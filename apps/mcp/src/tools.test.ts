@@ -109,6 +109,7 @@ function fakeData(overrides: Partial<MarketData> = {}): MarketData {
       maBreadth: { ok: false, reason: 'none' },
     }),
     candles: async () => [],
+    scaleSources: async () => null,
     ranking: async () => ({ entries: [], asOf: 0, offset: 0, nextOffset: null, total: null }),
     directory: async () => [
       { id: 'tse:2330', code: '2330', name: '台積電' },
@@ -503,6 +504,83 @@ describe('get_candles', () => {
     // Average of closes 10…29 and 11…30: warmed up even though only two bars are returned.
     expect(result.bars.map((bar: { ma20: number }) => bar.ma20)).toEqual([19.5, 20.5])
     expect(result.bars[1].time).toBe('2026-11-30')
+  })
+
+  it('adjusts for dividends and splits before the indicators, unless asked not to', async () => {
+    // 100 until it goes ex 10 on the 21st, 90 from then on; then one share becomes two.
+    const flat = bars.map((bar, i) => {
+      const close = i < 20 ? 100 : i < 25 ? 90 : 45
+      return { ...bar, open: close, high: close, low: close, close }
+    })
+    const asked: boolean[] = []
+    const data = fakeData({
+      candles: async () => flat,
+      scaleSources: async (_, long) => {
+        asked.push(long)
+        const cash = { amount: 10, exDate: '2026-11-21', payDate: null }
+        return {
+          record: null,
+          changes: [{ code: '2330', date: '2026-11-26', before: 90, reference: 45 }],
+          payouts: [
+            {
+              fiscalYear: '2026',
+              period: 'FY',
+              upcoming: false,
+              cash: { ...cash, recoveryDays: null, recoveryExpired: false },
+              stock: null,
+              previousClose: null,
+              cashYield: null,
+            },
+          ],
+        }
+      },
+    })
+    const options = { id: '2330', period: 'd', limit: 30, indicators: ['ma20'] }
+    const result = (await call(data, 'get_candles', options)).json()
+    expect(result.adjusted).toBe(true)
+    expect(new Set(result.bars.map((bar: Candle) => bar.close))).toEqual(new Set([45]))
+    expect(result.bars.at(-1).ma20).toBe(45)
+    const raw = (await call(data, 'get_candles', { ...options, adjusted: false })).json()
+    expect(raw.adjusted).toBe(false)
+    expect(raw.bars[0].close).toBe(100)
+    expect(asked).toEqual([false])
+    await call(data, 'get_candles', { ...options, period: 'w' })
+    expect(asked).toEqual([false, true])
+  })
+
+  it('has nothing of an ex day in a week that has not traded since', async () => {
+    const data = fakeData({
+      candles: async () =>
+        ['2026-12-18', '2026-12-22'].map((date) => ({
+          ...bars[0]!,
+          open: 100,
+          high: 100,
+          low: 100,
+          close: 100,
+          time: Date.parse(`${date}T13:30:00+08:00`) / 1000,
+        })),
+      scaleSources: async () => ({
+        record: null,
+        changes: [{ code: '2330', date: '2026-12-23', before: 100, reference: 90 }],
+        payouts: [],
+      }),
+    })
+    const early = new Date('2026-12-23T08:00:00+08:00')
+    const result = (await call(data, 'get_candles', { id: '2330', period: 'w' }, early)).json()
+    expect(result.bars.map((one: Candle) => one.close)).toEqual([100, 100])
+  })
+
+  it('gives the candles as traded, and says so, when the dividends are not to be had', async () => {
+    const data = fakeData({
+      candles: async () => bars,
+      scaleSources: () => Promise.reject(new Error('offline')),
+    })
+    const result = (await call(data, 'get_candles', { id: '2330', limit: 1 })).json()
+    expect(result.adjusted).toBe(false)
+    expect(result.priceNote).toContain('還原資料沒有取得')
+    // Nothing to say of what has no dividends to adjust for.
+    const index = (await call(data, 'get_candles', { id: 'tse:t00', limit: 1 })).json()
+    expect(index).not.toHaveProperty('adjusted')
   })
 
   it('reports that a finished history has no bar in progress', async () => {
