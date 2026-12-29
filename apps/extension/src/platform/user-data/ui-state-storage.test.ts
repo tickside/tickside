@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBrowser } from 'wxt/testing/fake-browser'
 
-import { DEFAULT_UI_STATE, loadUiState, saveUiState } from './ui-state-storage'
+import {
+  DEFAULT_UI_STATE,
+  loadUiState,
+  saveUiState,
+  type StoredCondition,
+} from './ui-state-storage'
 
 describe('saveUiState', () => {
   beforeEach(() => fakeBrowser.reset())
@@ -46,7 +51,10 @@ describe('saveUiState', () => {
       [1, 0.8],
     ]
     const screen = {
-      screenConditions: [{ feature: 'volume-surge', slots: { times: 3, days: 20 } }],
+      screenConditions: [
+        { feature: 'volume-surge', slots: { times: 3, days: 20 } },
+        { feature: 'above-ma', slots: { days: 20 }, bonus: true },
+      ] as StoredCondition[],
       screenShape: {
         kind: 'like',
         pattern: 'v-bottom',
@@ -82,6 +90,19 @@ describe('saveUiState', () => {
       screenShape: { kind: 'drawing', pattern: null, points: null, snapped: false, like: null },
       screenPeriod: null,
     })
+  })
+
+  it('takes a condition for a must when what it says of that cannot be read', async () => {
+    const screenShape = { kind: 'any', pattern: null, points: null, snapped: false, like: null }
+    await saveUiState({ ...DEFAULT_UI_STATE, screenShape })
+    const { ui } = await fakeBrowser.storage.local.get<{ ui: object }>('ui')
+    const slots = { days: 20 }
+    await fakeBrowser.storage.local.set({
+      ui: { ...ui, screenConditions: [{ feature: 'above-ma', slots, bonus: 'yes' }] },
+    })
+    const [only] = (await loadUiState()).screenConditions ?? []
+    expect(only).toMatchObject({ feature: 'above-ma', slots })
+    expect(only!.bonus).toBeUndefined()
   })
 
   it('takes who left 排行 on 選股 to the section it became, which starts afresh', async () => {

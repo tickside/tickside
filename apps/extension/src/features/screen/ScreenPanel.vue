@@ -31,9 +31,11 @@ import { industriesText } from './industries'
 import PatternPicker from './PatternPicker.vue'
 import { backFromConditions, leaveForConditions, recallPlace, rememberPlace } from './place'
 import { marketText, PERIODS, SORTS, sortRows, spanNear, type Sort } from './screen-choice'
-import { conditionText, isSame } from './screen-conditions'
+import { conditionText, isSame, type ScreenCondition } from './screen-conditions'
 import { SCREEN_HELP } from './screen-help'
 import {
+  bonusHint,
+  bonusText,
   closestTitle,
   emptyTitle,
   findingText,
@@ -69,6 +71,8 @@ const emit = defineEmits<{
 const {
   choice,
   conditions,
+  required,
+  bonuses,
   market,
   strictness,
   period,
@@ -136,16 +140,18 @@ const scope = computed(() => [
   marketText(market.value),
   ...(industries.value.length === 0 ? [] : [industriesText(industries.value)]),
 ])
-const names = computed(() => conditions.value.map((one) => conditionText(one).name))
+const nameOf = (one: ScreenCondition) => conditionText(one).name
+const names = computed(() => required.value.map(nameOf))
+const bonusNames = computed(() => bonuses.value.map(nameOf))
 // What was pressed goes away with its row: the keyboard carries on from the conditions.
 const root = useTemplateRef<HTMLElement>('root')
 const carryOn = () =>
   nextTick(() =>
     root.value?.querySelector<HTMLElement>('[data-conditions]')?.focus({ preventScroll: true }),
   )
-function remove(index: number) {
-  const removed = conditions.value[index]
-  if (!removed) return
+function remove(removed: ScreenCondition | undefined) {
+  const index = conditions.value.findIndex((one) => one === removed)
+  if (!removed || index < 0) return
   conditions.value = conditions.value.toSpliced(index, 1)
   void carryOn()
   toast(`已移除「${conditionText(removed).name}」`, {
@@ -210,13 +216,13 @@ const basis = computed(() => {
     })
   return parts
 })
-const finding = computed(() => findingText(wanted.value, likeName.value, conditions.value.length))
+const finding = computed(() => findingText(wanted.value, likeName.value, required.value.length))
 const nothing = computed(() =>
   closest.value
     ? closestTitle(listed.value)
     : emptyTitle(
         finding.value,
-        shape.value !== null && (names.value.length > 0 || industries.value.length > 0),
+        shape.value !== null && (required.value.length > 0 || industries.value.length > 0),
       ),
 )
 /** The order is by the closes, while the changes listed are today's. */
@@ -224,21 +230,24 @@ const dayOfChange = (order: Sort) =>
   pricedOn.value && (order === 'rise' || order === 'fall') ? `${day.value} ` : ''
 const sortOptions = computed(() => [
   {
-    options: SORTS.filter((one) => one !== 'alike' || shape.value).map((value) => ({
-      value,
-      label: `${dayOfChange(value)}${sortLabel(value, wanted.value)}`,
-    })),
+    options: SORTS.filter((one) => one !== 'alike' || shape.value || bonuses.value.length > 0).map(
+      (value) => ({
+        value,
+        label: `${dayOfChange(value)}${sortLabel(value, wanted.value, bonuses.value.length)}`,
+      }),
+    ),
   },
 ])
 const sorting = computed({
-  get: () => (sort.value === 'alike' && !shape.value ? 'turnover' : sort.value),
+  get: () =>
+    sort.value === 'alike' && !shape.value && bonuses.value.length === 0 ? 'turnover' : sort.value,
   set: (next) => (sort.value = next),
 })
 const sorted = computed(() => sortRows(result.value.rows, sorting.value))
 
 // The same object for the same stock: the list can then leave alone the rows it has (`v-memo`).
 const made = computed(() => {
-  void [market.value, period.value, directory.data.value, pricedOn.value]
+  void [market.value, period.value, directory.data.value, pricedOn.value, bonusNames.value]
   return new WeakMap<ScreenRow, { quote: Quote | undefined; row: ChartRow }>()
 })
 function rowOf(row: ScreenRow): ChartRow {
@@ -260,6 +269,7 @@ function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
   const { id, turnover, bars, match } = row
   const long = bars && match ? lengthText(bars.close.length, match, period.value) : ''
   const likeness = matchText(match)
+  const extras = row.bonuses.map((met, i) => ({ name: bonusNames.value[i] ?? '', met }))
   return {
     id,
     name: labelOf(id),
@@ -270,6 +280,9 @@ function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
     bars,
     match,
     likeness,
+    bonuses: extras,
+    bonus: bonusText(extras),
+    bonusHint: bonusHint(extras),
     chartHint: match ? [`走了 ${long}`, likeness].filter(Boolean).join('，') : '最近的走勢',
     note: market.value === 'all' ? MARKETS[venueOf(id)].label : undefined,
   }
@@ -392,7 +405,7 @@ function findAlike(id: InstrumentId) {
 }
 
 const allWays = computed(() =>
-  waysOut(result.value, names.value, wanted.value, {
+  waysOut(result.value, required.value.map(nameOf), wanted.value, {
     narrowed: industries.value.length > 0,
     strict: strictness.value !== 'loose',
     patternCounts: patternCounts.value,
@@ -403,7 +416,7 @@ const ways = computed(() =>
   closest.value ? allWays.value.filter(({ kind }) => kind !== 'loosen') : allWays.value,
 )
 function take(way: WayOut) {
-  if (way.kind === 'condition') return remove(way.index)
+  if (way.kind === 'condition') return remove(required.value[way.index])
   if (way.kind === 'conditions') return toConditions()
   void carryOn()
   if (way.kind === 'industry') industries.value = []
@@ -543,7 +556,13 @@ const RETRY = 'text-foreground underline underline-offset-2'
         </div>
       </div>
 
-      <ConditionSummary data-conditions :scope="scope" :names="names" @click="toConditions" />
+      <ConditionSummary
+        data-conditions
+        :scope="scope"
+        :names="names"
+        :bonuses="bonusNames"
+        @click="toConditions"
+      />
     </div>
     <button
       v-if="screen.industriesError.value && industries.length > 0"

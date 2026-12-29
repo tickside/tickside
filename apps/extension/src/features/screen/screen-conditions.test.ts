@@ -106,6 +106,13 @@ describe('restore', () => {
     expect(restore(null)).toEqual([])
   })
 
+  it('keeps which are only a bonus, whatever is typed into them', () => {
+    const kept = restore([{ feature: 'volume-surge', slots: { times: 3, days: 20 }, bonus: true }])
+    expect(kept[0]!.bonus).toBe(true)
+    expect(withSlot(kept[0]!, 'times', '4')).toMatchObject({ slots: { times: 4 }, bonus: true })
+    expect(entry('volume-surge')).not.toHaveProperty('bonus')
+  })
+
   it('leaves every candlestick the days it was given', () => {
     const kept = [
       { feature: 'candle-long-up', slots: { within: 1 } },

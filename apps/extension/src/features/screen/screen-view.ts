@@ -41,15 +41,37 @@ export function matchText(match: PatternMatch | null): string {
   return match.touches > 0 ? `碰過 ${match.touches} 次` : ''
 }
 
+/** One of the 加分 conditions, and whether a stock meets it. */
+export interface Bonus {
+  name: string
+  /** `null`: listed too recently, or too little is known of it, to tell. */
+  met: boolean | null
+}
+/** 「符合 4／5」; nothing where nothing is a bonus. */
+export const bonusText = (bonuses: readonly Bonus[]) =>
+  bonuses.length > 0 ? `符合 ${bonuses.filter(({ met }) => met).length}／${bonuses.length}` : ''
+const VERDICTS = [
+  [true, '符合的加分條件'],
+  [false, '沒符合的'],
+  [null, '資料不足的'],
+] as const
+/** Which are met, which are not and which cannot be told, a line each. */
+export const bonusHint = (bonuses: readonly Bonus[]) =>
+  VERDICTS.flatMap(([which, label]) => {
+    const names = bonuses.filter(({ met }) => met === which).map(({ name }) => name)
+    return names.length > 0 ? [`${label}：${names.join('、')}`] : []
+  }).join('\n')
+
 const UNITS: Readonly<Record<ScreenPeriod, string>> = { '60m': '根 60 分 K', d: '天', w: '週' }
 /** How long the shape took: 「30 天」. */
 export const lengthText = (bars: number, match: PatternMatch, period: ScreenPeriod) =>
   `${bars - match.from} ${UNITS[period]}`
 
-export function sortLabel(sort: Sort, choice: Choice): string {
+export function sortLabel(sort: Sort, choice: Choice, bonuses: number): string {
   if (sort === 'rise') return '漲最多'
   if (sort === 'fall') return '跌最多'
   if (sort === 'turnover') return '成交值大'
+  if (bonuses > 0) return '加分最多'
   return choice.kind === 'pattern' && PATTERN_BY_ID.get(choice.pattern)?.drawn === false
     ? '最明顯'
     : '最像'
@@ -218,10 +240,29 @@ export const closestTitle = (listed: number) => `沒有很像的，最接近的�
 
 /** How many of `widths` go in one line of `room`, with `more` after them if any are left out. */
 export function howManyFit(widths: readonly number[], more: number, room: number): number {
-  // All of them need no room for how many more there are.
-  if (widths.reduce((sum, width) => sum + width, 0) <= room) return widths.length
+  // All of them need no room for how many more there are; and none, no room at all.
+  if (widths.reduce((sum, width) => sum + width, 0) <= Math.max(0, room)) return widths.length
   let used = more
   return widths.findIndex((width) => (used += width) > room)
+}
+
+/**
+ * How many names of the musts, then of the bonuses, go in one line of `room`. That there are
+ * bonuses always shows: where none of their names fits, how many (`tally`) keeps its room.
+ */
+export function summaryFit(
+  widths: { musts: readonly number[]; bonuses: readonly number[] },
+  /** 「+3」, 「加分」 before the names, and 「加分 3 個」 in place of them. */
+  { more, label, tally }: { more: number; label: number; tally: number },
+  room: number,
+): { musts: number; bonuses: number } {
+  const { musts, bonuses } = widths
+  if (bonuses.length === 0) return { musts: howManyFit(musts, more, room), bonuses: 0 }
+  const left = room - label - musts.reduce((sum, width) => sum + width, 0)
+  const named = howManyFit(bonuses, more, left)
+  return named > 0
+    ? { musts: musts.length, bonuses: named }
+    : { musts: howManyFit(musts, more, room - tally), bonuses: 0 }
 }
 
 export const LIST_STEP = 30

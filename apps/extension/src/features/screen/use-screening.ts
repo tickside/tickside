@@ -10,6 +10,7 @@ import {
   recognise,
 } from '@tickside/core/compute/patterns/patterns'
 import type { Shape } from '@tickside/core/compute/patterns/search'
+import type { Condition } from '@tickside/core/compute/stock-features/condition'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
 import { formatRemaining } from '@/features/instrument-detail/chips/chips-format'
@@ -20,9 +21,16 @@ import { useScreen } from '@/queries/screen'
 
 import { mainTurns } from './drawing'
 import { looksForSame, patternShape, spanNear, SPANS, type Choice } from './screen-choice'
-import { asCondition } from './screen-conditions'
+import { asCondition, type ScreenCondition } from './screen-conditions'
 import { loadingOf } from './screen-view'
 import { useScreenState } from './use-screen-state'
+
+/** The same array while it asks the same: a number of a bonus is not to judge the musts again. */
+const asked = (of: () => readonly ScreenCondition[]) =>
+  computed<readonly Condition[]>((before) => {
+    const own = of().map(asCondition)
+    return JSON.stringify(own) === JSON.stringify(before) ? before! : own
+  })
 
 /**
  * How the pad was left, for as long as this page lives: 選股 is gone while its conditions or a
@@ -158,13 +166,18 @@ export function useScreening() {
       like.value && edit({ like: { ...like.value, length: Number(length), points: line.value } }),
   })
 
-  const judged = computed(() => conditions.value.map(asCondition))
+  /** Those a stock must meet, and those that only put it first. */
+  const required = computed(() => conditions.value.filter(({ bonus }) => !bonus))
+  const bonuses = computed(() => conditions.value.filter(({ bonus }) => bonus))
+  const judged = asked(() => required.value)
+  const judgedBonuses = asked(() => bonuses.value)
   const screen = useScreen(() => ({
     market: market.value,
     period: period.value,
     shape: shape.value,
     strictness: strictness.value,
     conditions: judged.value,
+    bonuses: judgedBonuses.value,
     industries: industries.value,
     except: like.value?.id ?? null,
   }))
@@ -244,6 +257,8 @@ export function useScreening() {
   const still = computed(() => like.value !== null && line.value.length === 0)
   return {
     ...state,
+    required,
+    bonuses,
     screen,
     // The shape
     edit,

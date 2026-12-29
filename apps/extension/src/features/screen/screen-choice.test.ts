@@ -77,6 +77,7 @@ const row = (code: string, change: number | null, turnover: number): ScreenRow =
   turnover,
   bars: null,
   match: null,
+  bonuses: [],
 })
 const codes = (sorted: readonly ScreenRow[]) => sorted.map(({ id }) => id.slice(4))
 

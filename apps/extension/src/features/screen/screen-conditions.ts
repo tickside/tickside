@@ -11,6 +11,8 @@ export type Slots = Readonly<Record<string, number>>
 export interface ScreenCondition {
   feature: string
   slots: Slots
+  /** 加分: keeps no stock out, only puts those that meet it first; otherwise 必要. */
+  bonus?: boolean | undefined
 }
 
 export const asCondition = ({ feature, slots }: ScreenCondition): Condition => ({ feature, slots })
@@ -148,10 +150,13 @@ const nameOf = ({ feature, slots }: ScreenCondition) =>
 export const isSame = (a: ScreenCondition, b: ScreenCondition) =>
   a.feature === b.feature && nameOf(a) === nameOf(b)
 
-/** With the same numbers too. */
-export const isEqual = (a: ScreenCondition, b: ScreenCondition) =>
+/** With the same numbers. */
+export const asksTheSame = (a: ScreenCondition, b: ScreenCondition) =>
   a.feature === b.feature &&
   Object.keys({ ...a.slots, ...b.slots }).every((key) => a.slots[key] === b.slots[key])
+/** And as much of a must. */
+export const isEqual = (a: ScreenCondition, b: ScreenCondition) =>
+  asksTheSame(a, b) && !a.bonus === !b.bonus
 
 /** Days, weeks and an index are whole; a ratio is typed as a percentage. */
 const isWhole = ({ unit }: Slot) => unit !== 'times' && unit !== 'ratio' && unit !== 'price'
@@ -201,7 +206,7 @@ const inOrder = (id: string, slots: Slots) =>
 
 /** What was stored, as far as this version can judge it: the rest is left out. */
 export function restore(stored: readonly ScreenCondition[] | null): ScreenCondition[] {
-  return (stored ?? []).flatMap(({ feature: id, slots }) => {
+  return (stored ?? []).flatMap(({ feature: id, slots, bonus }) => {
     const feature = FEATURES.get(id)
     if (!feature || !isOffered(id)) return []
     const kept = Object.fromEntries(
@@ -210,7 +215,8 @@ export function restore(stored: readonly ScreenCondition[] | null): ScreenCondit
         fit(slot, slots[key] ?? slot.default),
       ]),
     )
-    return [inOrder(id, kept) ? { feature: id, slots: kept } : defaultsOf(id)]
+    const own = inOrder(id, kept) ? { feature: id, slots: kept } : defaultsOf(id)
+    return [bonus ? { ...own, bonus } : own]
   })
 }
 

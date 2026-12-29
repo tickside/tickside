@@ -13,7 +13,7 @@ import {
 } from '@tickside/core/compute/patterns/patterns'
 import { chartsOn, finderOf, patternsIn, type Shape } from '@tickside/core/compute/patterns/search'
 import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
-import { daysNeeded, type Condition } from '@tickside/core/compute/stock-features/condition'
+import { daysNeeded, holds, type Condition } from '@tickside/core/compute/stock-features/condition'
 import type { StockHistory } from '@tickside/core/compute/stock-features/history'
 import {
   marketHistories,
@@ -92,6 +92,8 @@ export interface ScreenWish {
   strictness: Strictness
   /** Judged on daily closes, whatever the period of the shape. */
   conditions: readonly Condition[]
+  /** Kept out by none of these: those that meet more of them come first (加分). */
+  bonuses?: readonly Condition[]
   /** In any of these; none: all. */
   industries: readonly string[]
   /** The one a drawing was taken from (像這檔的), which is no answer to itself. */
@@ -99,8 +101,15 @@ export interface ScreenWish {
 }
 
 /** Trading days of closes to have for `wish`. */
-export const screenDaysOf = ({ period, conditions }: Pick<ScreenWish, 'period' | 'conditions'>) =>
-  Math.max(PATTERN_DAYS[period], ...conditions.map((one) => daysNeeded(one) + SPARE_DAYS))
+export const screenDaysOf = ({
+  period,
+  conditions,
+  bonuses = [],
+}: Pick<ScreenWish, 'period' | 'conditions' | 'bonuses'>) =>
+  Math.max(
+    PATTERN_DAYS[period],
+    ...[...conditions, ...bonuses].map((one) => daysNeeded(one) + SPARE_DAYS),
+  )
 
 interface VenueStocks {
   /** The latest days kept, oldest first. */
@@ -118,12 +127,17 @@ export interface ScreenRow extends Omit<TradedRow, 'code'> {
   bars: Bars | null
   /** Where the shape was found; `null` without one. */
   match: PatternMatch | null
+  /** By bonus condition, in the order given, whether it is met; `null`: too little to tell. */
+  bonuses: readonly (boolean | null)[]
 }
+
+/** How many bonuses it meets. */
+export const metOf = ({ bonuses }: Pick<ScreenRow, 'bonuses'>) => bonuses.filter(Boolean).length
 
 export interface Screening {
   /** The trading day judged; `null` until the first is in. */
   date: string | null
-  /** The most alike first, or the most traded without a shape. */
+  /** Those that meet the most bonuses first, then the most alike, then the most traded. */
   rows: ScreenRow[]
   /** None is alike enough to a drawing: `rows` are those that come nearest. */
   closest: boolean
@@ -142,6 +156,7 @@ export interface Screening {
   industries: { name: string; count: number }[]
 }
 
+const NO_BONUSES: readonly Condition[] = []
 /** So many of those that come nearest, when none is alike enough. */
 const CLOSEST = 10
 
@@ -162,6 +177,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const shape = computed(() => toValue(wish).shape)
   const strictness = computed(() => toValue(wish).strictness)
   const conditions = computed(() => toValue(wish).conditions)
+  const bonuses = computed(() => toValue(wish).bonuses ?? NO_BONUSES)
   const within = computed(() => toValue(wish).industries)
   const except = computed(() => toValue(wish).except ?? null)
   const options = computed(() => ({
@@ -173,7 +189,13 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const venues = computed(() =>
     LISTING_VENUES.filter((venue) => market.value === 'all' || venue === market.value),
   )
-  const count = computed(() => screenDaysOf({ period: period.value, conditions: conditions.value }))
+  const count = computed(() =>
+    screenDaysOf({
+      period: period.value,
+      conditions: conditions.value,
+      bonuses: bonuses.value,
+    }),
+  )
   // One each whether wanted or not: composables cannot come and go with the choice.
   const fills = LISTING_VENUES.map((venue) => ({
     venue,
@@ -338,6 +360,20 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     }),
   )
 
+  /** Of those that meet the conditions, which bonuses each meets too; apart, as they keep none out. */
+  const extras = judged.map((one) =>
+    computed(() => {
+      const [data, wanted] = [one.value, bonuses.value]
+      if (!data || wanted.length === 0) return null
+      return new Map(
+        [...data.met].map((id) => {
+          const history = data.stocks.get(id.slice(id.indexOf(':') + 1))
+          return [id, wanted.map((own) => (history ? holds(own, history, data.day) : null))]
+        }),
+      )
+    }),
+  )
+
   const finder = computed(() => (shape.value ? finderOf(shape.value, options.value) : null))
   /** Every stock in the shape, whatever its conditions: those change more often. */
   const shaped = computed(() => {
@@ -399,6 +435,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
           id,
           bars: charts[at]!.value?.get(id)?.bars ?? null,
           match,
+          bonuses: extras[at]!.value?.get(id) ?? [],
         },
       ]
     }
@@ -410,7 +447,10 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     return {
       date: date.value,
       rows: rows.toSorted(
-        (a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0) || b.turnover - a.turnover,
+        (a, b) =>
+          metOf(b) - metOf(a) ||
+          (b.match?.score ?? 0) - (a.match?.score ?? 0) ||
+          b.turnover - a.turnover,
       ),
       closest: nearest.length > 0,
       total: parts.reduce((sum, { traded }) => sum + traded.size, 0),

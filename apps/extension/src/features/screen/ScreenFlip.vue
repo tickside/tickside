@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronLeft, ChevronRight, Plus } from '@lucide/vue'
+import { Check, ChevronLeft, ChevronRight, Minus, Plus, X } from '@lucide/vue'
 import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
@@ -28,6 +28,7 @@ const flag = computed(() => flags.value.get(props.row.id))
 const from = computed(() =>
   props.row.bars ? firstShown(props.row.bars.close.length, props.row.match) : 0,
 )
+const unknown = computed(() => props.row.bonuses.filter(({ met }) => met === null).length)
 const NOWHERE = { left: 0, right: 0, top: 0, bottom: 0 }
 /** The figures the eye looks for on a chart without axes. */
 const edges = computed(() => {
@@ -67,6 +68,10 @@ function onKeydown(event: KeyboardEvent) {
           <Tooltip v-if="flag" :text="flag.hint"><FlagTag :tag="flag.primary" /></Tooltip>
           <span v-if="row.note">{{ row.note }}</span>
         </p>
+        <p v-if="row.bonus" class="truncate text-2xs text-subtle-foreground">
+          <span class="font-medium text-foreground">{{ row.bonus }}</span
+          ><template v-if="unknown > 0">，{{ unknown }} 項資料不足</template>
+        </p>
       </div>
       <div class="text-right whitespace-nowrap" :class="trendClass(row.changeRatio)">
         <p class="text-base leading-[18px] font-semibold">
@@ -84,7 +89,37 @@ function onKeydown(event: KeyboardEvent) {
         <p class="text-2xs text-subtle-foreground">{{ row.turnoverHint }} {{ row.turnover }}</p>
       </div>
     </div>
-    <div class="relative mt-2 h-[clamp(13rem,calc(100vh-26rem),24rem)] pl-11">
+    <!-- Above the chart, which may run on below the fold. Going through the stocks nothing moves: the
+         order is the same, and what differs from one to the next is only the mark. -->
+    <ul
+      v-if="row.bonus"
+      aria-label="加分條件"
+      class="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-2xs whitespace-nowrap"
+    >
+      <Tooltip
+        v-for="({ name, met }, i) in row.bonuses"
+        :key="i"
+        :text="met === null ? '資料不足，看不出符不符合' : undefined"
+      >
+        <li class="flex items-center gap-0.5" :class="!met && 'text-subtle-foreground'">
+          <component
+            :is="met ? Check : met === null ? Minus : X"
+            class="size-3 shrink-0"
+            aria-hidden="true"
+          />
+          <span class="sr-only">{{ met ? '符合' : met === null ? '資料不足' : '沒符合' }}</span
+          >{{ name }}
+        </li>
+      </Tooltip>
+    </ul>
+    <div
+      class="relative mt-2 pl-11"
+      :class="
+        row.bonus
+          ? 'h-[clamp(12rem,calc(100vh-29rem),24rem)]'
+          : 'h-[clamp(13rem,calc(100vh-26rem),24rem)]'
+      "
+    >
       <MiniChart v-if="row.bars" :bars="row.bars" :match="row.match" volume />
       <template v-if="edges">
         <span class="absolute top-0 left-0 text-2xs text-subtle-foreground">{{ edges.high }}</span>

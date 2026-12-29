@@ -30,6 +30,9 @@ import { useScreening } from './use-screening'
 const emit = defineEmits<{ back: [] }>()
 const {
   conditions,
+  required,
+  bonuses,
+  sort,
   market,
   industries,
   wanted,
@@ -143,11 +146,21 @@ function clearAll() {
 const firstTab = () => root.value?.querySelector<HTMLElement>('[role=radio]')
 
 const day = computed(() => screen.result.value.date)
-const finding = computed(() => findingText(wanted.value, likeName.value, conditions.value.length))
+const finding = computed(() => findingText(wanted.value, likeName.value, required.value.length))
+const ORDERS = { turnover: '成交值', rise: '漲幅', fall: '跌幅' } as const
+/** Also what 加分 does, for as long as there is any: said once here, not in every row. */
+const asked = computed(() => {
+  const ranks = sort.value === 'alike' ? '加分多的排前面' : `現在照${ORDERS[sort.value]}排`
+  return [
+    marketText(market.value),
+    total.value > 0 ? `${total.value} 個條件` : '沒有其他條件',
+    ...(bonuses.value.length > 0 ? [ranks] : []),
+  ].join('，')
+})
 /** With nothing found: the one to let go of that gives the most. */
 const wayOut = computed(() => {
   if (!empty.value) return null
-  const names = conditions.value.map((one) => conditionText(one).name)
+  const names = required.value.map((one) => conditionText(one).name)
   const ways = waysOut(screen.result.value, names, wanted.value, {
     narrowed: industries.value.length > 0,
     strict: false,
@@ -162,7 +175,7 @@ async function takeWayOut() {
     await focusBar()
   }
   if (way?.kind !== 'condition') return
-  const one = conditions.value[way.index]!
+  const one = required.value[way.index]!
   const row = rows.value.find(({ picked, condition }) => picked && isEqual(condition, one))
   if (row) letGo(row)
   await focusBar()
@@ -308,8 +321,17 @@ async function focusBar() {
       </template>
 
       <template v-if="tab === PICKED">
-        <div v-if="total > 0" class="flex justify-end px-3 pt-1">
-          <Button variant="ghost" size="sm" class="-mr-2" @click="clearAll">全部清掉</Button>
+        <div v-if="total > 0" class="flex items-center gap-2 px-3 pt-1">
+          <!-- Until there is one, nothing else on the page says that there are such. -->
+          <p
+            v-if="conditions.length > 0 && bonuses.length === 0"
+            class="min-w-0 text-2xs text-subtle-foreground"
+          >
+            按「必要」可改成加分，只用來排先後
+          </p>
+          <Button variant="ghost" size="sm" class="-mr-2 ml-auto" @click="clearAll"
+            >全部清掉</Button
+          >
         </div>
         <section aria-label="加條件" class="pt-3">
           <h2 class="px-3 pb-1 text-sm font-medium">加條件</h2>
@@ -355,7 +377,7 @@ async function focusBar() {
           <span class="truncate">{{ wayOut.text }}</span>
         </button>
         <p v-else class="flex h-5 items-center truncate text-2xs text-subtle-foreground">
-          {{ marketText(market) }}，{{ total > 0 ? `${total} 個條件` : '沒有其他條件' }}
+          {{ asked }}
         </p>
       </div>
       <Button @click="emit('back')">看結果</Button>

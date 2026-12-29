@@ -95,6 +95,8 @@ const go = async (name: string) => {
   await flushPromises()
 }
 const row = (key: string) => page.get(`[data-row="${key}"]`)
+/** 必要 or 加分, of one that is picked. */
+const role = (key: string) => row(key).find('button:not([role])')
 const inputs = (key: string) => row(key).findAll('input')
 const order = () => page.findAll('[data-row]').map((one) => one.attributes('data-row'))
 const box = (name: string) =>
@@ -148,7 +150,7 @@ describe('a condition', () => {
     expect(box('在月線之上')!.text().replace(/\s+/g, '')).toBe('在月線之上443檔')
     await tick('在月線之上')
     expect(kept()).toEqual([average(20)])
-    expect(row('above-ma:0').text().replace(/\s+/g, '')).toBe('在月線之上443檔收盤在日均線之上')
+    expect(row('above-ma:0').text().replace(/\s+/g, '')).toBe('在月線之上443檔必要收盤在日均線之上')
     expect(page.findAll('input')).toHaveLength(1)
     expect(text()).toContain('99 檔符合條件')
     await tick('在月線之上')
@@ -246,6 +248,43 @@ describe('a condition', () => {
     expect(order()).toEqual(before)
     // The keyboard goes on from the one that took its place.
     expect(document.activeElement?.getAttribute('role')).toBe('checkbox')
+  })
+})
+
+describe('加分', () => {
+  it('is the other thing one picked can be, and keeps no stock out', async () => {
+    await show([active])
+    await go('均線')
+    // Nothing more in a row that is not picked.
+    expect(role('above-ma:0').exists()).toBe(false)
+    await tick('在月線之上')
+    expect(role('above-ma:0').text()).toBe('必要')
+    expect(text()).toContain('98 檔符合條件')
+    // Said on 已選 while there is none, and no longer than that.
+    await go('已選')
+    expect(text()).toContain('按「必要」可改成加分')
+    await press('在月線之上：必要，改成加分')
+    expect(role('above-ma:0').text()).toBe('加分')
+    expect(text()).toContain('99 檔符合條件')
+    expect(text()).not.toContain('按「必要」')
+    expect(text()).toContain('上市，2 個條件，加分多的排前面')
+    expect(kept()).toContainEqual({ ...average(20), bonus: true })
+    // The keyboard is where it was, to change it back.
+    expect(document.activeElement).toBe(role('above-ma:0').element)
+    await press('在月線之上：加分，改成必要')
+    expect(role('above-ma:0').text()).toBe('必要')
+    expect(asked().conditions).toHaveLength(2)
+  })
+
+  it('stays with other numbers, and does not claim an order that is not used', async () => {
+    const ui = await show([{ ...average(60), bonus: true }])
+    await type(inputs('above-ma:1')[0]!, '100')
+    expect(kept()).toEqual([{ ...average(100), bonus: true }])
+    expect(role('above-ma:1').attributes('aria-label')).toBe('在 100 日線之上：加分，改成必要')
+    ui.set('screenSort', 'turnover')
+    await flushPromises()
+    expect(text()).toContain('上市，1 個條件，現在照成交值排')
+    ui.set('screenSort', null)
   })
 })
 

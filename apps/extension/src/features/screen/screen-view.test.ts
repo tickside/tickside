@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_CHOICE, type Choice } from './screen-choice'
 import {
+  bonusHint,
+  bonusText,
   howManyFit,
+  summaryFit,
   emptyTitle,
   findingText,
   haltedText,
@@ -39,8 +42,10 @@ describe('matchText', () => {
   })
 
   it('names the order the same way', () => {
-    expect(sortLabel('alike', picked('double-bottom'))).toBe('最像')
-    expect(sortLabel('alike', picked('channel-up'))).toBe('最明顯')
+    expect(sortLabel('alike', picked('double-bottom'), 0)).toBe('最像')
+    expect(sortLabel('alike', picked('channel-up'), 0)).toBe('最明顯')
+    // What comes first then is how many of those are met.
+    expect(sortLabel('alike', picked('double-bottom'), 2)).toBe('加分最多')
   })
 })
 
@@ -182,5 +187,52 @@ describe('howManyFit', () => {
     // Both fit, though the first and 「+1」 would not.
     expect(howManyFit([50, 10], 20, 65)).toBe(2)
     expect(howManyFit([], 20, 30)).toBe(0)
+  })
+})
+
+describe('summaryFit', () => {
+  const words = { more: 20, label: 30, tally: 60 }
+  const fit = (musts: number[], bonuses: number[], room: number) =>
+    summaryFit({ musts, bonuses }, words, room)
+
+  it('goes on with the names of the bonuses once every must is named', () => {
+    expect(fit([40, 40], [40, 40], 190)).toEqual({ musts: 2, bonuses: 2 })
+    expect(fit([40, 40], [40, 40], 189)).toEqual({ musts: 2, bonuses: 1 })
+    expect(fit([], [40], 70)).toEqual({ musts: 0, bonuses: 1 })
+    // Not even room for how many: there are still no musts to count.
+    expect(fit([], [40], 50)).toEqual({ musts: 0, bonuses: 0 })
+  })
+
+  it('keeps room to say that there are bonuses where none can be named', () => {
+    // 「+1」 and how many bonuses are 120 with the first, 160 with both.
+    expect(fit([40, 40], [40, 40], 160)).toEqual({ musts: 2, bonuses: 0 })
+    expect(fit([40, 40], [40, 40], 139)).toEqual({ musts: 1, bonuses: 0 })
+    // Without any, that room is theirs.
+    expect(fit([40, 40], [], 80)).toEqual({ musts: 2, bonuses: 0 })
+  })
+})
+
+describe('what of the bonuses a stock meets', () => {
+  const bonuses = [
+    { name: '爆量', met: true },
+    { name: '長紅', met: false },
+    { name: 'KD 黃金交叉', met: true },
+  ]
+  it('is a count, and which', () => {
+    expect(bonusText(bonuses)).toBe('符合 2／3')
+    expect(bonusHint(bonuses)).toBe('符合的加分條件：爆量、KD 黃金交叉\n沒符合的：長紅')
+  })
+  it('has no line for what there is none of', () => {
+    expect(bonusText([])).toBe('')
+    expect(bonusHint(bonuses.filter(({ met }) => met))).toBe('符合的加分條件：爆量、KD 黃金交叉')
+    expect(bonusHint(bonuses.filter(({ met }) => !met))).toBe('沒符合的：長紅')
+  })
+  it('does not call what cannot be told a miss', () => {
+    const young = [...bonuses, { name: '在年線之上', met: null }]
+    expect(bonusText(young)).toBe('符合 2／4')
+    expect(bonusHint(young).split('\n').slice(1)).toEqual([
+      '沒符合的：長紅',
+      '資料不足的：在年線之上',
+    ])
   })
 })

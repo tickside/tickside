@@ -112,6 +112,7 @@ const row = (code: string, over: Partial<ScreenRow> = {}): ScreenRow => ({
   turnover: 5e8,
   bars: BARS,
   match: { from: 40, score: 0.874, lines: [] },
+  bonuses: [],
   ...over,
 })
 const found = (...rows: ScreenRow[]): Screening => ({
@@ -752,6 +753,61 @@ const quote = (over: Partial<Quote> = {}): Quote => ({
   asks: [],
   time: Date.parse('2026-12-24T10:00:00+08:00'),
   ...over,
+})
+
+describe('conditions that only add', () => {
+  const surge = { feature: 'volume-surge', slots: { times: 2.5, days: 20 }, bonus: true }
+  const above = { feature: 'above-ma', slots: { days: 20 } }
+
+  it('are asked for apart, and are not what is let go of when nothing is found', async () => {
+    ready({ ...found(), alone: [479], without: [3] })
+    const { press, ui } = await show({ screenConditions: [surge, above] })
+    expect(asked().conditions).toEqual([above])
+    expect(asked().bonuses).toEqual([{ feature: surge.feature, slots: surge.slots }])
+    await press('拿掉「在月線之上」會有 3 檔')
+    expect(ui.state.value.screenConditions).toEqual([surge])
+  })
+
+  it('set the order also where no shape is looked for', async () => {
+    const [first, second] = [row('1101', { turnover: 1 }), row('2330', { turnover: 9 })]
+    ready(found(first, second))
+    const any = { kind: 'any', pattern: null, points: null, snapped: false, like: null }
+    const { wrapper, text } = await show({ screenConditions: [surge], screenShape: any })
+    expect(text()).toContain('加分最多')
+    expect(wrapper.findAll('li[role=row]')[0]!.text()).toContain('1101')
+  })
+
+  it('say of each stock how many it meets and which, and follow what is asked', async () => {
+    const doji = { feature: 'candle-doji', slots: { within: 1 }, bonus: true }
+    ready(found(row('2330', { bonuses: [true, false] })))
+    const { wrapper, text, press, ui } = await show({ screenConditions: [surge, above, doji] })
+    const listed = () => wrapper.get('li[role=row]')
+    expect(listed().text()).toMatch(/符合 1／2\s*像 87/)
+    expect(listed().find('[data-tooltip^="符合"]').attributes('data-tooltip')).toBe(
+      '符合的加分條件：爆量\n沒符合的：十字線',
+    )
+    // The very same row found, under another name.
+    ui.set('screenConditions', [surge, above, { ...doji, feature: 'candle-long-up' }])
+    await flushPromises()
+    expect(listed().find('[data-tooltip^="符合"]').attributes('data-tooltip')).toBe(
+      '符合的加分條件：爆量\n沒符合的：長紅',
+    )
+    await press('大圖，一檔一檔看')
+    const items = () => wrapper.findAll('ul[aria-label="加分條件"] li').map((one) => one.text())
+    expect(items()).toEqual(['符合爆量', '沒符合長紅'])
+    expect(text()).toContain('符合 1／2')
+    expect(text()).not.toContain('資料不足')
+    // One that cannot be told is not one that is not met.
+    ready(found(row('2330', { bonuses: [true, null] })))
+    await flushPromises()
+    expect(items()).toEqual(['符合爆量', '資料不足長紅'])
+    expect(text()).toContain('符合 1／2，1 項資料不足')
+    // None is a bonus any more.
+    ready(found(row('2330')))
+    ui.set('screenConditions', [above])
+    await flushPromises()
+    expect(text()).not.toContain('符合 ')
+  })
 })
 
 describe('while the next session runs', () => {

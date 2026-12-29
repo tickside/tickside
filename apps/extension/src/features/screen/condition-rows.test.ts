@@ -63,6 +63,30 @@ describe('place', () => {
   })
 })
 
+describe('a bonus', () => {
+  const surge = of('volume-surge')
+  const bonus = { ...surge, bonus: true }
+  it('stays one where it is placed, and is a must again once let go', () => {
+    const rows = place(emptyRows(), [bonus])
+    expect(conditionsOf(rows)).toEqual([bonus])
+    expect(conditionsOf(place(rows, [surge]))).toEqual([surge])
+    expect(toggle(rows, 'volume-surge:0')).toEqual(emptyRows())
+  })
+  it('gives way to the same asked for as a must, whichever comes first', () => {
+    const month = of('above-ma')
+    for (const [first, second] of [
+      [true, false],
+      [false, true],
+    ]) {
+      let rows = addRow(toggle(emptyRows(), 'above-ma:0'), 'above-ma')
+      const { key } = rows.find((row) => row.preset === null)!
+      rows = change(rows, 'above-ma:0', { ...month, bonus: first! })
+      rows = change(rows, key, { ...month, bonus: second! })
+      expect(conditionsOf(rows)).toEqual([{ ...month, bonus: false }])
+    }
+  })
+})
+
 describe('letting go', () => {
   it('takes the numbers of the catalogue again', () => {
     const typed = change(emptyRows(), 'volume-surge:0', of('volume-surge', { times: 4 }))

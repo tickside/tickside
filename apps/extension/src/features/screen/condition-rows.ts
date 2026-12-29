@@ -1,4 +1,5 @@
 import {
+  asksTheSame,
   catalogue,
   conditionText,
   defaultsOf,
@@ -162,10 +163,13 @@ export function addRow(rows: readonly ConditionRow[], feature: string): Conditio
 export const isTyped = ({ condition, preset }: ConditionRow): boolean =>
   preset === null || !isEqual(condition, preset)
 
-/** What is picked; the same asked for in two rows is asked for once. */
+/** What is picked; the same asked for in two rows is asked for once, as a must if either is. */
 export const conditionsOf = (rows: readonly ConditionRow[]): ScreenCondition[] =>
   rows
     .flatMap(({ picked, condition }) => (picked ? [condition] : []))
-    .filter((one, i, all) => all.findIndex((other) => isEqual(one, other)) === i)
+    .filter((one, i, all) => {
+      const same = all.filter((other) => asksTheSame(one, other))
+      return one === (same.find(({ bonus }) => !bonus) ?? same[0]) && all.indexOf(one) === i
+    })
 
 export const nameOfRow = ({ condition }: ConditionRow) => conditionText(condition).name

@@ -280,6 +280,35 @@ describe('useScreen', () => {
     page.leave()
   })
 
+  it('puts those that meet more of the bonuses first, and leaves none out for them', async () => {
+    const page = open({ conditions: [] })
+    await page.done()
+    const plain = page.ids()
+    expect(plain).toHaveLength(3)
+    page.change({ bonuses: [above, surge] })
+    // 1103 meets both, 1101 one of them, and the last neither.
+    expect(page.ids()).toEqual(['tse:1103', 'tse:1101', 'tse:1102'])
+    expect(page.screen.result.value.rows.map(({ bonuses }) => bonuses)).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+    ])
+    expect(page.screen.result.value).toMatchObject({ alone: [], without: [], unknown: 0 })
+    page.change({ bonuses: [{ not: above }] })
+    const days = page.screen.daysNeeded.value
+    expect(page.ids()[0]).toBe('tse:1102')
+    // What cannot be told is no bonus, nor a miss, and no reason to leave one out.
+    page.change({ bonuses: [{ metric: 'ma', params: { days: 5000 }, op: '>', than: 0 }] })
+    // It has its days fetched as a must would.
+    expect(page.screen.daysNeeded.value).toBeGreaterThan(days)
+    expect(page.screen.result.value.rows.map(({ bonuses }) => bonuses)).toEqual([
+      [null],
+      [null],
+      [null],
+    ])
+    page.leave()
+  })
+
   it('asks for the day it starts from before anything that can wait', async () => {
     const page = open({ conditions: [above] })
     await page.done()
@@ -422,6 +451,19 @@ describe('useScreen', () => {
     page.change({ conditions: [{ metric: 'close', op: '>', than: w.at(-1)! }] })
     expect(page.ids()).toEqual(['tse:1101'])
     expect(countOf('double-bottom')).toBe(1)
+    page.leave()
+  })
+
+  it('puts a bonus before a better likeness', async () => {
+    const w = drawn('double-bottom')
+    const rough = w.map((close, i) => close + (i % 2) * 5)
+    listed = { 1101: rough, 1102: w }
+    const page = open({ shape: { kind: 'pattern', id: 'double-bottom' } })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1102', 'tse:1101'])
+    // Only the rough one ends above.
+    page.change({ bonuses: [{ metric: 'close', op: '>', than: w.at(-1)! }] })
+    expect(page.ids()).toEqual(['tse:1101', 'tse:1102'])
     page.leave()
   })
 

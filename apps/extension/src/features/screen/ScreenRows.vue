@@ -12,6 +12,7 @@ import { formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import MiniChart from './MiniChart.vue'
+import type { Bonus } from './screen-view'
 
 /**
  * 選股's results: `QuoteRows`' anatomy and actions (＋ on hover, right-click for another group)
@@ -32,6 +33,10 @@ export interface ChartRow {
   match: PatternMatch | null
   /** 「像 87」. */
   likeness: string
+  /** The 加分 conditions, in their order; 「符合 4／5」 and which, for the hover. */
+  bonuses: readonly Bonus[]
+  bonus: string
+  bonusHint: string
   /** What the chart shows, for the hover and screen readers. */
   chartHint: string
   /** 上市 or 上櫃, in a list of both. */
@@ -52,8 +57,8 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
 <template>
   <div role="table" aria-label="符合的股票" class="@container/list">
     <ul class="divide-y" role="rowgroup">
-      <!-- The first column has room for the longest of its lines (「碰過 12 次 找像它的」); the
-           rest is the chart's, which is what a likeness is judged by. -->
+      <!-- The first column has room for the longest of its lines (「碰過 12 次 找像它的」,
+           「符合 4／5 碰過 12 次」); the rest is the chart's, which is what a likeness is judged by. -->
       <li
         v-for="row in rows"
         :key="row.id"
@@ -61,7 +66,12 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
         role="row"
         tabindex="0"
         :aria-label="row.name"
-        class="group grid h-16 cursor-default grid-cols-[minmax(6.5rem,1fr)_minmax(0,2fr)_4rem] items-center gap-2 px-3 transition-colors [contain-intrinsic-size:auto_64px] [content-visibility:auto] hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
+        class="group grid h-16 cursor-default items-center gap-2 px-3 transition-colors [contain-intrinsic-size:auto_64px] [content-visibility:auto] hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
+        :class="
+          row.bonus && row.likeness
+            ? 'grid-cols-[minmax(7rem,1fr)_minmax(0,2fr)_4rem]'
+            : 'grid-cols-[minmax(6.5rem,1fr)_minmax(0,2fr)_4rem]'
+        "
         @click="emit('open', row.id)"
         @keydown.enter.self="emit('open', row.id)"
         @keydown.self="onRowKeydown($event, row)"
@@ -85,13 +95,29 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
               />
             </div>
           </Tooltip>
-          <div class="flex h-4 items-center gap-1.5 text-2xs whitespace-nowrap">
-            <span v-if="row.likeness" class="font-medium">{{ row.likeness }}</span>
+          <!-- All three only fit in a wide list; elsewhere the button takes the place of the likeness,
+               which the chart's hint has too. -->
+          <div class="relative flex h-4 items-center gap-1.5 text-2xs whitespace-nowrap">
+            <Tooltip v-if="row.bonus" :text="row.bonusHint">
+              <span class="font-medium">{{ row.bonus }}</span>
+            </Tooltip>
+            <span
+              v-if="row.likeness"
+              :class="
+                row.bonus
+                  ? 'text-muted-foreground @max-[31rem]/list:group-hover:invisible @max-[31rem]/list:group-focus-visible:invisible @max-[31rem]/list:group-has-[button:focus-visible]:invisible'
+                  : 'font-medium'
+              "
+              >{{ row.likeness }}</span
+            >
             <button
               v-if="row.bars"
               type="button"
               :aria-label="`用${row.name}最近的走勢再找`"
               class="-my-1 rounded-sm py-1 text-subtle-foreground underline-offset-2 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-foreground hover:underline focus-visible:opacity-100"
+              :class="
+                row.bonus && row.likeness && '@max-[31rem]/list:absolute @max-[31rem]/list:right-0'
+              "
               @click.stop="emit('alike', row.id)"
             >
               找像它的

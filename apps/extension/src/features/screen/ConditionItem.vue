@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 
+import { Button } from '@/ui/button'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import CandleIcon from './CandleIcon.vue'
@@ -11,7 +12,8 @@ import { candleOf, conditionText, type ScreenCondition } from './screen-conditio
 
 /**
  * One row of 條件頁: its name and how many stocks meet it by itself. A press picks it, and only then
- * its numbers open under it.
+ * its numbers open under it, and beside its count whether it is a must: a word, which a press
+ * changes to the other. Only 加分 has a ground, being the exception.
  */
 const props = defineProps<{
   row: ConditionRow
@@ -38,6 +40,12 @@ const hint = computed(() => {
   const what = (!props.row.picked || candle.value !== null) && text.value.detail
   return [what, missing].filter(Boolean).join('。') || undefined
 })
+const bonus = computed(() => !!props.row.condition.bonus)
+const role = computed(() =>
+  bonus.value
+    ? { name: '加分', other: '必要', hint: '沒符合也會列出，符合越多排越前面。按一下改成必要' }
+    : { name: '必要', other: '加分', hint: '不符合就不列出。按一下改成加分' },
+)
 </script>
 
 <template>
@@ -48,7 +56,7 @@ const hint = computed(() => {
         role="checkbox"
         :aria-checked="row.picked"
         :aria-controls="row.picked ? id : undefined"
-        class="flex h-8 w-full items-center gap-2 px-3 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
+        class="peer flex h-8 w-full items-center gap-2 px-3 text-left transition-colors hover:bg-accent focus-visible:outline-offset-[-2px]"
         @click="emit('toggle')"
       >
         <CheckMark :checked="row.picked" />
@@ -56,8 +64,26 @@ const hint = computed(() => {
         <span class="min-w-0 flex-1 truncate text-sm" :class="row.picked && 'font-medium'">{{
           text.name
         }}</span>
-        <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{ stocks }}</span>
+        <!-- The room of the button over it, which cannot be inside this one. -->
+        <span v-if="row.picked" class="w-7 shrink-0" />
+        <span
+          class="shrink-0 text-right text-xs text-muted-foreground tabular-nums"
+          :class="row.picked && 'min-w-14'"
+          >{{ stocks }}</span
+        >
       </button>
+    </Tooltip>
+    <Tooltip v-if="row.picked" :text="role.hint">
+      <Button
+        variant="ghost"
+        size="sm"
+        :aria-label="`${text.name}：${role.name}，改成${role.other}`"
+        class="absolute top-1 right-18.5 px-1.5 peer-hover:bg-accent-hover"
+        :class="bonus ? 'bg-accent font-medium text-foreground hover:bg-accent-hover' : ''"
+        @click="emit('change', { ...row.condition, bonus: !bonus })"
+      >
+        {{ role.name }}
+      </Button>
     </Tooltip>
     <!-- The one number of a candlestick fits beside its name where there is room. -->
     <ConditionNumbers
@@ -66,7 +92,7 @@ const hint = computed(() => {
       :condition="row.condition"
       :class="
         candle
-          ? 'pr-3 pb-2 pl-17.5 @[23rem]:absolute @[23rem]:top-1 @[23rem]:right-19 @[23rem]:p-0'
+          ? 'pr-3 pb-2 pl-17.5 @[24.5rem]:absolute @[24.5rem]:top-1 @[24.5rem]:right-30 @[24.5rem]:p-0'
           : 'pr-3 pb-2 pl-8.5'
       "
       @change="emit('change', $event)"

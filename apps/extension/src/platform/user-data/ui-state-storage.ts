@@ -17,6 +17,8 @@ export interface DetailMemory {
 export interface StoredCondition {
   feature: string
   slots: Readonly<Record<string, number>>
+  /** Only puts those that meet it first; left out: a stock must meet it. */
+  bonus?: boolean | undefined
 }
 
 /** What 選股 looks for; every field is validated by the feature (`screen-choice.ts`). */
@@ -206,7 +208,14 @@ const uiSchema = z.object({
   screenConditions: z.catch(
     z.optional(
       z.nullable(
-        z.array(z.object({ feature: z.string(), slots: z.record(z.string(), z.number()) })),
+        z.array(
+          z.object({
+            feature: z.string(),
+            slots: z.record(z.string(), z.number()),
+            // One that cannot be read is left at 必要, not the end of all of them.
+            bonus: z.catch(z.optional(z.boolean()), undefined),
+          }),
+        ),
       ),
     ),
     null,
