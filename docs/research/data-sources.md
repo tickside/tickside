@@ -862,6 +862,23 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 | 需要 cookie 的端點（MIS `getStatis`、TDCC 歷史查詢） | 中 | 優先選不需 cookie 的替代來源（§8.1、§7.1、§7.3）；TDCC 查詢頁已在擴充功能環境實測可用（§7.2），但要加 host permission，查詢要排成單一佇列 |
 | 大型檔案（TDCC 2.4 MB、OpenAPI 數百 KB） | 中 | 背景定期抓取，只保留需要的部分，不在 popup 開啟路徑上 |
 
+## 使用條款與 robots.txt
+
+[已驗證 2026-12-29，`curl` 讀取]
+
+| 主機 | `robots.txt` |
+|---|---|
+| `tw.stock.yahoo.com` | 對所有爬蟲禁止 `/_td-stock`（tickside 主要使用的路徑）、`/api` 等；另外點名 `ClaudeBot`、`GPTBot` 等 AI 爬蟲，全站禁止 |
+| `mis.twse.com.tw` | 全站禁止 |
+| `www.twse.com.tw` | 允許，只擋 `/epaper/`、`/FTSE/` |
+| `www.cmoney.tw` | 允許，只擋 `/member/` 等 |
+| `www.taifex.com.tw`、`www.tpex.org.tw`、`openapi.twse.com.tw`、`openapi.taifex.com.tw`、`mis.taifex.com.tw`、`opendata.tdcc.com.tw`、`www.tdcc.com.tw` | 沒有（回錯誤頁或轉址） |
+| `api.nasdaq.com` | 這次沒有回應；先前讀到的是全站禁止（[us-extended-hours-frontier.md](us-extended-hours-frontier.md)） |
+
+- **Yahoo 服務條款**（[legal.yahoo.com](https://legal.yahoo.com/tw/zh-hant/yahoo/terms/otos/index.html)）：禁止基於未獲明確事前允許的目的，以任何自動化方式存取或收集服務中的資料；也不得因商業目的存取或重複使用。
+- [未驗證] 證交所 MIS、期交所、櫃買、集保、CMoney、Nasdaq 的使用條款沒有讀過。
+- [未驗證] `robots.txt` 與上述條款是否適用於使用者自己觸發的本機工具，沒有法律意見。
+
 ## 契約測試
 
 - `packages/core/src/data/sources/sources.live.test.ts` 會對真實端點跑一輪，執行指令是 `pnpm test:live`。

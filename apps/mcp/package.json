@@ -1,25 +1,51 @@
 {
-  "name": "@tickside/mcp",
-  "version": "0.0.0",
-  "private": true,
-  "description": "tickside MCP server：台股、台指期、美股的即時報價、K 線指標、籌碼、基本面、族群與大盤工具（ADR 0012）",
+  "name": "tickside-mcp",
+  "version": "0.1.0",
+  "description": "台股、台指期、美股的免費公開行情 MCP server：報價、K 線與技術指標、籌碼、基本面、族群與大盤（非官方）",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "stock",
+    "taiwan",
+    "twse",
+    "台股"
+  ],
+  "homepage": "https://github.com/tickside/tickside/tree/main/apps/mcp#readme",
+  "bugs": {
+    "url": "https://github.com/tickside/tickside/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tickside/tickside.git",
+    "directory": "apps/mcp"
+  },
+  "bin": "dist/server.js",
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "prepack": "vite build",
+    "check:package": "node scripts/check-package.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.6.0",
-    "@tickside/core": "workspace:*",
+    "@modelcontextprotocol/server": "~2.6.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
+    "@tickside/core": "workspace:*",
     "@types/node": "^26.6.11",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

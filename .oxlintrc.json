@@ -35,7 +35,12 @@
   },
   "overrides": [
     {
-      "files": ["apps/extension/scripts/**", "packages/core/scripts/**", "**/*.config.ts"],
+      "files": [
+        "apps/extension/scripts/**",
+        "apps/mcp/scripts/**",
+        "packages/core/scripts/**",
+        "**/*.config.ts"
+      ],
       "rules": {
         "no-console": "off"
       }
@@ -78,8 +83,8 @@
                   "~/**",
                   "@tickside/extension",
                   "@tickside/extension/**",
-                  "@tickside/mcp",
-                  "@tickside/mcp/**",
+                  "tickside-mcp",
+                  "tickside-mcp/**",
                   "vue",
                   "@tanstack/*",
                   "reka-ui",
@@ -174,8 +179,8 @@
                   "~/**",
                   "@tickside/extension",
                   "@tickside/extension/**",
-                  "@tickside/mcp",
-                  "@tickside/mcp/**",
+                  "tickside-mcp",
+                  "tickside-mcp/**",
                   "vue",
                   "@tanstack/*",
                   "reka-ui",
@@ -268,8 +273,8 @@
                   "~/**",
                   "@tickside/extension",
                   "@tickside/extension/**",
-                  "@tickside/mcp",
-                  "@tickside/mcp/**",
+                  "tickside-mcp",
+                  "tickside-mcp/**",
                   "vue",
                   "@tanstack/*",
                   "reka-ui",
@@ -317,8 +322,8 @@
                   "~/**",
                   "@tickside/extension",
                   "@tickside/extension/**",
-                  "@tickside/mcp",
-                  "@tickside/mcp/**",
+                  "tickside-mcp",
+                  "tickside-mcp/**",
                   "vue",
                   "@tanstack/*",
                   "reka-ui",

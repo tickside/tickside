@@ -1,8 +1,10 @@
+#!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 
 import { setSkippedRowObserver } from '@tickside/core/data/http/skipped-rows'
 
+import { version } from '../package.json'
 import { createEvents } from './events'
 import { liveMarketData } from './market-data'
 import { registerTools } from './tools'
@@ -24,10 +26,10 @@ const events = createEvents(data, now)
 serveStdio(
   () => {
     const server = new McpServer(
-      { name: 'tickside', version: '0.1.0' },
+      { name: 'tickside', version },
       {
         instructions:
-          '台股、台指期、美股的免費公開行情（證交所 MIS、Yahoo 股市）。商品 id 格式 venue:code（tse:2330、otc:6488、fut:WTX&、us:AAPL），不確定時先 search_instruments。漲跌幅一律是百分比；量的單位寫在 volumeUnit；時間帶有市場時區。資料僅供參考，不是投資建議。',
+          '台股、台指期、美股的免費公開行情（Yahoo 股市、證交所、櫃買中心、期交所、集保等）。商品 id 格式 venue:code（tse:2330、otc:6488、fut:WTX&、us:AAPL），不確定時先 search_instruments。漲跌幅一律是百分比；量的單位寫在 volumeUnit；時間帶有市場時區。資料僅供參考，不是投資建議。',
         extensions: [events],
       },
     )

@@ -9,7 +9,7 @@
 | [vision.md](vision.md) | 產品定位、目標、非目標 |
 | [roadmap.md](roadmap.md) | **目前進度、下一步、未決事項（唯一來源）** |
 | [feature-gaps.md](feature-gaps.md) | 候選功能與資料可行性 |
-| [distribution.md](distribution.md) | 擴充功能的發版流程、手動安裝與更新步驟 |
+| [distribution.md](distribution.md) | 擴充功能的發版流程、手動安裝與更新步驟；MCP 發布到 npm 的步驟 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 給使用者看的各版變更（1.0.0 起） |
 | [store-listing.md](store-listing.md) | Chrome Web Store 上架文案、權限用途與隱私權聲明素材 |
 | [../PRODUCT.md](../PRODUCT.md) | 設計用的產品脈絡與視覺方向的承諾 |
@@ -58,6 +58,7 @@
 | [0027](decisions/0027-features-and-signals.md) | 特徵與信號：一套定義，供標籤、清單、總結、提醒與選股共用 | accepted（owner）＋ provisional |
 | [0028](decisions/0028-mcp-events.md) | MCP Events：由 server 看價，到價才通知 agent | accepted（owner）＋ provisional |
 | [0029](decisions/0029-post-close-store.md) | 盤後資料：存到下一筆該公布為止 | provisional |
+| [0032](decisions/0032-publish-mcp-to-npm.md) | MCP server 以 `tickside-mcp` 發布到 npm，core 不發布 | accepted（owner）＋ provisional |
 
 ADR 格式：狀態、背景、決策、替代方案、後果、何時重新檢討。被取代的 ADR 改狀態為 `superseded by NNNN`，不要刪除。
 
