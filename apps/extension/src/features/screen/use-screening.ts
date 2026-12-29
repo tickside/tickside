@@ -22,7 +22,7 @@ import { useScreen } from '@/queries/screen'
 import { mainTurns } from './drawing'
 import { looksForSame, patternShape, spanNear, SPANS, type Choice } from './screen-choice'
 import { asCondition, type ScreenCondition } from './screen-conditions'
-import { loadingOf } from './screen-view'
+import { loadingOf, companyFailedText } from './screen-view'
 import { useScreenState } from './use-screen-state'
 
 /** The same array while it asks the same: a number of a bonus is not to judge the musts again. */
@@ -43,7 +43,8 @@ export const forgetPad = () => (pad = null)
  * What 選股 looks for and what it finds, shared by its page and by that of its conditions: both
  * change the same question and show the same count.
  */
-export function useScreening() {
+/** `looking`: conditions shown with their counts, picked or not. */
+export function useScreening(looking: () => readonly ScreenCondition[] = () => []) {
   const state = useScreenState()
   const { choice, conditions, market, strictness, period, industries } = state
   const left = pad && looksForSame(pad.choice, choice.value) ? pad : null
@@ -171,6 +172,7 @@ export function useScreening() {
   const bonuses = computed(() => conditions.value.filter(({ bonus }) => bonus))
   const judged = asked(() => required.value)
   const judgedBonuses = asked(() => bonuses.value)
+  const looked = asked(looking)
   const screen = useScreen(() => ({
     market: market.value,
     period: period.value,
@@ -178,6 +180,7 @@ export function useScreening() {
     strictness: strictness.value,
     conditions: judged.value,
     bonuses: judgedBonuses.value,
+    looking: looked.value,
     industries: industries.value,
     except: like.value?.id ?? null,
   }))
@@ -193,7 +196,7 @@ export function useScreening() {
     () => fetching.value === null && filling.value.every(({ progress }) => progress === null),
   )
   const silentFor = refDebounced(silent, 4000)
-  const has = computed(() => result.value.date !== null)
+  const has = computed(() => result.value.date !== null && !screen.awaitingCompanies.value)
   /** All closes are in, and only ex-dividends still to come: the tables can take minutes. */
   const adjusting = computed(
     () =>
@@ -217,6 +220,7 @@ export function useScreening() {
       shown: has.value,
       enough: enough.value,
       waiting: silent.value && silentFor.value && failed.value.length === 0,
+      companies: [...screen.companiesLoading.value],
     })
   })
   /** Minutes of asking the exchanges a day at a time: only once agreed to. */
@@ -226,12 +230,20 @@ export function useScreening() {
       ? `Yahoo 連不上，可以改從交易所下載，${formatRemaining(seconds)}`
       : null
   })
-  const failures = computed(() =>
-    failed.value.map(({ venue, error }) => ({
-      venue,
+  const failures = computed(() => [
+    ...failed.value.map(({ venue, error }) => ({
+      key: venue as string,
       text: `${MARKETS[venue].label}的收盤沒有更新（${describeFailure(error)}）`,
     })),
-  )
+    ...(screen.companiesFailed.value.size > 0
+      ? [
+          {
+            key: 'companies',
+            text: companyFailedText([...screen.companiesFailed.value]),
+          },
+        ]
+      : []),
+  ])
   /** Nothing more is coming that could change the count. */
   const settled = computed(
     () =>

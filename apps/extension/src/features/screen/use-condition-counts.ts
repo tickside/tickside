@@ -19,6 +19,8 @@ export function useConditionCounts(
   countOf: (condition: ScreenCondition) => number | null | undefined,
   /** Where it is counted: what was counted elsewhere is of no use meanwhile. */
   where: () => string,
+  /** What a count may still wait for: counted again once that has come. */
+  awaited: { readonly value: unknown },
 ) {
   const counts = shallowRef<ReadonlyMap<string, number | null>>(new Map())
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -36,7 +38,7 @@ export function useConditionCounts(
   }
   // The result is made anew whenever the closes are.
   watch(
-    [() => shown().map(keyOf).join(), () => result.value],
+    [() => shown().map(keyOf).join(), () => result.value, () => awaited.value],
     () => {
       clearTimeout(timer)
       count(shown())

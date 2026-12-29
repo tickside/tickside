@@ -1,6 +1,7 @@
 import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
 import { datasetsOf, type Condition } from '@tickside/core/compute/stock-features/condition'
 import { FEATURES, slotsOf, type Slot } from '@tickside/core/compute/stock-features/features'
+import { isCompanyDataset } from '@/queries/companies'
 
 /**
  * 選股's conditions: what there is to choose from, how each reads, and keeping what was stored
@@ -17,10 +18,13 @@ export interface ScreenCondition {
 
 export const asCondition = ({ feature, slots }: ScreenCondition): Condition => ({ feature, slots })
 
-/** Only whole-market prices are at hand (ADR 0025): no comparison, chips or revenue yet. */
+/** Whole-market prices (ADR 0025) and what is told of every company; no comparison or chips yet. */
+const isCompany = (id: string) => [...datasetsOf({ feature: id })].some(isCompanyDataset)
 function isOffered(id: string): boolean {
   const datasets = datasetsOf({ feature: id })
-  return datasets.size > 0 && [...datasets].every((dataset) => dataset === 'prices')
+  return (
+    datasets.size > 0 && [...datasets].every((one) => one === 'prices' || isCompanyDataset(one))
+  )
 }
 
 export const defaultsOf = (id: string, given: Slots = {}): ScreenCondition => ({
@@ -121,6 +125,42 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ['candle-doji'],
     ],
   },
+  {
+    title: '估值',
+    entries: [['pe-between'], ['pb-between'], ['ps-between'], ['yield-high']],
+  },
+  {
+    title: '財報',
+    entries: [
+      ['profitable'],
+      ['losing'],
+      ['eps-turned'],
+      ['eps-growth'],
+      ['eps-decline'],
+      ['eps-ytd'],
+      ['roe-high'],
+      ['gross-margin-high'],
+      ['operating-margin-high'],
+      ['net-margin-high'],
+      ['debt-low'],
+      ['current-high'],
+    ],
+  },
+  {
+    title: '營收',
+    entries: [
+      ['revenue-yoy-up'],
+      ['revenue-yoy-down'],
+      ['revenue-mom-up'],
+      ['revenue-mom-down'],
+      ['revenue-ytd-up'],
+      ['revenue-ytd-down'],
+    ],
+  },
+  {
+    title: '規模',
+    entries: [['cap-large'], ['cap-small'], ['capital-large'], ['capital-small']],
+  },
 ]
 
 export interface CatalogueSection {
@@ -158,9 +198,10 @@ export const asksTheSame = (a: ScreenCondition, b: ScreenCondition) =>
 export const isEqual = (a: ScreenCondition, b: ScreenCondition) =>
   asksTheSame(a, b) && !a.bonus === !b.bonus
 
-/** Days, weeks and an index are whole; a ratio is typed as a percentage. */
-const isWhole = ({ unit }: Slot) => unit !== 'times' && unit !== 'ratio' && unit !== 'price'
-const scaleOf = ({ unit }: Slot) => (unit === 'ratio' ? 100 : 1)
+/** Days, weeks and an index are whole. */
+const isWhole = ({ unit }: Slot) => !['times', 'ratio', 'price', 'money'].includes(unit)
+/** A ratio in percent, NT$ in 億. */
+const scaleOf = ({ unit }: Slot) => (unit === 'ratio' ? 100 : unit === 'money' ? 1e-8 : 1)
 
 /** `value` as the slot takes it: within its bounds, whole where it counts something. */
 export function fit(slot: Slot, value: number): number {
@@ -187,6 +228,9 @@ const ASCENDING: Readonly<Record<string, readonly string[]>> = {
 /** The ends of a range: one typed past the other takes it along. */
 const RANGES: Readonly<Record<string, readonly [from: string, to: string]>> = {
   'price-between': ['from', 'to'],
+  'pe-between': ['from', 'to'],
+  'pb-between': ['from', 'to'],
+  'ps-between': ['from', 'to'],
 }
 /** `slot` as the numbers beside it leave it. */
 function boundedBy(id: string, key: string, slot: Slot, slots: Slots): Slot {
@@ -227,6 +271,7 @@ const UNITS: Partial<Record<Slot['unit'], string>> = {
   ratio: '%',
   lots: '張',
   price: '元',
+  money: '億',
 }
 
 export interface SlotField {
@@ -394,6 +439,38 @@ const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
     ['from', '收盤價', '到'],
     ['to', '', '元'],
   ],
+  'pe-between': [
+    ['from', '本益比', '到'],
+    ['to', '', '倍'],
+  ],
+  'pb-between': [
+    ['from', '股價是每股淨值的', '到'],
+    ['to', '', '倍'],
+  ],
+  'ps-between': [
+    ['from', '市值是一年營收的', '到'],
+    ['to', '', '倍'],
+  ],
+  'yield-high': [['value', '現金殖利率', '% 以上']],
+  'eps-growth': [['value', '近四季 EPS 比前四季多', '% 以上']],
+  'eps-decline': [['value', '近四季 EPS 比前四季少', '% 以上']],
+  'eps-ytd': [['value', '最新財報的累計 EPS', '元以上']],
+  'roe-high': [['value', '近四季 ROE', '% 以上']],
+  'gross-margin-high': [['value', '最新財報的累計毛利率', '% 以上']],
+  'operating-margin-high': [['value', '最新財報的累計營益率', '% 以上']],
+  'net-margin-high': [['value', '最新財報的累計稅後淨利率', '% 以上']],
+  'debt-low': [['value', '負債占資產', '% 以下']],
+  'current-high': [['value', '流動資產是流動負債的', '% 以上']],
+  'revenue-yoy-up': [['value', '最新月營收比前一年同月多', '% 以上']],
+  'revenue-yoy-down': [['value', '最新月營收比前一年同月少', '% 以上']],
+  'revenue-mom-up': [['value', '最新月營收比上個月多', '% 以上']],
+  'revenue-mom-down': [['value', '最新月營收比上個月少', '% 以上']],
+  'revenue-ytd-up': [['value', '到最新月份的累計營收比前一年同期多', '% 以上']],
+  'revenue-ytd-down': [['value', '到最新月份的累計營收比前一年同期少', '% 以上']],
+  'cap-large': [['value', '市值', '億元以上']],
+  'cap-small': [['value', '市值', '億元以下']],
+  'capital-large': [['value', '實收資本額', '億元以上']],
+  'capital-small': [['value', '實收資本額', '億元以下']],
   'rsi-high': [
     ['period', '', '日 RSI 在'],
     ['value', '', '以上'],
@@ -469,6 +546,14 @@ export function withSlot(condition: ScreenCondition, key: string, typed: string)
 }
 
 const percent = (ratio = 0) => `${Number((ratio * 100).toFixed(2))}%`
+/** As its row says it, for those whose words around the numbers make a sentence. */
+const sentenceOf = (condition: ScreenCondition) =>
+  fieldsOf(condition)
+    .map(({ before, value, after }) =>
+      [before, value.toLocaleString('en-US'), after].filter(Boolean).join(' '),
+    )
+    .join(' ')
+    .replaceAll(' %', '%')
 const partOf = ({ share = 0 }: Slots) => Number((share * 100).toFixed(2))
 /** Nothing for one that is asked of the day itself. */
 const whenOf = ({ within = 1 }: Slots) => (within === 1 ? '' : `近 ${within} 天內，`)
@@ -476,6 +561,9 @@ const tangleOf = ({ short, middle, long, ratio }: Slots) =>
   `${short}、${middle}、${long} 日均線相差 ${percent(ratio)} 以內`
 
 const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
+  profitable: () => '最近四季合計賺錢',
+  losing: () => '最近四季合計虧損',
+  'eps-turned': () => '最近四季合計賺錢，前四季合計是虧損',
   'ma-cross-up': (s, name) => crossed(s, name, '下'),
   'ma-cross-down': (s, name) => crossed(s, name, '上'),
   'new-high': (s) => `盤中最高價是近${spanOf(s)}最高`,
@@ -554,6 +642,7 @@ export function conditionText(condition: ScreenCondition): ConditionText {
   const detail =
     (candle && `${sinceOf(slots)}${CANDLE_BY_ID.get(candle)!.detail}`) ??
     DETAILS[id]?.(slots, name) ??
+    (isCompany(id) ? sentenceOf(condition) : null) ??
     fieldsOf(condition)
       .map(({ label, value, unit }) => [label, value, unit].filter((part) => part !== '').join(' '))
       .join('、')

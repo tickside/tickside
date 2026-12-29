@@ -37,6 +37,7 @@ import type { MarketFetchProgress } from '@tickside/core/services/market-seed'
 import { marketDaysDb } from '@/platform/market-days-db'
 
 import { useMarketCalendars } from './calendars'
+import { companyDatasetsOf, useCompanies, type CompanyDataset } from './companies'
 import { useIndustries } from './company-months'
 import { useExDates } from './exchange-tables'
 import {
@@ -94,6 +95,8 @@ export interface ScreenWish {
   conditions: readonly Condition[]
   /** Kept out by none of these: those that meet more of them come first (加分). */
   bonuses?: readonly Condition[]
+  /** Asked about with `countOf` alone, which has what they take fetched. */
+  looking?: readonly Condition[]
   /** In any of these; none: all. */
   industries: readonly string[]
   /** The one a drawing was taken from (像這檔的), which is no answer to itself. */
@@ -329,11 +332,39 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     }),
   )
 
+  /** Datasets of companies: that the list depends on, and those looked at besides. */
+  const wished = computed(() => companyDatasetsOf([...conditions.value, ...bonuses.value]))
+  const companies = useCompanies(
+    computed(() => new Set([...wished.value, ...companyDatasetsOf(toValue(wish).looking ?? [])])),
+    venues,
+  )
+  /** `stocks` of one exchange with what `datasets` tell of them, as far as that is in. */
+  const informed = (
+    i: number,
+    stocks: ReadonlyMap<string, StockHistory>,
+    day: string,
+    datasets: Iterable<CompanyDataset>,
+  ): ReadonlyMap<string, StockHistory> => {
+    const { venue, readers } = companies.venues[i]!
+    const known = [...datasets].flatMap((one) => readers[one].value ?? [])
+    // The very same: counts are kept with it.
+    if (known.length === 0) return stocks
+    return new Map(
+      [...stocks].map(([code, history]) => {
+        const at = history.prices?.date.lastIndexOf(day) ?? -1
+        const close = at < 0 ? null : (history.prices!.traded?.[at] ?? null)
+        const id = instrumentId(venue, code)
+        return [code, Object.assign({}, history, ...known.map((read) => read(id, day, close)))]
+      }),
+    )
+  }
+
   const judged = LISTING_VENUES.map((venue, i) =>
     computed(() => {
       const [data, day] = [loaded[i]!.value, date.value]
       if (!data || day === null) return null
-      const { days, stocks, adjustments } = data
+      const { days, adjustments } = data
+      const stocks = informed(i, data.stocks, day, wished.value)
       const wanted = conditions.value
       const at = days.findLastIndex((one) => one.date <= day)
       const own = days[at]
@@ -341,7 +372,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         own?.date === day
           ? byId(
               venue,
-              tradedRows(own, stocks, stocks.keys(), adjustments).map((r) => [r.code, r]),
+              tradedRows(own, data.stocks, data.stocks.keys(), adjustments).map((r) => [r.code, r]),
             )
           : []
       const found = screenAll(stocks, day, wanted)
@@ -357,6 +388,18 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         alone: found.alone,
         unknown: idsOf(found.unknown),
       }
+    }),
+  )
+
+  /** And with what is only looked at: apart, so that a page of conditions judges nothing again. */
+  const looked = judged.map((one, i) =>
+    computed(() => {
+      const data = one.value
+      if (!data) return null
+      const more = [...companyDatasetsOf(toValue(wish).looking ?? [])].filter(
+        (dataset) => !wished.value.has(dataset),
+      )
+      return { ...data, stocks: informed(i, data.stocks, data.day, more) }
     }),
   )
 
@@ -502,19 +545,27 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   }
   /**
    * How many stocks meet `condition` by itself, picked or not, so that one can tell before picking
-   * it; `null` where there are not the days it takes, `undefined` while an exchange is to come.
+   * it; `null` where there are not the days it takes, `undefined` while an exchange or what is told
+   * of its companies is to come, or did not.
    */
   function countOf(condition: Condition): number | null | undefined {
+    const missing = [companies.loading.value, companies.failed.value]
+    if ([...companyDatasetsOf([condition])].some((one) => missing.some((all) => all.has(one)))) {
+      return undefined
+    }
     // None at all, and none to come: not to be taken for no stocks.
     if (judged.every(({ value }) => !value)) return undefined
     let stocks = 0
-    for (const [i, { value }] of judged.entries()) {
+    for (const [i, { value }] of looked.entries()) {
       if (!value) {
         if (isToCome(LISTING_VENUES[i]!)) return undefined
         continue
       }
       if (value.days < daysNeeded(condition)) return null
-      stocks += countedAlone(value.stocks, value.day, condition)
+      const own = countedAlone(value.stocks, value.day, condition)
+      // Not one could be told, as of tables that are of another quarter: that is not none.
+      if (own === undefined) return undefined
+      stocks += own
     }
     return stocks
   }
@@ -564,7 +615,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
             fill.isSuccess.value && !fill.isFetching.value && stored.value[i]?.isFetching === false,
         ) &&
         (!hourly.value || hours.data.value !== undefined) &&
-        !awaitingIndustries.value,
+        !awaitingIndustries.value &&
+        ![...wished.value].some((one) => companies.loading.value.has(one)),
     ),
     /** The day due but not published yet, if any. */
     awaiting: computed(
@@ -603,6 +655,14 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       hourly.value && !hours.isFetching.value && !hours.data.value ? hours.error.value : null,
     ),
     awaitingIndustries,
+    /** What is told of companies: on its way, and what did not come. */
+    companiesLoading: companies.loading,
+    companiesFailed: companies.failed,
+    companiesLatest: companies.latest,
+    /** A condition takes some that is on its way: until then nothing is known to meet it. */
+    awaitingCompanies: computed(() =>
+      [...companyDatasetsOf(conditions.value)].some((one) => companies.loading.value.has(one)),
+    ),
     /** Every industry of the exchanges asked about, found in or not; empty until known. */
     industryNames: computed<ReadonlySet<string>>(
       () =>
@@ -619,6 +679,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       for (const one of stored.value) if (one.isError) void one.refetch()
       if (hourly.value && hours.isError.value) void hours.refetch()
       retryIndustries()
+      companies.retry()
     },
   }
 }
@@ -645,19 +706,21 @@ function chartsKept(
   return charts
 }
 
-const counted = new WeakMap<ReadonlyMap<string, StockHistory>, Map<string, number>>()
-/** Kept with the closes it was counted in: a page of conditions shows dozens, and one changes. */
+const counted = new WeakMap<ReadonlyMap<string, StockHistory>, Map<string, number | undefined>>()
+/** `undefined` where none of them could be told. Kept with the closes it was counted in: a page of conditions shows dozens, and one changes. */
 function countedAlone(
   stocks: ReadonlyMap<string, StockHistory>,
   day: string,
   condition: Condition,
-): number {
-  const known = counted.get(stocks) ?? new Map<string, number>()
+): number | undefined {
+  const known = counted.get(stocks) ?? new Map<string, number | undefined>()
   counted.set(stocks, known)
   const key = JSON.stringify([day, condition])
-  const count = known.get(key) ?? screenAll(stocks, day, [condition]).alone[0]!
-  known.set(key, count)
-  return count
+  if (!known.has(key)) {
+    const { alone, unknown } = screenAll(stocks, day, [condition])
+    known.set(key, unknown.length === stocks.size ? undefined : alone[0])
+  }
+  return known.get(key)
 }
 
 /** The saved days, or while the first download runs its most traded stocks, if that is more. */

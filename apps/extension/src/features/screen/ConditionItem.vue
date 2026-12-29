@@ -2,6 +2,7 @@
 import { computed, useId } from 'vue'
 
 import { Button } from '@/ui/button'
+import Skeleton from '@/ui/loading/Skeleton.vue'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import CandleIcon from './CandleIcon.vue'
@@ -21,6 +22,8 @@ const props = defineProps<{
   count: number | null | undefined
   /** More days are on their way. */
   loading: boolean
+  /** What is told of companies, which it takes: on its way, or not to be had. */
+  missing?: 'coming' | 'failed' | undefined
 }>()
 const emit = defineEmits<{ toggle: []; change: [condition: ScreenCondition] }>()
 
@@ -28,8 +31,8 @@ const id = useId()
 const text = computed(() => conditionText(props.row.condition))
 const candle = computed(() => candleOf(props.row.condition.feature))
 const stocks = computed(() => {
-  const { count, row, loading } = props
-  if (count === undefined) return ''
+  const { count, row, loading, missing } = props
+  if (count === undefined) return missing === 'failed' ? '—' : ''
   if (count !== null) return `${count.toLocaleString('en-US')} 檔`
   if (!row.picked) return '選了才算'
   return loading ? '補資料中' : '資料不足'
@@ -69,7 +72,7 @@ const role = computed(() =>
         <span
           class="shrink-0 text-right text-xs text-muted-foreground tabular-nums"
           :class="row.picked && 'min-w-14'"
-          >{{ stocks }}</span
+          ><Skeleton v-if="!stocks && missing === 'coming'" class="h-2.5 w-10" />{{ stocks }}</span
         >
       </button>
     </Tooltip>
@@ -85,9 +88,17 @@ const role = computed(() =>
         {{ role.name }}
       </Button>
     </Tooltip>
+    <!-- Without numbers to change: what it means, on a line as high as one with them. -->
+    <p
+      v-if="row.picked && Object.keys(row.condition.slots).length === 0"
+      :id="id"
+      class="flex min-h-8 items-center pr-3 pb-2 pl-8.5 text-xs text-muted-foreground"
+    >
+      {{ text.detail }}
+    </p>
     <!-- The one number of a candlestick fits beside its name where there is room. -->
     <ConditionNumbers
-      v-if="row.picked"
+      v-else-if="row.picked"
       :id="id"
       :condition="row.condition"
       :class="

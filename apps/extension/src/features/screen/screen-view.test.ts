@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_CHOICE, type Choice } from './screen-choice'
 import {
   bonusHint,
+  companyBasis,
+  companyFailedText,
   bonusText,
   howManyFit,
   summaryFit,
@@ -51,7 +53,33 @@ describe('matchText', () => {
 
 const at = (saved: number, count = 140) => ({ venue: 'tse' as const, progress: { saved, count } })
 
+describe('what is told of companies', () => {
+  const none = { valuation: null, report: null, sales: null }
+  it('says of when it is, once that is known', () => {
+    const latest = { valuation: '2026-12-28', report: '2026-Q3', sales: '2026-11' }
+    expect(companyBasis('財報', none)).toBe('看各公司公布的財報')
+    expect(companyBasis('財報', latest)).toBe('看各公司公布的財報，最新是 2026 年第 3 季')
+    expect(companyBasis('營收', latest)).toBe('看各公司公布的月營收，最新是 2026 年 11 月')
+    expect(companyBasis('估值', latest)).toBe('看 12/28 的本益比、淨值比與殖利率')
+    expect([companyBasis('估值', none), companyBasis('均線', latest)]).toEqual([null, null])
+  })
+  it('names what did not come', () => {
+    expect(companyFailedText(['earnings'])).toMatch(/^EPS 沒有載入/)
+    expect(companyFailedText(['earnings', 'report'])).toMatch(/^EPS、財報沒有載入/)
+  })
+})
+
 describe('loadingOf', () => {
+  it('says what is still to come of the companies, once the closes are in', () => {
+    const ready = { ...idle, shown: true, enough: true }
+    expect(loadingOf({ ...ready, companies: ['earnings', 'report'] })?.text).toBe(
+      '正在載入 EPS、財報',
+    )
+    expect(loadingOf(ready)).toBeNull()
+    // The history takes longer, and is what there is to wait for.
+    const filling = [at(100)]
+    expect(loadingOf({ ...idle, filling, companies: ['report'] })?.text).toMatch(/^正在從交易所/)
+  })
   const idle = {
     fetching: null,
     period: 'd',
@@ -61,6 +89,7 @@ describe('loadingOf', () => {
     shown: false,
     enough: false,
     waiting: false,
+    companies: [],
   } as const
   it('counts stocks while the whole market comes in, and says what the list is meanwhile', () => {
     const first = { ...idle, seeding: true, fetching: { stocks: 0, total: 1995 } }

@@ -70,6 +70,10 @@ export function useValuation(
   }
 }
 
+/** The whole table of one exchange. */
+export const useValuations = (market: 'tse' | 'otc', enabled: MaybeRefOrGetter<boolean>) =>
+  usePostClose(valuations, market, (all) => all, enabled)
+
 /** Every Taiwan security's announced ex-rights dates; empty until they are in. */
 export function useExDates(enabled: MaybeRefOrGetter<boolean>) {
   const tables = (['tse', 'otc'] as const).map((market) =>

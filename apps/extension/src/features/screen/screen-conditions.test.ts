@@ -18,14 +18,15 @@ const entry = (feature: string, slots: Record<string, number> = {}): ScreenCondi
   restore([{ feature, slots }])[0]!
 
 describe('catalogue', () => {
-  it('offers every feature closes alone can judge, and none that needs more', () => {
+  it('offers every feature closes and what is told of companies can judge, and no other', () => {
     const offered = new Set(entries().map(({ feature }) => feature))
     expect(offered).toContain('ma-cross-up')
     expect(offered).toContain('volume-surge')
     for (const id of ['foreign-buy-run', 'margin-up', 'revenue-record', 'stronger-than-market'])
       expect(offered).not.toContain(id)
-    // Core's 45 of prices, two of volume and 17 candlesticks: one it adds shows up by itself.
-    expect(offered.size).toBe(64)
+    // Core's 45 of prices, two of volume, 17 candlesticks and 26 of companies: one it adds shows
+    // up by itself.
+    expect(offered.size).toBe(90)
     // Every one has its place: 其他 is only for what is newer than this list.
     expect(catalogue().map(({ title }) => title)).not.toContain('其他')
   })
@@ -57,7 +58,7 @@ it('has words around every number a condition takes', () => {
     expect(new Set(fields.map(({ key }) => key))).toEqual(new Set(Object.keys(one.slots)))
     for (const { before, after } of fields) expect(before + after).not.toBe('')
     // What it mostly goes by comes first.
-    expect(fields[0]!.more).toBe(false)
+    expect(fields[0]?.more ?? false).toBe(false)
   }
 })
 
@@ -80,9 +81,24 @@ it('says which way in the words, as the name alone is above them', () => {
   expect(said('below-ma')).toBe('收盤在20日均線之下')
   // No two conditions read alike, or one would be picked for the other.
   const all = [...new Set(entries().map(({ feature }) => feature))]
-    .filter((feature) => !candleOf(feature))
+    .filter((feature) => !candleOf(feature) && Object.keys(entry(feature).slots).length > 0)
     .map(said)
   expect(new Set(all).size).toBe(all.length)
+})
+
+describe('what is told of companies', () => {
+  it('is typed in 億 and percent, and judged in NT$ and ratios', () => {
+    const small = entry('cap-small')
+    expect(fieldsOf(small)[0]).toMatchObject({ value: 50, before: '市值', after: '億元以下' })
+    expect(withSlot(small, 'value', '12.5').slots).toEqual({ value: 12.5e8 })
+    expect(conditionText(withSlot(small, 'value', '3000')).detail).toBe('市值 3,000 億元以下')
+    expect(withSlot(entry('eps-growth'), 'value', '35').slots).toEqual({ value: 0.35 })
+    expect(conditionText(entry('eps-growth')).detail).toBe('近四季 EPS 比前四季多 20% 以上')
+    expect(conditionText(entry('pe-between')).detail).toBe('本益比 0 到 15 倍')
+  })
+  it('keeps the ends of a range in order', () => {
+    expect(withSlot(entry('pe-between'), 'from', '30').slots).toEqual({ from: 30, to: 30 })
+  })
 })
 
 describe('candlesticks', () => {

@@ -62,6 +62,10 @@ let industries: Record<string, string>
 let industriesGate: Promise<void> | null
 /** Codes without hourly bars on the last day. */
 let quiet: string[]
+/** P/E as TWSE has it, blank for a loss; and what holds back its answer. */
+let ratios: Record<string, string>
+let valuationGate: Promise<void> | null
+let valuationDown: boolean
 /** Announced ex-dividends: code and date. */
 let announced: [code: string, date: string][]
 
@@ -106,6 +110,22 @@ async function answer(address: string): Promise<Response> {
       Object.keys(listed).map((code) => ({ 公司代號: code, 上市日期: '20000101' })),
     )
   }
+  if (address.includes('BWIBBU_ALL')) {
+    requests.push('valuation')
+    if (valuationGate) await valuationGate
+    if (valuationDown) return new Response('', { status: 503 })
+    return Response.json(
+      Object.entries(ratios).map(([Code, PEratio]) => ({
+        Date: '1151221',
+        Code,
+        Name: Code,
+        PEratio,
+        DividendYield: '1',
+        PBratio: '1',
+      })),
+    )
+  }
+  if (address.includes('peratio_analysis')) return Response.json([])
   if (address.includes('TWT48U_ALL')) {
     return Response.json(
       announced.map(([Code, date]) => ({
@@ -197,6 +217,9 @@ beforeEach(async () => {
   industriesGate = null
   quiet = []
   announced = []
+  ratios = { 1101: '10', 1102: '12', 1103: '' }
+  valuationGate = null
+  valuationDown = false
   vi.stubGlobal('fetch', async (url: string) => answer(url))
   vi.resetModules()
   ;({ useScreen } = await import('./screen'))
@@ -453,6 +476,66 @@ describe('useScreen', () => {
     expect(countOf('double-bottom')).toBe(1)
     page.leave()
   })
+
+  const cheap: Condition = { feature: 'pe-between', slots: { from: 0, to: 11 } }
+  it('asks what companies are worth only once a condition takes it, and finds by it', async () => {
+    const page = open({ conditions: [above] })
+    await page.done()
+    expect(asked('valuation')).toBe(0)
+    let release!: () => void
+    valuationGate = new Promise((resolve) => (release = resolve))
+    page.change({ conditions: [above, cheap] })
+    await vi.waitFor(() => expect(asked('valuation')).toBe(1))
+    // Until it is in, none is not an answer.
+    expect(page.screen.awaitingCompanies.value).toBe(true)
+    expect(page.screen.complete.value).toBe(false)
+    expect(page.screen.countOf(cheap)).toBeUndefined()
+    release()
+    await page.done()
+    expect(page.screen.awaitingCompanies.value).toBe(false)
+    // 1102 is cheaper than some but below its average; 1103 makes a loss, which is no bargain.
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect(page.screen.result.value).toMatchObject({ alone: [2, 1], without: [0, 1], unknown: 0 })
+    page.leave()
+  })
+
+  it('counts one that is only looked at, without judging the list by it', async () => {
+    const page = open({ conditions: [above] })
+    await page.done()
+    page.change({ looking: [cheap] })
+    await vi.waitFor(() => expect(page.screen.countOf(cheap)).toBe(1))
+    expect(asked('valuation')).toBe(1)
+    expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
+    page.leave()
+  })
+
+  it('does not count none where nothing could be told', async () => {
+    ratios = {}
+    const page = open({ conditions: [above], looking: [cheap] })
+    await page.done()
+    await vi.waitFor(() => expect(asked('valuation')).toBe(1))
+    await flushPromises()
+    expect(page.screen.companiesFailed.value.size).toBe(0)
+    expect(page.screen.countOf(cheap)).toBeUndefined()
+    expect(page.screen.countOf(above)).toBe(2)
+    page.leave()
+  })
+
+  it('says what of the companies did not come, and gets it when asked again', async () => {
+    valuationDown = true
+    const page = open({ conditions: [cheap] })
+    await vi.waitFor(() => expect([...page.screen.companiesFailed.value]).toEqual(['valuation']), {
+      timeout: 10_000,
+    })
+    expect(page.screen.awaitingCompanies.value).toBe(false)
+    // Not known of any, rather than none of them.
+    expect(page.screen.countOf(cheap)).toBeUndefined()
+    await vi.waitFor(() => expect(page.screen.result.value.unknown).toBe(3))
+    valuationDown = false
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101']), { timeout: 10_000 })
+    page.leave()
+  }, 25_000)
 
   it('puts a bonus before a better likeness', async () => {
     const w = drawn('double-bottom')

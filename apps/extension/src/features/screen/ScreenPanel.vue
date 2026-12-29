@@ -24,6 +24,7 @@ import { toast } from '@/ui/toast/toast'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import AddAll from './AddAll.vue'
+import { isUntold, UNTOLD } from './company-data'
 import ConditionSummary from './ConditionSummary.vue'
 import DrawPad from './DrawPad.vue'
 import ExchangeOffer from './ExchangeOffer.vue'
@@ -217,14 +218,16 @@ const basis = computed(() => {
   return parts
 })
 const finding = computed(() => findingText(wanted.value, likeName.value, required.value.length))
-const nothing = computed(() =>
-  closest.value
+const untold = computed(() => isUntold(listed.value, required.value, screen))
+const nothing = computed(() => {
+  if (untold.value) return UNTOLD
+  return closest.value
     ? closestTitle(listed.value)
     : emptyTitle(
         finding.value,
         shape.value !== null && (required.value.length > 0 || industries.value.length > 0),
-      ),
-)
+      )
+})
 /** The order is by the closes, while the changes listed are today's. */
 const dayOfChange = (order: Sort) =>
   pricedOn.value && (order === 'rise' || order === 'fall') ? `${day.value} ` : ''
@@ -634,7 +637,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
       </component>
       <button
         v-for="failure in settled && !offer ? failures : []"
-        :key="failure.venue"
+        :key="failure.key"
         type="button"
         :class="NOTE"
         @click="retry"
@@ -689,7 +692,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
         </template>
       </div>
 
-      <WaysOut v-if="empty && !closest && ways.length > 0" :ways="ways" @take="take" />
+      <WaysOut v-if="empty && !closest && !untold && ways.length > 0" :ways="ways" @take="take" />
 
       <ErrorState
         v-if="screen.hoursError.value"

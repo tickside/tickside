@@ -1,6 +1,7 @@
 import { PATTERN_BY_ID, type PatternMatch } from '@tickside/core/compute/patterns/patterns'
-import { formatRemaining } from '@/features/instrument-detail/chips/chips-format'
+import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { SECONDS_PER_DAY } from '@/queries/market-days'
+import type { CompanyDataset } from '@/queries/companies'
 import type { FillingVenue, MarketFetchProgress, Screening, ScreenPeriod } from '@/queries/screen'
 
 import type { Choice, Sort } from './screen-choice'
@@ -83,6 +84,41 @@ export interface Loading {
   long: { done: number; total: number; note: string } | null
 }
 
+const COMPANY_DATA: Readonly<Record<CompanyDataset, string>> = {
+  valuation: '本益比',
+  earnings: 'EPS',
+  sales: '月營收',
+  report: '財報',
+  size: '股本',
+  worth: '營收比的資料',
+}
+/** 「月營收、財報」. */
+export const companyDataText = (datasets: readonly CompanyDataset[]) =>
+  datasets.map((one) => COMPANY_DATA[one]).join('、')
+
+export function companyFailedText(datasets: readonly CompanyDataset[]): string {
+  const what = companyDataText(datasets)
+  return `${what}${/\w$/.test(what) ? ' ' : ''}沒有載入，要用到的條件看不出符不符合`
+}
+
+/** What a page of conditions on companies goes by, and how recent it is once that is known. */
+export function companyBasis(
+  section: string,
+  latest: { valuation: string | null; report: string | null; sales: string | null },
+): string | null {
+  const { valuation, report, sales } = latest
+  if (section === '估值' && valuation) return `看 ${shortDate(valuation)} 的本益比、淨值比與殖利率`
+  if (section === '財報') {
+    const of = report && `，最新是 ${report.slice(0, 4)} 年第 ${report.slice(-1)} 季`
+    return `看各公司公布的財報${of ?? ''}`
+  }
+  if (section === '營收') {
+    const of = sales && `，最新是 ${sales.slice(0, 4)} 年 ${Number(sales.slice(5))} 月`
+    return `看各公司公布的月營收${of ?? ''}`
+  }
+  return null
+}
+
 const PREPARING: Loading = { text: '正在準備收盤資料', long: null }
 
 /** What is still coming in, the one thing that takes longest; `null` when nothing worth saying. */
@@ -100,6 +136,8 @@ export function loadingOf(state: {
   enough: boolean
   /** Nothing has been heard of a download for a while: another page's turn, or a slow exchange. */
   waiting: boolean
+  /** What is told of companies, for a condition picked or looked at. */
+  companies: readonly CompanyDataset[]
 }): Loading | null {
   const { fetching, filling, need, shown, enough } = state
   if (fetching) {
@@ -124,7 +162,12 @@ export function loadingOf(state: {
     }
   }
   // What says which days there should be is still to come: said only where nothing shows for long.
-  if (filling.length === 0) return state.waiting && !shown ? PREPARING : null
+  if (filling.length === 0) {
+    if (state.companies.length > 0) {
+      return { text: `正在載入${spaced(companyDataText(state.companies))}`, long: null }
+    }
+    return state.waiting && !shown ? PREPARING : null
+  }
   const left = filling.flatMap(({ progress }) =>
     progress ? [Math.max(0, progress.count - progress.saved)] : [],
   )

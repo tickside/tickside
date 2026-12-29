@@ -19,6 +19,8 @@ const result = shallowRef<Screening>()
 let asked: () => ScreenWish
 const failed = ref<{ venue: 'tse' | 'otc'; error: Error }[]>([])
 const exchangeSeconds = ref<number | null>(null)
+/** What is told of companies: on its way, and what did not come. */
+const [companiesLoading, companiesFailed] = [ref(new Set<string>()), ref(new Set<string>())]
 const [fetchFromExchange, retry] = [vi.fn<() => void>(), vi.fn<() => void>()]
 vi.mock('@/queries/screen', async (original) => ({
   ...(await original<typeof ScreenQuery>()),
@@ -50,6 +52,10 @@ vi.mock('@/queries/screen', async (original) => ({
       retry,
       unadjusted: ref(false),
       awaitingIndustries: ref(false),
+      awaitingCompanies: ref(false),
+      companiesLoading,
+      companiesFailed,
+      companiesLatest: ref({ valuation: null, report: null, sales: null }),
     }
   },
 }))
@@ -97,6 +103,7 @@ const go = async (name: string) => {
 const row = (key: string) => page.get(`[data-row="${key}"]`)
 /** 必要 or 加分, of one that is picked. */
 const role = (key: string) => row(key).find('button:not([role])')
+const pending = (key: string) => row(key).find('.animate-pulse').exists()
 const inputs = (key: string) => row(key).findAll('input')
 const order = () => page.findAll('[data-row]').map((one) => one.attributes('data-row'))
 const box = (name: string) =>
@@ -125,6 +132,8 @@ beforeEach(() => {
   fewer.value = 0
   failed.value = []
   exchangeSeconds.value = null
+  companiesLoading.value = new Set()
+  companiesFailed.value = new Set()
   alone.value = { 'above-ma 20': 443, 'below-ma 20': 628, 'candle-doji 1': 58, 'candle-doji 3': 90 }
   counting.mockImplementation(
     ({ feature, slots }) => alone.value[`${feature} ${Object.values(slots)[0]}`] ?? null,
@@ -423,6 +432,49 @@ it('counts a few at a time, all of them in the end', async () => {
   expect(counting).not.toHaveBeenCalled()
   page = mount(ScreenConditionsPage, { attachTo: document.body })
   clock.mockRestore()
+})
+
+describe('what takes more than closes', () => {
+  const growth = { feature: 'eps-growth', slots: { value: 0.2 } }
+
+  it('is waited for in each row that takes it, and said where no row moves for it', async () => {
+    counting.mockReturnValue(undefined)
+    companiesLoading.value = new Set(['earnings'])
+    await show([average(20), growth])
+    expect(pending('eps-growth:0')).toBe(true)
+    // Closes are all this one takes.
+    expect(pending('above-ma:0')).toBe(false)
+    expect(page.get('header').text()).toContain('正在載入 EPS')
+    expect(page.get('[role=group]').text()).not.toContain('正在載入')
+    counting.mockReturnValue(840)
+    companiesLoading.value = new Set()
+    await flushPromises()
+    expect(pending('eps-growth:0')).toBe(false)
+    expect(row('eps-growth:0').text()).toContain('840 檔')
+    expect(page.get('header').text()).not.toContain('正在載入')
+  })
+
+  it('is not told as no stocks when it did not come', async () => {
+    fewer.value = 100
+    counting.mockReturnValue(undefined)
+    companiesFailed.value = new Set(['earnings'])
+    await show([average(20), growth])
+    expect(row('eps-growth:0').text()).toContain('—')
+    expect(row('above-ma:0').text()).not.toContain('—')
+    expect(text()).toContain('看不出哪些股票符合條件')
+    expect(text()).not.toMatch(/0 檔|拿掉/)
+    // Only a bonus: what the others find is found.
+    await press('EPS 成長：必要，改成加分')
+    expect(text()).toContain('0 檔符合條件')
+  })
+
+  it('says what one without numbers means', async () => {
+    await show([{ feature: 'eps-turned', slots: {} }])
+    expect(row('eps-turned:0').get('p').text()).toBe('最近四季合計賺錢，前四季合計是虧損')
+    expect(row('eps-turned:0').get('[role=checkbox]').attributes('aria-controls')).toBe(
+      row('eps-turned:0').get('p').attributes('id'),
+    )
+  })
 })
 
 describe('when there are no closes to count in', () => {

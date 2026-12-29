@@ -10,14 +10,15 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import { toast } from '@/ui/toast/toast'
 
+import { isUntold, missingOf, UNTOLD } from './company-data'
 import ConditionItem from './ConditionItem.vue'
 import { isTyped, moreAfter, nameOfRow, type ConditionRow } from './condition-rows'
 import ExchangeOffer from './ExchangeOffer.vue'
 import IndustryGrid from './IndustryGrid.vue'
 import { industryGroups, shortIndustry } from './industries'
 import { MARKET_OPTIONS, marketText } from './screen-choice'
-import { asCondition, conditionText, isEqual } from './screen-conditions'
-import { findingText, waysOut } from './screen-view'
+import { asCondition, conditionText, isEqual, type ScreenCondition } from './screen-conditions'
+import { companyBasis, companyDataText, findingText, spaced, waysOut } from './screen-view'
 import { useConditionCounts } from './use-condition-counts'
 import { useConditionRows } from './use-condition-rows'
 import { useScreening } from './use-screening'
@@ -28,6 +29,8 @@ import { useScreening } from './use-screening'
  * every change.
  */
 const emit = defineEmits<{ back: [] }>()
+/** The rows on the page: what their counts take is fetched then, not before. */
+const looking = shallowRef<readonly ScreenCondition[]>([])
 const {
   conditions,
   required,
@@ -46,7 +49,7 @@ const {
   offer,
   failures,
   empty,
-} = useScreening()
+} = useScreening(() => looking.value)
 const { rows, toggle, change, add, settle, clear, putBack } = useConditionRows(conditions)
 
 const [PICKED, INDUSTRY] = ['*', '產業']
@@ -81,11 +84,27 @@ const shown = computed(() =>
     tab.value === PICKED ? row.picked || listed.value.has(row.key) : row.section === tab.value,
   ),
 )
+watch(shown, (all) => (looking.value = all.map(({ condition }) => condition)), {
+  immediate: true,
+})
 const countOf = useConditionCounts(
   () => shown.value.map(({ condition }) => condition),
   screen.result,
   (condition) => screen.countOf(asCondition(condition)),
   () => market.value,
+  screen.companiesLoading,
+)
+
+/** Nothing comes while there is no network. */
+const missing = (condition: ScreenCondition) => {
+  const of = missingOf(condition, screen)
+  return of === 'coming' && !online.value ? 'failed' : of
+}
+/** What some of the counts wait for; for what is picked already, it is told at the bottom. */
+const coming = computed(() =>
+  has.value && online.value && screen.companiesLoading.value.size > 0
+    ? `正在載入${spaced(companyDataText([...screen.companiesLoading.value]))}`
+    : undefined,
 )
 
 /** What else there is to add, a word on each. */
@@ -146,6 +165,11 @@ function clearAll() {
 const firstTab = () => root.value?.querySelector<HTMLElement>('[role=radio]')
 
 const day = computed(() => screen.result.value.date)
+const basis = computed(
+  () =>
+    companyBasis(tab.value, screen.companiesLatest.value) ??
+    (day.value ? `看 ${shortDate(day.value)} 的日 K 收盤` : '看日 K 收盤'),
+)
 const finding = computed(() => findingText(wanted.value, likeName.value, required.value.length))
 const ORDERS = { turnover: '成交值', rise: '漲幅', fall: '跌幅' } as const
 /** Also what 加分 does, for as long as there is any: said once here, not in every row. */
@@ -157,9 +181,10 @@ const asked = computed(() => {
     ...(bonuses.value.length > 0 ? [ranks] : []),
   ].join('，')
 })
+const untold = computed(() => isUntold(found.value, required.value, screen))
 /** With nothing found: the one to let go of that gives the most. */
 const wayOut = computed(() => {
-  if (!empty.value) return null
+  if (!empty.value || untold.value) return null
   const names = required.value.map((one) => conditionText(one).name)
   const ways = waysOut(screen.result.value, names, wanted.value, {
     narrowed: industries.value.length > 0,
@@ -193,14 +218,18 @@ async function focusBar() {
 <template>
   <article ref="root" class="@container flex min-h-full flex-col">
     <PageHeader class="pt-2" title="選股條件" @back="emit('back')">
-      <template #subtitle>{{ day ? `看 ${shortDate(day)} 的日 K 收盤` : '看日 K 收盤' }}</template>
+      <!-- Here, so that no row moves as the counts come in. -->
+      <template #subtitle
+        ><span class="truncate" role="status">{{ coming ?? basis }}</span></template
+      >
     </PageHeader>
+    <!-- In two lines: what the chart tells, then what the companies do; in one where there is room. -->
     <SegmentedControl
       v-model="tab"
       :options="tabs"
       label="條件分類"
       tight
-      class="sticky top-[var(--page-header-height,0px)] z-[5] bg-background px-3 pt-1 pb-2 @max-[24rem]:gap-0 @max-[24rem]:px-1.5 @[24rem]:gap-0.5 @max-[24rem]:[&>button]:px-1"
+      class="sticky top-[var(--page-header-height,0px)] z-[5] grid grid-cols-[repeat(6,auto)] justify-items-start gap-x-0 gap-y-0.5 bg-background px-2 pt-1 pb-2 @[22rem]:gap-x-0 @[22rem]:gap-y-0.5 @[24rem]:px-1 @[36rem]:flex @max-[24rem]:[&>button]:px-1"
     />
 
     <div
@@ -218,7 +247,7 @@ async function focusBar() {
       <template v-else-if="!loading">
         <button
           v-for="failure in failures"
-          :key="failure.venue"
+          :key="failure.key"
           type="button"
           class="flex w-full items-start gap-1 px-3 py-1.5 text-left text-xs text-muted-foreground"
           @click="screen.retry"
@@ -274,6 +303,7 @@ async function focusBar() {
             :row="row"
             :count="countOf(row.condition)"
             :loading="!settled"
+            :missing="missing(row.condition)"
             @toggle="press(row, i)"
             @change="change(row.key, $event)"
           />
@@ -357,7 +387,8 @@ async function focusBar() {
       class="sticky bottom-0 z-[5] flex items-center gap-2 border-t bg-background px-3 py-2"
     >
       <div class="min-w-0 flex-1" aria-live="polite">
-        <p v-if="has" class="truncate text-sm text-muted-foreground">
+        <p v-if="has && untold" class="truncate text-sm font-semibold">{{ UNTOLD }}</p>
+        <p v-else-if="has" class="truncate text-sm text-muted-foreground">
           {{ settled ? '' : '目前 '
           }}<span class="font-semibold text-foreground">{{ found.toLocaleString('en-US') }} 檔</span
           >{{ finding }}

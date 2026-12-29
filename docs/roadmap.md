@@ -6,7 +6,7 @@
 
 - **目前版本**：1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
-- **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。接著是第 2 步：技術與基本面條件補齊、必要與加分、型態的階段與突破價。
+- **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步的技術條件、必要與加分、基本面條件也完成了，接著是型態的階段與突破價。
 - 需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
@@ -38,7 +38,7 @@
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
   - 月 K 與 4 小時還沒做。月 K 要先有多年的還原事件；4 小時一天只有兩根。
   - 週 K 第一次切換仍會分段卡住，最長一段約 0.3 秒（一次載入一年半；2026-12-29 正式版實測）。離開超過 1 分鐘再回來也要重新載入，頁面先出現，約 0.3 秒後才有清單。
-  - 待使用者決定：單一個股的型態放在詳情頁〔技術〕（[plans/screening.md](plans/screening.md)）。
+  - 待使用者決定：單一個股的型態放在詳情頁〔技術〕（[plans/screening.md](plans/screening.md)）；連續幾季的財報條件要不要為公開資訊觀測站加一個網域授權（[ADR 0027](decisions/0027-features-and-signals.md)「開放問題」）。
   - 只看過一天的檔數，嚴格程度要多看幾個月份再校正（ADR 0031 開放問題）。
 - [ ] 量測每日收盤的公布與定稿時刻，校正 `PUBLISHED_BY` 的 `marketDays`（15:00）與 `marketDaysFinal`（17:30）。
 - [ ] 盤中明細累積：詳情頁開著時每檔每分鐘 1 頁，累積整天 5 秒明細與大量成交。

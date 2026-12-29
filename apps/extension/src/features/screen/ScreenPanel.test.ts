@@ -54,6 +54,10 @@ const answer = {
   fetchFromExchange: vi.fn<() => void>(),
   unadjusted: ref(false),
   awaitingIndustries: ref(false),
+  awaitingCompanies: ref(false),
+  companiesLoading: ref(new Set<string>()),
+  companiesFailed: ref(new Set<string>()),
+  companiesLatest: ref({ valuation: null, report: null, sales: null }),
   hoursAt: shallowRef<Date | null>(null),
   hoursError: ref<Error | null>(null),
   industriesError: ref<Error | null>(null),
@@ -188,6 +192,7 @@ beforeEach(() => {
   answer.failed.value = []
   answer.exchangeSeconds.value = null
   answer.unadjusted.value = false
+  answer.companiesFailed.value = new Set()
   answer.awaitingIndustries.value = false
   bars.value = BARS
   answer.hoursError.value = null
@@ -808,6 +813,22 @@ describe('conditions that only add', () => {
     await flushPromises()
     expect(text()).not.toContain('符合 ')
   })
+})
+
+it('does not take what did not load for no stocks', async () => {
+  const growth = { feature: 'eps-growth', slots: { value: 0.2 } }
+  ready({ ...found(), without: [0, 0] })
+  answer.companiesFailed.value = new Set(['earnings'])
+  const { text, press } = await show({
+    screenConditions: [growth, { feature: 'above-ma', slots: { days: 20 } }],
+  })
+  expect(text()).toContain('看不出哪些股票符合條件')
+  expect(text()).not.toMatch(/沒有股票|還是沒有/)
+  await press('重試')
+  expect(answer.retry).toHaveBeenCalledOnce()
+  answer.companiesFailed.value = new Set()
+  await flushPromises()
+  expect(text()).toContain('沒有股票走勢像 W 底')
 })
 
 describe('while the next session runs', () => {
