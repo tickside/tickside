@@ -863,7 +863,7 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 | 融資融券 | `marginTrading/MI_MARGN?selectType=ALL`，130 KB | `margin/balance`，108 KB |
 | 外資持股比例 | `fund/MI_QFIIS?selectType=ALLBUT0999`，171 KB | `insti/qfii`，83 KB |
 | 本益比、殖利率、淨值比 | `afterTrading/BWIBBU_d?selectType=ALL`，67 KB | `afterTrading/peQryDate`，71 KB |
-| 當沖量 | `dayTrading/TWTB4U?selectType=All`，74 KB | 未查 |
+| 當沖量 | `dayTrading/TWTB4U?selectType=All`，74 KB | `intraday/stat?date=YYYY/MM/DD&type=Daily`，49 KB |
 
 | 內容（只有最新一期） | 上市（`openapi.twse.com.tw/v1/opendata/`） | 上櫃（`www.tpex.org.tw/openapi/v1/`） |
 |---|---|---|
@@ -874,6 +874,7 @@ GET https://www.cmoney.tw/forum/concept/C50020   （任一概念頁都一樣；�
 | 資產負債表（一般業） | `t187ap07_L_ci`，1,057 家 | `mopsfin_t187ap07_O_ci`，896 家 |
 | 發行股數、上市櫃日期 | `t187ap03_L`（`上市日期`），1.3 MB，1,102 家 | `mopsfin_t187ap03_O`（`DateOfListing`、`IssueShares`），1.1 MB，903 家 |
 
+- **上櫃個股當沖**：[已驗證 2026-12-29] `intraday/stat` 的第二張表是每檔的當沖股數、買進與賣出金額（12-28 有 861 檔），第一張是全市場占比；最早查到 2014-01-06。說明寫 T 日與 T+1 的數字是參考，T+2 才是最終數。
 - **上市櫃日期**：[已驗證 2026-12-28] 每家都是 `YYYYMMDD`。轉板的股票是轉到現在這一所的日期（5236：2026-07-16）。這兩張表包含停牌中的公司，每日收盤表沒有。
 - **證交所除權息表有時很慢**：[已驗證 2026-12-28 下午，單日觀測] `TWT49U` 一個月 27 秒、半年 60 秒沒有回應；同一天稍早，半年的 13 秒內就回來。
 - **產業別**：[已驗證 2026-12-28] 月營收兩張表都有 `產業別`，上市 33 種、上櫃 28 種，名稱一致，只有上櫃的 `金融業` 在上市叫 `金融保險業`。去年同月沒有營收時增減欄是空字串；營收可以是負數（證券業）。單位是千元。
