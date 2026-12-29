@@ -5,7 +5,13 @@ import type {
   StockInstitutionalDay,
   StockMarginDay,
 } from '../../domain/chips'
-import type { MonthlyRevenue } from '../../domain/fundamentals'
+import type {
+  CompanyEarnings,
+  CompanyMonth,
+  CompanyReport,
+  MonthlyRevenue,
+  Valuation,
+} from '../../domain/fundamentals'
 import { zonedClock } from '../../domain/market'
 import type { PriceAdjustment } from '../../domain/market-day'
 import type { Quote } from '../../domain/quote'
@@ -31,6 +37,18 @@ export interface DatasetColumns {
   holders: 'major'
   /** NT$. */
   revenue: 'revenue'
+  /** Against the price, and what follows of the last four quarters; ratios but `pe`, `pb`. */
+  valuation: 'pe' | 'pb' | 'dividendYield' | 'roe'
+  /** Those four quarters' EPS against the four before: takes the prices of a year ago. */
+  earnings: 'growth' | 'turned'
+  /** The latest month's revenue and the year's so far against those before, ratios. */
+  sales: 'mom' | 'yoy' | 'ytdYoy'
+  /** The latest quarterly report, income of the year so far (`CompanyReport`). */
+  report: 'eps' | 'grossMargin' | 'operatingMargin' | 'netMargin' | 'debtRatio' | 'currentRatio'
+  /** NT$. */
+  size: 'marketCap' | 'capital'
+  /** The market value against a year's revenue. */
+  worth: 'priceToSales'
 }
 export type DatasetId = keyof DatasetColumns
 
@@ -46,6 +64,12 @@ export const CADENCE: Readonly<Record<DatasetId, 'daily' | 'slow'>> = {
   brokers: 'daily',
   holders: 'slow',
   revenue: 'slow',
+  valuation: 'slow',
+  earnings: 'slow',
+  sales: 'slow',
+  report: 'slow',
+  size: 'slow',
+  worth: 'slow',
 }
 
 export const DATASETS: readonly DatasetId[] = [
@@ -56,6 +80,12 @@ export const DATASETS: readonly DatasetId[] = [
   'brokers',
   'holders',
   'revenue',
+  'valuation',
+  'earnings',
+  'sales',
+  'report',
+  'size',
+  'worth',
 ]
 
 /** `null` and `NaN` both mean no figure. */
@@ -286,4 +316,86 @@ export const revenueSeries = (months: readonly MonthlyRevenue[], today: string) 
     }),
     revenue: known.map(({ revenue }) => revenue),
   })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The company: one row each, the latest there is on `day`
+
+/**
+ * The exchanges work P/E out from the last four quarters, so that P/B over it is the return on
+ * equity. They give no P/E to a company at a loss: it is neither cheap nor unknown, but beyond any
+ * P/E, and below any return.
+ */
+export const valuationSeries = (
+  day: string,
+  { pe, pb, dividendYield }: Pick<Valuation, 'pe' | 'pb' | 'dividendYield'>,
+): Series<'valuation'> => ({
+  date: [day],
+  pe: [pe ?? Infinity],
+  pb: [pb],
+  dividendYield: [dividendYield],
+  roe: [pe === null ? -Infinity : pb === null ? null : pb / pe],
+})
+
+/**
+ * To a profit from a loss is growth beyond any rate, and the other way a decline beyond any; a loss
+ * after a loss is neither, as nobody says how large they were.
+ */
+function growthOf({ eps, before, sameShares }: Changed): number | null {
+  if (!before) return null
+  if (eps === null) return before.eps === null ? 0 : -Infinity
+  if (before.eps === null) return Infinity
+  return sameShares ? eps / before.eps - 1 : null
+}
+type Changed = Pick<CompanyEarnings, 'eps' | 'before' | 'sameShares'>
+export function earningsSeries(day: string, change: Changed): Series<'earnings'> {
+  const { eps, before } = change
+  const turned = eps === null ? 0 : before ? Number(before.eps === null) : null
+  return { date: [day], growth: [growthOf(change)], turned: [turned] }
+}
+
+export const salesSeries = (
+  day: string,
+  { mom, yoy, ytdYoy }: Pick<CompanyMonth, 'mom' | 'yoy' | 'ytdYoy'>,
+): Series<'sales'> => ({ date: [day], mom: [mom], yoy: [yoy], ytdYoy: [ytdYoy] })
+
+export const reportSeries = (
+  day: string,
+  report: Omit<CompanyReport, 'id' | 'quarter'>,
+): Series<'report'> => ({
+  date: [day],
+  eps: [report.eps],
+  grossMargin: [report.grossMargin],
+  operatingMargin: [report.operatingMargin],
+  netMargin: [report.netMargin],
+  debtRatio: [report.debtRatio],
+  currentRatio: [report.currentRatio],
+})
+
+interface Sized {
+  shares: number | null
+  capital: number | null
+}
+const marketCapOf = (close: number | null, shares: number | null) =>
+  close === null || shares === null ? null : close * shares
+
+export const sizeSeries = (
+  day: string,
+  close: number | null,
+  { shares, capital }: Sized,
+): Series<'size'> => ({ date: [day], marketCap: [marketCapOf(close, shares)], capital: [capital] })
+
+/** A year's revenue is taken to go on as the months so far. */
+export function worthSeries(
+  day: string,
+  close: number | null,
+  { shares }: Pick<Sized, 'shares'>,
+  { month, ytd }: Pick<CompanyMonth, 'month' | 'ytd'>,
+): Series<'worth'> {
+  const marketCap = marketCapOf(close, shares)
+  const year = ytd === null ? null : (ytd / Number(month.slice(5, 7))) * 12
+  return {
+    date: [day],
+    priceToSales: [marketCap === null || year === null || year <= 0 ? null : marketCap / year],
+  }
 }

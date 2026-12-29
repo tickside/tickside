@@ -276,4 +276,37 @@ export interface CompanyMonth {
   /** Ratios against the month before and the same month a year before. */
   mom: number | null
   yoy: number | null
+  /** This year's so far, NT$, and against the same months of last year. */
+  ytd: number | null
+  ytdYoy: number | null
+}
+
+/** One company's latest quarterly report; income is of the whole year so far, as published. */
+export interface CompanyReport {
+  id: InstrumentId
+  /** `YYYY-Qn`. */
+  quarter: string
+  /** Basic EPS, NT$. */
+  eps: number | null
+  /** Ratios to revenue; a bank or an insurer has none. */
+  grossMargin: number | null
+  operatingMargin: number | null
+  netMargin: number | null
+  /** Liabilities against assets. Not of banks and insurers, whose deposits and policies they are. */
+  debtRatio: number | null
+  /** Current assets against current liabilities. */
+  currentRatio: number | null
+}
+
+/** One company's EPS of its last four quarters against the four before, as its P/E implies. */
+export interface CompanyEarnings {
+  id: InstrumentId
+  /** The latest of the four, `YYYY-Qn`. */
+  quarter: string
+  /** NT$; `null`: a loss, which the exchanges give no figure for. */
+  eps: number | null
+  /** Up to the same quarter a year earlier; `null` when that is not known. */
+  before: { eps: number | null } | null
+  /** About as many as then: after a split or a reduction the two EPS do not compare. */
+  sameShares: boolean
 }

@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest'
 
 import type { StockInstitutionalDay } from '../../domain/chips'
+import type { Valuation } from '../../domain/fundamentals'
 import { macd } from '../indicators'
 import { datasetsOf, holds, latestDayOf, valueOn, type Condition } from './condition'
 import { FEATURES, slotsOf } from './features'
 import { findFeatures } from './find'
 import {
   dailyHistory,
+  earningsSeries,
   holderSeries,
   institutionalSeries,
   isRescaled,
   marginSeries,
   priceSeries,
+  reportSeries,
   revenueSeries,
+  salesSeries,
+  sizeSeries,
+  worthSeries,
+  valuationSeries,
   type DailyHistory,
   type StockHistory,
 } from './history'
@@ -736,5 +743,102 @@ describe('how far it moved', () => {
       [false, true],
       [false, false],
     ])
+  })
+})
+
+describe('the company', () => {
+  const day = dateOf(0)
+  const fits = (feature: string, history: StockHistory, slots = {}) =>
+    holds({ feature, slots }, history, day)
+  const first = (eps: number | null) => ({
+    earnings: earningsSeries(day, { eps, before: null, sameShares: true }),
+  })
+  const usual = { pe: 20, pb: 4, dividendYield: 0.05 }
+  const valued = (own: Partial<Valuation> = {}): StockHistory => ({
+    valuation: valuationSeries(day, { ...usual, ...own }),
+  })
+  const earned = (eps: number | null, before: number | null, sameShares = true): StockHistory => ({
+    earnings: earningsSeries(day, { eps, before: { eps: before }, sameShares }),
+  })
+
+  it('works growth out from both years, and the return on equity from what the price is a multiple of', () => {
+    // 4 times equity at 20 times earnings.
+    expect(valueOn({ metric: 'eps-growth' }, earned(5, 4), day)).toBeCloseTo(0.25, 9)
+    expect(valueOn({ metric: 'roe' }, valued(), day)).toBeCloseTo(0.2, 9)
+    expect(fits('eps-growth', earned(5, 4), { value: 0.24 })).toBe(true)
+    expect(fits('eps-growth', earned(5, 4), { value: 0.26 })).toBe(false)
+    expect(fits('eps-decline', earned(3, 4))).toBe(true)
+  })
+
+  it('takes a loss for no bargain and no return, rather than for unknown', () => {
+    const loss = valued({ pe: null })
+    for (const id of ['pe-between', 'profitable', 'roe-high'])
+      expect([id, fits(id, loss)]).toEqual([id, false])
+    expect(fits('losing', loss)).toBe(true)
+    expect(fits('losing', valued())).toBe(false)
+  })
+
+  const verdicts = (history: StockHistory) =>
+    ['eps-turned', 'eps-growth', 'eps-decline'].map((id) => fits(id, history))
+
+  it('takes a turn to a profit for growth, and to a loss for a decline, whatever the rate', () => {
+    expect(verdicts(earned(5, null))).toEqual([true, true, false])
+    expect(verdicts(earned(null, 5))).toEqual([false, false, true])
+    // A loss after a loss may be smaller or larger: neither.
+    expect(verdicts(earned(null, null))).toEqual([false, false, false])
+    expect(verdicts(earned(5, 4))).toEqual([false, true, false])
+  })
+
+  it('does not compare two years with another number of shares', () => {
+    expect(fits('eps-growth', earned(5, 4, false))).toBeNull()
+    expect(fits('eps-turned', earned(5, null, false))).toBe(true)
+  })
+
+  it('does not know a change from a year it knows nothing of', () => {
+    expect([fits('eps-growth', first(5)), fits('eps-turned', first(5))]).toEqual([null, null])
+    expect([fits('eps-growth', first(null)), fits('eps-turned', first(null))]).toEqual([
+      null,
+      false,
+    ])
+  })
+
+  it('knows sales up from down', () => {
+    const sold = { sales: salesSeries(day, { mom: -0.1, yoy: 0.2, ytdYoy: null }) }
+    expect([fits('revenue-yoy-up', sold), fits('revenue-yoy-down', sold)]).toEqual([true, false])
+    expect([fits('revenue-mom-up', sold), fits('revenue-mom-down', sold)]).toEqual([false, true])
+    expect(fits('revenue-ytd-up', sold)).toBeNull()
+  })
+
+  it('reads each figure of a report as what it is', () => {
+    const report = reportSeries(day, {
+      eps: 3,
+      grossMargin: 0.3,
+      operatingMargin: 0.09,
+      netMargin: 0.11,
+      debtRatio: 0.4,
+      currentRatio: 1.9,
+    })
+    const ids = ['eps-ytd', 'gross-margin-high', 'operating-margin-high', 'net-margin-high']
+    expect(ids.map((id) => fits(id, { report }))).toEqual([true, true, false, true])
+    expect(fits('debt-low', { report })).toBe(true)
+    expect(fits('debt-low', { report }, { value: 0.39 })).toBe(false)
+    expect(fits('current-high', { report })).toBe(false)
+  })
+
+  it('is as large as its shares are worth, and goes on selling as this year', () => {
+    const sold = { month: '2026-09', ytd: 7.5e9 }
+    const own = { shares: 1e9, capital: 1e10 }
+    const size = sizeSeries(day, 50, own)
+    // 50 billion against 10 a year.
+    const worth = worthSeries(day, 50, own, sold)
+    expect(valueOn({ metric: 'price-to-sales' }, { worth }, day)).toBeCloseTo(5, 9)
+    expect([fits('cap-large', { size }), fits('cap-small', { size })]).toEqual([true, false])
+    expect(fits('capital-large', { size })).toBe(true)
+    expect(valueOn({ metric: 'capital' }, { size }, day)).toBe(1e10)
+    const without = { shares: null, capital: 1e10 }
+    expect(fits('cap-large', { size: sizeSeries(day, 50, without) })).toBeNull()
+    expect(fits('ps-between', { worth: worthSeries(day, 50, without, sold) })).toBeNull()
+    const nothing = worthSeries(day, 50, own, { ...sold, ytd: 0 })
+    expect(fits('ps-between', { worth: nothing })).toBeNull()
   })
 })

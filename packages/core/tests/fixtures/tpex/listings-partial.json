@@ -4,20 +4,26 @@
     "SecuritiesCompanyCode": "1240",
     "CompanyAbbreviation": "茂生農經",
     "SecuritiesIndustryCode": "33",
-    "DateOfListing": "20180808"
+    "DateOfListing": "20180808",
+    "Paidin.Capital.NTDollars": "464439920",
+    "IssueShares": "46443992"
   },
   {
     "Date": "1151227",
     "SecuritiesCompanyCode": "6488",
     "CompanyAbbreviation": "環球晶",
     "SecuritiesIndustryCode": "24",
-    "DateOfListing": "20150925"
+    "DateOfListing": "20150925",
+    "Paidin.Capital.NTDollars": "5281137250",
+    "IssueShares": "528113725"
   },
   {
     "Date": "1151227",
     "SecuritiesCompanyCode": "7801",
     "CompanyAbbreviation": "華芸科技",
     "SecuritiesIndustryCode": "30",
-    "DateOfListing": "20261218"
+    "DateOfListing": "20261218",
+    "Paidin.Capital.NTDollars": "208000000",
+    "IssueShares": "20800000"
   }
 ]

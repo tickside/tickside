@@ -528,6 +528,28 @@ const ALL: readonly Metric[] = [
     }, i),
   ),
 
+  define('pe', 'valuation', 'times', (s, i) => read(s.pe, i)),
+  define('pb', 'valuation', 'times', (s, i) => read(s.pb, i)),
+  define('dividend-yield', 'valuation', 'ratio', (s, i) => read(s.dividendYield, i)),
+  /** Of the last four quarters, on the equity there is now. */
+  define('roe', 'valuation', 'ratio', (s, i) => read(s.roe, i)),
+  /** The last four quarters' EPS against that of the four before. */
+  define('eps-growth', 'earnings', 'ratio', (s, i) => read(s.growth, i)),
+  /** 1 when those four made a profit and the four before a loss, else 0. */
+  define('eps-turned', 'earnings', 'index', (s, i) => read(s.turned, i)),
+  define('revenue-mom', 'sales', 'ratio', (s, i) => read(s.mom, i)),
+  define('revenue-yoy', 'sales', 'ratio', (s, i) => read(s.yoy, i)),
+  define('revenue-ytd-yoy', 'sales', 'ratio', (s, i) => read(s.ytdYoy, i)),
+  define('eps-ytd', 'report', 'price', (s, i) => read(s.eps, i)),
+  define('gross-margin', 'report', 'ratio', (s, i) => read(s.grossMargin, i)),
+  define('operating-margin', 'report', 'ratio', (s, i) => read(s.operatingMargin, i)),
+  define('net-margin', 'report', 'ratio', (s, i) => read(s.netMargin, i)),
+  define('debt-ratio', 'report', 'ratio', (s, i) => read(s.debtRatio, i)),
+  define('current-ratio', 'report', 'ratio', (s, i) => read(s.currentRatio, i)),
+  define('market-cap', 'size', 'money', (s, i) => read(s.marketCap, i)),
+  define('capital', 'size', 'money', (s, i) => read(s.capital, i)),
+  define('price-to-sales', 'worth', 'times', (s, i) => read(s.priceToSales, i)),
+
   define('revenue', 'revenue', 'money', (s, i) => read(s.revenue, i)),
   /** Against the highest of the months before, at least 35 of them; fewer only compare seasons. */
   define('revenue-of-highest', 'revenue', 'times', (s, i) => {

@@ -715,6 +715,122 @@ const holdings = (side: Side): Feature[] => {
   ]
 }
 
+/** A figure of the company at least, or at most, so much. */
+const figure = (
+  id: string,
+  name: string,
+  metric: string,
+  way: 'least' | 'most',
+  value: Slot,
+  {
+    side = 'none',
+    family = 'company',
+    sign: signed = 1,
+  }: { side?: Side | 'none'; family?: string; sign?: 1 | -1 } = {},
+): Feature => ({
+  id,
+  name: () => name,
+  side,
+  family,
+  slots: { value },
+  when: (s) => ({
+    metric,
+    op: way === 'least' ? '>=' : '<=',
+    than: signed * n(s, 'value'),
+  }),
+  facts: () => [{ label: name, metric }],
+})
+/** Between two of them, both included. */
+const between = (id: string, name: string, metric: string, from: Slot, to: Slot): Feature => ({
+  id,
+  name: () => name,
+  side: 'none',
+  family: 'value',
+  slots: { from, to },
+  when: (s) => ({
+    all: [
+      { metric, op: '>=', than: n(s, 'from') },
+      { metric, op: '<=', than: n(s, 'to') },
+    ],
+  }),
+  facts: () => [{ label: name, metric }],
+})
+const times = (label: string, value: number) => slot(label, 'times', value, 0, 10_000)
+const share = (label: string, value: number, max = 1) => slot(label, 'ratio', value, 0.001, max)
+const money = (label: string, value: number) => slot(label, 'money', value, 1e8, 1e14)
+
+const company: readonly Feature[] = [
+  between('pe-between', '本益比', 'pe', times('最低', 0), times('最高', 15)),
+  between('pb-between', '股價淨值比', 'pb', times('最低', 0), times('最高', 1.5)),
+  between('ps-between', '股價營收比', 'price-to-sales', times('最低', 0), times('最高', 1)),
+  figure('yield-high', '高殖利率', 'dividend-yield', 'least', share('至少', 0.05), {
+    family: 'value',
+  }),
+  {
+    id: 'profitable',
+    name: () => '近四季有賺錢',
+    side: 'none',
+    family: 'company',
+    slots: {},
+    when: () => ({ metric: 'pe', op: '<', than: Infinity }),
+    facts: () => [{ label: '本益比', metric: 'pe' }],
+  },
+  {
+    id: 'losing',
+    name: () => '近四季虧損',
+    side: 'none',
+    family: 'company',
+    slots: {},
+    when: () => ({ not: { feature: 'profitable' } }),
+    facts: () => [],
+  },
+  {
+    id: 'eps-turned',
+    name: () => '轉虧為盈',
+    side: 'up',
+    family: 'company',
+    slots: {},
+    when: () => ({ metric: 'eps-turned', op: '>=', than: 1 }),
+    facts: () => [],
+  },
+  figure('eps-growth', 'EPS 成長', 'eps-growth', 'least', share('至少', 0.2, 10), { side: 'up' }),
+  figure('eps-decline', 'EPS 衰退', 'eps-growth', 'most', share('至少', 0.2), {
+    side: 'down',
+    sign: -1,
+  }),
+  figure('roe-high', '高 ROE', 'roe', 'least', share('至少', 0.15, 5)),
+  figure('eps-ytd', '累計 EPS', 'eps-ytd', 'least', slot('至少', 'price', 3, -1000, 10_000)),
+  figure('gross-margin-high', '高毛利率', 'gross-margin', 'least', share('至少', 0.3)),
+  figure('operating-margin-high', '高營益率', 'operating-margin', 'least', share('至少', 0.1)),
+  figure('net-margin-high', '高淨利率', 'net-margin', 'least', share('至少', 0.1)),
+  figure('debt-low', '低負債比', 'debt-ratio', 'most', share('最多', 0.4)),
+  figure('current-high', '高流動比', 'current-ratio', 'least', share('至少', 2, 100)),
+  ...(
+    [
+      ['revenue-yoy', '營收年增', '營收年減', 0.2],
+      ['revenue-mom', '營收月增', '營收月減', 0.1],
+      ['revenue-ytd', '累計營收年增', '累計營收年減', 0.1],
+    ] as const
+  ).flatMap(([id, up, down, by]) => {
+    const metric = id === 'revenue-ytd' ? 'revenue-ytd-yoy' : id
+    const family = 'sales'
+    return [
+      figure(`${id}-up`, up, metric, 'least', share('至少', by, 100), { side: 'up', family }),
+      figure(`${id}-down`, down, metric, 'most', share('至少', by), {
+        side: 'down',
+        family,
+        sign: -1,
+      }),
+    ]
+  }),
+  figure('cap-large', '大型股', 'market-cap', 'least', money('市值至少', 5e10), { family: 'size' }),
+  figure('cap-small', '小型股', 'market-cap', 'most', money('市值最多', 5e9), { family: 'size' }),
+  figure('capital-large', '大股本', 'capital', 'least', money('股本至少', 1e10), {
+    family: 'size',
+  }),
+  figure('capital-small', '小股本', 'capital', 'most', money('股本最多', 1e9), { family: 'size' }),
+]
+
 const ALL: readonly Feature[] = [
   ...SIDES.flatMap(price),
   ...SIDES.flatMap(relative),
@@ -829,6 +945,7 @@ const ALL: readonly Feature[] = [
     SIDES.flatMap((side) => flows(group, side)),
   ),
   ...SIDES.flatMap(holdings),
+  ...company,
   {
     id: 'revenue-record',
     name: () => '營收新高',

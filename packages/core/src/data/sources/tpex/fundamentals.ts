@@ -3,9 +3,11 @@ import { z } from 'zod/mini'
 import type { ExRightsEvent, Valuation } from '../../../domain/fundamentals'
 import { instrumentId, type InstrumentId } from '../../../domain/instrument'
 
+import { SourceError } from '../../http/errors'
 import { requestJson } from '../../http/request'
 import { rowsOf } from '../../http/skipped-rows'
 import { cellNumber, rocToIso } from '../roc-date'
+import { readValuations, type DatedValuation } from '../valuation-table'
 import { TPEX_OPENAPI, TPEX_SOURCE, tpexLimiter } from './client'
 
 const idOf = (code: string): InstrumentId | null => {
@@ -54,6 +56,39 @@ export async function fetchTpexValuation(signal?: AbortSignal) {
     { source: TPEX_SOURCE, signal, limiter: tpexLimiter },
   )
   return normalizeTpexValuation(rows)
+}
+
+// peQryDate: the same for a day in the past (data-sources §20).
+export const tpexValuationDaySchema = z.object({
+  date: z.optional(z.string()),
+  tables: z.array(
+    z.object({
+      fields: z.array(z.string()),
+      data: z.array(z.array(z.union([z.string(), z.number()]))),
+    }),
+  ),
+})
+
+export function normalizeTpexValuationDay(
+  response: z.infer<typeof tpexValuationDaySchema>,
+  date: string,
+): Map<InstrumentId, DatedValuation> | null {
+  const table = response.tables[0]
+  if (!table || table.data.length === 0) return null
+  if (response.date !== date.replaceAll('-', '')) {
+    throw new SourceError('schema', TPEX_SOURCE, `peQryDate ${date} answered for ${response.date}`)
+  }
+  return readValuations('otc', date, { source: TPEX_SOURCE, list: 'peQryDate' }, table)
+}
+
+/** Every TPEx stock's valuation on `date` (~70 KB); `null` when there is none for that day. */
+export async function fetchTpexValuationDay(date: string, signal?: AbortSignal) {
+  const response = await requestJson(
+    `https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date=${encodeURIComponent(date.replaceAll('-', '/'))}&cate=&response=json`,
+    tpexValuationDaySchema,
+    { source: TPEX_SOURCE, signal, limiter: tpexLimiter, timeoutMs: 20_000 },
+  )
+  return normalizeTpexValuationDay(response, date)
 }
 
 const exRightsSchema = z.array(

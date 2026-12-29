@@ -21,6 +21,9 @@ export const monthlyRevenueSchema = (at: { source: string; list: string }) =>
       '營業收入-當月營收': z.string(),
       '營業收入-上月比較增減(%)': z.string(),
       '營業收入-去年同月增減(%)': z.string(),
+      // Extra: the industries, which 選股 narrows by, must not fail for want of them.
+      '累計營業收入-當月累計營收': z.nullish(z.string()),
+      '累計營業收入-前期比較增減(%)': z.nullish(z.string()),
     }),
     at,
   )
@@ -30,8 +33,8 @@ const RENAMED: Readonly<Record<string, string>> = { 金融業: '金融保險業'
 /** Thousands of NT$. */
 const UNIT = 1000
 
-const ratio = (percent: string) => {
-  const value = cellNumber(percent)
+const ratio = (percent: string | null | undefined) => {
+  const value = cellNumber(percent ?? undefined)
   return value === null ? null : value / 100
 }
 
@@ -45,6 +48,7 @@ export function normalizeMonthlyRevenue(
     if (!isCommonStockCode(code) || !month) return []
     const industry = row.產業別.trim()
     const revenue = cellNumber(row['營業收入-當月營收'])
+    const ytd = cellNumber(row['累計營業收入-當月累計營收'] ?? undefined)
     return [
       {
         id: instrumentId(venue, code),
@@ -54,6 +58,8 @@ export function normalizeMonthlyRevenue(
         revenue: revenue === null ? null : revenue * UNIT,
         mom: ratio(row['營業收入-上月比較增減(%)']),
         yoy: ratio(row['營業收入-去年同月增減(%)']),
+        ytd: ytd === null ? null : ytd * UNIT,
+        ytdYoy: ratio(row['累計營業收入-前期比較增減(%)']),
       },
     ]
   })

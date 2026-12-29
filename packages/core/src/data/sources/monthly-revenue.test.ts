@@ -20,11 +20,26 @@ describe('normalizeMonthlyRevenue (partial, recorded 2026-12-28, month 2026-11)'
       revenue: 561_906_541_000,
       mom: expect.any(Number),
       yoy: expect.closeTo(0.6353, 4),
+      ytd: 5_047_523_834_000,
+      ytdYoy: expect.closeTo(0.4529, 4),
     })
   })
 
   it('has no growth where there was nothing a year before', () => {
     expect(listed.find(({ id }) => id === 'tse:6838')?.yoy).toBeNull()
+  })
+
+  it('has the industries even without the sums of the year', () => {
+    const without = twse.map((row) =>
+      Object.fromEntries(Object.entries(row).filter(([name]) => !name.startsWith('累計'))),
+    )
+    const empty = twse.map((row) => ({ ...row, '累計營業收入-當月累計營收': null }))
+    for (const rows of [without, empty]) {
+      expect(read('tse', rows).find(({ id }) => id === 'tse:2330')).toMatchObject({
+        industry: '半導體業',
+        ytd: null,
+      })
+    }
   })
 
   it('leaves out what is not a common stock', () => {
