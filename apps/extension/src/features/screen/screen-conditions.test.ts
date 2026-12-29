@@ -24,8 +24,8 @@ describe('catalogue', () => {
     expect(offered).toContain('volume-surge')
     for (const id of ['foreign-buy-run', 'margin-up', 'revenue-record', 'stronger-than-market'])
       expect(offered).not.toContain(id)
-    // Core's 19 of prices, 成交熱絡 and 17 candlesticks: one it adds shows up without a line here.
-    expect(offered.size).toBe(37)
+    // Core's 45 of prices, two of volume and 17 candlesticks: one it adds shows up by itself.
+    expect(offered.size).toBe(64)
     // Every one has its place: 其他 is only for what is newer than this list.
     expect(catalogue().map(({ title }) => title)).not.toContain('其他')
   })
@@ -65,6 +65,15 @@ const said = (feature: string) =>
   fieldsOf(entry(feature))
     .map(({ before, value, after }) => `${before}${value}${after}`)
     .join('')
+it('says since when only if it may be some days ago', () => {
+  const golden = entry('macd-golden')
+  expect(conditionText(golden).detail).toBe('DIF 往上穿過 MACD（12、26、9 日）')
+  expect(conditionText(withSlot(golden, 'within', '5')).detail).toMatch(/^近 5 天內，DIF/)
+  expect(conditionText(entry('near-high')).detail).toBe('離近一年最高價 5% 以內')
+  expect(conditionText(withSlot(entry('ma-tangle'), 'ratio', '1.5')).detail).toBe(
+    '5、20、60 日均線相差 1.5% 以內，至少 5 天',
+  )
+})
 it('says which way in the words, as the name alone is above them', () => {
   expect(said('ma-cross-down')).toBe('跌破20日均線，最近1天內發生跌破前至少10天都在均線上')
   expect(said('ma-cross-up')).toBe('站上20日均線，最近1天內發生站上前至少10天都在均線下')
@@ -128,6 +137,26 @@ describe('withSlot', () => {
     expect(withSlot(above, 'days', '1000').slots.days).toBe(240)
     expect(withSlot(above, 'days', '33.6').slots.days).toBe(34)
     expect(withSlot(entry('volume-surge'), 'times', '1.75').slots.times).toBe(1.75)
+  })
+
+  it('takes either end of a range as typed, and the other along where it is passed', () => {
+    const dear = withSlot(entry('price-between'), 'from', '200')
+    expect(dear.slots).toEqual({ from: 200, to: 200 })
+    expect(withSlot(dear, 'to', '500').slots).toEqual({ from: 200, to: 500 })
+    expect(withSlot(entry('price-between'), 'to', '5').slots).toEqual({ from: 5, to: 5 })
+    expect(entry('price-between', { from: 5, to: 5.5 }).slots).toEqual({ from: 5, to: 5.5 })
+  })
+
+  it('keeps a short line and a long one apart', () => {
+    expect(withSlot(entry('macd-golden'), 'slow', '10').slots.slow).toBe(13)
+    // Neither way round is a condition any stock can meet.
+    expect(entry('price-between', { from: 50, to: 20 }).slots).toEqual({ from: 10, to: 100 })
+  })
+
+  it('takes a number below nothing where the index has them', () => {
+    const low = entry('cci-low')
+    expect(fieldsOf(low)[1]).toMatchObject({ value: -100, min: -500 })
+    expect(withSlot(low, 'value', '-150').slots.value).toBe(-150)
   })
 
   it('changes nothing for a cleared field', () => {

@@ -56,7 +56,7 @@ const count = (value: number) => value.toLocaleString('en-US')
             :step="field.step"
             :aria-label="field.label"
             class="h-6 [appearance:textfield] rounded-md border border-transparent bg-surface-sunken px-1 text-center text-foreground transition-colors outline-none hover:bg-accent-hover focus:border-ring focus:bg-surface [&::-webkit-inner-spin-button]:hidden"
-            :class="field.max >= 1000 ? 'w-14' : 'w-9'"
+            :class="field.max >= 1000 ? 'w-14' : field.min <= -100 ? 'w-11' : 'w-9'"
             @change="onChange(field.key, $event)"
             @keydown.esc="takeBack(field.value, $event)"
           />

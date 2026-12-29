@@ -44,6 +44,9 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ['below-ma', { days: 60 }],
       ['ma-bullish'],
       ['ma-bearish'],
+      ['ma-tangle'],
+      ['tangle-up'],
+      ['tangle-down'],
     ],
   },
   {
@@ -53,22 +56,45 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ['new-low'],
       ['new-high', { days: 250 }],
       ['new-low', { days: 250 }],
+      ['near-high'],
+      ['near-low'],
+      ['pullback'],
+      ['rebound'],
+      ['range-high'],
+      ['range-low'],
+      ['gain'],
+      ['loss'],
       ['big-rise'],
       ['big-fall'],
+      ['gap-up'],
+      ['gap-down'],
       ['rising-days'],
       ['falling-days'],
+      ['price-between'],
     ],
   },
-  { title: '成交量', entries: [['average-volume'], ['volume-surge']] },
+  { title: '成交量', entries: [['average-volume'], ['volume-surge'], ['volume-shrink']] },
   {
     title: '指標',
     entries: [
       ['kd-golden'],
       ['kd-dead'],
+      ['kd-high'],
+      ['kd-low'],
+      ['macd-golden'],
+      ['macd-dead'],
+      ['macd-zero-up'],
+      ['macd-zero-down'],
+      ['macd-above-zero'],
+      ['macd-below-zero'],
       ['rsi-high'],
       ['rsi-low'],
+      ['cci-high'],
+      ['cci-low'],
       ['band-upper'],
       ['band-lower'],
+      ['bias-high'],
+      ['bias-low'],
     ],
   },
   {
@@ -138,10 +164,24 @@ export function fit(slot: Slot, value: number): number {
   return Math.min(slot.max, Math.max(slot.min, near))
 }
 
-/** Slots that only make sense in this order: a shorter average on the other side of a longer. */
+/** Slots that only make sense in this order: a shorter average against a longer. */
 const ASCENDING: Readonly<Record<string, readonly string[]>> = {
-  'ma-bullish': ['short', 'middle', 'long'],
-  'ma-bearish': ['short', 'middle', 'long'],
+  ...Object.fromEntries(
+    ['ma-bullish', 'ma-bearish', 'ma-tangle', 'tangle-up', 'tangle-down'].map((id) => [
+      id,
+      ['short', 'middle', 'long'],
+    ]),
+  ),
+  ...Object.fromEntries(
+    ['golden', 'dead', 'zero-up', 'zero-down', 'above-zero', 'below-zero'].map((id) => [
+      `macd-${id}`,
+      ['fast', 'slow'],
+    ]),
+  ),
+}
+/** The ends of a range: one typed past the other takes it along. */
+const RANGES: Readonly<Record<string, readonly [from: string, to: string]>> = {
+  'price-between': ['from', 'to'],
 }
 /** `slot` as the numbers beside it leave it. */
 function boundedBy(id: string, key: string, slot: Slot, slots: Slots): Slot {
@@ -156,6 +196,7 @@ function boundedBy(id: string, key: string, slot: Slot, slots: Slots): Slot {
   }
 }
 const inOrder = (id: string, slots: Slots) =>
+  (!RANGES[id] || slots[RANGES[id][0]]! <= slots[RANGES[id][1]]!) &&
   (ASCENDING[id] ?? []).every((key, i, order) => i === 0 || slots[order[i - 1]!]! < slots[key]!)
 
 /** What was stored, as far as this version can judge it: the rest is left out. */
@@ -179,6 +220,7 @@ const UNITS: Partial<Record<Slot['unit'], string>> = {
   times: '倍',
   ratio: '%',
   lots: '張',
+  price: '元',
 }
 
 export interface SlotField {
@@ -204,10 +246,29 @@ const LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'ma-cross-down': { held: '之前在均線上方', within: '最近幾天內跌破' },
   'rsi-high': { value: 'RSI 至少' },
   'rsi-low': { value: 'RSI 最多' },
+  'kd-high': { value: 'K 至少' },
+  'kd-low': { value: 'K 最多' },
+  'cci-high': { value: 'CCI 至少' },
+  'cci-low': { value: 'CCI 最多' },
 }
 
 /** `more`: a lesser number, said after the rest. */
 type Phrase = readonly [key: string, before: string, after: string, more?: 'more']
+const RECENT: Phrase = ['within', '最近', '天內發生']
+const MACD_LINES: readonly Phrase[] = [
+  ['fast', '快線', '日，', 'more'],
+  ['slow', '慢線', '日', 'more'],
+]
+const MACD_ALL: readonly Phrase[] = [
+  ['fast', '快線', '日，', 'more'],
+  ['slow', '慢線', '日，', 'more'],
+  ['signal', '訊號線', '日', 'more'],
+]
+const TANGLE: readonly Phrase[] = [
+  ['short', '', '、', 'more'],
+  ['middle', '', '、', 'more'],
+  ['long', '', '日均線', 'more'],
+]
 /** A condition in words around its numbers, in the order they are said. */
 const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
   'ma-cross-up': [
@@ -238,8 +299,95 @@ const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
   'big-fall': [['times', '跌幅是平常的', '倍以上']],
   'rising-days': [['days', '連續', '天以上收漲']],
   'falling-days': [['days', '連續', '天以上收跌']],
-  'kd-golden': [['period', '', '日 KD，當天 K 往上穿過 D']],
-  'kd-dead': [['period', '', '日 KD，當天 K 往下穿過 D']],
+  'kd-golden': [['period', '', '日 KD，K 往上穿過 D，'], RECENT],
+  'kd-dead': [['period', '', '日 KD，K 往下穿過 D，'], RECENT],
+  'kd-high': [
+    ['period', '', '日 KD，K 在'],
+    ['value', '', '以上'],
+  ],
+  'kd-low': [
+    ['period', '', '日 KD，K 在'],
+    ['value', '', '以下'],
+  ],
+  'macd-golden': [['within', 'DIF 往上穿過 MACD，最近', '天內發生'], ...MACD_ALL],
+  'macd-dead': [['within', 'DIF 往下穿過 MACD，最近', '天內發生'], ...MACD_ALL],
+  'macd-zero-up': [['within', 'DIF 由負轉正，最近', '天內發生'], ...MACD_LINES],
+  'macd-zero-down': [['within', 'DIF 由正轉負，最近', '天內發生'], ...MACD_LINES],
+  'macd-above-zero': [
+    ['fast', 'DIF 是正的，快線', '日，'],
+    ['slow', '慢線', '日'],
+  ],
+  'macd-below-zero': [
+    ['fast', 'DIF 是負的，快線', '日，'],
+    ['slow', '慢線', '日'],
+  ],
+  'cci-high': [
+    ['period', '', '日 CCI 在'],
+    ['value', '', '以上'],
+  ],
+  'cci-low': [
+    ['period', '', '日 CCI 在'],
+    ['value', '', '以下'],
+  ],
+  'bias-high': [
+    ['days', '收盤比', '日均線'],
+    ['ratio', '高', '% 以上'],
+  ],
+  'bias-low': [
+    ['days', '收盤比', '日均線'],
+    ['ratio', '低', '% 以上'],
+  ],
+  'ma-tangle': [['ratio', '三條均線相差', '% 以內，'], ['held', '至少', '天'], ...TANGLE],
+  'tangle-up': [
+    ['within', '收盤突破糾結期間最高、站上三條均線，最近', '天內發生'],
+    ['ratio', '三條均線相差', '% 以內，', 'more'],
+    ['held', '至少', '天，', 'more'],
+    ...TANGLE,
+  ],
+  'tangle-down': [
+    ['within', '收盤跌破糾結期間最低、三條均線，最近', '天內發生'],
+    ['ratio', '三條均線相差', '% 以內，', 'more'],
+    ['held', '至少', '天，', 'more'],
+    ...TANGLE,
+  ],
+  'near-high': [
+    ['days', '離近', '天最高價'],
+    ['ratio', '', '% 以內'],
+  ],
+  'near-low': [
+    ['days', '離近', '天最低價'],
+    ['ratio', '', '% 以內'],
+  ],
+  pullback: [
+    ['days', '從近', '天最高價'],
+    ['ratio', '下跌', '% 以上'],
+  ],
+  rebound: [
+    ['days', '從近', '天最低價'],
+    ['ratio', '上漲', '% 以上'],
+  ],
+  'range-high': [
+    ['days', '近', '天最低價當 0、最高價當 100，'],
+    ['share', '現在在', '以上'],
+  ],
+  'range-low': [
+    ['days', '近', '天最低價當 0、最高價當 100，'],
+    ['share', '現在在', '以下'],
+  ],
+  gain: [
+    ['days', '近', '天'],
+    ['ratio', '漲', '% 以上'],
+  ],
+  loss: [
+    ['days', '近', '天'],
+    ['ratio', '跌', '% 以上'],
+  ],
+  'gap-up': [['ratio', '當天最低價比前一天最高價高', '% 以上']],
+  'gap-down': [['ratio', '當天最高價比前一天最低價低', '% 以上']],
+  'price-between': [
+    ['from', '收盤價', '到'],
+    ['to', '', '元'],
+  ],
   'rsi-high': [
     ['period', '', '日 RSI 在'],
     ['value', '', '以上'],
@@ -263,6 +411,10 @@ const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
   'volume-surge': [
     ['days', '成交量是前', '天平均的'],
     ['times', '', '倍以上'],
+  ],
+  'volume-shrink': [
+    ['days', '成交量是前', '天平均的'],
+    ['times', '', '倍以下'],
   ],
 }
 /** One without words of its own yet makes do with core's label and unit. */
@@ -304,8 +456,18 @@ export function withSlot(condition: ScreenCondition, key: string, typed: string)
   if (!slot || typed.trim() === '' || !Number.isFinite(Number(typed))) return condition
   const bounded = boundedBy(condition.feature, key, slot, condition.slots)
   const value = fit(bounded, Number(typed) / scaleOf(slot))
-  return { ...condition, slots: { ...condition.slots, [key]: value } }
+  const slots = { ...condition.slots, [key]: value }
+  const [from, to] = RANGES[condition.feature] ?? []
+  if (from && to && slots[from]! > slots[to]!) slots[key === from ? to : from] = value
+  return { ...condition, slots }
 }
+
+const percent = (ratio = 0) => `${Number((ratio * 100).toFixed(2))}%`
+const partOf = ({ share = 0 }: Slots) => Number((share * 100).toFixed(2))
+/** Nothing for one that is asked of the day itself. */
+const whenOf = ({ within = 1 }: Slots) => (within === 1 ? '' : `近 ${within} 天內，`)
+const tangleOf = ({ short, middle, long, ratio }: Slots) =>
+  `${short}、${middle}、${long} 日均線相差 ${percent(ratio)} 以內`
 
 const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
   'ma-cross-up': (s, name) => crossed(s, name, '下'),
@@ -318,8 +480,36 @@ const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
   'ma-bearish': (s) => `${s.short} 日 < ${s.middle} 日 < ${s.long} 日均線`,
   'rising-days': (s) => `連續 ${s.days} 天以上收漲`,
   'falling-days': (s) => `連續 ${s.days} 天以上收跌`,
-  'kd-golden': (s) => `${s.period} 日 KD，當天 K 往上穿過 D`,
-  'kd-dead': (s) => `${s.period} 日 KD，當天 K 往下穿過 D`,
+  'kd-golden': (s) => `${whenOf(s)}${s.period} 日 KD 的 K 往上穿過 D`,
+  'kd-dead': (s) => `${whenOf(s)}${s.period} 日 KD 的 K 往下穿過 D`,
+  'kd-high': (s) => `${s.period} 日 KD 的 K 在 ${s.value} 以上`,
+  'kd-low': (s) => `${s.period} 日 KD 的 K 在 ${s.value} 以下`,
+  'macd-golden': (s) => `${whenOf(s)}DIF 往上穿過 MACD（${s.fast}、${s.slow}、${s.signal} 日）`,
+  'macd-dead': (s) => `${whenOf(s)}DIF 往下穿過 MACD（${s.fast}、${s.slow}、${s.signal} 日）`,
+  'macd-zero-up': (s) => `${whenOf(s)}DIF 由負轉正（${s.fast}、${s.slow} 日）`,
+  'macd-zero-down': (s) => `${whenOf(s)}DIF 由正轉負（${s.fast}、${s.slow} 日）`,
+  'macd-above-zero': (s) => `DIF 是正的（${s.fast}、${s.slow} 日）`,
+  'macd-below-zero': (s) => `DIF 是負的（${s.fast}、${s.slow} 日）`,
+  'cci-high': (s) => `${s.period} 日 CCI 在 ${s.value} 以上`,
+  'cci-low': (s) => `${s.period} 日 CCI 在 ${s.value} 以下`,
+  'bias-high': (s) => `收盤比 ${s.days} 日均線高 ${percent(s.ratio)} 以上`,
+  'bias-low': (s) => `收盤比 ${s.days} 日均線低 ${percent(s.ratio)} 以上`,
+  'ma-tangle': (s) => `${tangleOf(s)}，至少 ${s.held} 天`,
+  'tangle-up': (s) =>
+    `${whenOf(s)}${tangleOf(s)}滿 ${s.held} 天後，收盤突破這段期間最高，而且站上三條均線`,
+  'tangle-down': (s) =>
+    `${whenOf(s)}${tangleOf(s)}滿 ${s.held} 天後，收盤跌破這段期間最低，而且跌破三條均線`,
+  'near-high': (s) => `離近${spanOf(s)}最高價 ${percent(s.ratio)} 以內`,
+  'near-low': (s) => `離近${spanOf(s)}最低價 ${percent(s.ratio)} 以內`,
+  pullback: (s) => `從近${spanOf(s)}最高價下跌 ${percent(s.ratio)} 以上`,
+  rebound: (s) => `從近${spanOf(s)}最低價上漲 ${percent(s.ratio)} 以上`,
+  'range-high': (s) => `近${spanOf(s)}最低價當 0、最高價當 100，現在在 ${partOf(s)} 以上`,
+  'range-low': (s) => `近${spanOf(s)}最低價當 0、最高價當 100，現在在 ${partOf(s)} 以下`,
+  gain: (s) => `近 ${s.days} 天漲 ${percent(s.ratio)} 以上`,
+  loss: (s) => `近 ${s.days} 天跌 ${percent(s.ratio)} 以上`,
+  'gap-up': (s) => `當天最低價比前一天最高價高 ${percent(s.ratio)} 以上`,
+  'gap-down': (s) => `當天最高價比前一天最低價低 ${percent(s.ratio)} 以上`,
+  'price-between': (s) => `收盤價 ${s.from} 到 ${s.to} 元`,
   'rsi-high': (s) => `${s.period} 日 RSI 在 ${s.value} 以上`,
   'rsi-low': (s) => `${s.period} 日 RSI 在 ${s.value} 以下`,
   'band-upper': (s) => `收盤到 ${s.period} 日、${s.width} 倍標準差的上軌`,
@@ -328,6 +518,7 @@ const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
   'big-fall': (s) => `跌幅是平常的 ${s.times} 倍以上`,
   'average-volume': (s) => `近 ${s.days} 天平均每天 ${s.lots?.toLocaleString('en-US')} 張以上`,
   'volume-surge': (s) => `成交量是前 ${s.days} 天平均的 ${s.times} 倍以上`,
+  'volume-shrink': (s) => `成交量是前 ${s.days} 天平均的 ${s.times} 倍以下`,
 }
 /** The candlestick pattern a condition asks for, if that is what it does. */
 export function candleOf(feature: string): string | null {
