@@ -446,7 +446,11 @@ describe('useScreen', () => {
     expect(page.screen.hoursError.value).toBeNull()
     // Alone it is an error rather than an empty list; and nothing to the other.
     page.change({ market: 'otc' })
-    await vi.waitFor(() => expect(String(page.screen.hoursError.value)).toContain('[tpex]'))
+    await vi.waitFor(() =>
+      expect(page.screen.hoursError.value).toMatchObject({
+        message: expect.stringContaining('[tpex]'),
+      }),
+    )
     page.change({ market: 'tse' })
     await vi.waitFor(() => expect(page.screen.hoursError.value).toBeNull())
     expect(page.screen.failed.value).toEqual([])
