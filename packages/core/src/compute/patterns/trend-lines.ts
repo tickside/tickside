@@ -120,6 +120,10 @@ function shapeOf(upper: readonly [number, number], lower: readonly [number, numb
   return null
 }
 
+/** Whether turns come early and late enough in `from`–`to` to draw a line over all of it. */
+const spans = (turns: readonly Pivot[], from: number, to: number) =>
+  turns[0]!.i - from <= (to - from) * 0.35 && to - turns.at(-1)!.i <= (to - from) * 0.4
+
 /** The best pattern of each shape between two lines that ends at the last bar. */
 export function trendShapes(
   bars: Bars,
@@ -139,10 +143,10 @@ export function trendShapes(
       const touches = highs.length + lows.length
       if (highs.length < 2 || lows.length < 2 || touches < 5) continue
       const [upper, lower] = [through(highs), through(lows)]
-      const start = Math.min(highs[0]!.i, lows[0]!.i)
-      // Lines through turns of one half say nothing of the other.
-      if (start - from > length * 0.3) continue
-      if (to - Math.max(highs.at(-1)!.i, lows.at(-1)!.i) > length * 0.35) continue
+      // Each side by itself: a line through turns of one half says nothing of the other, and how
+      // wide the two are there would be made up.
+      if ([highs, lows].some((side) => !spans(side, from, to))) continue
+      const start = Math.max(highs[0]!.i, lows[0]!.i)
       const shape = shapeOf([upper(start), upper(to)], [lower(start), lower(to)])
       if (!shape) continue
       const wide = Math.max(upper(start) - lower(start), upper(to) - lower(to))
@@ -151,12 +155,13 @@ export function trendShapes(
         ...lows.map(({ i, price }) => Math.abs(price - lower(i))),
       )
       if (off > wide * 0.16 * room) continue
+      const slack = wide * 0.06 * room
+      const isOutside = (i: number) =>
+        bars.close[i]! > upper(i) + slack || bars.close[i]! < lower(i) - slack
+      // Broken out of: no longer in it.
+      if (isOutside(to)) continue
       let outside = 0
-      for (let i = start; i <= to; i++) {
-        const close = bars.close[i]!
-        const slack = wide * 0.06 * room
-        if (close > upper(i) + slack || close < lower(i) - slack) outside += 1
-      }
+      for (let i = start; i < to; i++) if (isOutside(i)) outside += 1
       if (outside > (to - start + 1) * 0.06 * room) continue
       const score = Math.min(1, 0.55 + touches * 0.05) * (1 - off / wide)
       if (score <= (best.get(shape)?.score ?? 0)) continue
@@ -170,19 +175,32 @@ export function trendShapes(
   return best
 }
 
-/** A steep move, then a short rest that gives back little of it. */
-export function flagShapes(bars: Bars, strictness: Strictness = 'normal'): Map<FlagShape, Found> {
+/** What makes a move of twelve days steep. */
+const STEEP = 0.12
+
+/**
+ * A steep move, then a short rest that gives back little of it. The last bar may be of a week or
+ * an hour still going on, and is smaller for it: it is only looked at for where the price is.
+ */
+export function flagShapes(
+  bars: Bars,
+  strictness: Strictness = 'normal',
+  steep = STEEP,
+): Map<FlagShape, Found> {
   const best = new Map<FlagShape, Found>()
   const to = bars.close.length - 1
   const room = ROOM[strictness]
-  for (let rest = 6; rest <= 20; rest += 2) {
+  for (let rest = 7; rest <= 21; rest += 2) {
     const start = to - rest + 1
     if (start < 15) continue
-    const { height } = extent(bars, start, to)
+    const { height } = extent(bars, start, to - 1)
     const all = (values: Float64Array) =>
-      Array.from({ length: rest }, (_, k) => ({ i: start + k, price: values[start + k]! }))
+      Array.from({ length: rest - 1 }, (_, k) => ({ i: start + k, price: values[start + k]! }))
     const [upper, lower] = [through(all(bars.high)), through(all(bars.low))]
     const [up, low] = [upper(to) - upper(start), lower(to) - lower(start)]
+    const [now, slack] = [bars.close[to]!, height * 0.15 * room]
+    // Broken out of, whichever way: the rest is over.
+    if (now > upper(to) + slack || now < lower(to) - slack) continue
     const narrows = up < 0 && low > 0 && up - low < -height * 0.35
     for (const side of [1, -1] as const) {
       // The pole: from the far end of the 12 bars before to where the rest began.
@@ -190,10 +208,15 @@ export function flagShapes(bars: Bars, strictness: Strictness = 'normal'): Map<F
       for (let i = start - 12; i < start; i++) {
         if ((bars.close[i]! - bars.close[foot]!) * side < 0) foot = i
       }
+      const rested = extent(bars, start, to)
       const peak = side > 0 ? extent(bars, start - 2, to).top : extent(bars, start - 2, to).bottom
       const pole = (peak - bars.close[foot]!) * side
-      if (foot === start || pole / bars.close[foot]! < 0.12 / room) continue
-      if (height > pole * 0.45 * room) continue
+      if (foot === start || pole / bars.close[foot]! < steep / room) continue
+      // It had given much of it back before the rest: that is another move, not this one's rest.
+      const { top, bottom } = extent(bars, foot, to)
+      if (((side > 0 ? top : bottom) - peak) * side > pole * 0.15 * room) continue
+      // How much of it the rest gives back, which is no less than the rest is high.
+      if ((peak - (side > 0 ? rested.bottom : rested.top)) * side > pole * 0.45 * room) continue
       // A rest that goes on with the move is no rest.
       const drift = ((up + low) / 2) * side
       if (!narrows && drift > height * 0.15) continue

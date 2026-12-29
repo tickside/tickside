@@ -4,11 +4,13 @@ import type { Bars } from './bars'
 import type { Drawing } from './outline'
 import {
   chartOf,
+  DAY_LENGTHS,
   drawingOf,
   findOutline,
   findPattern,
   PATTERN_BY_ID,
   PATTERNS,
+  WEEK_LENGTHS,
   recognise,
   simplify,
 } from './patterns'
@@ -39,7 +41,9 @@ const bars = (close: number[], reach = 0.2): Bars => ({
   volume: Float64Array.from(close, () => 1000),
 })
 const pattern = (id: string) => PATTERN_BY_ID.get(id)!
-const find = (id: string, of: Bars) => findPattern(chartOf(of), pattern(id))
+/** Over the lengths 選股 asks for. */
+const find = (id: string, of: Bars) =>
+  findPattern(chartOf(of), pattern(id), { lengths: DAY_LENGTHS })
 const drawnOnes = PATTERNS.filter(({ drawn }) => drawn)
 
 describe('drawn patterns', () => {
@@ -83,7 +87,8 @@ describe('drawn patterns', () => {
 
   it('finds nothing in a stock that hardly moved, nor in too few bars', () => {
     const vee = pattern('v-bottom').icon[0]!
-    expect(find('v-bottom', follow(vee, 60, { height: 5 }))).toBeNull()
+    expect(find('v-bottom', follow(vee, 60, { height: 7 }))).toBeNull()
+    expect(find('v-bottom', follow(vee, 60, { height: 9 }))).not.toBeNull()
     expect(find('v-bottom', follow(vee, 19))).toBeNull()
   })
 
@@ -127,7 +132,46 @@ function between(
   )
 }
 
+/** Straight from each point to the next: bar and price. */
+const turning = (turns: readonly (readonly [i: number, price: number])[]) =>
+  bars(
+    Array.from({ length: turns.at(-1)![0] + 1 }, (_, i) => {
+      const k = Math.max(
+        1,
+        turns.findIndex(([own]) => own >= i),
+      )
+      const [a, b] = [turns[k - 1]!, turns[k]!]
+      return a[1] + ((b[1] - a[1]) * (i - a[0])) / (b[0] - a[0])
+    }),
+  )
+
 const rise = (days: number) => Array.from({ length: days }, (_, i) => 100 + (30 * (i + 1)) / days)
+
+const after = (...rest: number[]) => bars([...Array(20).fill(100), ...rise(6), ...rest])
+
+const upsideDown = (of: Bars) => bars([...of.close].map((close) => 240 - close))
+
+const through = (peak: number) =>
+  turning([
+    [0, 100],
+    [10, 120],
+    [20, 104],
+    [30, 120],
+    [40, 104],
+    [50, peak],
+    [60, 104],
+    [70, 120],
+    [80, 104],
+    [90, 118],
+  ])
+
+/** The rest as bars around 128, each reaching as far as given either way. */
+const reaching = (...reach: number[]): Bars => {
+  const rest = after(...reach.map(() => 128))
+  const from = rest.close.length - reach.length
+  const by = (sign: 1 | -1) => rest.close.map((c, i) => c + sign * (reach[i - from] ?? 0.2))
+  return { ...rest, high: by(1), low: by(-1) }
+}
 
 describe('trend lines', () => {
   it.each([
@@ -164,11 +208,9 @@ describe('trend lines', () => {
     const [channel, wide] = [between([140, 112], [120, 92]), between([140, 125], [120, 85])]
     expect(find('channel-down', channel)).not.toBeNull()
     expect(find('channel-down', wide)).toBeNull()
-    const low = bars(
-      [...channel.close].map((close) => close - 95),
-      0.01,
-    )
-    expect(find('channel-down', low)).toBeNull()
+    // Lows of 12 to 3 in fifty days: the line through them is below nothing by now.
+    const falling = bars([...between([40, 21.5], [20, 1.5]).close, 20, 19, 18, 17, 16, 15], 0.01)
+    expect(find('channel-down', falling)).toBeNull()
   })
 
   it('takes only what gives on both sides for broadening', () => {
@@ -177,8 +219,8 @@ describe('trend lines', () => {
 
   it('does not take where one began to look for a turn', () => {
     const box = between([120, 120], [100, 100])
-    const after = bars([126, ...box.close])
-    const [upper] = trendShapes(after, 'normal', [62]).get('box')!.lines
+    const later = bars([126, ...box.close])
+    const [upper] = trendShapes(later, 'normal', [62]).get('box')!.lines
     expect(upper!.at(-1)!.price).toBeCloseTo(120.2, 5)
   })
 
@@ -188,11 +230,172 @@ describe('trend lines', () => {
     expect(find('box', left)).toBeNull()
   })
 
+  it('sees none of them from the first close beyond a line', () => {
+    const inside = between([120, 120], [100, 100])
+    expect(find('box', bars([...inside.close, 104]))).not.toBeNull()
+    expect(find('box', bars([...inside.close, 97]))).toBeNull()
+    const wedge = between([140, 108], [118, 98])
+    expect(find('wedge-falling', bars([...wedge.close, 104]))).not.toBeNull()
+    expect(find('wedge-falling', bars([...wedge.close, 113]))).toBeNull()
+  })
+
+  it('draws no line where the price has not turned', () => {
+    // Swings along the top all the way, but lows that are only turned at in one half.
+    const late = turning([
+      [0, 100],
+      [30, 130],
+      [36, 112],
+      [42, 124],
+      [48, 106],
+      [54, 118],
+      [60, 101],
+    ])
+    const early = turning([
+      [0, 130],
+      [6, 101],
+      [12, 118],
+      [18, 106],
+      [24, 124],
+      [30, 112],
+      [60, 130],
+    ])
+    // Highs all along, but no low before the second half.
+    const above = turning([
+      [0, 120],
+      [10, 130],
+      [35, 104],
+      [42, 118],
+      [48, 100],
+      [54, 112],
+      [60, 101],
+    ])
+    for (const one of [late, early, above]) {
+      expect([...trendShapes(one, 'normal', [60, 61])]).toEqual([])
+    }
+  })
+
+  it('starts the lines where the price has turned at both', () => {
+    // The low comes 10 days after the high: nothing is known of the lower line before it.
+    const { from, lines } = find('channel-down', between([140, 112], [120, 92]))!
+    const starts = lines.map((line) => line[0]!.i)
+    expect(starts).toEqual([from, from])
+    expect(from).toBeGreaterThanOrEqual(20)
+  })
+
+  it('takes no lines through turns that are nowhere near them, or too few', () => {
+    const box = between([120, 120], [100, 100])
+    // One day it traded far above, and closed as before.
+    const high = box.high.map((price, i) => (i === 30 ? price + 9 : price))
+    expect(trendShapes(box, 'normal', [61]).has('box')).toBe(true)
+    expect(trendShapes({ ...box, high }, 'normal', [61]).has('box')).toBe(false)
+    // Two highs and two lows are on any two lines.
+    const few = turning([
+      [0, 110],
+      [8, 120],
+      [20, 100],
+      [38, 120],
+      [50, 100],
+      [60, 112],
+    ])
+    expect([...trendShapes(few, 'normal', [61])]).toEqual([])
+  })
+
+  it('finds one of a month too', () => {
+    expect(find('box', between([120, 120], [100, 100], { length: 31 }))).not.toBeNull()
+  })
+
   it('finds a flag after a steep rise, and none after a slow one', () => {
     const rest = [129, 128, 129.5, 127.5, 128.5, 127, 128, 126.5]
     expect(find('flag-up', bars([...Array(20).fill(100), ...rise(6), ...rest]))).not.toBeNull()
     expect(find('flag-up', bars([...rise(90), ...rest]))).toBeNull()
     expect(find('flag-down', bars([...Array(20).fill(100), ...rise(6), ...rest]))).toBeNull()
+  })
+
+  describe('a rest after a steep rise', () => {
+    const REST = [129, 128, 129.5, 127.5, 128.5, 127, 128, 126.5]
+
+    it('is a flag upside down after a fall', () => {
+      expect(find('flag-down', upsideDown(after(...REST)))).not.toBeNull()
+      expect(find('flag-up', upsideDown(after(...REST)))).toBeNull()
+    })
+    it('is over with the first close beyond it, either way', () => {
+      expect(find('flag-up', after(...REST, 127))).not.toBeNull()
+      expect(find('flag-up', after(...REST, 133))).toBeNull()
+      expect(find('flag-up', after(...REST, 121))).toBeNull()
+    })
+    it('is none when it gives back half of the rise, or goes on rising', () => {
+      expect(find('flag-up', after(130, 117, 129, 116, 129, 117, 129, 118))).toBeNull()
+      expect(find('flag-up', after(130, 131, 132, 133, 134, 135, 136, 137))).toBeNull()
+    })
+    it('is none when the price had been far higher before it', () => {
+      const higher = [...rise(6), 140, 160, 148, 136]
+      expect(find('flag-up', bars([...Array(20).fill(100), ...higher, ...REST]))).toBeNull()
+      const spike = [105, 110, 150, 120, 125, 130]
+      expect(find('flag-up', bars([...Array(20).fill(100), ...spike, ...REST]))).toBeNull()
+    })
+    it('is a pennant when it narrows', () => {
+      const narrowing = reaching(4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5)
+      expect(find('pennant-up', narrowing)).not.toBeNull()
+      const { high, low } = narrowing
+      const fallen: Bars = {
+        ...upsideDown(narrowing),
+        high: low.map((price) => 240 - price),
+        low: high.map((price) => 240 - price),
+      }
+      expect(find('pennant-down', fallen)).not.toBeNull()
+      expect(find('pennant-up', after(...REST))).toBeNull()
+    })
+    it('does not narrow for a last bar that has only begun', () => {
+      const week = reaching(3, 3, 3, 3, 3, 3, 3, 0.2)
+      expect(find('flag-up', week)).not.toBeNull()
+      expect(find('pennant-up', week)).toBeNull()
+    })
+    it('narrows by the bars before the last, however far that one reaches', () => {
+      const wide = reaching(4, 3.6, 3.2, 2.8, 2.4, 2, 1.6, 7.5)
+      expect(find('pennant-up', wide)).not.toBeNull()
+    })
+    it('is none yet after five bars', () => {
+      expect(find('pennant-up', reaching(3, 2.4, 1.8, 1.2, 0.6))).toBeNull()
+      expect(find('pennant-up', reaching(3, 2.6, 2.2, 1.8, 1.4, 1, 0.6))).not.toBeNull()
+    })
+    it('takes a longer pole where bars move further', () => {
+      const flag = chartOf(after(...REST))
+      const by = (steep: number) => findPattern(flag, pattern('flag-up'), { steep })
+      expect(by(0.27)).not.toBeNull()
+      expect(by(0.35)).toBeNull()
+    })
+  })
+
+  it('takes neither two turns for a line, nor one the price is far from', () => {
+    const twice = between([120, 120], [100, 108], { length: 51, times: 6 })
+    expect(find('resistance', twice)).toBeNull()
+    const tested = between([120, 120], [100, 108], { length: 71, times: 8 })
+    expect(find('resistance', bars([...tested.close, 104, 101]))).toBeNull()
+  })
+
+  it('takes no line the price has closed beyond since', () => {
+    expect(find('resistance', through(120))).not.toBeNull()
+    expect(find('resistance', through(130))).toBeNull()
+  })
+
+  it('looks no further back than the longest length asked for', () => {
+    const tested = chartOf(between([120, 120], [100, 108], { length: 71, times: 8 }))
+    const asked = (lengths: readonly number[]) =>
+      findPattern(tested, pattern('resistance'), { lengths })
+    expect(asked(DAY_LENGTHS)).not.toBeNull()
+    expect(asked(WEEK_LENGTHS)).toBeNull()
+  })
+
+  it('finds a support and a falling line where their mirror images are', () => {
+    const tested = between([120, 120], [100, 108], { length: 71, times: 8 })
+    const support = bars([...tested.close].map((close) => 220 - close))
+    expect(find('support', support)?.touches).toBe(3)
+    expect(find('resistance', support)).toBeNull()
+    const rising = between([120, 150], [100, 130], { length: 81, times: 9 })
+    const falling = bars([...rising.close].map((close) => 250 - close))
+    const [line] = find('trend-down', falling)!.lines
+    expect(line!.at(-1)!.price).toBeLessThan(line![0]!.price)
+    expect(find('support', falling)).toBeNull()
   })
 
   it('takes three turns at one price for a resistance, until a close goes through', () => {

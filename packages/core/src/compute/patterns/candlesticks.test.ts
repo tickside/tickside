@@ -106,6 +106,50 @@ describe('candlesticks', () => {
     expect(found([...rows.slice(0, -1), short])).not.toContain('engulfing-up')
   })
 
+  it.each<[string, CandleId, hit: readonly Row[], miss: readonly Row[]]>([
+    ['a body of 3%', 'long-up', [[100, 103.2, 99.9, 103]], [[100, 103.1, 99.9, 102.9]]],
+    ['a body of 60% of the bar', 'long-up', [[100, 105, 98.4, 104]], [[100, 105.4, 98.4, 104]]],
+    [
+      'a fall before engulfing',
+      'engulfing-up',
+      CASES[1]![2],
+      [[97, 97.5, 95, 96], ...CASES[1]![2].slice(1)],
+    ],
+    [
+      'half of the long black regained by a morning star',
+      'morning-star',
+      [...CASES[5]![2].slice(0, 2), [100, 102.2, 99.8, 102]],
+      [...CASES[5]![2].slice(0, 2), [100, 102.2, 99.8, 101.9]],
+    ],
+    [
+      'a second day inside the first',
+      'inside-up',
+      CASES[4]![2],
+      [CASES[4]![2][0]!, [101, 104.6, 100.5, 104.5], [104.5, 106, 104, 105.5]],
+    ],
+    [
+      'a third day beyond the first',
+      'inside-up',
+      CASES[4]![2],
+      [...CASES[4]![2].slice(0, 2), [102, 104, 101.5, 103.9]],
+    ],
+    [
+      'next to nothing on the other side of a shadow',
+      'lower-shadow',
+      [[100, 101.4, 96.5, 100.5]],
+      [[100, 101.7, 96.5, 100.5]],
+    ],
+    [
+      'a small star',
+      'morning-star',
+      CASES[5]![2],
+      [CASES[5]![2][0]!, [99, 101, 98.5, 100.5], CASES[5]![2][2]!],
+    ],
+  ])('asks for %s', (_, id, hit, miss) => {
+    expect(found(hit)).toContain(id)
+    expect(found(miss)).not.toContain(id)
+  })
+
   it('cannot tell without the bars it reads, or without opening prices', () => {
     const engulfing = CANDLES.find(({ id }) => id === 'engulfing-up')!
     const [, , rows] = CASES[1]!

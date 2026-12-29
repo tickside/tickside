@@ -460,6 +460,8 @@ export interface FindOptions {
   lengths?: readonly number[]
   /** For a drawing, the likeness to ask for instead of the strictness's own. */
   least?: number
+  /** How far twelve bars must go for a flag's pole, as a share: a week's go further than a day's. */
+  steep?: number
 }
 
 /** One security ready to be asked about many patterns: what they share is worked out once. */
@@ -530,15 +532,15 @@ export function findPattern(
       curved: pattern.curved,
     })
   }
-  const { strictness = 'normal', lengths } = options
-  const key = `${strictness}:${lengths?.join() ?? ''}`
+  const { strictness = 'normal', lengths, steep } = options
+  const key = `${strictness}:${lengths?.join() ?? ''}:${steep ?? ''}`
   let trends = chart.trends.get(key)
   if (!trends) {
     // Lines need more bars than a drawing to have been touched often enough.
     const long = lengths?.filter((length) => length >= 26)
     trends = new Map<string, PatternMatch>([
       ...trendShapes(chart.bars, strictness, long),
-      ...flagShapes(chart.bars, strictness),
+      ...flagShapes(chart.bars, strictness, steep),
       ...singleLines(chart.bars, strictness, lengths && Math.max(...lengths)),
     ])
     chart.trends.set(key, trends)
