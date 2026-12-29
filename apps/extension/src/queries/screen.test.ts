@@ -514,6 +514,24 @@ describe('useScreen', () => {
     breadth.unmount()
   })
 
+  it('has its charts at once on coming back, and others for another period', async () => {
+    const client = newClient()
+    // As many days for either period, so that both are made of the same closes.
+    const far: Condition = { feature: 'above-ma', slots: { days: 400 } }
+    const first = open({ period: 'w', conditions: [far] }, client)
+    await first.done()
+    const weeks = first.screen.barsOf('tse:1101')!
+    first.leave()
+
+    const back = open({ period: 'w', conditions: [far] }, client)
+    // Made again they would be equal, but not the same: that is what one waits for.
+    expect(back.screen.barsOf('tse:1101')).toBe(weeks)
+    back.change({ period: 'd' })
+    await back.done()
+    expect(back.screen.barsOf('tse:1101')!.date.length).toBeGreaterThan(weeks.date.length * 4)
+    back.leave()
+  })
+
   it('screens the day before while the latest is not out, and says which is missing', async () => {
     late = LAST
     const page = open({ conditions: [above] })

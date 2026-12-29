@@ -256,7 +256,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       const [data, day] = [loaded[i]!.value, date.value]
       if (!data || day === null) return null
       if (!hourly.value) {
-        return new Map(byId(venue, chartsOn(data.stocks, day, period.value === 'w' ? 'w' : 'd')))
+        return chartsKept(venue, data.stocks, day, period.value === 'w' ? 'w' : 'd')
       }
       const hourlyBars = hours.data.value
       if (!hourlyBars) return null
@@ -539,6 +539,28 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       retryIndustries()
     },
   }
+}
+
+const charted = new WeakMap<
+  ReadonlyMap<string, StockHistory>,
+  { key: string; charts: ReadonlyMap<InstrumentId, Chart> }
+>()
+/**
+ * Kept with the closes they are made of, and let go with them: 選股 is gone while a stock is open,
+ * and coming back is not to wait for the whole market's charts again. Only the last asked for.
+ */
+function chartsKept(
+  venue: ListingVenue,
+  stocks: ReadonlyMap<string, StockHistory>,
+  day: string,
+  period: 'd' | 'w',
+): ReadonlyMap<InstrumentId, Chart> {
+  const key = `${day} ${period}`
+  const known = charted.get(stocks)
+  if (known?.key === key) return known.charts
+  const charts = new Map(byId(venue, chartsOn(stocks, day, period)))
+  charted.set(stocks, { key, charts })
+  return charts
 }
 
 const counted = new WeakMap<ReadonlyMap<string, StockHistory>, Map<string, number>>()

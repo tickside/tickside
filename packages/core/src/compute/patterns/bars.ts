@@ -65,12 +65,23 @@ export function hourlyReader() {
   }
 }
 
+/** The market's stocks share their days: some hundreds, against a date to work out for each bar. */
+const weeks = new Map<string, string>()
+function weekOf(day: string): string {
+  let week = weeks.get(day)
+  if (week === undefined) {
+    week = periodKey(day, 'w')
+    weeks.set(day, week)
+  }
+  return week
+}
+
 /** The weeks (Monday to Friday) of daily bars, each dated by its last day; the last may go on. */
 export function weekly({ date, open, high, low, close, volume }: Bars): Bars {
   const starts: number[] = []
   let week = ''
   date.forEach((day, i) => {
-    const key = periodKey(day, 'w')
+    const key = weekOf(day)
     if (key !== week) starts.push(i)
     week = key
   })
