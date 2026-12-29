@@ -86,7 +86,7 @@ describe('search', () => {
     ])
     const hits = search(chartsOn(stocks, weekdays(30)[29]!), ({ bars }) => {
       const last = bars.close.at(-1)!
-      return last > 130 ? { score: last, from: 0, lines: [] } : null
+      return last > 130 ? { score: last, from: 0, lines: [], stage: null } : null
     })
     expect(hits.map(({ code }) => code)).toEqual(['1102', '1103'])
   })

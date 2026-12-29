@@ -4,13 +4,12 @@ import { outlineOf, type Drawing } from './outline'
 import {
   chartOf,
   findOutline,
-  findPattern,
   PATTERN_BY_ID,
   PATTERNS,
   type Chart,
   type FindOptions,
-  type PatternMatch,
 } from './patterns'
+import { findStaged, type StagedMatch } from './stage'
 
 /** Below this there is nothing to see a pattern in. */
 const MIN_BARS = 13
@@ -50,28 +49,32 @@ export type Shape = { kind: 'pattern'; id: string } | { kind: 'drawing'; points:
 export function finderOf(
   shape: Shape,
   options: FindOptions,
-): ((chart: Chart) => PatternMatch | null) | null {
+): ((chart: Chart) => StagedMatch | null) | null {
   if (shape.kind === 'pattern') {
     const pattern = PATTERN_BY_ID.get(shape.id)
-    return pattern ? (chart) => findPattern(chart, pattern, options) : null
+    return pattern ? (chart) => findStaged(chart, pattern, options) : null
   }
   const outline = outlineOf(shape.points)
-  return outline && ((chart) => findOutline(chart, outline, options))
+  if (!outline) return null
+  return (chart) => {
+    const match = findOutline(chart, outline, options)
+    return match && { ...match, stage: null }
+  }
 }
 
-/** Every pattern the chart ends in, by id. */
+/** Every pattern the chart ends in or has just left, by id. */
 export const patternsIn = (chart: Chart, options: FindOptions): string[] =>
-  PATTERNS.filter((pattern) => findPattern(chart, pattern, options)).map(({ id }) => id)
+  PATTERNS.filter((pattern) => findStaged(chart, pattern, options)).map(({ id }) => id)
 
 export interface Hit {
   code: string
-  match: PatternMatch
+  match: StagedMatch
 }
 
 /** Those `find` finds something in, the best first. */
 export function search(
   charts: ReadonlyMap<string, Chart>,
-  find: (chart: Chart) => PatternMatch | null,
+  find: (chart: Chart) => StagedMatch | null,
 ): Hit[] {
   const hits: Hit[] = []
   for (const [code, chart] of charts) {

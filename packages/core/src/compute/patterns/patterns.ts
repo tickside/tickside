@@ -41,6 +41,13 @@ export interface Pattern {
   rival?: string
   /** Bends rather than turns. */
   curved?: boolean
+  /** Where it is completed (`stage.ts`); for one of lines, the only way it is left. */
+  neck?: Neck
+}
+export interface Neck {
+  way: 'up' | 'down'
+  /** The furthest close between its turns the other way, a line through the two, or where it began. */
+  by: 'edge' | 'line' | 'rim'
 }
 
 export interface PatternMatch {
@@ -53,6 +60,9 @@ export interface PatternMatch {
   touches?: number
 }
 
+const UP: Neck = { way: 'up', by: 'edge' }
+const DOWN: Neck = { way: 'down', by: 'edge' }
+
 const flip = (drawing: Drawing): Drawing => drawing.map(([x, y]) => [x, 1 - y] as const)
 const drawn = (
   id: string,
@@ -60,15 +70,38 @@ const drawn = (
   group: PatternGroup,
   side: Pattern['side'],
   drawing: Drawing,
-  more: Pick<Pattern, 'rival' | 'curved'> = {},
+  more: Pick<Pattern, 'rival' | 'curved' | 'neck'> = {},
 ): Pattern => ({ id, name, group, side, icon: [drawing], drawn: true, ...more })
+/** Of those made of lines, the ones left one way: the others may be left either way. */
+const ONE_WAY: Readonly<Partial<Record<string, Neck>>> = {
+  'triangle-ascending': UP,
+  'triangle-descending': DOWN,
+  'wedge-rising': DOWN,
+  'wedge-falling': UP,
+  'flag-up': UP,
+  'flag-down': DOWN,
+  'pennant-up': UP,
+  'pennant-down': DOWN,
+  resistance: UP,
+  support: DOWN,
+  'trend-up': DOWN,
+  'trend-down': UP,
+}
 const lined = (
   id: TrendShape | FlagShape | SingleLine,
   name: string,
   group: PatternGroup,
   side: Pattern['side'],
   ...icon: Drawing[]
-): Pattern => ({ id, name, group, side, icon, drawn: false })
+): Pattern => ({
+  id,
+  name,
+  group,
+  side,
+  icon,
+  drawn: false,
+  ...(ONE_WAY[id] && { neck: ONE_WAY[id] }),
+})
 
 const DOUBLE: Drawing = [
   [0, 1],
@@ -150,27 +183,39 @@ const HIGH_REST: Drawing = [
 ]
 
 export const PATTERNS: readonly Pattern[] = [
-  drawn('double-bottom', 'W 底', 'bottom', 'up', DOUBLE),
-  drawn('head-shoulders-bottom', '頭肩底', 'bottom', 'up', HEAD),
-  drawn('triple-bottom', '三重底', 'bottom', 'up', TRIPLE),
+  drawn('double-bottom', 'W 底', 'bottom', 'up', DOUBLE, { neck: UP }),
+  drawn('head-shoulders-bottom', '頭肩底', 'bottom', 'up', HEAD, {
+    neck: { way: 'up', by: 'line' },
+  }),
+  drawn('triple-bottom', '三重底', 'bottom', 'up', TRIPLE, { neck: UP }),
   drawn('v-bottom', 'V 轉', 'bottom', 'up', VEE, { rival: 'round-bottom' }),
-  drawn('round-bottom', '圓弧底', 'bottom', 'up', ROUND, { rival: 'v-bottom', curved: true }),
-  drawn('cup-handle', '杯柄', 'bottom', 'up', CUP),
+  drawn('round-bottom', '圓弧底', 'bottom', 'up', ROUND, {
+    rival: 'v-bottom',
+    curved: true,
+    neck: { way: 'up', by: 'rim' },
+  }),
+  drawn('cup-handle', '杯柄', 'bottom', 'up', CUP, { neck: UP }),
 
-  drawn('double-top', 'M 頭', 'top', 'down', flip(DOUBLE)),
-  drawn('head-shoulders-top', '頭肩頂', 'top', 'down', flip(HEAD)),
-  drawn('triple-top', '三重頂', 'top', 'down', flip(TRIPLE)),
+  drawn('double-top', 'M 頭', 'top', 'down', flip(DOUBLE), { neck: DOWN }),
+  drawn('head-shoulders-top', '頭肩頂', 'top', 'down', flip(HEAD), {
+    neck: { way: 'down', by: 'line' },
+  }),
+  drawn('triple-top', '三重頂', 'top', 'down', flip(TRIPLE), { neck: DOWN }),
   drawn('v-top', '倒 V', 'top', 'down', flip(VEE), { rival: 'round-top' }),
-  drawn('round-top', '圓弧頂', 'top', 'down', flip(ROUND), { rival: 'v-top', curved: true }),
+  drawn('round-top', '圓弧頂', 'top', 'down', flip(ROUND), {
+    rival: 'v-top',
+    curved: true,
+    neck: { way: 'down', by: 'rim' },
+  }),
 
-  drawn('breakout', '箱型突破', 'path', 'up', BREAKOUT),
-  drawn('breakdown', '箱型跌破', 'path', 'down', flip(BREAKOUT)),
+  drawn('breakout', '箱型突破', 'path', 'up', BREAKOUT, { neck: UP }),
+  drawn('breakdown', '箱型跌破', 'path', 'down', flip(BREAKOUT), { neck: DOWN }),
   drawn('retest-up', '突破回測', 'path', 'up', RETEST),
   drawn('retest-down', '跌破反彈', 'path', 'down', flip(RETEST)),
   drawn('stairs-up', '階梯上升', 'path', 'up', STAIRS),
   drawn('stairs-down', '階梯下降', 'path', 'down', flip(STAIRS)),
-  drawn('high-rest', '高檔整理', 'path', 'none', HIGH_REST),
-  drawn('low-rest', '低檔整理', 'path', 'none', flip(HIGH_REST)),
+  drawn('high-rest', '高檔整理', 'path', 'none', HIGH_REST, { neck: UP }),
+  drawn('low-rest', '低檔整理', 'path', 'none', flip(HIGH_REST), { neck: DOWN }),
 
   lined(
     'box',
@@ -533,16 +578,20 @@ export function findPattern(
     })
   }
   const { strictness = 'normal', lengths, steep } = options
-  const key = `${strictness}:${lengths?.join() ?? ''}:${steep ?? ''}`
+  const kind = pattern.group === 'line' ? 'line' : /^(flag|pennant)/.test(pattern.id) ? 'flag' : ''
+  const key = `${kind}:${strictness}:${lengths?.join() ?? ''}:${steep ?? ''}`
   let trends = chart.trends.get(key)
   if (!trends) {
+    if (kind === 'line') {
+      trends = singleLines(chart.bars, strictness, lengths && Math.max(...lengths))
+    } else if (kind === 'flag') trends = flagShapes(chart.bars, strictness, steep)
     // Lines need more bars than a drawing to have been touched often enough.
-    const long = lengths?.filter((length) => length >= 26)
-    trends = new Map<string, PatternMatch>([
-      ...trendShapes(chart.bars, strictness, long),
-      ...flagShapes(chart.bars, strictness, steep),
-      ...singleLines(chart.bars, strictness, lengths && Math.max(...lengths)),
-    ])
+    else
+      trends = trendShapes(
+        chart.bars,
+        strictness,
+        lengths?.filter((length) => length >= 26),
+      )
     chart.trends.set(key, trends)
   }
   return trends.get(pattern.id) ?? null
