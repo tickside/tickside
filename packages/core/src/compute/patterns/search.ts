@@ -12,7 +12,7 @@ import {
 import { findStaged, type StagedMatch } from './stage'
 
 /** Below this there is nothing to see a pattern in. */
-const MIN_BARS = 13
+export const MIN_BARS = 13
 
 /** Up to and including the `i`-th bar. */
 const upTo = ({ date, open, high, low, close, volume }: Bars, i: number): Bars => ({

@@ -1,4 +1,6 @@
-import type { Candle } from '../domain/candle'
+import { intradayBarLabel, periodKey, type Candle, type CandlePeriod } from '../domain/candle'
+import { venueOf, type InstrumentId } from '../domain/instrument'
+import { marketOf, regularSessions, zonedClock } from '../domain/market'
 
 /** The price and trade time a live quote carries (`Quote.price`, `Quote.time`). */
 export interface LiveTrade {
@@ -63,4 +65,42 @@ export function withLiveQuote(
     ...bars,
     { time: label, open: price, high: price, low: price, close: price, volume: null },
   ]
+}
+
+const INTRADAY_SECONDS: Record<Exclude<CandlePeriod, 'd' | 'w' | 'm'>, number> = {
+  '1m': 60,
+  '5m': 300,
+  '15m': 900,
+  '30m': 1800,
+  '60m': 3600,
+}
+
+/**
+ * Whether a series' last bar was still forming at `now`, which for bars kept a while is when they
+ * were fetched. An intraday bar is unfinished until its close: Yahoo labels Taiwan bars by their
+ * close and US bars by their start (`intradayBarLabel`, data-sources §2.1). A day's is until the
+ * day's last regular session closes, also while nothing trades: a future's has the night session
+ * before it, and is there all weekend. A longer one is unfinished while its last day is, or the
+ * market is `trading` in the period it covers.
+ */
+export function isBarInProgress(
+  id: InstrumentId,
+  period: CandlePeriod,
+  last: Pick<Candle, 'time'>,
+  now: Date,
+  trading: boolean,
+): boolean {
+  if (period !== 'd' && period !== 'w' && period !== 'm') {
+    const length = INTRADAY_SECONDS[period]
+    const close = intradayBarLabel(venueOf(id)) === 'end' ? last.time : last.time + length
+    return close * 1000 > now.getTime()
+  }
+  const market = marketOf(id)
+  const barDate = zonedClock(new Date(last.time * 1000), market.timeZone).date
+  const { date: today, minutes } = zonedClock(now, market.timeZone)
+  const closes = regularSessions(market).flatMap(({ open, close }) => (close > open ? [close] : []))
+  const isDayOver = barDate < today || (barDate === today && minutes >= Math.max(...closes))
+  if (!isDayOver) return true
+  // Weekly bars carry the week's start (US) or its latest trading day (Taiwan): compare weeks.
+  return period !== 'd' && trading && periodKey(barDate, period) >= periodKey(today, period)
 }

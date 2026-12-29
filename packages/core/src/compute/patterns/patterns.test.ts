@@ -9,13 +9,15 @@ import {
   drawingOf,
   findOutline,
   findPattern,
+  optionsOf,
   PATTERN_BY_ID,
   PATTERNS,
   WEEK_LENGTHS,
+  type PatternPeriod,
   recognise,
   simplify,
 } from './patterns'
-import { outlineOf } from './outline'
+import { lineThrough, outlineOf } from './outline'
 import { trendShapes } from './trend-lines'
 
 const pattern = (id: string) => PATTERN_BY_ID.get(id)!
@@ -440,6 +442,41 @@ describe('one’s own drawing', () => {
       [0, 1],
       [0.5, 0],
       [1, 1],
+    ])
+  })
+})
+
+describe('lineThrough', () => {
+  it('keeps the turns in order, though each looks for its own nearby', () => {
+    // Up and down at every scale, with turns as close as they come: two bars apart, and each
+    // looks as far.
+    for (let seed = 1; seed <= 50; seed++) {
+      const close = Float64Array.from(
+        { length: 100 },
+        (_, i) => 100 + 10 * Math.sin(seed * i) + 7 * Math.sin((seed + 0.7) * i * i),
+      )
+      const turns = [0, 10, 11, 12, 13, 14, 30, 31, 32, 47]
+      const at = lineThrough({ close }, { from: 0, length: 100, heights: close }, turns)
+      const places = at.map(({ i }) => i)
+      expect(places).toEqual([...new Set(places)].toSorted((a, b) => a - b))
+      for (const { i, price } of at) expect(price).toBe(close[i])
+    }
+  })
+})
+
+describe('optionsOf', () => {
+  it('asks less of a pole the shorter its bars are', () => {
+    const pole = Array.from({ length: 6 }, (_, i) => 100 + i * 0.5)
+    const rest = [102.6, 102.3, 102.5, 102.2, 102.4, 102.1, 102.3, 102, 102.2]
+    const chart = () => chartOf(bars([...Array(20).fill(100), ...pole, ...rest], 0.05))
+    const inBars = (period: PatternPeriod) =>
+      findPattern(chart(), pattern('flag-up'), optionsOf(period, 'normal')) !== null
+    expect((['5m', '15m', '60m', 'd', 'w'] as const).map(inBars)).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
     ])
   })
 })

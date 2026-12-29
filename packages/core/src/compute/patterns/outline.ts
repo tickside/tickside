@@ -177,16 +177,19 @@ export function lineThrough(
   { from, length }: Stretch,
   turns: readonly number[],
 ): Line {
-  const end = from + length - 1
   const near = Math.max(1, Math.ceil(length / POINTS / 2))
   const at = turns.map((turn) => from + Math.round((turn * (length - 1)) / (POINTS - 1)))
+  let before = from
   return at.map((bar, k) => {
     if (k === 0 || k === at.length - 1) return { i: bar, price: close[bar]! }
     const high = close[bar]! > (close[at[k - 1]!]! + close[at[k + 1]!]!) / 2
     let best = bar
-    for (let i = Math.max(from, bar - near); i <= Math.min(end, bar + near); i++) {
+    // Between its neighbours: turns that are close must not change places.
+    const [first, last] = [Math.max(before + 1, bar - near), Math.min(at[k + 1]! - 1, bar + near)]
+    for (let i = first; i <= last; i++) {
       if (high ? close[i]! > close[best]! : close[i]! < close[best]!) best = i
     }
+    before = best
     return { i: best, price: close[best]! }
   })
 }

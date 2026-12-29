@@ -546,13 +546,10 @@ describe('get_candles', () => {
     expect(open.lastBarInProgress).toBe(true)
     expect(open.volumeUnit).toBe('百萬元（成交值，不是成交量）')
 
-    const holiday = fakeData({
-      candles: async () => today,
-      holidays: async () => new Set(['2026-12-07']),
-    })
-    expect((await call(holiday, 'get_candles', { id: 'tse:t00' })).json().lastBarInProgress).toBe(
-      false,
-    )
+    const after = new Date('2026-12-07T13:31:00+08:00')
+    expect(
+      (await call(data, 'get_candles', { id: 'tse:t00' }, after)).json().lastBarInProgress,
+    ).toBe(false)
   })
 
   it("counts the futures night session's bar, dated the next trading day, as forming", async () => {
@@ -566,10 +563,16 @@ describe('get_candles', () => {
     const result = (await call(data, 'get_candles', { id: 'fut:WTX&' }, at)).json()
     expect(result.bars.at(-1).time).toBe('2026-12-08')
     expect(result.lastBarInProgress).toBe(true)
+    // Still so between the night session's close and the day session's open.
+    const morning = new Date('2026-12-08T07:00:00+08:00')
+    expect(
+      (await call(data, 'get_candles', { id: 'fut:WTX&' }, morning)).json().lastBarInProgress,
+    ).toBe(true)
     // Between the day session's close and the night session's open nothing is forming.
+    const dayOnly = fakeData({ candles: async () => night.slice(0, 1) })
     const gap = new Date('2026-12-07T14:30:00+08:00')
     expect(
-      (await call(data, 'get_candles', { id: 'fut:WTX&' }, gap)).json().lastBarInProgress,
+      (await call(dayOnly, 'get_candles', { id: 'fut:WTX&' }, gap)).json().lastBarInProgress,
     ).toBe(false)
   })
 

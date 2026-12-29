@@ -496,6 +496,26 @@ export const PATTERN_BY_ID: ReadonlyMap<string, Pattern> = new Map(PATTERNS.map(
 export const DAY_LENGTHS = [20, 30, 40, 60, 90, 120] as const
 export const WEEK_LENGTHS = [13, 20, 26, 39, 52] as const
 
+/** The bars patterns are looked for in. A month's would take years of ex-dividends to adjust. */
+export type PatternPeriod = '5m' | '15m' | '60m' | 'd' | 'w'
+/**
+ * How far twelve bars go for a flag's pole: 12% in days, and in the others by the square root of
+ * time (docs/decisions/0031).
+ */
+const STEEP: Readonly<Record<PatternPeriod, number>> = {
+  '5m': 0.018,
+  '15m': 0.03,
+  '60m': 0.06,
+  d: 0.12,
+  w: 0.27,
+}
+/** What to look for patterns with in bars of `period`. */
+export const optionsOf = (period: PatternPeriod, strictness: Strictness) => ({
+  strictness,
+  lengths: period === 'w' ? WEEK_LENGTHS : DAY_LENGTHS,
+  steep: STEEP[period],
+})
+
 /** From here on two are said to look alike. */
 const ALIKE: Readonly<Record<Strictness, number>> = { loose: 0.74, normal: 0.8, strict: 0.86 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Candle } from '../domain/candle'
 import { intradayBarLabel } from '../domain/candle'
-import { withLiveQuote } from './live-bars'
+import { withLiveQuote, isBarInProgress } from './live-bars'
 
 const at = (hm: string) => Date.parse(`2026-12-10T${hm}+08:00`)
 const sec = (hm: string) => at(hm) / 1000
@@ -99,5 +99,65 @@ describe('withLiveQuote on bars labelled by their start (US stocks)', () => {
     expect(intradayBarLabel('tse')).toBe('end')
     expect(intradayBarLabel('otc')).toBe('end')
     expect(intradayBarLabel('fut')).toBe('end')
+  })
+})
+
+const barAt = (time: string) => ({ time: Date.parse(time) / 1000 })
+
+describe('isBarInProgress', () => {
+  const now = new Date('2026-12-09T11:20:00+08:00')
+
+  it('reads minute bars by the end they are labelled with, in the US by the start', () => {
+    expect(isBarInProgress('tse:2330', '60m', barAt('2026-12-09T12:00+08:00'), now, true)).toBe(
+      true,
+    )
+    expect(isBarInProgress('tse:2330', '60m', barAt('2026-12-09T11:00+08:00'), now, true)).toBe(
+      false,
+    )
+    expect(isBarInProgress('us:AAPL', '60m', barAt('2026-12-09T11:00+08:00'), now, true)).toBe(true)
+    expect(isBarInProgress('us:AAPL', '60m', barAt('2026-12-09T10:00+08:00'), now, true)).toBe(
+      false,
+    )
+  })
+
+  it("takes a day's bar for unfinished until its last session closes, by its own clock", () => {
+    const today = barAt('2026-12-09T13:30+08:00')
+    expect(isBarInProgress('tse:2330', 'd', today, now, true)).toBe(true)
+    expect(isBarInProgress('tse:2330', 'd', today, new Date('2026-12-09T13:30+08:00'), false)).toBe(
+      false,
+    )
+    expect(isBarInProgress('tse:2330', 'd', barAt('2026-12-08T13:30+08:00'), now, true)).toBe(false)
+    // Already the 10th in Taipei.
+    const inNewYork = barAt('2026-12-09T09:30-05:00')
+    expect(
+      isBarInProgress('us:AAPL', 'd', inNewYork, new Date('2026-12-09T15:59-05:00'), true),
+    ).toBe(true)
+    expect(
+      isBarInProgress('us:AAPL', 'd', inNewYork, new Date('2026-12-09T16:00-05:00'), false),
+    ).toBe(false)
+  })
+
+  it("takes a future's day for unfinished with only its night session in, though nothing trades", () => {
+    // Friday's night session is Monday's.
+    const monday = barAt('2026-12-14T08:45+08:00')
+    const inIt = (time: string, trading: boolean) =>
+      isBarInProgress('fut:WTX&', 'd', monday, new Date(`${time}+08:00`), trading)
+    expect(inIt('2026-12-11T21:00', true)).toBe(true)
+    expect(inIt('2026-12-12T12:00', false)).toBe(true)
+    expect(inIt('2026-12-14T07:00', false)).toBe(true)
+    expect(inIt('2026-12-14T13:44', true)).toBe(true)
+    expect(inIt('2026-12-14T13:45', false)).toBe(false)
+    // Of its evening the next day has a bar of its own.
+    expect(inIt('2026-12-14T16:00', true)).toBe(false)
+    expect(
+      isBarInProgress('fut:WTX&', 'w', monday, new Date('2026-12-12T12:00+08:00'), false),
+    ).toBe(true)
+  })
+
+  it("takes this week's bar for unfinished while the market trades", () => {
+    const tuesday = barAt('2026-12-08T13:30+08:00')
+    expect(isBarInProgress('tse:2330', 'w', tuesday, now, true)).toBe(true)
+    expect(isBarInProgress('tse:2330', 'w', tuesday, now, false)).toBe(false)
+    expect(isBarInProgress('tse:2330', 'w', barAt('2026-12-04T13:30+08:00'), now, true)).toBe(false)
   })
 })
