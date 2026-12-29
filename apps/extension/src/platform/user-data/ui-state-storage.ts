@@ -88,6 +88,8 @@ export interface UiState {
   /** 選股's conditions; ids and numbers are validated by the feature. `null` as above. */
   screenConditions: readonly StoredCondition[] | null
   screenStrictness: string | null
+  /** How far along the shape is to be; `null`: any. */
+  screenStage: string | null
   /** The bars the shape is looked for in (`60m`, `d`, `w`). */
   screenPeriod: string | null
   /** Any of these; `null` or none: all. */
@@ -136,6 +138,7 @@ export const DEFAULT_UI_STATE: UiState = {
   screenShape: null,
   screenConditions: null,
   screenStrictness: null,
+  screenStage: null,
   screenPeriod: null,
   screenIndustries: null,
   screenSort: null,
@@ -221,6 +224,7 @@ const uiSchema = z.object({
     null,
   ),
   screenStrictness: looseText,
+  screenStage: looseText,
   screenPeriod: looseText,
   screenIndustries: z.catch(z.optional(z.nullable(z.array(z.string()))), null),
   screenSort: looseText,
@@ -262,6 +266,7 @@ export async function loadUiState(): Promise<UiState> {
     // looks like the first pattern shown as well, so that first visit starts afresh.
     screenConditions: stored.screenShape ? (stored.screenConditions ?? null) : null,
     screenStrictness: stored.screenStrictness ?? null,
+    screenStage: stored.screenStage ?? null,
     screenPeriod: stored.screenPeriod ?? null,
     screenIndustries: stored.screenIndustries ?? null,
     screenSort: stored.screenSort ?? null,

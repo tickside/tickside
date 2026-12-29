@@ -10,7 +10,7 @@ import { FlagTag } from '@/ui/flag-tag'
 import { formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
-import { firstShown, layoutChart } from './mini-chart'
+import { drawnOf, firstShown, layoutChart } from './mini-chart'
 import MiniChart from './MiniChart.vue'
 import type { ChartRow } from './ScreenRows.vue'
 
@@ -35,7 +35,7 @@ const edges = computed(() => {
   const { bars, match, id } = props.row
   if (!bars) return null
   // As the chart takes them: a line along the highs may run above every bar.
-  const { high, low } = layoutChart(bars, from.value, match?.lines ?? [], NOWHERE)
+  const { high, low } = layoutChart(bars, from.value, drawnOf(match), NOWHERE)
   return {
     high: formatPriceOf(id, high),
     low: formatPriceOf(id, low),
@@ -68,6 +68,18 @@ function onKeydown(event: KeyboardEvent) {
           <Tooltip v-if="flag" :text="flag.hint"><FlagTag :tag="flag.primary" /></Tooltip>
           <span v-if="row.note">{{ row.note }}</span>
         </p>
+        <Tooltip v-if="row.stage" :text="row.stageHint">
+          <p
+            class="flex w-fit max-w-full items-center gap-1 text-2xs whitespace-nowrap"
+            :class="row.far ? 'text-muted-foreground' : 'font-medium'"
+          >
+            <!-- As it is drawn on the chart. -->
+            <svg width="14" height="2" class="shrink-0" aria-hidden="true">
+              <path d="M0 1H14" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" />
+            </svg>
+            {{ row.stage }}
+          </p>
+        </Tooltip>
         <p v-if="row.bonus" class="truncate text-2xs text-subtle-foreground">
           <span class="font-medium text-foreground">{{ row.bonus }}</span
           ><template v-if="unknown > 0">，{{ unknown }} 項資料不足</template>

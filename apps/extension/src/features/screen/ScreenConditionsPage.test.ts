@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, ref, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
+import { NO_STAGES } from '@/queries/screen'
 import type * as ScreenQuery from '@/queries/screen'
 import type { Screening, ScreenWish } from '@/queries/screen'
 import { useUi } from '@/stores/ui'
@@ -145,6 +146,7 @@ beforeEach(() => {
     total: 1000,
     unknown: 0,
     alone: [],
+    stages: NO_STAGES,
     without: [],
     industries: [{ name: '半導體業', count: 84 }],
   }

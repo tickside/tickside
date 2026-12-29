@@ -5,6 +5,7 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref, watch } from 'vue'
 
+import type { Shape } from '@tickside/core/compute/patterns/search'
 import { PATTERN_BY_ID } from '@tickside/core/compute/patterns/patterns'
 import type { Condition } from '@tickside/core/compute/stock-features/condition'
 import type * as RateLimiterModule from '@tickside/core/data/http/rate-limiter'
@@ -474,6 +475,35 @@ describe('useScreen', () => {
     page.change({ conditions: [{ metric: 'close', op: '>', than: w.at(-1)! }] })
     expect(page.ids()).toEqual(['tse:1101'])
     expect(countOf('double-bottom')).toBe(1)
+    page.leave()
+  })
+
+  it('tells how far along each is, and lists only those asked for', async () => {
+    const done = drawn('double-bottom')
+    // Turns between the two bottoms at 116.4, and stays well under it.
+    const early = done.map((close, i) => (i > done.length - 15 ? Math.min(close, 111) : close))
+    listed = { 1101: done, 1102: early }
+    const shape: Shape = { kind: 'pattern', id: 'double-bottom' }
+    const page = open({ shape })
+    await page.done()
+    const { stages, rows } = page.screen.result.value
+    expect(stages).toEqual({
+      forming: 1,
+      'near-up': 0,
+      'near-down': 0,
+      'past-up': 1,
+      'past-down': 0,
+    })
+    const own = Object.fromEntries(rows.map(({ id, match }) => [id, match!.stage!]))
+    // The highest close there: the days do not fall on the turn itself.
+    expect(own['tse:1101']!.price).toBe(Math.max(...done.slice(-40, -20)))
+    expect(own['tse:1101']!.past).toBeGreaterThan(0)
+    page.change({ stage: 'forming' })
+    expect(page.ids()).toEqual(['tse:1102'])
+    // How many there are of the others is still to be seen.
+    expect(page.screen.result.value.stages).toEqual(stages)
+    page.change({ stage: 'near-up' })
+    expect(page.ids()).toEqual([])
     page.leave()
   })
 

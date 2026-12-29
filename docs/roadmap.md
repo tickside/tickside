@@ -6,7 +6,7 @@
 
 - **目前版本**：1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
-- **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步的技術條件、必要與加分、基本面條件也完成了，接著是型態的階段與突破價。
+- **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步也完成了：技術與基本面條件、必要與加分、型態的階段與突破價。單一個股的型態放哪裡等使用者決定，接著是第 3 步籌碼。
 - 需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
@@ -33,7 +33,7 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 選股第 2–5 步（[plans/screening.md](plans/screening.md)）：技術與基本面、籌碼、儲存與提醒、突破名單與長期統計。
+- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。
 - [ ] 選股第 1 步的收尾：
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
   - 月 K 與 4 小時還沒做。月 K 要先有多年的還原事件；4 小時一天只有兩根。

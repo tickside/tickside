@@ -1,10 +1,11 @@
 import { PATTERN_BY_ID, type PatternMatch } from '@tickside/core/compute/patterns/patterns'
+import { NEAR, type Stage, type StageKind, type Way } from '@tickside/core/compute/patterns/stage'
 import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { SECONDS_PER_DAY } from '@/queries/market-days'
 import type { CompanyDataset } from '@/queries/companies'
 import type { FillingVenue, MarketFetchProgress, Screening, ScreenPeriod } from '@/queries/screen'
 
-import type { Choice, Sort } from './screen-choice'
+import { STAGES, type Choice, type Sort, type StageChoice } from './screen-choice'
 
 /** What 選股 says about its results and downloads; pure, so its states are tested. */
 
@@ -17,17 +18,54 @@ const count = (value: number) => value.toLocaleString('en-US')
 const nameOf = (id: string) => PATTERN_BY_ID.get(id)?.name ?? id
 
 /** What the stocks found do, to go after 「28 檔」. */
-export function findingText(choice: Choice, likeName: string, conditions: number): string {
-  if (choice.kind === 'pattern') return patternFinding(choice.pattern)
+export function findingText(
+  choice: Choice,
+  likeName: string,
+  conditions: number,
+  stage: StageChoice = 'all',
+): string {
+  if (choice.kind === 'pattern') return patternFinding(choice.pattern, stage)
   if (choice.kind === 'drawing') return '長得像你畫的線'
   if (choice.kind === 'like') return `最近的走勢像${likeName}`
   return conditions > 0 ? '符合條件' : '有成交'
 }
-/** A drawing is looked like; a channel is walked in; a line is there. */
-export function patternFinding(id: string): string {
+const LEAVE: Readonly<Record<Way, string>> = { up: '突破', down: '跌破' }
+/** What the stages of a pattern are called. */
+export const stageLabels = (id: string): Readonly<Record<StageChoice, string>> => ({
+  all: '全部階段',
+  // A line is there or not: it is the price that has some way to go.
+  forming: PATTERN_BY_ID.get(id)?.group === 'line' ? '還有距離' : '形成中',
+  'near-up': '接近突破',
+  'near-down': '接近跌破',
+  'past-up': '已突破',
+  'past-down': '已跌破',
+})
+
+/** A drawing is looked like; a channel is walked in, or was until just now; a line is there. */
+export function patternFinding(id: string, stage: StageChoice = 'all'): string {
   const pattern = PATTERN_BY_ID.get(id)
-  if (!pattern || pattern.drawn) return `走勢像${spaced(nameOf(id))}`
-  return pattern.group === 'line' ? `有${pattern.name}` : `正在走${pattern.name}`
+  const name = spaced(nameOf(id))
+  const kind =
+    stage === 'all' || stage === 'forming' ? stage : stage.startsWith('near') ? 'near' : 'past'
+  const left = LEAVE[stage.endsWith('-down') ? 'down' : 'up']
+  if (!pattern || pattern.drawn) {
+    return {
+      all: `走勢像${name}`,
+      forming: `正在形成${name}`,
+      near: `走勢像${name}，接近${left}`,
+      past: `走勢像${name}，已經${left}`,
+    }[kind]
+  }
+  const past = `剛${left}${name}`
+  if (pattern.group === 'line') {
+    return { all: `有${name}`, forming: `離${name}還有距離`, near: `接近${name}`, past }[kind]
+  }
+  return {
+    all: `走勢是${name}`,
+    forming: `正在走${name}`,
+    near: `正在走${name}，接近${left}`,
+    past,
+  }[kind]
 }
 /** 「像 W 底」 but 「像頭肩底」. */
 export const spaced = (name: string) => (/^[A-Z]/.test(name) ? ` ${name}` : name)
@@ -41,6 +79,59 @@ export function matchText(match: PatternMatch | null): string {
   if (match.touches === undefined) return `像 ${Math.round(match.score * 100)}`
   return match.touches > 0 ? `碰過 ${match.touches} 次` : ''
 }
+
+/** 「第 3 天」: closes in a row, so that nothing hangs on what day it is read. */
+const COUNTERS: Readonly<Record<ScreenPeriod, string>> = { '60m': '根', d: '天', w: '週' }
+const togo = (gap: number) => `還差 ${(Math.max(0, gap) * 100).toFixed(1)}%`
+
+/** The price listed beside it, where that is of a later day than the closes: 「今天」, 「12/29」. */
+export interface LaterPrice {
+  price: number
+  day: string
+}
+/**
+ * How far along a stock is, `price` as it is shown: 「還差 2.1% 突破 52.3」, 「跌破 48 第 3 天」. A
+ * later price may be back on the other side, or across since; `loud` where it is close or past.
+ */
+export function stageText(
+  { way, price: level, gap, past }: Stage,
+  price: string,
+  period: ScreenPeriod,
+  later: LaterPrice | null = null,
+): { text: string; loud: boolean } {
+  const name = `${LEAVE[way]} ${price}`
+  const left = later ? ((level - later.price) / later.price) * (way === 'up' ? 1 : -1) : gap
+  if (past > 0) {
+    return later && left >= 0
+      ? { text: `${name} ${later.day}${way === 'up' ? '跌回' : '站回'}`, loud: false }
+      : { text: `${name} 第 ${past} ${COUNTERS[period]}`, loud: true }
+  }
+  return later && left < 0
+    ? { text: `${later.day}${name}`, loud: true }
+    : { text: `${togo(left)} ${name}`, loud: left <= NEAR }
+}
+/** By the closes, in full, for the hover: they are what the stages are told by. */
+export function stageHint(
+  { way, gap, past }: Stage,
+  price: string,
+  period: ScreenPeriod,
+  day: string,
+): string {
+  const last = period === '60m' ? '最新一根 60 分 K ' : `${day} `
+  const level = `${LEAVE[way]}價 ${price}`
+  if (past > 0) {
+    return `${last}收在${level} ${way === 'up' ? '之上' : '之下'}，連續第 ${past} ${COUNTERS[period]}`
+  }
+  return `${last}收盤離${level} ${togo(gap)}，差 ${NEAR * 100}% 以內算接近`
+}
+/** What a list goes by, in parts that a line may break between. */
+export interface BasisPart {
+  text: string
+  hint?: string
+  runsOn?: boolean
+}
+/** What the dashed line on the chart is. */
+export const levelHint = ({ way }: Stage, price: string) => `虛線是${LEAVE[way]}價 ${price}`
 
 /** One of the 加分 conditions, and whether a stock meets it. */
 export interface Bonus {
@@ -214,6 +305,7 @@ export type WayOut =
   /** To where they are picked. */
   | { kind: 'conditions'; text: string }
   | { kind: 'loosen'; text: string }
+  | { kind: 'stage'; stage: StageChoice; text: string }
   | { kind: 'pattern'; id: string; text: string }
 
 /** At most so many of a kind: enough to go on with. */
@@ -273,6 +365,29 @@ export function waysOut(
       text: `改看「${nameOf(id)}」有 ${count(own)} 檔`,
     })),
   ]
+}
+
+type StageCounts = Readonly<Record<StageKind, number>>
+const elsewhere = (stage: StageChoice, counts: StageCounts) =>
+  STAGES.filter((one): one is StageKind => one !== 'all' && one !== stage && counts[one] > 0)
+/** To the other stages, where it is the one asked for that nothing is in. */
+export function stageWays(id: string, stage: StageChoice, counts: StageCounts): WayOut[] {
+  if (stage === 'all') return []
+  const others = elsewhere(stage, counts)
+  const labels = stageLabels(id)
+  const ways = others.map((one): WayOut => ({
+    kind: 'stage',
+    stage: one,
+    text: `看「${labels[one]}」的 ${count(counts[one])} 檔`,
+  }))
+  if (others.length < 2) return ways
+  const all = others.reduce((sum, one) => sum + counts[one], 0)
+  return [...ways, { kind: 'stage', stage: 'all', text: `看全部階段的 ${count(all)} 檔` }]
+}
+/** So that nobody takes it for no such pattern at all. */
+export function emptyStageTitle(id: string, stage: StageChoice, counts: StageCounts): string {
+  const others = elsewhere(stage, counts).reduce((sum, one) => sum + counts[one], 0)
+  return `沒有「${stageLabels(id)[stage]}」的${spaced(nameOf(id))}，其他階段有 ${count(others)} 檔`
 }
 
 /** There may be plenty that do one without the other. */

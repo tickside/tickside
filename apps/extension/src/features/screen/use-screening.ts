@@ -20,7 +20,15 @@ import { seedProgress } from '@/queries/market-seed'
 import { useScreen } from '@/queries/screen'
 
 import { mainTurns } from './drawing'
-import { looksForSame, patternShape, spanNear, SPANS, type Choice } from './screen-choice'
+import {
+  fitStage,
+  looksForSame,
+  patternShape,
+  spanNear,
+  SPANS,
+  stagesOf,
+  type Choice,
+} from './screen-choice'
 import { asCondition, type ScreenCondition } from './screen-conditions'
 import { loadingOf, companyFailedText } from './screen-view'
 import { useScreenState } from './use-screen-state'
@@ -173,11 +181,18 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
   const judged = asked(() => required.value)
   const judgedBonuses = asked(() => bonuses.value)
   const looked = asked(looking)
+  /** To choose from; none where what is looked for has none. */
+  const stages = computed(() => stagesOf(shape.value))
+  const stage = computed({
+    get: () => fitStage(state.stage.value, stages.value),
+    set: (next) => (state.stage.value = next),
+  })
   const screen = useScreen(() => ({
     market: market.value,
     period: period.value,
     shape: shape.value,
     strictness: strictness.value,
+    stage: stage.value === 'all' ? null : stage.value,
     conditions: judged.value,
     bonuses: judgedBonuses.value,
     looking: looked.value,
@@ -296,6 +311,8 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
     spans,
     span,
     shape,
+    stages,
+    stage,
     wanted,
     // What is found
     has,

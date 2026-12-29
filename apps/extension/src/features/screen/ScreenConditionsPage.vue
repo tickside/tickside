@@ -18,7 +18,14 @@ import IndustryGrid from './IndustryGrid.vue'
 import { industryGroups, shortIndustry } from './industries'
 import { MARKET_OPTIONS, marketText } from './screen-choice'
 import { asCondition, conditionText, isEqual, type ScreenCondition } from './screen-conditions'
-import { companyBasis, companyDataText, findingText, spaced, waysOut } from './screen-view'
+import {
+  companyBasis,
+  companyDataText,
+  findingText,
+  spaced,
+  stageWays,
+  waysOut,
+} from './screen-view'
 import { useConditionCounts } from './use-condition-counts'
 import { useConditionRows } from './use-condition-rows'
 import { useScreening } from './use-screening'
@@ -36,6 +43,7 @@ const {
   required,
   bonuses,
   sort,
+  stage,
   market,
   industries,
   wanted,
@@ -170,7 +178,9 @@ const basis = computed(
     companyBasis(tab.value, screen.companiesLatest.value) ??
     (day.value ? `看 ${shortDate(day.value)} 的日 K 收盤` : '看日 K 收盤'),
 )
-const finding = computed(() => findingText(wanted.value, likeName.value, required.value.length))
+const finding = computed(() =>
+  findingText(wanted.value, likeName.value, required.value.length, stage.value),
+)
 const ORDERS = { turnover: '成交值', rise: '漲幅', fall: '跌幅' } as const
 /** Also what 加分 does, for as long as there is any: said once here, not in every row. */
 const asked = computed(() => {
@@ -191,12 +201,20 @@ const wayOut = computed(() => {
     strict: false,
     patternCounts: null,
   })
-  return ways.find(({ kind }) => kind === 'condition' || kind === 'industry') ?? null
+  return (
+    ways.find(({ kind }) => kind === 'condition' || kind === 'industry') ??
+    stageWays(wanted.value.pattern, stage.value, screen.result.value.stages).at(-1) ??
+    null
+  )
 })
 async function takeWayOut() {
   const way = wayOut.value
   if (way?.kind === 'industry') {
     industries.value = []
+    await focusBar()
+  }
+  if (way?.kind === 'stage') {
+    stage.value = way.stage
     await focusBar()
   }
   if (way?.kind !== 'condition') return

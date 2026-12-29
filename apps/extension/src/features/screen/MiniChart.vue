@@ -3,15 +3,16 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 
 import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { PatternMatch } from '@tickside/core/compute/patterns/patterns'
+import type { Stage } from '@tickside/core/compute/patterns/stage'
 
 import { paintInView } from './canvas-in-view'
-import { firstShown, layoutChart, paintChart } from './mini-chart'
+import { drawnOf, firstShown, layoutChart, paintChart } from './mini-chart'
 
 /** A stock's last bars with what was found drawn over them; the row or page around it says it. */
 const props = withDefaults(
   defineProps<{
     bars: Bars
-    match?: Pick<PatternMatch, 'from' | 'lines'> | null
+    match?: (Pick<PatternMatch, 'from' | 'lines'> & { stage?: Stage | null }) | null
     /** The first bar to show; by default a little before the shape begins. */
     from?: number
     /** The large one also has volume below. */
@@ -33,7 +34,7 @@ onMounted(() => {
     const layout = layoutChart(
       bars,
       props.from ?? firstShown(bars.close.length, match),
-      match?.lines ?? [],
+      drawnOf(match),
       { ...sides, top: volume ? 4 : inset, bottom: pricesEnd },
       volume ? { ...sides, top: height * 0.85, bottom: height } : null,
     )

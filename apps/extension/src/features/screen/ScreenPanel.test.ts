@@ -7,6 +7,7 @@ import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { Drawing } from '@tickside/core/compute/patterns/outline'
 import { instrumentId } from '@tickside/core/domain/instrument'
 import type { UiState } from '@/platform/user-data/ui-state-storage'
+import { NO_STAGES } from '@/queries/screen'
 import type * as ScreenQuery from '@/queries/screen'
 import type {
   FillingVenue,
@@ -33,6 +34,7 @@ const NOTHING: Screening = {
   unknown: 0,
   alone: [],
   without: [],
+  stages: NO_STAGES,
   industries: [],
 }
 /** The bars of the stock looked like. */
@@ -115,7 +117,7 @@ const row = (code: string, over: Partial<ScreenRow> = {}): ScreenRow => ({
   volume: 1000,
   turnover: 5e8,
   bars: BARS,
-  match: { from: 40, score: 0.874, lines: [] },
+  match: { from: 40, score: 0.874, lines: [], stage: null },
   bonuses: [],
   ...over,
 })
@@ -136,7 +138,7 @@ const drawn = () => {
 
 let mounted: VueWrapper
 type Stored = Partial<
-  Pick<UiState, 'screenShape' | 'screenConditions' | 'screenPeriod' | 'screenView'>
+  Pick<UiState, 'screenShape' | 'screenConditions' | 'screenPeriod' | 'screenView' | 'screenStage'>
 >
 async function show(state: Stored = {}) {
   const ui = useUi()
@@ -145,6 +147,7 @@ async function show(state: Stored = {}) {
   ui.set('screenConditions', state.screenConditions ?? null)
   ui.set('screenPeriod', state.screenPeriod ?? null)
   ui.set('screenSort', null)
+  ui.set('screenStage', state.screenStage ?? null)
   ui.set('screenView', state.screenView ?? null)
   const wrapper = mount(ScreenPanel, { attachTo: document.body })
   mounted = wrapper
@@ -829,6 +832,93 @@ it('does not take what did not load for no stocks', async () => {
   answer.companiesFailed.value = new Set()
   await flushPromises()
   expect(text()).toContain('沒有股票走勢像 W 底')
+})
+
+const shapeOf = (pattern: string) => ({
+  kind: 'pattern',
+  pattern,
+  points: null,
+  snapped: false,
+  like: null,
+})
+const staging = (wrapper: VueWrapper) => wrapper.find('[role=combobox][aria-label="走到哪個階段"]')
+
+describe('how far along they are', () => {
+  const level = [
+    { i: 50, price: 112 },
+    { i: 79, price: 112 },
+  ]
+  const stage = { way: 'up', price: 112, line: level, gap: 0.0182, past: 0 } as const
+  const match = { from: 40, score: 0.87, lines: [] }
+  it('is said of each, and one stage can be asked for', async () => {
+    ready({
+      ...found(
+        row('2330', { match: { ...match, stage } }),
+        row('2317', { match: { ...match, stage: { ...stage, gap: -0.01, past: 4 } } }),
+      ),
+      stages: { ...NO_STAGES, 'near-up': 1, 'past-up': 1 },
+    })
+    const { wrapper, press, text, ui } = await show()
+    const [first, second] = wrapper.findAll('li[role=row]').map((one) => one.text())
+    expect(first).toContain('還差 1.8% 突破 112.0')
+    expect(first).toContain('像 87')
+    expect(second).toContain('突破 112.0 第 4 天')
+    expect(asked().stage).toBeNull()
+    await staging(wrapper).trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    const options = [...document.querySelectorAll('[role=option]')].map((one) =>
+      one.textContent.trim(),
+    )
+    expect(options).toEqual(['全部階段2 檔', '形成中0 檔', '接近突破1 檔', '已突破1 檔'])
+    ui.set('screenStage', 'near-up')
+    await flushPromises()
+    expect(asked().stage).toBe('near-up')
+    expect(staging(wrapper).text()).toBe('接近突破')
+    expect(text()).toContain('走勢像 W 底，接近突破')
+    await press('大圖，一檔一檔看')
+    expect(wrapper.get('[aria-label="逐檔看圖"]').text()).toContain('還差 1.8% 突破 112.0')
+  })
+
+  it('goes by today’s price beside it, but for one that went ex', async () => {
+    vi.setSystemTime(new Date('2026-12-24T10:00:10+08:00'))
+    ready(found(row('2330', { match: { ...match, stage } })))
+    quotes.value = { 'tse:2330': quote({ price: 113 }) }
+    const { wrapper } = await show()
+    const said = () => wrapper.get('li[role=row]').text()
+    expect(said()).toContain('今天突破 112.0')
+    quotes.value = { 'tse:2330': quote({ price: 100 }) }
+    await flushPromises()
+    expect(said()).toContain('還差 12.0% 突破 112.0')
+    quotes.value = { 'tse:2330': quote({ price: 100, prevClose: 104 }) }
+    await flushPromises()
+    expect(said()).toContain('還差 1.8% 突破 112.0')
+  })
+
+  it('is not asked of a shape without stages', async () => {
+    ready(found(row('2330')))
+    const { wrapper, text } = await show({
+      screenShape: shapeOf('v-bottom'),
+      screenStage: 'near-up',
+    })
+    expect(asked().stage).toBeNull()
+    expect(staging(wrapper).exists()).toBe(false)
+    expect(text()).toContain('1 檔走勢像 V 轉')
+    expect(text()).toContain('像 87')
+  })
+
+  it('leads on to the other stages when none is at the one asked for', async () => {
+    ready({ ...found(), without: [0], stages: { ...NO_STAGES, forming: 2, 'past-down': 6 } })
+    const { text, press, ui } = await show({
+      screenShape: shapeOf('box'),
+      screenStage: 'near-up',
+    })
+    expect(text()).toContain('沒有「接近突破」的箱型整理，其他階段有 8 檔')
+    // The shape is there: neither looser nor another one.
+    expect(text()).not.toMatch(/比對放寬|改看/)
+    await press('看「已跌破」的 6 檔')
+    expect(ui.state.value.screenStage).toBe('past-down')
+    expect(asked().stage).toBe('past-down')
+  })
 })
 
 describe('while the next session runs', () => {

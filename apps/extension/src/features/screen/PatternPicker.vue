@@ -39,6 +39,8 @@ const props = defineProps<{
   counting: boolean
   /** What the counts are of, e.g. `12/28`. */
   day: string | null
+  /** Only one stage is listed, while the counts are of every one. */
+  staged?: boolean
   class?: string
 }>()
 const emit = defineEmits<{ choose: [id: string] }>()
@@ -161,6 +163,9 @@ const ITEM =
           >
             {{ option.label }}
           </DropdownMenuRadioItem>
+          <span v-if="staged" class="ml-auto px-2 text-2xs text-subtle-foreground"
+            >檔數含全部階段</span
+          >
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenuPortal>

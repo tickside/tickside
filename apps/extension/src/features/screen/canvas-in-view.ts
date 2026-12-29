@@ -28,6 +28,7 @@ const readPalette = (): Palette => ({
   volumeUp: resolveColor('--volume-up'),
   volumeDown: resolveColor('--volume-down'),
   line: resolveColor('--series-2'),
+  level: resolveColor('--foreground'),
 })
 
 function draw(canvas: HTMLCanvasElement) {

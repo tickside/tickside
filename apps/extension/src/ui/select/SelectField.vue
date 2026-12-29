@@ -24,6 +24,8 @@ import { selectTrigger } from './variants'
 export interface SelectOption<V> {
   value: V
   label: string
+  /** Beside it in the open list only, e.g. how many there are. */
+  detail?: string
 }
 export interface SelectOptionGroup<V> {
   /** Shown above the group's options; omit for a flat list. */
@@ -95,7 +97,14 @@ const chosen = computed(
               <SelectItemIndicator class="absolute left-2">
                 <Check class="size-3.5" />
               </SelectItemIndicator>
-              <SelectItemText>{{ option.label }}</SelectItemText>
+              <SelectItemText
+                >{{ option.label
+                }}<span
+                  v-if="option.detail"
+                  class="ml-2 text-xs font-normal text-muted-foreground"
+                  >{{ option.detail }}</span
+                ></SelectItemText
+              >
             </SelectItem>
           </SelectGroup>
         </SelectViewport>

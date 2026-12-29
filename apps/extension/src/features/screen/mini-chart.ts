@@ -1,5 +1,6 @@
 import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { PatternMatch } from '@tickside/core/compute/patterns/patterns'
+import type { Stage } from '@tickside/core/compute/patterns/stage'
 
 /**
  * Small candle charts on canvas: a list has hundreds, each one drawing only while in view. What
@@ -27,6 +28,8 @@ export interface ChartLayout {
   /** Width of a body; 0 where bars are too close for one, and only their range is drawn. */
   body: number
   lines: { x: number; y: number }[][]
+  /** Where the pattern is completed. */
+  level: { x: number; y: number }[]
   volumes: { x: number; top: number; up: boolean }[]
   /** Prices at the top and the bottom. */
   high: number
@@ -48,10 +51,27 @@ export function firstShown(count: number, match: Pick<PatternMatch, 'from'> | nu
   return Math.max(0, from)
 }
 
+export interface Drawn {
+  lines: PatternMatch['lines']
+  level: PatternMatch['lines'][number]
+}
+/**
+ * What to draw of a match: its own lines, and the one that completes it. For a pattern of lines
+ * that is one of its edges, which is then drawn once, as the latter.
+ */
+export function drawnOf(
+  match: (Pick<PatternMatch, 'lines'> & { stage?: Stage | null }) | null,
+): Drawn {
+  const level = match?.stage?.line ?? []
+  const isLevel = (line: Drawn['level']) =>
+    line.length === 2 && line[0]!.i === level[0]?.i && line[0]!.price === level[0].price
+  return { lines: (match?.lines ?? []).filter((line) => !isLevel(line)), level }
+}
+
 export function layoutChart(
   { open, high, low, close, volume }: Bars,
   from: number,
-  lines: PatternMatch['lines'],
+  { lines, level }: Drawn,
   prices: Box,
   /** Where volume goes, if anywhere. */
   below: Box | null = null,
@@ -64,7 +84,7 @@ export function layoutChart(
     if (volume[i]! > most) most = volume[i]!
   }
   // A line along the highs may run above them: it must not leave the chart.
-  for (const line of lines) {
+  for (const line of [...lines, level]) {
     for (const { price } of line) {
       top = Math.max(top, price)
       bottom = Math.min(bottom, price)
@@ -76,6 +96,7 @@ export function layoutChart(
     prices.bottom - ((price - bottom) / (top - bottom || 1)) * (prices.bottom - prices.top)
   const shown = Array.from({ length: Math.max(0, count) }, (_, k) => from + k)
   const isUp = (i: number) => close[i]! >= open[i]!
+  const place = (line: Drawn['level']) => line.map(({ i, price }) => ({ x: x(i), y: y(price) }))
   return {
     candles: shown.map((i) => ({
       x: x(i),
@@ -86,7 +107,8 @@ export function layoutChart(
       up: isUp(i),
     })),
     body: pitch < MIN_PITCH ? 0 : Math.max(1, pitch * 0.68),
-    lines: lines.map((line) => line.map(({ i, price }) => ({ x: x(i), y: y(price) }))),
+    lines: lines.map(place),
+    level: place(level),
     volumes:
       below && most > 0
         ? shown.flatMap((i) =>
@@ -114,12 +136,13 @@ export interface Palette {
   volumeUp: string
   volumeDown: string
   line: string
+  level: string
 }
 
 /** `scale`: device pixels a CSS one takes. */
 export function paintChart(
   context: CanvasRenderingContext2D,
-  { candles, body, lines, volumes }: ChartLayout,
+  { candles, body, lines, level, volumes }: ChartLayout,
   palette: Palette,
   volumeBottom: number,
   lineWidth: number,
@@ -177,4 +200,12 @@ export function paintChart(
       line.forEach(({ x, y }, k) => (k === 0 ? context.moveTo(x, y) : context.lineTo(x, y)))
     }
   })
+  if (level.length === 0) return
+  // Told from the lines by its dashes too, not by its colour alone.
+  context.lineCap = 'butt'
+  context.setLineDash([lineWidth * 2.5, lineWidth * 1.5])
+  stroke(palette.level, lineWidth, () => {
+    level.forEach(({ x, y }, k) => (k === 0 ? context.moveTo(x, y) : context.lineTo(x, y)))
+  })
+  context.setLineDash([])
 }

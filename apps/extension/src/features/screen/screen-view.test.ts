@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
+import type { Stage } from '@tickside/core/compute/patterns/stage'
+import { NO_STAGES } from '@/queries/screen'
+
 import { DEFAULT_CHOICE, type Choice } from './screen-choice'
 import {
   bonusHint,
+  emptyStageTitle,
+  patternFinding,
+  stageHint,
+  stageLabels,
+  stageText,
+  stageWays,
   companyBasis,
   companyFailedText,
   bonusText,
@@ -24,7 +33,7 @@ describe('findingText', () => {
   it('goes after a count, whatever is looked for', () => {
     expect(findingText(picked('double-bottom'), '', 1)).toBe('走勢像 W 底')
     expect(findingText(picked('head-shoulders-bottom'), '', 1)).toBe('走勢像頭肩底')
-    expect(findingText(picked('channel-up'), '', 1)).toBe('正在走上升通道')
+    expect(findingText(picked('channel-up'), '', 1)).toBe('走勢是上升通道')
     expect(findingText({ ...DEFAULT_CHOICE, kind: 'like' }, '台積電', 0)).toBe('最近的走勢像台積電')
     expect(findingText({ ...DEFAULT_CHOICE, kind: 'any' }, '', 0)).toBe('有成交')
   })
@@ -263,5 +272,118 @@ describe('what of the bonuses a stock meets', () => {
       '沒符合的：長紅',
       '資料不足的：在年線之上',
     ])
+  })
+})
+
+const stage = (over: Partial<Stage>): Stage => ({
+  way: 'up',
+  price: 52.3,
+  line: [],
+  gap: 0.0214,
+  past: 0,
+  ...over,
+})
+
+const along = (...of: Parameters<typeof stageText>) => stageText(...of).text
+const listedAt = (own: Stage, price: number) =>
+  stageText({ ...own, gap: 0.001 }, '50', 'd', { price, day: '今天' })
+
+describe('how far along a stock is', () => {
+  it('is what is still to go to the price that completes it', () => {
+    expect(stageText(stage({}), '52.3', 'd')).toEqual({ text: '還差 2.1% 突破 52.3', loud: true })
+    expect(along(stage({ way: 'down' }), '48', 'w')).toBe('還差 2.1% 跌破 48')
+    // Right at it is not past it.
+    expect(along(stage({ gap: -0 }), '52.3', 'd')).toBe('還差 0.0% 突破 52.3')
+    expect(stageText(stage({ gap: 0.031 }), '52.3', 'd').loud).toBe(false)
+  })
+
+  it('is the bars it has closed past it for, in those of the chart', () => {
+    const past = stage({ gap: -0.01, past: 3 })
+    expect(stageText(past, '52.3', 'd')).toEqual({ text: '突破 52.3 第 3 天', loud: true })
+    expect(along(past, '52.3', 'w')).toBe('突破 52.3 第 3 週')
+    expect(along({ ...past, way: 'down' }, '48', '60m')).toBe('跌破 48 第 3 根')
+  })
+
+  it('goes by the later price it is listed beside', () => {
+    const [up, down] = [stage({ price: 50 }), stage({ way: 'down', price: 50 })]
+    expect(listedAt(up, 40)).toEqual({ text: '還差 25.0% 突破 50', loud: false })
+    expect(listedAt(down, 80)).toEqual({ text: '還差 37.5% 跌破 50', loud: false })
+    expect(listedAt(up, 50.1)).toEqual({ text: '今天突破 50', loud: true })
+    expect(listedAt(down, 49.9)).toEqual({ text: '今天跌破 50', loud: true })
+    const since = { past: 2 }
+    expect(listedAt({ ...up, ...since }, 49)).toEqual({ text: '突破 50 今天跌回', loud: false })
+    expect(listedAt({ ...down, ...since }, 51)).toEqual({ text: '跌破 50 今天站回', loud: false })
+    expect(listedAt({ ...up, ...since }, 51).text).toBe('突破 50 第 2 天')
+    expect(listedAt({ ...down, ...since }, 49).text).toBe('跌破 50 第 2 天')
+  })
+
+  it('is said by the closes in full, with the day they are of', () => {
+    expect(stageHint(stage({}), '52.3', 'd', '12/28')).toBe(
+      '12/28 收盤離突破價 52.3 還差 2.1%，差 3% 以內算接近',
+    )
+    expect(stageHint(stage({ way: 'down', past: 2 }), '48', 'w', '12/28')).toBe(
+      '12/28 收在跌破價 48 之下，連續第 2 週',
+    )
+    // Hourly bars run on past the day of the closes.
+    expect(stageHint(stage({ past: 1 }), '52.3', '60m', '12/28')).toBe(
+      '最新一根 60 分 K 收在突破價 52.3 之上，連續第 1 根',
+    )
+  })
+})
+
+const said = (id: string) =>
+  (['all', 'forming', 'near-up', 'past-up'] as const).map((one) => patternFinding(id, one))
+
+describe('the stage asked for', () => {
+  it('is in what is found', () => {
+    expect(said('double-bottom')).toEqual([
+      '走勢像 W 底',
+      '正在形成 W 底',
+      '走勢像 W 底，接近突破',
+      '走勢像 W 底，已經突破',
+    ])
+    expect(said('triangle-symmetric')).toEqual([
+      '走勢是三角收斂',
+      '正在走三角收斂',
+      '正在走三角收斂，接近突破',
+      '剛突破三角收斂',
+    ])
+    expect(said('resistance')).toEqual([
+      '有水平壓力',
+      '離水平壓力還有距離',
+      '接近水平壓力',
+      '剛突破水平壓力',
+    ])
+    expect(patternFinding('triangle-symmetric', 'near-down')).toBe('正在走三角收斂，接近跌破')
+    expect(patternFinding('support', 'past-down')).toBe('剛跌破水平支撐')
+    expect(findingText(picked('double-top'), '', 1, 'past-down')).toBe('走勢像 M 頭，已經跌破')
+    // Of any shape but a pattern there are none.
+    expect(findingText({ ...DEFAULT_CHOICE, kind: 'any' }, '', 1, 'past-up')).toBe('符合條件')
+  })
+
+  it('leads to the others when nothing is at it', () => {
+    const counts = { ...NO_STAGES, forming: 1200, 'past-down': 6 }
+    expect(stageWays('triangle-symmetric', 'near-up', counts)).toEqual([
+      { kind: 'stage', stage: 'forming', text: '看「形成中」的 1,200 檔' },
+      { kind: 'stage', stage: 'past-down', text: '看「已跌破」的 6 檔' },
+      { kind: 'stage', stage: 'all', text: '看全部階段的 1,206 檔' },
+    ])
+    expect(emptyStageTitle('triangle-symmetric', 'near-up', counts)).toBe(
+      '沒有「接近突破」的三角收斂，其他階段有 1,206 檔',
+    )
+    // A single other one is all of them.
+    const single = { ...NO_STAGES, 'past-up': 2 }
+    expect(stageWays('double-bottom', 'near-up', single).map(({ text }) => text)).toEqual([
+      '看「已突破」的 2 檔',
+    ])
+    expect(emptyStageTitle('double-bottom', 'near-up', single)).toContain('的 W 底，')
+    // It is not the stage that nothing is found for.
+    expect(stageWays('double-bottom', 'near-up', NO_STAGES)).toEqual([])
+    expect(stageWays('double-bottom', 'all', counts)).toEqual([])
+  })
+
+  it('is of the price, not of the line, where there is only a line', () => {
+    expect(stageLabels('support').forming).toBe('還有距離')
+    expect(stageLabels('box').forming).toBe('形成中')
   })
 })

@@ -11,10 +11,12 @@ import {
   oneOf,
   restoreChoice,
   SORTS,
+  STAGES,
   STRICTNESSES,
   VIEWS,
   type Choice,
   type Sort,
+  type StageChoice,
 } from './screen-choice'
 import { restore, type ScreenCondition } from './screen-conditions'
 
@@ -51,6 +53,11 @@ export function useScreenState() {
     strictness: field<Strictness>(
       () => oneOf(STRICTNESSES, ui.state.value.screenStrictness, 'normal'),
       (next) => ui.set('screenStrictness', next),
+    ),
+    /** Kept while a shape without stages is looked for, as the strictness is. */
+    stage: field<StageChoice>(
+      () => oneOf(STAGES, ui.state.value.screenStage, 'all'),
+      (next) => ui.set('screenStage', next === 'all' ? null : next),
     ),
     period: field<ScreenPeriod>(
       () => oneOf(SCREEN_PERIODS, ui.state.value.screenPeriod, 'd'),

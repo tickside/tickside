@@ -63,6 +63,7 @@ describe('saveUiState', () => {
         like: { id: 'tse:2330', length: 60, points: line, from: 'drawing' },
       },
       screenStrictness: 'strict',
+      screenStage: 'near-up',
       screenPeriod: 'w',
       screenIndustries: ['半導體業', '光電業'],
       screenSort: 'rise',

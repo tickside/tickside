@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Plus } from '@lucide/vue'
+import { ChartNoAxesCombined, Check, Plus } from '@lucide/vue'
 import { defineAsyncComponent } from 'vue'
 
 import type { Bars } from '@tickside/core/compute/patterns/bars'
@@ -37,6 +37,13 @@ export interface ChartRow {
   bonuses: readonly Bonus[]
   bonus: string
   bonusHint: string
+  /** 「突破 52.3 還差 2.1%」, and in full; empty where nothing completes it. */
+  stage: string
+  stageHint: string
+  /** Close to it, or past it. */
+  far: boolean
+  /** What the dashed line on the chart is. */
+  levelHint: string
   /** What the chart shows, for the hover and screen readers. */
   chartHint: string
   /** 上市 or 上櫃, in a list of both. */
@@ -57,8 +64,8 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
 <template>
   <div role="table" aria-label="符合的股票" class="@container/list">
     <ul class="divide-y" role="rowgroup">
-      <!-- The first column has room for the longest of its lines (「碰過 12 次 找像它的」,
-           「符合 4／5 碰過 12 次」); the rest is the chart's, which is what a likeness is judged by. -->
+      <!-- The first column has room for the longest of its lines (「1569 符合 4／5 碰過 12 次」,
+           「還差 12.1% 突破 1,085」); the rest is the chart's, which is what a likeness is judged by. -->
       <li
         v-for="row in rows"
         :key="row.id"
@@ -68,9 +75,11 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
         :aria-label="row.name"
         class="group grid h-16 cursor-default items-center gap-2 px-3 transition-colors [contain-intrinsic-size:auto_64px] [content-visibility:auto] hover:bg-accent focus-visible:bg-accent focus-visible:outline-offset-[-2px]"
         :class="
-          row.bonus && row.likeness
-            ? 'grid-cols-[minmax(7rem,1fr)_minmax(0,2fr)_4rem]'
-            : 'grid-cols-[minmax(6.5rem,1fr)_minmax(0,2fr)_4rem]'
+          row.stage && row.bonus && row.likeness
+            ? 'grid-cols-[minmax(8.75rem,1fr)_minmax(0,2fr)_4rem]'
+            : row.stage || (row.bonus && row.likeness)
+              ? 'grid-cols-[minmax(7.25rem,1fr)_minmax(0,2fr)_4rem] in-data-[mode=work]:grid-cols-[minmax(8.25rem,1fr)_minmax(0,2fr)_4rem]'
+              : 'grid-cols-[minmax(6.5rem,1fr)_minmax(0,2fr)_4rem]'
         "
         @click="emit('open', row.id)"
         @keydown.enter.self="emit('open', row.id)"
@@ -81,47 +90,45 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
           <Tooltip :text="row.name">
             <div class="truncate text-sm font-medium">{{ row.name }}</div>
           </Tooltip>
+          <!-- The first that fit, whole: the others would begin a second line, which is cut off. -->
           <Tooltip :text="flags.get(row.id)?.hint">
             <div
-              class="flex h-4 items-center gap-1 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground"
+              class="flex h-4 flex-wrap content-start gap-x-1 overflow-hidden text-2xs whitespace-nowrap text-subtle-foreground *:flex *:h-4 *:items-center"
             >
-              {{ code(row.id) }}
-              <FlagTag v-if="flags.get(row.id)" :tag="flags.get(row.id)!.primary" />
-              <span v-else-if="row.note">{{ row.note }}</span>
-              <Check
-                v-if="inGroup.has(row.id)"
-                class="size-3 shrink-0 text-primary"
-                :aria-label="`已在「${groupName}」`"
-              />
+              <span>{{ code(row.id) }}</span>
+              <span v-if="inGroup.has(row.id)">
+                <Check class="size-3 shrink-0 text-primary" :aria-label="`已在「${groupName}」`" />
+              </span>
+              <Tooltip v-if="row.stage && row.bonus" :text="row.bonusHint">
+                <span class="font-medium text-foreground">{{ row.bonus }}</span>
+              </Tooltip>
+              <span v-if="flags.get(row.id)" :class="row.stage && row.bonus ? 'order-1' : ''">
+                <FlagTag :tag="flags.get(row.id)!.primary" />
+              </span>
+              <span v-else-if="row.note" :class="row.stage && row.bonus ? 'order-1' : ''">{{
+                row.note
+              }}</span>
+              <span v-if="row.stage && row.likeness" class="text-muted-foreground">{{
+                row.likeness
+              }}</span>
             </div>
           </Tooltip>
-          <!-- All three only fit in a wide list; elsewhere the button takes the place of the likeness,
-               which the chart's hint has too. -->
-          <div class="relative flex h-4 items-center gap-1.5 text-2xs whitespace-nowrap">
-            <Tooltip v-if="row.bonus" :text="row.bonusHint">
-              <span class="font-medium">{{ row.bonus }}</span>
+          <div class="flex h-4 items-center gap-1.5 text-2xs whitespace-nowrap">
+            <Tooltip v-if="row.stage" :text="row.stageHint">
+              <span :class="row.far ? 'text-muted-foreground' : 'font-medium'">{{
+                row.stage
+              }}</span>
             </Tooltip>
-            <span
-              v-if="row.likeness"
-              :class="
-                row.bonus
-                  ? 'text-muted-foreground @max-[31rem]/list:group-hover:invisible @max-[31rem]/list:group-focus-visible:invisible @max-[31rem]/list:group-has-[button:focus-visible]:invisible'
-                  : 'font-medium'
-              "
-              >{{ row.likeness }}</span
-            >
-            <button
-              v-if="row.bars"
-              type="button"
-              :aria-label="`用${row.name}最近的走勢再找`"
-              class="-my-1 rounded-sm py-1 text-subtle-foreground underline-offset-2 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:text-foreground hover:underline focus-visible:opacity-100"
-              :class="
-                row.bonus && row.likeness && '@max-[31rem]/list:absolute @max-[31rem]/list:right-0'
-              "
-              @click.stop="emit('alike', row.id)"
-            >
-              找像它的
-            </button>
+            <template v-else>
+              <Tooltip v-if="row.bonus" :text="row.bonusHint">
+                <span class="font-medium">{{ row.bonus }}</span>
+              </Tooltip>
+              <span
+                v-if="row.likeness"
+                :class="row.bonus ? 'text-muted-foreground' : 'font-medium'"
+                >{{ row.likeness }}</span
+              >
+            </template>
           </div>
           <Tooltip
             :text="
@@ -145,8 +152,18 @@ const code = (id: InstrumentId) => id.slice(id.indexOf(':') + 1)
               <Plus v-else class="size-3.5" />
             </button>
           </Tooltip>
+          <Tooltip v-if="row.bars" text="找像它的">
+            <button
+              type="button"
+              :aria-label="`用${row.name}最近的走勢再找`"
+              class="absolute -top-1.5 right-6 grid size-6 place-items-center rounded-md bg-accent text-subtle-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+              @click.stop="emit('alike', row.id)"
+            >
+              <ChartNoAxesCombined class="size-3.5" />
+            </button>
+          </Tooltip>
         </div>
-        <Tooltip :text="row.chartHint">
+        <Tooltip :text="[row.chartHint, row.levelHint].filter(Boolean).join('\n')">
           <div role="cell" class="h-13 min-w-0">
             <span class="sr-only">{{ row.chartHint }}</span>
             <MiniChart v-if="row.bars" :bars="row.bars" :match="row.match" />

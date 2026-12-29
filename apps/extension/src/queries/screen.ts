@@ -9,8 +9,8 @@ import {
   PATTERNS,
   WEEK_LENGTHS,
   type Chart,
-  type PatternMatch,
 } from '@tickside/core/compute/patterns/patterns'
+import { kindOf, type StagedMatch, type StageKind } from '@tickside/core/compute/patterns/stage'
 import { chartsOn, finderOf, patternsIn, type Shape } from '@tickside/core/compute/patterns/search'
 import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
 import { daysNeeded, holds, type Condition } from '@tickside/core/compute/stock-features/condition'
@@ -79,7 +79,7 @@ const HOURS_STALE_MS = 30 * 60_000
 const HOURS_CUT_RETRY_MS = 2 * 60_000
 const HOURS_KEY = ['market-hours'] as const
 /** Charts gone through at once while counting patterns: about a frame. */
-const COUNTED_AT_ONCE = 100
+const COUNTED_AT_ONCE = 50
 /** Further a flag's pole must go in twelve weeks than in twelve days, and less far in hours. */
 const STEEP: Readonly<Record<ScreenPeriod, number>> = { '60m': 0.06, d: 0.12, w: 0.27 }
 
@@ -91,6 +91,8 @@ export interface ScreenWish {
   /** `null`: any. */
   shape: Shape | null
   strictness: Strictness
+  /** Only those this far along; of a shape without stages, none are. */
+  stage?: StageKind | null
   /** Judged on daily closes, whatever the period of the shape. */
   conditions: readonly Condition[]
   /** Kept out by none of these: those that meet more of them come first (加分). */
@@ -129,7 +131,7 @@ export interface ScreenRow extends Omit<TradedRow, 'code'> {
   /** Its bars of the period asked about, for a chart; `null` when there are too few. */
   bars: Bars | null
   /** Where the shape was found; `null` without one. */
-  match: PatternMatch | null
+  match: StagedMatch | null
   /** By bonus condition, in the order given, whether it is met; `null`: too little to tell. */
   bonuses: readonly (boolean | null)[]
 }
@@ -155,10 +157,19 @@ export interface Screening {
   alone: number[]
   /** How many more there would be without each condition. */
   without: number[]
+  /** How many are how far along, whichever stage is asked for; all 0 for a shape without stages. */
+  stages: Record<StageKind, number>
   /** Industries of what is found before any is picked, the most first; empty until known. */
   industries: { name: string; count: number }[]
 }
 
+export const NO_STAGES: Readonly<Record<StageKind, number>> = {
+  forming: 0,
+  'near-up': 0,
+  'near-down': 0,
+  'past-up': 0,
+  'past-down': 0,
+}
 const NO_BONUSES: readonly Condition[] = []
 /** So many of those that come nearest, when none is alike enough. */
 const CLOSEST = 10
@@ -181,6 +192,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const strictness = computed(() => toValue(wish).strictness)
   const conditions = computed(() => toValue(wish).conditions)
   const bonuses = computed(() => toValue(wish).bonuses ?? NO_BONUSES)
+  const stage = computed(() => toValue(wish).stage ?? null)
   const within = computed(() => toValue(wish).industries)
   const except = computed(() => toValue(wish).except ?? null)
   const options = computed(() => ({
@@ -422,7 +434,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const shaped = computed(() => {
     const find = finder.value
     if (!find) return null
-    const matches = new Map<InstrumentId, PatternMatch>()
+    const matches = new Map<InstrumentId, StagedMatch>()
     for (const { value } of charts) {
       for (const [id, chart] of value ?? []) {
         const match = id === except.value ? null : find(chart)
@@ -464,10 +476,21 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const result = computed((): Screening => {
     const parts = judged.flatMap(({ value }) => (value ? [value] : []))
     const matches = shaped.value
-    const looksRight = (id: InstrumentId) => !shape.value || (matches?.has(id) ?? false)
+    const stageOf = (id: InstrumentId) => {
+      const own = matches?.get(id)?.stage
+      return own ? kindOf(own) : null
+    }
+    const looksRight = (id: InstrumentId) =>
+      !shape.value ||
+      ((matches?.has(id) ?? false) && (stage.value === null || stageOf(id) === stage.value))
     const found = parts.flatMap(({ met }) => [...met].filter(looksRight))
+    const stages = { ...NO_STAGES }
+    for (const id of parts.flatMap(({ met }) => [...met])) {
+      const own = stageOf(id)
+      if (own && inIndustry.value(id)) stages[own] += 1
+    }
     const perIndustry = Map.groupBy(found, (id) => industries.value?.get(id))
-    const rowOf = (id: InstrumentId, match: PatternMatch | null): ScreenRow[] => {
+    const rowOf = (id: InstrumentId, match: StagedMatch | null): ScreenRow[] => {
       const at = LISTING_VENUES.findIndex((venue) => venue === venueOf(id))
       const row = judged[at]?.value?.traded.get(id)
       if (!row) return []
@@ -496,6 +519,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
           b.turnover - a.turnover,
       ),
       closest: nearest.length > 0,
+      stages,
       total: parts.reduce((sum, { traded }) => sum + traded.size, 0),
       unknown: parts
         .flatMap(({ met, unknown }) => [
@@ -745,7 +769,7 @@ async function loadStocks(
   }
 }
 
-/** Counted a frame's worth at a time: all patterns of the whole market take some 200 ms. */
+/** Counted a frame's worth at a time: all patterns of the whole market take some 400 ms. */
 function usePatternCounts(
   charts: readonly { readonly value: ReadonlyMap<InstrumentId, Chart> | null }[],
   options: { readonly value: { strictness: Strictness; lengths: readonly number[] } },

@@ -1,6 +1,7 @@
 import type { Drawing } from '@tickside/core/compute/patterns/outline'
 import { PATTERN_BY_ID, type PatternGroup } from '@tickside/core/compute/patterns/patterns'
 import type { Shape } from '@tickside/core/compute/patterns/search'
+import { hasStages, type StageKind } from '@tickside/core/compute/patterns/stage'
 import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
@@ -100,6 +101,31 @@ export const STRICTNESS: readonly { value: Strictness; label: string }[] = [
   { value: 'normal', label: '一般' },
   { value: 'strict', label: '嚴格' },
 ]
+/** How far along a pattern is to be; `all` is stored as none. */
+export type StageChoice = StageKind | 'all'
+export const STAGES: readonly StageChoice[] = [
+  'all',
+  'forming',
+  'near-up',
+  'near-down',
+  'past-up',
+  'past-down',
+]
+/** Out of the box already, by what they are: there is nothing to choose between. */
+const DONE: ReadonlySet<string> = new Set(['breakout', 'breakdown'])
+/** The stages what is looked for can be at; none where they do not tell its stocks apart. */
+export function stagesOf(shape: Shape | null): readonly StageChoice[] {
+  const pattern = shape?.kind === 'pattern' ? PATTERN_BY_ID.get(shape.id) : undefined
+  if (!pattern || !hasStages(pattern) || DONE.has(pattern.id)) return []
+  const against = pattern.neck && (pattern.neck.way === 'up' ? 'down' : 'up')
+  return STAGES.filter((stage) => !against || !stage.endsWith(`-${against}`))
+}
+/** `stage` as `stages` has it: close to its price is that also where it is left the other way. */
+export function fitStage(stage: StageChoice, stages: readonly StageChoice[]): StageChoice {
+  const kind = stage.split('-')[0]!
+  return stages.find((own) => own === stage) ?? stages.find((own) => own.startsWith(kind)) ?? 'all'
+}
+
 export const STRICTNESSES = STRICTNESS.map(({ value }) => value)
 
 export const MARKET_OPTIONS: readonly { value: RankingMarket; label: string }[] = [

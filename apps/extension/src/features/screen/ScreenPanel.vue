@@ -19,11 +19,12 @@ import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
-import { formatCompact } from '@/ui/format'
+import { formatCompact, formatPriceOf } from '@/ui/format'
 import { toast } from '@/ui/toast/toast'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import AddAll from './AddAll.vue'
+import BasisLine from './BasisLine.vue'
 import { isUntold, UNTOLD } from './company-data'
 import ConditionSummary from './ConditionSummary.vue'
 import DrawPad from './DrawPad.vue'
@@ -35,18 +36,25 @@ import { marketText, PERIODS, SORTS, sortRows, spanNear, type Sort } from './scr
 import { conditionText, isSame, type ScreenCondition } from './screen-conditions'
 import { SCREEN_HELP } from './screen-help'
 import {
+  type BasisPart,
   bonusHint,
   bonusText,
   closestTitle,
+  emptyStageTitle,
   emptyTitle,
   findingText,
   haltedText,
   lengthText,
+  levelHint,
   LIST_STEP,
   listFooter,
   matchText,
   sortLabel,
   spaced,
+  stageHint,
+  stageLabels,
+  stageText,
+  stageWays,
   unadjustedText,
   waysOut,
   type WayOut,
@@ -76,6 +84,8 @@ const {
   bonuses,
   market,
   strictness,
+  stage,
+  stages,
   period,
   industries,
   sort,
@@ -192,9 +202,13 @@ const hoursAt = computed(() => {
   const at = screen.hoursAt.value
   return at === null ? '' : `（${stampLabel(at.getTime(), new Date())} 更新）`
 })
-/** What the list goes by, in parts that a line may break between. */
+/** What the prices are of, where that is a later day than the closes. */
+const pricedDay = computed(() => {
+  if (!pricedOn.value) return null
+  return pricedOn.value === taipeiDate(new Date()) ? '今天' : shortDate(pricedOn.value)
+})
 const basis = computed(() => {
-  const parts: { text: string; hint?: string; runsOn?: boolean }[] =
+  const parts: BasisPart[] =
     shape.value && period.value === '60m'
       ? [
           {
@@ -204,11 +218,9 @@ const basis = computed(() => {
           { text: `${pricedOn.value ? '' : '股價和'}條件看 ${day.value} 收盤` },
         ]
       : [{ text: `${pricedOn.value ? '依 ' : ''}${day.value} 收盤` }]
-  if (pricedOn.value) {
-    const today = pricedOn.value === taipeiDate(new Date())
-    parts.push({ text: `股價是${today ? '今天' : ` ${shortDate(pricedOn.value)} `}的` })
-  }
-  if (shape.value && period.value === 'w') parts.push({ text: '走勢看週 K，條件看日 K' })
+  const priced = pricedDay.value
+  if (priced) parts.push({ text: `股價是${priced === '今天' ? priced : ` ${priced} `}的` })
+  if (shape.value && period.value === 'w') parts.push({ text: '條件看日 K' })
   const { unknown } = result.value
   if (settled.value && unknown > 0)
     parts.push({
@@ -217,14 +229,25 @@ const basis = computed(() => {
     })
   return parts
 })
-const finding = computed(() => findingText(wanted.value, likeName.value, required.value.length))
+/** The day of the closes: all that has room beside the tools of a narrow list. */
+const mainBasis = computed(() => basis.value.filter(({ text }) => text.includes('收盤')))
+const moreBasis = computed(() => basis.value.filter((part) => !mainBasis.value.includes(part)))
+const finding = computed(() =>
+  findingText(wanted.value, likeName.value, required.value.length, stage.value),
+)
+/** Nothing found, but there is at other stages: those to go to. */
+const toOtherStages = computed(() =>
+  empty.value ? stageWays(wanted.value.pattern, stage.value, result.value.stages) : [],
+)
 const untold = computed(() => isUntold(listed.value, required.value, screen))
 const nothing = computed(() => {
   if (untold.value) return UNTOLD
+  if (toOtherStages.value.length > 0)
+    return emptyStageTitle(wanted.value.pattern, stage.value, result.value.stages)
   return closest.value
     ? closestTitle(listed.value)
     : emptyTitle(
-        finding.value,
+        findingText(wanted.value, likeName.value, required.value.length),
         shape.value !== null && (required.value.length > 0 || industries.value.length > 0),
       )
 })
@@ -241,6 +264,20 @@ const sortOptions = computed(() => [
     ),
   },
 ])
+const stageOptions = computed(() => {
+  const labels = stageLabels(wanted.value.pattern)
+  const counts = result.value.stages
+  const all = Object.values(counts).reduce((sum, own) => sum + own, 0)
+  return [
+    {
+      options: stages.value.map((value) => ({
+        value,
+        label: labels[value],
+        detail: `${(value === 'all' ? all : counts[value]).toLocaleString('en-US')} 檔`,
+      })),
+    },
+  ]
+})
 const sorting = computed({
   get: () =>
     sort.value === 'alike' && !shape.value && bonuses.value.length === 0 ? 'turnover' : sort.value,
@@ -272,6 +309,14 @@ function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
   const { id, turnover, bars, match } = row
   const long = bars && match ? lengthText(bars.close.length, match, period.value) : ''
   const likeness = matchText(match)
+  const own = match?.stage ?? null
+  const level = own && formatPriceOf(id, own.price)
+  // Hourly bars are of today themselves; where it went ex, the closes are not in today's money.
+  const later =
+    quote?.price && pricedDay.value && period.value !== '60m' && quote.prevClose === row.close
+      ? { price: quote.price, day: pricedDay.value }
+      : null
+  const along = own && level ? stageText(own, level, period.value, later) : null
   const extras = row.bonuses.map((met, i) => ({ name: bonusNames.value[i] ?? '', met }))
   return {
     id,
@@ -283,6 +328,10 @@ function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
     bars,
     match,
     likeness,
+    stage: along?.text ?? '',
+    stageHint: own && level ? stageHint(own, level, period.value, day.value ?? '') : '',
+    far: along?.loud === false,
+    levelHint: own && level ? levelHint(own, level) : '',
     bonuses: extras,
     bonus: bonusText(extras),
     bonusHint: bonusHint(extras),
@@ -299,6 +348,7 @@ const key = computed(() =>
     market.value,
     period.value,
     strictness.value,
+    stage.value,
     conditions.value,
     industries.value,
     sorting.value,
@@ -415,14 +465,20 @@ const allWays = computed(() =>
   }),
 )
 /** What comes nearest is as loose as it gets. */
-const ways = computed(() =>
-  closest.value ? allWays.value.filter(({ kind }) => kind !== 'loosen') : allWays.value,
-)
+const ways = computed(() => {
+  // The pattern is there: only where to look for it is off, or a condition.
+  if (toOtherStages.value.length > 0) {
+    const others = allWays.value.filter(({ kind }) => kind === 'condition' || kind === 'industry')
+    return [...toOtherStages.value, ...others]
+  }
+  return closest.value ? allWays.value.filter(({ kind }) => kind !== 'loosen') : allWays.value
+})
 function take(way: WayOut) {
   if (way.kind === 'condition') return remove(required.value[way.index])
   if (way.kind === 'conditions') return toConditions()
   void carryOn()
   if (way.kind === 'industry') industries.value = []
+  else if (way.kind === 'stage') stage.value = way.stage
   else if (way.kind === 'loosen') strictness.value = 'loose'
   else choose(way.id)
 }
@@ -462,6 +518,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
           :counts="has ? patternCounts : null"
           :counting="online && !offer && !screen.hoursError.value"
           :day="day"
+          :staged="stage !== 'all'"
           class="-ml-2"
           @choose="choose"
         />
@@ -587,7 +644,12 @@ const RETRY = 'text-foreground underline underline-offset-2'
     <section aria-label="找到的股票">
       <div ref="results" class="flex min-h-8 items-center gap-0.5 px-3 pt-3 pb-1">
         <h2 class="min-w-0 text-sm text-muted-foreground">
-          <span v-if="empty" class="font-semibold text-foreground">{{ nothing }}</span>
+          <span v-if="empty" class="font-semibold text-foreground"
+            ><!-- Breaks after the comma, not within a name. -->
+            <span v-for="part in nothing.split(/(?<=，)/)" :key="part" class="inline-block">{{
+              part
+            }}</span></span
+          >
           <template v-else-if="has && !still && (settled || found > 0)">
             <span class="font-semibold text-foreground"
               >{{ settled ? '' : '目前 ' }}{{ found.toLocaleString('en-US') }} 檔</span
@@ -658,24 +720,36 @@ const RETRY = 'text-foreground underline underline-offset-2'
       </p>
 
       <WaysOut v-if="closest && ways.length > 0" :ways="ways" @take="take" />
+      <BasisLine
+        v-if="has && listed > 0 && moreBasis.length > 0"
+        :parts="moreBasis"
+        class="px-3 pb-1.5 @min-[25rem]:hidden"
+      />
       <!-- The head of the list, as the other lists have theirs: what day it is of, and its tools. -->
       <div
         v-if="has"
         class="flex items-center gap-0.5 pr-1.5 pl-3"
         :class="listed > 0 ? 'sticky top-0 z-[1] min-h-8 border-y bg-background py-1' : 'pb-2'"
       >
-        <p class="min-w-0 flex-1 text-2xs text-subtle-foreground">
-          <!-- Breaks between the parts, not within one (「日 K」). -->
-          <template v-for="(part, index) in basis" :key="part.text"
-            >{{ index > 0 && !basis[index - 1]!.runsOn ? ' ' : ''
-            }}<Tooltip :text="part.hint"
-              ><span class="whitespace-nowrap"
-                >{{ part.text }}{{ index < basis.length - 1 && !part.runsOn ? ' ·' : '' }}</span
-              ></Tooltip
-            ></template
-          >
-        </p>
+        <BasisLine
+          v-if="listed > 0"
+          :parts="mainBasis"
+          class="min-w-0 flex-1 @min-[25rem]:hidden"
+        />
+        <BasisLine
+          :parts="basis"
+          class="min-w-0 flex-1"
+          :class="listed > 0 ? '@max-[25rem]:hidden' : ''"
+        />
         <template v-if="listed > 0">
+          <SelectField
+            v-if="stages.length > 0"
+            v-model="stage"
+            :groups="stageOptions"
+            label="走到哪個階段"
+            look="tool"
+            class="shrink-0"
+          />
           <SelectField v-model="sorting" :groups="sortOptions" label="排序" look="tool" />
           <Tooltip v-for="option in VIEW_BUTTONS" :key="option.value" :text="option.label">
             <Button
