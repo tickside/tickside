@@ -185,6 +185,7 @@ function remove(removed: ScreenCondition | undefined) {
 const halted = computed(() =>
   has.value &&
   !settled.value &&
+  days.value < daysNeeded.value &&
   !offer.value &&
   !screen.hoursError.value &&
   (!online.value || (!loading.value && failures.value.length > 0))
@@ -676,7 +677,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
         <AddAll v-if="found > 0" :ids="sorted.map(({ id }) => id)" />
       </div>
 
-      <ExchangeOffer v-if="offer" :text="offer" @agree="goOn" @retry="retry" />
+      <ExchangeOffer v-if="offer" :offer="offer" @agree="goOn" @retry="retry" />
       <div v-else-if="loading" class="px-3 pb-2">
         <p class="text-xs" :class="loading.long ? 'font-medium' : 'text-muted-foreground'">
           {{ loading.text }}
@@ -712,14 +713,18 @@ const RETRY = 'text-foreground underline underline-offset-2'
         >
       </component>
       <button
-        v-for="failure in settled && !offer ? failures : []"
+        v-for="failure in settled ? failures : []"
         :key="failure.key"
         type="button"
         :class="NOTE"
         @click="retry"
       >
         <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
-        <span>{{ failure.text }} · <span :class="RETRY">重試</span></span>
+        <span
+          >{{ failure.text }} ·
+          <span v-if="failure.retrying">重新載入中</span>
+          <span v-else :class="RETRY">重試</span></span
+        >
       </button>
       <p v-if="has && unadjusted" :class="NOTE">
         <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />

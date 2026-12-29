@@ -45,6 +45,18 @@ describe('requestText network failures', () => {
   })
 })
 
+describe('requestText answers', () => {
+  it('takes a page of errors it was sent to for a failure, not for an answer', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Object.defineProperties(new Response('<!DOCTYPE html>'), {
+        redirected: { value: true },
+        url: { value: 'https://example.test/errors' },
+      }),
+    )
+    expect((await failure()).kind).toBe('http')
+  })
+})
+
 describe('requestText timeout', () => {
   it('counts only the request itself, not the wait for its turn in the limiter', async () => {
     let clock = 0

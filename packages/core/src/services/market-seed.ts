@@ -32,7 +32,10 @@ const ATTEMPTS = 3
 const RETRY_AFTER_MS = 1_000
 /** So many stocks are enough to show something of. */
 const FIRST = 500
-/** Stocks that traded on the latest day but have no chart: more is a source in trouble. */
+/**
+ * Stocks without a chart, but for those known not to have traded on the latest day: more is a
+ * source in trouble. All 1,998 had one on 2026-12-29, the 32 that did not trade among them.
+ */
 const MISSING_SHARE = 0.01
 const MISSING_FEW = 2
 /** Yahoo counts lots; the exchanges and {@link MarketDay} shares. */
@@ -107,9 +110,15 @@ export function daysFromBars(
 }
 
 export interface ListedStock extends Listing {
-  /** NT$ on the exchange's latest day; `null` when it did not trade, as a halted one. */
-  turnover: number | null
+  /**
+   * NT$ on the exchange's latest day; `null` when it did not trade, as a halted one, and
+   * `undefined` when the exchange did not say.
+   */
+  turnover: number | null | undefined
 }
+
+/** The exchanges there is nothing of, and why. */
+export type VenueFailures = Partial<Record<ListingVenue, unknown>>
 
 export interface MarketFetchProgress {
   /** Stocks whose bars are in. */
@@ -122,6 +131,7 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /**
  * Bars of every one of `stocks`, in the order given, several requests at a time through the
  * limiter. One that keeps failing stops the others, so nothing goes on once this call is over.
+ * Returns the exchanges with too many stocks left out for their days to be whole, and why.
  */
 export async function fetchWholeMarket(
   stocks: readonly ListedStock[],
@@ -136,7 +146,7 @@ export async function fetchWholeMarket(
       progress: MarketFetchProgress,
     ) => void
   },
-): Promise<void> {
+): Promise<VenueFailures> {
   const failure = new AbortController()
   const either = signal ? AbortSignal.any([signal, failure.signal]) : failure.signal
   const total = stocks.length
@@ -189,12 +199,18 @@ export async function fetchWholeMarket(
 
   const unanswered = await fetchAll(stocks, false)
   // Yahoo sometimes says for a moment that it does not know fifty stocks it does.
-  const traded = unanswered.filter(({ turnover }) => turnover !== null)
-  const missing = traded.length > 0 ? await fetchAll(traded, true) : []
-  if (missing.length > Math.max(MISSING_FEW, total * MISSING_SHARE)) {
+  const again = unanswered.filter(({ turnover }) => turnover !== null)
+  const still = again.length > 0 ? await fetchAll(again, true) : []
+  const failures: VenueFailures = {}
+  for (const venue of LISTING_VENUES) {
+    const missing = still.filter((one) => one.venue === venue)
+    const all = stocks.filter((one) => one.venue === venue).length
+    if (missing.length <= Math.max(MISSING_FEW, all * MISSING_SHARE)) continue
     const codes = missing.map(({ code }) => code).slice(0, 10)
-    throw new SourceError('http', 'yahoo', `no chart for ${missing.length} stocks: ${codes.join()}`)
+    const what = `no chart for ${missing.length} stocks: ${codes.join()}`
+    failures[venue] = new SourceError('http', 'yahoo', what)
   }
+  return failures
 }
 
 /**
@@ -203,34 +219,38 @@ export async function fetchWholeMarket(
  * own: for minutes after the close Yahoo has it for some stocks only. Days already saved stay. All
  * or nothing: days are saved once every stock is in, newest first, so that stopping halfway leaves
  * no gap. `onFirst` hands on what there is after the 500 most traded, to show meanwhile.
+ *
+ * One exchange in trouble does not hold up the other. Without its latest day it has the days before;
+ * without its list of companies, or most of their bars, it has none, and why is returned.
  */
 export async function seedMarketDays({
   store,
   holidays,
   now = new Date(),
+  venues = LISTING_VENUES,
   signal,
   onProgress,
   onFirst,
 }: {
   store: MarketDayStore
+  venues?: readonly ListingVenue[]
   holidays?: HolidayCalendar
   now?: Date
   signal?: AbortSignal
   onProgress?: (progress: MarketFetchProgress) => void
   onFirst?: (days: Readonly<Record<ListingVenue, MarketDay[]>>) => void
-}): Promise<void> {
+}): Promise<VenueFailures> {
   const latest = latestMarketDay(now, holidays)
-  const { stocks, lists } = await listCommonStocks(latest, holidays, signal)
+  const { stocks, lists, unlisted } = await listCommonStocks(latest, { holidays, signal, venues })
   const bars: Record<ListingVenue, Map<string, ListedBars>> = { tse: new Map(), otc: new Map() }
   const madeOf = (venue: ListingVenue) => {
     const list = lists[venue]
-    if (!list) return { days: [], partial: new Set<string>() }
-    const { days, partial } = daysFromBars(venue, bars[venue], list.date)
-    return { days: [...days, list], partial }
+    const { days, partial } = daysFromBars(venue, bars[venue], list?.date ?? latest)
+    return { days: list ? [...days, list] : days, partial }
   }
   onProgress?.({ stocks: 0, total: stocks.length })
   let handedOn = false
-  await fetchWholeMarket(stocks, 'd', {
+  const incomplete = await fetchWholeMarket(stocks, 'd', {
     signal,
     onBatch: (batch, progress) => {
       for (const { stock, bars: own } of batch) {
@@ -244,7 +264,8 @@ export async function seedMarketDays({
   })
 
   const latestFinal = latestDue('marketDaysFinal', now, holidays)
-  for (const venue of LISTING_VENUES) {
+  for (const venue of venues) {
+    if (incomplete[venue]) continue
     const settled = await store.dates(venue)
     const { days, partial } = madeOf(venue)
     const own = new Map(days.map((day) => [day.date, day]))
@@ -260,18 +281,29 @@ export async function seedMarketDays({
       else if (!partial.has(date)) await store.saveClosed(venue, date)
     }
   }
+  return { ...unlisted, ...incomplete }
 }
 
+const LISTINGS = { tse: fetchTwseListings, otc: fetchTpexListings }
+
 /**
- * The common stocks of both exchanges, the most traded on their latest day first, and that day's
+ * The common stocks of `venues`, the most traded on their latest day first, and that day's
  * reports. From the lists of companies, as the reports leave out those halted on the day, whose
- * history would then be missing for good.
+ * history would then be missing for good. Why a list did not come is in `unlisted`; a report is
+ * `null` also when it did not.
  */
 export async function listCommonStocks(
   latest: string,
-  holidays?: HolidayCalendar,
-  signal?: AbortSignal,
-): Promise<{ stocks: ListedStock[]; lists: Record<ListingVenue, MarketDay | null> }> {
+  {
+    holidays,
+    signal,
+    venues = LISTING_VENUES,
+  }: { holidays?: HolidayCalendar; signal?: AbortSignal; venues?: readonly ListingVenue[] } = {},
+): Promise<{
+  stocks: ListedStock[]
+  lists: Record<ListingVenue, MarketDay | null>
+  unlisted: VenueFailures
+}> {
   const latestOf = async (venue: ListingVenue) => {
     // The latest may not be out yet, and the day before may have been closed after all.
     for (let date = latest, tries = 0; tries < 4; tries++) {
@@ -281,18 +313,27 @@ export async function listCommonStocks(
     }
     return null
   }
-  const [tse, otc, ...listings] = await Promise.all([
-    latestOf('tse'),
-    latestOf('otc'),
-    fetchTwseListings(signal),
-    fetchTpexListings(signal),
-  ])
-  const lists = { tse, otc }
-  const turnover = { tse: turnoverOf(tse), otc: turnoverOf(otc) }
-  const stocks = listings
-    .flat()
-    .map((one): ListedStock => ({ ...one, turnover: turnover[one.venue].get(one.code) ?? null }))
-  return { stocks: stocks.toSorted((a, b) => (b.turnover ?? -1) - (a.turnover ?? -1)), lists }
+  const lists: Record<ListingVenue, MarketDay | null> = { tse: null, otc: null }
+  const unlisted: VenueFailures = {}
+  const each = await Promise.all(
+    venues.map(async (venue) => {
+      const [day, listings] = await Promise.allSettled([latestOf(venue), LISTINGS[venue](signal)])
+      signal?.throwIfAborted()
+      if (listings.status === 'rejected') {
+        unlisted[venue] = listings.reason
+        return []
+      }
+      const report = day.status === 'fulfilled' ? day.value : null
+      lists[venue] = report
+      const turnover = turnoverOf(report)
+      return listings.value.map((one): ListedStock => ({
+        ...one,
+        turnover: report ? (turnover.get(one.code) ?? null) : undefined,
+      }))
+    }),
+  )
+  const stocks = each.flat().toSorted((a, b) => (b.turnover ?? -1) - (a.turnover ?? -1))
+  return { stocks, lists, unlisted }
 }
 
 const turnoverOf = (day: MarketDay | null) =>

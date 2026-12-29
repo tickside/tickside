@@ -20,6 +20,7 @@ const result = shallowRef<Screening>()
 let asked: () => ScreenWish
 const failed = ref<{ venue: 'tse' | 'otc'; error: Error }[]>([])
 const exchangeSeconds = ref<number | null>(null)
+const offered = ref<('tse' | 'otc')[]>([])
 /** What is told of companies: on its way, and what did not come. */
 const [companiesLoading, companiesFailed] = [ref(new Set<string>()), ref(new Set<string>())]
 const [fetchFromExchange, retry] = [vi.fn<() => void>(), vi.fn<() => void>()]
@@ -49,6 +50,7 @@ vi.mock('@/queries/screen', async (original) => ({
       complete: ref(true),
       failed,
       exchangeSeconds,
+      offered,
       fetchFromExchange,
       retry,
       unadjusted: ref(false),

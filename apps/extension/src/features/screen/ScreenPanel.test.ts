@@ -51,8 +51,9 @@ const answer = {
   complete: ref(false),
   behind: ref(false),
   awaiting: ref<string | null>(null),
-  failed: ref<{ venue: 'tse' | 'otc'; error: Error }[]>([]),
+  failed: ref<{ venue: 'tse' | 'otc'; error: Error; none?: boolean; retrying?: boolean }[]>([]),
   exchangeSeconds: ref<number | null>(null),
+  offered: ref<('tse' | 'otc')[]>([]),
   fetchFromExchange: vi.fn<() => void>(),
   unadjusted: ref(false),
   awaitingIndustries: ref(false),
@@ -592,6 +593,32 @@ describe('the download', () => {
     expect(answer.retry).toHaveBeenCalledTimes(1)
     await press('從交易所下載')
     expect(answer.fetchFromExchange).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists what there is, and names the exchange that is missing', async () => {
+    ready(found(row('2330')))
+    answer.complete.value = false
+    answer.failed.value = [{ venue: 'otc', error: new Error('down'), none: true }]
+    const { wrapper, text } = await show()
+    expect(wrapper.findAll('li[role=row]')).toHaveLength(1)
+    expect(text()).toContain('沒有上櫃的收盤（連線失敗） · 重試')
+    expect(text()).not.toContain('Yahoo')
+    answer.failed.value = [{ ...answer.failed.value[0]!, retrying: true }]
+    await flushPromises()
+    expect(text()).toContain('沒有上櫃的收盤（連線失敗） · 重新載入中')
+  })
+
+  it('says which exchange the offer is of, where the other is listed', async () => {
+    ready(found(row('2330')))
+    answer.failed.value = [{ venue: 'otc', error: new Error('no Yahoo'), none: true }]
+    answer.exchangeSeconds.value = 325
+    answer.offered.value = ['otc']
+    const { text, ui } = await show()
+    ui.set('twMarket', 'all')
+    await flushPromises()
+    expect(text()).toContain('Yahoo 沒有上櫃的收盤，可以改從交易所下載')
+    expect(text()).not.toContain('沒有上櫃的收盤（')
+    ui.set('twMarket', null)
   })
 
   it('warns that a day without its dividend looks like a fall', async () => {

@@ -16,6 +16,7 @@ import {
   summaryFit,
   emptyTitle,
   findingText,
+  failedText,
   haltedText,
   listFooter,
   loadingOf,
@@ -144,6 +145,13 @@ it('says how far the days go when they stopped coming, and why', () => {
   expect(haltedText({ ...partly, online: true }, ['證交所沒有回應'])).toBe(
     '只有 28／140 天的收盤（證交所沒有回應）',
   )
+})
+
+it('says what there is not of an exchange', () => {
+  expect(failedText('上櫃', { none: true })).toBe('沒有上櫃的收盤')
+  expect(failedText('上櫃', { none: false })).toBe('上櫃的收盤沒有更新')
+  expect(failedText('上櫃', { none: true, hourly: true })).toBe('沒有上櫃的 60 分 K')
+  expect(failedText('上櫃', { none: false, hourly: true })).toBe('上櫃的 60 分 K 沒有更新')
 })
 
 describe('waysOut', () => {

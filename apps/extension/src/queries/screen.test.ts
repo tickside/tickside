@@ -51,6 +51,13 @@ let listed: Record<string, number[]>
 /** NT$ on the last day. */
 let turnover: Record<string, number>
 let twseDown: boolean
+/** Stocks of the other exchange, with closes as in `listed`; and what of it fails. */
+let otc: Record<string, number[]>
+let tpexDown: 'reports' | 'lists' | 'all' | null
+/** Holds back what TPEx answers. */
+let tpexGate: Promise<void> | null
+/** Of which TPEx's reports were asked for. */
+let tpexDays: Set<string>
 let yahoo: 'up' | 'down'
 /** Not out yet. */
 let late: string | null
@@ -81,8 +88,8 @@ async function answer(address: string): Promise<Response> {
     if (gate && requests.filter((r) => r === 'yahoo d').length > 10) await gate
     return Response.json(
       symbols.flatMap((symbol) => {
-        const own = listed[symbol.slice(0, 4)]
-        if (!own || !symbol.endsWith('.TW')) return []
+        const own = (symbol.endsWith('.TWO') ? otc : listed)[symbol.slice(0, 4)]
+        if (!own) return []
         const closes = hourly
           ? own.slice(-60).map((close) => 250 - close)
           : own.filter((close) => !Number.isNaN(close))
@@ -105,8 +112,23 @@ async function answer(address: string): Promise<Response> {
     )
   }
   if (address.includes('twse') && /TWT49U|date=/.test(address)) order.push(address)
+  if (url.hostname.includes('tpex')) {
+    if (tpexGate) await tpexGate
+    const report = address.includes('afterTrading') || address.includes('bulletin')
+    const day = url.searchParams.get('date')
+    if (day && address.includes('afterTrading')) tpexDays.add(day)
+    const kind = report ? 'reports' : 'lists'
+    if (tpexDown === 'all' || tpexDown === kind) return new Response('', { status: 503 })
+  }
   if (address.includes('t187ap03')) {
-    if (!address.includes('twse')) return Response.json([])
+    if (!address.includes('twse')) {
+      return Response.json(
+        Object.keys(otc).map((code) => ({
+          SecuritiesCompanyCode: code,
+          DateOfListing: '20000101',
+        })),
+      )
+    }
     return Response.json(
       Object.keys(listed).map((code) => ({ 公司代號: code, 上市日期: '20000101' })),
     )
@@ -210,6 +232,10 @@ beforeEach(async () => {
   turnover = { 1101: 5, 1102: 9, 1103: 7 }
   industries = { 1101: '水泥工業', 1102: '水泥工業', 1103: '食品工業' }
   twseDown = false
+  otc = {}
+  tpexDown = null
+  tpexGate = null
+  tpexDays = new Set()
   yahoo = 'up'
   late = null
   gate = null
@@ -301,6 +327,241 @@ describe('useScreen', () => {
     expect(page.ids()).toEqual(['tse:1103'])
     expect(page.screen.result.value).toMatchObject({ alone: [2, 1], without: [0, 1] })
     expect(requests).toHaveLength(before)
+    page.leave()
+  })
+
+  it('lists one exchange while the other gives nothing, and gets only that one afterwards', async () => {
+    // Its latest report is empty even once it is back: judged by the day before.
+    otc = { 5483: ending(140, 140) }
+    tpexDown = 'all'
+    const page = open({ market: 'all', conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1103', 'tse:1101']), { timeout: 5000 })
+    expect(page.screen.result.value.date).toBe(LAST)
+    expect(page.screen.failed.value).toMatchObject([{ venue: 'otc', none: true }])
+    // Enough to count by, and nothing that Yahoo is to blame for.
+    await vi.waitFor(() =>
+      expect(page.screen.days.value).toBeGreaterThanOrEqual(page.screen.daysNeeded.value),
+    )
+    expect(page.screen.exchangeSeconds.value).toBeNull()
+    const saved = await marketDaysDb.dates('tse')
+    tpexDown = null
+    requests = []
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.ids()).toContain('otc:5483'), { timeout: 5000 })
+    expect(asked('twse')).toBe(0)
+    expect(await marketDaysDb.dates('tse')).toEqual(saved)
+    page.leave()
+  })
+
+  it('goes on listing one, and saying what is missing, while the other is asked again', async () => {
+    otc = { 5483: ending(140, 140) }
+    tpexDown = 'all'
+    const page = open({ market: 'all', conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(2), { timeout: 5000 })
+    await vi.waitFor(() =>
+      expect(page.screen.days.value).toBeGreaterThanOrEqual(page.screen.daysNeeded.value),
+    )
+    const { promise, resolve } = Promise.withResolvers<void>()
+    tpexGate = promise
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.screen.failed.value[0]?.retrying).toBe(true))
+    await flushPromises()
+    expect(page.screen.failed.value).toMatchObject([{ venue: 'otc', none: true }])
+    expect(String(page.screen.failed.value[0]!.error)).toContain('[tpex]')
+    expect(page.screen.fetching.value).toBeNull()
+    expect(page.screen.filling.value).toEqual([])
+    expect(page.screen.days.value).toBeGreaterThanOrEqual(page.screen.daysNeeded.value)
+    expect(page.ids()).toEqual(['tse:1103', 'tse:1101'])
+    tpexDown = null
+    resolve()
+    await vi.waitFor(() => expect(page.ids()).toContain('otc:5483'), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.screen.failed.value).toEqual([]), { timeout: 5000 })
+    page.leave()
+  })
+
+  it('does not ask an exchange day by day when only its list is missing', async () => {
+    otc = { 5483: ending(140, 140) }
+    tpexDown = 'lists'
+    const page = open({ market: 'all' })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
+    expect(String(page.screen.failed.value[0]!.error)).toContain('[tpex]')
+    // For its latest day, and none of the 130 before it.
+    expect(tpexDays.size).toBeLessThanOrEqual(4)
+    page.leave()
+  })
+
+  it('takes the history at once also after another page had it without this exchange', async () => {
+    otc = { 5483: ending(140, 140) }
+    // The other page: it has the turn first, and gets TWSE's alone.
+    const turn = Promise.withResolvers<void>()
+    let first = true
+    vi.stubGlobal('navigator', {
+      onLine: true,
+      locks: {
+        request: async (name: string, _: unknown, task: () => Promise<unknown>) => {
+          if (name === 'market-seed' && first) {
+            first = false
+            await turn.promise
+          }
+          return task()
+        },
+      },
+    })
+    const page = open({ market: 'all', conditions: [above] })
+    await vi.waitFor(() => expect(first).toBe(false), { timeout: 5000 })
+    const { seedMarketDays } = await import('@tickside/core/services/market-seed')
+    await seedMarketDays({ store: marketDaysDb, venues: ['tse'] })
+    requests = []
+    turn.resolve()
+    await vi.waitFor(() => expect(page.ids()).toContain('otc:5483'), { timeout: 5000 })
+    expect(asked('yahoo d')).toBeGreaterThan(0)
+    await page.done()
+    expect(tpexDays.size).toBeLessThanOrEqual(4)
+    page.leave()
+  })
+
+  it('does not offer the exchanges for what this device could not save', async () => {
+    const save = vi.spyOn(marketDaysDb, 'saveDay')
+    save.mockRejectedValue(new DOMException('full', 'QuotaExceededError'))
+    const page = open({ conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
+    expect(page.screen.exchangeSeconds.value).toBeNull()
+    expect(page.screen.failed.value[0]!.error).toMatchObject({ name: 'QuotaExceededError' })
+    page.leave()
+  })
+
+  it('lists one exchange in hourly bars while there are none of the other', async () => {
+    otc = { 5483: ending(140) }
+    const page = open({ market: 'all', conditions: [] })
+    await page.done()
+    tpexDown = 'lists'
+    page.change({ period: '60m' })
+    await vi.waitFor(() => expect(page.screen.hoursAt.value).not.toBeNull(), { timeout: 5000 })
+    expect(page.ids().every((id) => id.startsWith('tse:'))).toBe(true)
+    expect(page.ids()).toHaveLength(3)
+    expect(page.screen.result.value.unknown).toBe(0)
+    expect(page.screen.failed.value).toMatchObject([{ venue: 'otc', hourly: true }])
+    expect(page.screen.hoursError.value).toBeNull()
+    // Alone it is an error rather than an empty list; and nothing to the other.
+    page.change({ market: 'otc' })
+    await vi.waitFor(() => expect(String(page.screen.hoursError.value)).toContain('[tpex]'))
+    page.change({ market: 'tse' })
+    await vi.waitFor(() => expect(page.screen.hoursError.value).toBeNull())
+    expect(page.screen.failed.value).toEqual([])
+    page.leave()
+  })
+
+  it('keeps the hourly bars of an exchange that fails later, and asks again for that one alone', async () => {
+    otc = { 5483: ending(140, 140) }
+    vi.setSystemTime(new Date(`${LAST}T10:05:00+08:00`))
+    const page = open({ market: 'all', period: '60m' })
+    await vi.waitFor(() => expect(page.ids()).toContain('otc:5483'), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.screen.patternCounts.value).not.toBeNull())
+    const had = page.ids()
+    const first = page.screen.hoursAt.value!.getTime()
+    tpexDown = 'lists'
+    await vi.advanceTimersByTimeAsync(31 * 60_000)
+    const failure = { venue: 'otc', hourly: true, none: false }
+    await vi.waitFor(() => expect(page.screen.failed.value).toMatchObject([failure]))
+    expect(page.ids().toSorted()).toEqual(had.toSorted())
+    // The oldest there is to see.
+    expect(page.screen.hoursAt.value!.getTime()).toBe(first)
+    requests = []
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(asked('yahoo 60m')).toBe(0)
+    tpexDown = null
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await vi.waitFor(() => expect(page.screen.failed.value).toEqual([]), { timeout: 5000 })
+    expect(asked('yahoo 60m')).toBe(1)
+    expect(page.screen.hoursAt.value!.getTime()).toBeGreaterThan(first)
+    page.leave()
+  }, 15_000)
+
+  it('says what is missing on coming back too, while it is asked again', async () => {
+    otc = { 5483: ending(140, 140) }
+    tpexDown = 'all'
+    const client = newClient()
+    const page = open({ market: 'all', conditions: [above] }, client)
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(2), { timeout: 5000 })
+    page.leave()
+    const { promise, resolve } = Promise.withResolvers<void>()
+    tpexGate = promise
+    const again = open({ market: 'all', conditions: [above] }, client)
+    await vi.waitFor(() => expect(again.ids()).toHaveLength(2))
+    expect(again.screen.failed.value).toMatchObject([{ venue: 'otc', none: true, retrying: true }])
+    expect(again.screen.fetching.value).toBeNull()
+    // Nor do the hourly bars wait for it.
+    const { seedProgress } = await import('./market-seed')
+    await vi.waitFor(() => expect(seedProgress.value).not.toBeNull())
+    requests = []
+    again.change({ period: '60m' })
+    // They begin with TWSE's list, which nothing else asks for by now.
+    await vi.waitFor(() => expect(asked('twse')).toBe(1))
+    resolve()
+    again.leave()
+  })
+
+  it('offers the exchange for the one that Yahoo has too little of, also while asked again', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => String(5001 + i))
+    otc = Object.fromEntries(many.map((code) => [code, ending(140, 140)]))
+    // Listed, and without a chart.
+    for (const code of many.slice(5)) otc[code] = []
+    const page = open({ market: 'all', conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.offered.value).toEqual(['otc']), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(2), { timeout: 5000 })
+    const seconds = page.screen.exchangeSeconds.value
+    expect(seconds).toBeGreaterThan(0)
+    const { promise, resolve } = Promise.withResolvers<void>()
+    tpexGate = promise
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.screen.failed.value[0]?.retrying).toBe(true))
+    expect(page.screen.exchangeSeconds.value).toBe(seconds)
+    expect(page.screen.fetching.value).toBeNull()
+    resolve()
+    await vi.waitFor(() => expect(page.screen.failed.value[0]?.retrying).toBe(false))
+    // Agreed to, it is a download like any other.
+    page.screen.fetchFromExchange()
+    await vi.waitFor(() => expect(page.screen.exchangeSeconds.value).toBeNull())
+    page.leave()
+  })
+
+  it('has an exchange up to the day before when only its latest report is missing', async () => {
+    otc = { 5483: ending(140, 140) }
+    tpexDown = 'reports'
+    const page = open({ market: 'all', conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(1), { timeout: 5000 })
+    await vi.waitFor(() => expect(page.ids()).toEqual(['otc:5483']), { timeout: 5000 })
+    // Both are judged on the same day, the last there is of both.
+    expect(page.screen.result.value).toMatchObject({ date: DATES.at(-2), total: 4 })
+    expect(page.screen.failed.value).toMatchObject([{ venue: 'otc', none: false }])
+    // Not for want of days: TWSE has one more than is judged.
+    await vi.waitFor(() =>
+      expect(page.screen.days.value).toBeGreaterThanOrEqual(page.screen.daysNeeded.value),
+    )
+    page.change({ market: 'tse' })
+    await vi.waitFor(() => expect(page.screen.result.value.date).toBe(LAST), { timeout: 5000 })
+    expect(page.screen.failed.value).toEqual([])
+    page.leave()
+  })
+
+  it('does not blame Yahoo, nor offer the exchange, when it is the exchange that is down', async () => {
+    twseDown = true
+    tpexDown = 'all'
+    listed = {}
+    const down = vi.fn<(url: string) => Promise<Response>>(async (url) =>
+      url.includes('yahoo') ? answer(url) : new Response('', { status: 503 }),
+    )
+    vi.stubGlobal('fetch', down)
+    const page = open({ market: 'all' })
+    await vi.waitFor(() => expect(page.screen.failed.value).toHaveLength(2), { timeout: 5000 })
+    expect(page.screen.exchangeSeconds.value).toBeNull()
+    expect(page.screen.failed.value.map(({ error }) => String(error))).toEqual([
+      expect.stringContaining('[twse]'),
+      expect.stringContaining('[tpex]'),
+    ])
     page.leave()
   })
 
@@ -828,7 +1089,8 @@ describe('useScreen', () => {
     await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101', 'otc:6488']))
     const { date, unknown, rows } = page.screen.result.value
     expect({ date, unknown }).toEqual({ date: '2026-12-18', unknown: 0 })
-    expect(page.screen.days.value).toBe(129)
+    // As many as were asked for, though one of TWSE's is not judged.
+    expect(page.screen.days.value).toBe(130)
     expect(rows[0]!.close).toBe(110)
     expect(rows[1]!.change).toBeCloseTo(96 / 95 - 1, 10)
     expect(page.screen.behind.value).toBe(true)

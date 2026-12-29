@@ -36,6 +36,8 @@ let requests: string[]
 let latestList: string
 /** Requests for charts that fail, counted from 1. */
 let failing: (nth: number) => boolean
+/** What TPEx does not give. */
+let tpexDown: 'reports' | 'all' | null
 /** Companies by exchange, with the day each was listed; those traded unless said otherwise. */
 let since: Record<string, string>
 let halted: string[]
@@ -70,6 +72,9 @@ function answer(url: string): Response {
     )
   }
   const venue = hostname.includes('tpex') ? 'otc' : 'tse'
+  if (venue === 'otc' && (tpexDown === 'all' || (tpexDown && !url.includes('t187ap03')))) {
+    return new Response('', { status: 503 })
+  }
   if (url.includes('t187ap03')) {
     const listed = [...Object.keys(lists[venue]), ...(venue === 'tse' ? halted : [])]
     return Response.json(
@@ -149,6 +154,7 @@ beforeEach(() => {
   failing = () => false
   since = {}
   halted = []
+  tpexDown = null
   latestList = '2026-12-21'
   lists = {
     tse: Object.fromEntries(codes(1101, 60).map((code, i) => [code, 10 + i])),
@@ -244,6 +250,82 @@ describe('seedMarketDays', () => {
     expect(kept.tse.states.get('2026-12-15')).toBe('final')
   })
 
+  it('has one exchange without the other, and says what is missing', async () => {
+    lists.otc = { 5483: 90 }
+    charts['5483.TWO'] = [87, 88, 89, 90]
+    tpexDown = 'all'
+    const without = memoryStore()
+    const unlisted = await seed(without.store)
+    expect(Object.keys(unlisted)).toEqual(['otc'])
+    expect(String(unlisted.otc)).toContain('[tpex]')
+    expect(without.kept.tse.days.size).toBe(4)
+    expect(without.kept.otc.states.size).toBe(0)
+    // Afterwards that one alone.
+    tpexDown = null
+    requests = []
+    expect(await seed(without.store, { venues: ['otc'] })).toEqual({})
+    expect(without.kept.otc.days.size).toBe(4)
+    expect(requests.toSorted()).toEqual(['charts 1', 'otc 2026-12-21'])
+  })
+
+  it('has the days before the latest of an exchange that does not give that one', async () => {
+    lists.otc = { 5483: 90 }
+    charts['5483.TWO'] = [87, 88, 89, 90]
+    tpexDown = 'reports'
+    const { store, kept } = memoryStore()
+    expect(await seed(store)).toEqual({})
+    expect([...kept.otc.days.keys()].toSorted()).toEqual(DATES.slice(0, 3))
+    // Yahoo's may not be whole yet, and is not to pass for a day without trading.
+    expect(kept.otc.states.has('2026-12-21')).toBe(false)
+    expect(kept.tse.days.size).toBe(4)
+  })
+
+  it('saves nothing of an exchange that many stocks are missing of, told what traded or not', async () => {
+    const otc = codes(5001, 60)
+    lists.otc = Object.fromEntries(otc.map((code) => [code, 90]))
+    for (const code of otc.slice(0, 40)) charts[`${code}.TWO`] = [87, 88, 89, 90]
+    for (const down of [null, 'reports'] as const) {
+      tpexDown = down
+      const { store, kept } = memoryStore()
+      const failures = await seed(store)
+      expect(Object.keys(failures)).toEqual(['otc'])
+      expect(String(failures.otc)).toContain('[yahoo] http: no chart for 20 stocks')
+      expect(kept.otc.states.size).toBe(0)
+      expect(kept.tse.days.size).toBe(4)
+    }
+    // A report that is empty for days tells no more than one that failed.
+    tpexDown = null
+    latestList = '2026-11-02'
+    const { store, kept } = memoryStore()
+    expect(Object.keys(await seed(store))).toEqual(['otc'])
+    expect(kept.otc.states.size).toBe(0)
+  })
+
+  it('asks again for those Yahoo left out, and goes on without a few, when no report tells', async () => {
+    const otc = codes(5001, 60)
+    lists.otc = Object.fromEntries(otc.map((code) => [code, 90]))
+    for (const code of otc) charts[`${code}.TWO`] = [87, 88, 89, 90]
+    delete charts['5001.TWO']
+    tpexDown = 'reports'
+    let left = true
+    vi.stubGlobal('fetch', async (url: string) => {
+      const own = charts['5002.TWO']
+      if (left && url.includes('5002.TWO')) {
+        delete charts['5002.TWO']
+        left = false
+        const without = answer(url)
+        charts['5002.TWO'] = own!
+        return without
+      }
+      return answer(url)
+    })
+    const { store, kept } = memoryStore()
+    expect(await seed(store)).toEqual({})
+    const { codes: saved } = kept.otc.days.get('2026-12-15')!
+    expect(saved).toHaveLength(59)
+    expect(saved).toContain('5002')
+  })
+
   it('stops asking for the rest once some keep failing', async () => {
     const many = codes(1101, 620)
     lists.tse = Object.fromEntries(many.map((code, i) => [code, 1 + i]))
@@ -296,7 +378,7 @@ describe('seedMarketDays', () => {
   it('saves nothing when Yahoo does not know stocks that trade', async () => {
     charts = Object.fromEntries(Object.entries(charts).slice(0, 50))
     const few = memoryStore()
-    await expect(seed(few.store)).rejects.toThrow('no chart for 10 stocks')
+    expect(String((await seed(few.store)).tse)).toContain('no chart for 10 stocks')
     expect(few.kept.tse.states.size).toBe(0)
   })
 
@@ -351,7 +433,18 @@ describe('seedMarketDays', () => {
 describe('fetchMarketHours', () => {
   it('has the bars of every stock as traded', async () => {
     const hours = await fetchMarketHours({ now: EVENING })
-    expect(hours.size).toBe(60)
-    expect(hours.get('tse:1101')!.map(({ close }) => close)).toEqual([8, 9, 9.5, 10])
+    expect(hours.bars.size).toBe(60)
+    expect(hours.bars.get('tse:1101')!.map(({ close }) => close)).toEqual([8, 9, 9.5, 10])
+    expect(hours.failures).toEqual({})
+  })
+
+  it('has those of one exchange without the other, and says what is missing', async () => {
+    lists.otc = { 5483: 90 }
+    charts['5483.TWO'] = [87, 88, 89, 90]
+    tpexDown = 'all'
+    const hours = await fetchMarketHours({ now: EVENING })
+    expect(hours.bars.size).toBe(60)
+    expect(Object.keys(hours.failures)).toEqual(['otc'])
+    expect(String(hours.failures.otc)).toContain('[tpex]')
   })
 })

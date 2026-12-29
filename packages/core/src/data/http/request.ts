@@ -72,6 +72,10 @@ async function send(url: string, options: RequestOptions): Promise<Response> {
       status: response.status,
     })
   }
+  // TPEx sends a request it does not take to a page of its own, with a 200 (data-sources §19).
+  if (response.redirected && new URL(response.url).pathname.endsWith('/errors')) {
+    throw new SourceError('http', source, 'sent to an error page', { url })
+  }
   return response
 }
 

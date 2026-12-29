@@ -1,6 +1,14 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed, onScopeDispose, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import {
+  computed,
+  onScopeDispose,
+  shallowRef,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+  type ShallowRef,
+} from 'vue'
 
 import { isBarInProgress } from '@tickside/core/compute/live-bars'
 import { hourlyReader, type Bars } from '@tickside/core/compute/patterns/bars'
@@ -34,7 +42,6 @@ import {
 import { isQuoteWindow } from '@tickside/core/domain/market'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 import { loadMarketDays } from '@tickside/core/services/market-days'
-import { fetchMarketHours } from '@tickside/core/services/market-hours'
 import type { MarketFetchProgress } from '@tickside/core/services/market-seed'
 import { marketDaysDb } from '@/platform/market-days-db'
 
@@ -49,6 +56,7 @@ import {
   SECONDS_PER_DAY,
   useMarketDaysFill,
 } from './market-days'
+import { renewHours, type KeptHours } from './market-hours'
 import { seedPreview, seedProgress } from './market-seed'
 import { usePollWhileOpen } from './poll'
 
@@ -80,6 +88,18 @@ const COUNTED_AT_ONCE = 50
 
 export type { MarketFetchProgress }
 
+/** An exchange missing from the result, or not up to date. */
+export interface FailedVenue {
+  venue: ListingVenue
+  error: unknown
+  /** There is nothing of it. */
+  none: boolean
+  /** For want of its hourly bars; the closes are there. */
+  hourly?: boolean
+  /** Being asked again. */
+  retrying: boolean
+}
+
 export interface ScreenWish {
   market: RankingMarket
   period: ScreenPeriod
@@ -98,6 +118,18 @@ export interface ScreenWish {
   industries: readonly string[]
   /** The one a drawing was taken from (像這檔的), which is no answer to itself. */
   except?: InstrumentId | null
+}
+
+type LastErrors = Record<ListingVenue, ShallowRef<Error | null>>
+const lastErrorsKept = new WeakMap<QueryClient, LastErrors>()
+/**
+ * What each exchange failed with, until it has given its days: asking again, as every two minutes
+ * and on coming back to 選股, takes its error away.
+ */
+function lastErrorsOf(client: QueryClient): LastErrors {
+  const known = lastErrorsKept.get(client) ?? { tse: shallowRef(null), otc: shallowRef(null) }
+  lastErrorsKept.set(client, known)
+  return known
 }
 
 /** Trading days of closes to have for `wish`. */
@@ -211,6 +243,16 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     }),
   }))
   const active = computed(() => fills.filter(({ venue }) => venues.value.includes(venue)))
+  const lastErrors = lastErrorsOf(client)
+  for (const { venue, fill } of fills) {
+    watch(
+      [fill.error, fill.isSuccess],
+      ([error, done]) => {
+        if (error || done) lastErrors[venue].value = error
+      },
+      { immediate: true, flush: 'sync' },
+    )
+  }
 
   const stored = useQueries({
     // Made anew each time, and thousands of objects: following every one of them costs seconds.
@@ -268,24 +310,35 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : [])).toSorted()[0] ?? null,
   )
 
+  /** Asked again for what it failed with, while there is something to look at: no news of it. */
+  const isRetrying = ({ venue, fill, progress }: (typeof fills)[number]) =>
+    fill.isFetching.value &&
+    progress.value === null &&
+    !!lastErrors[venue].value &&
+    loaded.some(({ value }) => value)
+  /** Nothing else is being fetched. */
+  const onlyRetrying = computed(
+    () =>
+      active.value.some(isRetrying) &&
+      active.value.every((of) => !of.fill.isFetching.value || isRetrying(of)),
+  )
+
   const hourly = computed(() => period.value === '60m')
   const hoursProgress = shallowRef<MarketFetchProgress | null>(null)
   const hoursOpen = usePollWhileOpen(HOURS_STALE_MS, LISTING_VENUES)
   const calendars = useMarketCalendars()
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
-  /** Fetched before the close, which has been since: the last bars are not whole. */
-  const hoursCut = computed(() => {
-    // The clock first, also while there are none: nothing else tells that they have come.
-    const time = now.value.getTime()
-    const at = client.getQueryState(HOURS_KEY)?.dataUpdatedAt
-    const holidays = calendars.value.tse
-    return !!at && at < time && !hoursOpen.value && isQuoteWindow('tse', new Date(at), holidays)
-  })
+  /** Asked for before the close, which has been since: the last bars are not whole. */
+  const isCut = (at: number) =>
+    at < now.value.getTime() &&
+    !hoursOpen.value &&
+    isQuoteWindow('tse', new Date(at), calendars.value.tse)
   const hours = useQuery({
     queryKey: HOURS_KEY,
     queryFn: async ({ signal }) => {
       hoursProgress.value = null
-      return fetchMarketHours({
+      return renewHours(client.getQueryData<KeptHours>(HOURS_KEY), {
+        isGood: (at) => !isCut(at) && Date.now() - at < HOURS_STALE_MS,
         holidays: fills[0]!.holidays.value,
         signal,
         onProgress: (next) => {
@@ -295,12 +348,35 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     },
     shallow: true,
     // After the daily closes, which the first visit fetches from the same source.
-    enabled: computed(() => hourly.value && date.value !== null && !seedProgress.value),
-    staleTime: computed(() => (hoursCut.value ? 0 : HOURS_STALE_MS)),
-    refetchInterval: computed(() => hoursOpen.value || (hoursCut.value && HOURS_CUT_RETRY_MS)),
+    enabled: computed(
+      () => hourly.value && date.value !== null && (!seedProgress.value || onlyRetrying.value),
+    ),
+    staleTime: computed(() => {
+      // The clock, as nothing else tells that the market has closed since.
+      const time = now.value.getTime()
+      return ({ state }: { state: { data?: KeptHours } }) =>
+        time > 0 && Object.values(state.data?.of ?? {}).some(({ at }) => isCut(at))
+          ? 0
+          : HOURS_STALE_MS
+    }),
+    refetchInterval: computed(() => {
+      const [open, wanted, time] = [hoursOpen.value, venues.value, now.value.getTime()]
+      return ({ state }: { state: { data?: KeptHours } }) => {
+        const { of = {}, failures = {} } = state.data ?? {}
+        const wrong = (venue: ListingVenue) =>
+          failures[venue] !== undefined || (time > 0 && !!of[venue] && isCut(of[venue].at))
+        return wanted.some(wrong) ? HOURS_CUT_RETRY_MS : open
+      }
+    }),
     structuralSharing: false,
     gcTime: 5 * 60_000,
   })
+  /** Why there are no hourly bars of an exchange, or not the latest. */
+  const hoursFailure = (venue: ListingVenue): unknown =>
+    hourly.value ? hours.data.value?.failures[venue] : undefined
+  const hoursOf = (venue: ListingVenue) => hours.data.value?.of[venue]
+  /** Of none of those asked about. */
+  const noHours = computed(() => hourly.value && !venues.value.some(hoursOf))
 
   const exDates = useExDates(hourly)
 
@@ -312,9 +388,9 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       if (!hourly.value) {
         return chartsKept(venue, data.stocks, day, period.value === 'w' ? 'w' : 'd')
       }
-      const hourlyBars = hours.data.value
-      if (!hourlyBars) return null
-      const asked = new Date(hours.dataUpdatedAt.value)
+      const own = hoursOf(venue)
+      if (!own) return null
+      const asked = new Date(own.at)
       // Goes by the hours that are over, as a stock's own page does (`use-patterns.ts`).
       const over = (id: InstrumentId, candles: readonly Candle[]) => {
         const end = candles.at(-1)
@@ -322,8 +398,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       }
       const read = hourlyReader()
       const events = Map.groupBy(data.adjustments, ({ code }) => code)
-      const all = [...hourlyBars].flatMap(([id, candles]) => {
-        if (venueOf(id) !== venue) return []
+      const all = [...own.bars].flatMap(([id, candles]) => {
         const bars = read(over(id, candles), events.get(id.slice(id.indexOf(':') + 1)) ?? [])
         return bars ? [{ id, bars, last: bars.date.at(-1)!.slice(0, 10) }] : []
       })
@@ -371,7 +446,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const judged = LISTING_VENUES.map((venue, i) =>
     computed(() => {
       const [data, day] = [loaded[i]!.value, date.value]
-      if (!data || day === null) return null
+      if (!data || day === null || (hoursFailure(venue) && !hoursOf(venue))) return null
       const { days, adjustments } = data
       const stocks = informed(i, data.stocks, day, wished.value)
       const wanted = conditions.value
@@ -548,7 +623,11 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   )
 
   const fillError = (of: (typeof fills)[number]) =>
-    of.fill.isFetching.value ? null : of.fill.error.value
+    of.fill.isFetching.value
+      ? isRetrying(of)
+        ? lastErrors[of.venue].value
+        : null
+      : of.fill.error.value
   const errorOf = (of: (typeof fills)[number], i: number) => {
     const error = fillError(of)
     return (
@@ -562,6 +641,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     const at = active.value.findIndex((of) => of.venue === venue)
     if (at < 0) return false
     const { fill } = active.value[at]!
+    if (isRetrying(active.value[at]!)) return false
     return !fill.isError.value && (!fill.isSuccess.value || stored.value[at]?.isFetching !== false)
   }
   /**
@@ -606,22 +686,30 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
      */
     fetching: computed(
       () =>
-        seedProgress.value ??
+        (onlyRetrying.value ? null : seedProgress.value) ??
         // Fetched again while they are on screen, those there are do meanwhile.
-        (hourly.value && hours.isFetching.value && !hours.data.value
+        (noHours.value && hours.isFetching.value
           ? (hoursProgress.value ?? { stocks: 0, total: 0 })
           : null),
     ),
     /** Trading days there are of those the wish takes, of the exchange with the fewest. */
     days: computed(() => {
-      const parts = judged.flatMap(({ value }) => (value ? [value.days] : []))
-      return parts.length < active.value.length ? 0 : Math.min(...parts)
+      // Those there are, not up to the day judged: one behind for the other exchange's sake.
+      const parts = loaded.flatMap(({ value }) => (value ? [value.days.length] : []))
+      // An exchange that has failed is said to be missing, and not waited for.
+      const waited = active.value.filter((of) => {
+        const at = LISTING_VENUES.indexOf(of.venue)
+        return !!loaded[at]!.value || !(of.fill.isError.value || isRetrying(of))
+      })
+      return parts.length === 0 || parts.length < waited.length ? 0 : Math.min(...parts)
     }),
     daysNeeded: count,
     /** Per exchange still fetching days, how far it is; `null` while another page has the turn. */
     filling: computed(() =>
-      active.value.flatMap(({ venue, fill, progress }): FillingVenue[] =>
-        fill.isFetching.value ? [{ venue, progress: progress.value }] : [],
+      active.value.flatMap((of): FillingVenue[] =>
+        of.fill.isFetching.value && !isRetrying(of)
+          ? [{ venue: of.venue, progress: of.progress.value }]
+          : [],
       ),
     ),
     /** The day judged is not the latest whose closes are due. */
@@ -635,7 +723,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
           ({ fill }, i) =>
             fill.isSuccess.value && !fill.isFetching.value && stored.value[i]?.isFetching === false,
         ) &&
-        (!hourly.value || hours.data.value !== undefined) &&
+        !noHours.value &&
         !awaitingIndustries.value &&
         ![...wished.value].some((one) => companies.loading.value.has(one)),
     ),
@@ -643,11 +731,15 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     awaiting: computed(
       () => active.value.map(({ fill }) => fill.data.value?.awaiting).find(Boolean) ?? null,
     ),
-    /** Exchanges missing from the result, or not up to date. */
     failed: computed(() =>
-      active.value.flatMap((of, i) => {
+      active.value.flatMap((of, i): FailedVenue[] => {
         const error = errorOf(of, i)
-        return error ? [{ venue: of.venue, error }] : []
+        const none = !loaded[LISTING_VENUES.indexOf(of.venue)]!.value
+        if (error) return [{ venue: of.venue, error, none, retrying: isRetrying(of) }]
+        const reason = noHours.value ? undefined : hoursFailure(of.venue)
+        if (reason === undefined) return []
+        const [old, retrying] = [hoursOf(of.venue), hours.isFetching.value]
+        return [{ venue: of.venue, error: reason, none: !old, hourly: true, retrying }]
       }),
     ),
     /**
@@ -661,19 +753,34 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       })
       return days.length > 0 ? Math.max(...days) * SECONDS_PER_DAY : null
     }),
-    fetchFromExchange: () => fills[0]!.agree(),
+    /** The exchanges that is of. */
+    offered: computed(() =>
+      active.value
+        .filter((of) => fillError(of) instanceof HistoryUnavailableError)
+        .map(({ venue }) => venue),
+    ),
+    fetchFromExchange: () => {
+      // From here on it is news again.
+      for (const last of Object.values(lastErrors)) last.value = null
+      fills[0]!.agree()
+    },
     /**
      * Some ex-dividends are not known yet (the exchange can take minutes over them): what is
      * found may change, and a fall on such a day looks like one.
      */
     unadjusted: computed(() => loaded.some(({ value }) => value && !value.adjusted)),
     /** When the hourly bars were fetched; `null` while they are not what is looked at. */
-    hoursAt: computed(() =>
-      hourly.value && hours.data.value ? new Date(hours.dataUpdatedAt.value) : null,
-    ),
+    hoursAt: computed(() => {
+      if (!hourly.value) return null
+      const ats = venues.value.flatMap((venue) => hoursOf(venue)?.at ?? [])
+      return ats.length > 0 ? new Date(Math.min(...ats)) : null
+    }),
     /** Why there are no hourly bars. */
     hoursError: computed(() =>
-      hourly.value && !hours.isFetching.value && !hours.data.value ? hours.error.value : null,
+      noHours.value && !hours.isFetching.value
+        ? (venues.value.map(hoursFailure).find((reason) => reason !== undefined) ??
+          hours.error.value)
+        : null,
     ),
     awaitingIndustries,
     /** What is told of companies: on its way, and what did not come. */
@@ -698,7 +805,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     retry: () => {
       for (const { fill } of active.value) if (fill.isError.value) void fill.refetch()
       for (const one of stored.value) if (one.isError) void one.refetch()
-      if (hourly.value && hours.isError.value) void hours.refetch()
+      if (!hours.isFetching.value && (hours.isError.value || venues.value.some(hoursFailure)))
+        void hours.refetch()
       retryIndustries()
       companies.retry()
     },

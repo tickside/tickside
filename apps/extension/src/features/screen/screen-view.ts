@@ -233,6 +233,15 @@ export function haltedText(
   return failures.length > 0 ? `${so}（${failures.join('、')}）` : so
 }
 
+/** What there is not of an exchange, whose name is `label`. */
+export const failedText = (
+  label: string,
+  { none, hourly }: { none: boolean; hourly?: boolean },
+): string => {
+  const what = hourly ? ' 60 分 K' : '收盤'
+  return none ? `沒有${label}的${what}` : `${label}的${what}${hourly ? ' ' : ''}沒有更新`
+}
+
 /** A way out of an empty result, and what it would give. */
 export type WayOut =
   | { kind: 'condition'; index: number; text: string }

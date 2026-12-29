@@ -1,33 +1,52 @@
 import type { Candle } from '../domain/candle'
-import type { InstrumentId } from '../domain/instrument'
+import { venueOf, type InstrumentId } from '../domain/instrument'
 import type { HolidayCalendar } from '../domain/market'
+import { LISTING_VENUES, type ListingVenue } from '../domain/market-day'
 
 import { latestMarketDay } from './market-days'
-import { fetchWholeMarket, listCommonStocks, type MarketFetchProgress } from './market-seed'
+import {
+  fetchWholeMarket,
+  listCommonStocks,
+  type MarketFetchProgress,
+  type VenueFailures,
+} from './market-seed'
+
+export interface MarketHours {
+  bars: ReadonlyMap<InstrumentId, readonly Candle[]>
+  failures: VenueFailures
+}
 
 /**
  * The last three months or so of 60-minute bars of both exchanges' common stocks, as traded; the
- * most traded first. Some 12 seconds (data-sources §2.1).
+ * most traded first. Some 12 seconds (data-sources §2.1). One exchange in trouble does not hold up
+ * the other.
  */
 export async function fetchMarketHours({
   holidays,
   now = new Date(),
+  venues = LISTING_VENUES,
   signal,
   onProgress,
 }: {
   holidays?: HolidayCalendar
   now?: Date
+  venues?: readonly ListingVenue[]
   signal?: AbortSignal
   onProgress?: (progress: MarketFetchProgress) => void
-}): Promise<Map<InstrumentId, readonly Candle[]>> {
-  const { stocks } = await listCommonStocks(latestMarketDay(now, holidays), holidays, signal)
+}): Promise<MarketHours> {
+  const latest = latestMarketDay(now, holidays)
+  const { stocks, unlisted } = await listCommonStocks(latest, { holidays, signal, venues })
   const all = new Map<InstrumentId, readonly Candle[]>()
-  await fetchWholeMarket(stocks, '60m', {
+  const incomplete = await fetchWholeMarket(stocks, '60m', {
     signal,
     onBatch: (batch, progress) => {
       for (const { stock, bars } of batch) all.set(stock.id, bars)
       onProgress?.(progress)
     },
   })
-  return all
+  const failures: VenueFailures = { ...unlisted, ...incomplete }
+  const whole = [...all].filter(
+    ([id]) => !LISTING_VENUES.some((v) => failures[v] && venueOf(id) === v),
+  )
+  return { bars: new Map(whole), failures }
 }

@@ -36,7 +36,7 @@ Claude Desktop 等其他 MCP client：
 | 類別 | 工具 |
 |---|---|
 | 商品與報價 | `search_instruments`、`get_quotes`、`get_market_status` |
-| K 線與成交 | `get_candles`（均線、布林、KD、MACD、RSI 等）、`get_volume_profile`、`get_time_and_sales` |
+| K 線與成交 | `get_candles`（均線、布林、KD、MACD、RSI 等；上市櫃預設還原除權息、減資與分割）、`get_volume_profile`、`get_time_and_sales` |
 | 個股籌碼 | `get_stock_chips`（法人、資券、主力、集保）、`get_major_holder_history`、`get_shareholder_distribution_history` |
 | 基本面 | `get_fundamentals` |
 | 排行與族群 | `get_ranking`、`get_sector_constituents`、`get_group_ranking` |

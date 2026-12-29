@@ -30,7 +30,7 @@ import {
   type Choice,
 } from './screen-choice'
 import { asCondition, type ScreenCondition } from './screen-conditions'
-import { loadingOf, companyFailedText } from './screen-view'
+import { loadingOf, companyFailedText, failedText } from './screen-view'
 import { useScreenState } from './use-screen-state'
 
 /** The same array while it asks the same: a number of a bonus is not to judge the musts again. */
@@ -241,19 +241,29 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
   /** Minutes of asking the exchanges a day at a time: only once agreed to. */
   const offer = computed(() => {
     const seconds = screen.exchangeSeconds.value
-    return online.value && seconds !== null
-      ? `Yahoo 連不上，可以改從交易所下載，${formatRemaining(seconds)}`
-      : null
+    if (!online.value || seconds === null) return null
+    const [only, more] = screen.offered.value
+    const one = only && !more && market.value === 'all'
+    const without = one ? `Yahoo 沒有${MARKETS[only].label}的收盤` : 'Yahoo 連不上'
+    return {
+      text: `${without}，可以改從交易所下載，${formatRemaining(seconds)}`,
+      retrying: failed.value.some(({ retrying }) => retrying),
+    }
   })
   const failures = computed(() => [
-    ...failed.value.map(({ venue, error }) => ({
-      key: venue as string,
-      text: `${MARKETS[venue].label}的收盤沒有更新（${describeFailure(error)}）`,
-    })),
+    ...failed.value
+      // The offer tells of those.
+      .filter(({ venue }) => !offer.value || !screen.offered.value.includes(venue))
+      .map(({ venue, error, none, hourly, retrying }) => ({
+        key: venue as string,
+        text: `${failedText(MARKETS[venue].label, { none, hourly })}（${describeFailure(error)}）`,
+        retrying,
+      })),
     ...(screen.companiesFailed.value.size > 0
       ? [
           {
             key: 'companies',
+            retrying: false,
             text: companyFailedText([...screen.companiesFailed.value]),
           },
         ]

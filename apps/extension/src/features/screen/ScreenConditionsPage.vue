@@ -252,7 +252,7 @@ async function focusBar() {
     >
       <ExchangeOffer
         v-if="offer"
-        :text="offer"
+        :offer="offer"
         @agree="screen.fetchFromExchange"
         @retry="screen.retry"
       />
@@ -267,7 +267,8 @@ async function focusBar() {
           <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
           <span
             >{{ failure.text }} ·
-            <span class="text-foreground underline underline-offset-2">重試</span></span
+            <span v-if="failure.retrying">重新載入中</span>
+            <span v-else class="text-foreground underline underline-offset-2">重試</span></span
           >
         </button>
       </template>

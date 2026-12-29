@@ -3,7 +3,11 @@ import { shallowRef } from 'vue'
 
 import type { HolidayCalendar } from '@tickside/core/domain/market'
 import { LISTING_VENUES, type ListingVenue, type MarketDay } from '@tickside/core/domain/market-day'
-import { seedMarketDays, type MarketFetchProgress } from '@tickside/core/services/market-seed'
+import {
+  seedMarketDays,
+  type VenueFailures,
+  type MarketFetchProgress,
+} from '@tickside/core/services/market-seed'
 import { takeTurn } from '@/platform/exclusive'
 import { marketDaysDb } from '@/platform/market-days-db'
 
@@ -18,7 +22,13 @@ export const seedProgress = shallowRef<MarketFetchProgress | null>(null)
 /** The most traded stocks' days, to show until all are saved. */
 export const seedPreview = shallowRef<Readonly<Record<ListingVenue, MarketDay[]>> | null>(null)
 
-let running: Promise<void> | null = null
+/** What a download was of, and why there is nothing of some of those. */
+export interface Seeded {
+  venues: readonly ListingVenue[]
+  failures: VenueFailures
+}
+
+let running: Promise<Seeded> | null = null
 /** Settled once the exchanges have given the lists it starts from, or it is over. */
 let listed = Promise.resolve()
 
@@ -33,15 +43,17 @@ const refresh = (client: QueryClient) =>
 async function seed(
   client: QueryClient,
   holidays: HolidayCalendar,
-  needed: () => Promise<boolean>,
+  needed: () => Promise<readonly ListingVenue[]>,
   onListed: () => void,
-): Promise<void> {
+): Promise<Seeded> {
   try {
-    await takeTurn('market-seed', { onHandover: () => {} }, async () => {
+    return await takeTurn('market-seed', { onHandover: () => {} }, async () => {
       // Another page may have done it while this one waited.
-      if (!(await needed())) return
+      const venues = await needed()
+      if (venues.length === 0) return { venues, failures: {} }
       seedProgress.value = { stocks: 0, total: 0 }
-      await seedMarketDays({
+      const failures = await seedMarketDays({
+        venues,
         store: marketDaysDb,
         holidays,
         onProgress: (progress) => {
@@ -53,6 +65,7 @@ async function seed(
           void refresh(client)
         },
       })
+      return { venues, failures }
     })
   } finally {
     seedProgress.value = null
@@ -68,15 +81,22 @@ async function seed(
  */
 export const seedListed = () => listed
 
-/** Resolves once the history is saved; rejects when it cannot be had, or `signal` aborts. */
+/**
+ * Resolves once the history is saved; rejects when none can be had, or `signal` aborts. `needed`:
+ * the exchanges to have it of. One under way is joined, though it may not be of the same ones.
+ */
 export async function seedMarket(
   client: QueryClient,
   {
     holidays,
     needed,
     signal,
-  }: { holidays: HolidayCalendar; needed: () => Promise<boolean>; signal: AbortSignal },
-): Promise<void> {
+  }: {
+    holidays: HolidayCalendar
+    needed: () => Promise<readonly ListingVenue[]>
+    signal: AbortSignal
+  },
+): Promise<Seeded> {
   if (!running) {
     const { promise, resolve } = Promise.withResolvers<void>()
     listed = promise
@@ -88,5 +108,5 @@ export async function seedMarket(
     const leave = () => reject(new DOMException('left', 'AbortError'))
     signal.addEventListener('abort', leave, { once: true })
   })
-  await Promise.race([running, left])
+  return Promise.race([running, left])
 }

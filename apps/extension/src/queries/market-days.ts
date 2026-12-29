@@ -2,9 +2,10 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
+import { isSourceError } from '@tickside/core/data/http/errors'
 import { background } from '@tickside/core/data/http/rate-limiter'
 import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
-import type { DateState, ListingVenue } from '@tickside/core/domain/market-day'
+import { LISTING_VENUES, type DateState, type ListingVenue } from '@tickside/core/domain/market-day'
 import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
 import {
   fillAdjustments,
@@ -50,6 +51,12 @@ export class HistoryUnavailableError extends Error {
     super('the market history did not come from Yahoo', { cause })
   }
 }
+
+/** Only without Yahoo are the exchanges a way out: not when one of them failed, or the disk is full. */
+const historyFailure = (cause: unknown, days: number) =>
+  isSourceError(cause) && cause.source === 'yahoo'
+    ? new HistoryUnavailableError(days, cause)
+    : cause
 
 /** Yahoo's history is 361 trading days long: older ones are no reason to ask it again. */
 const SEED_DAYS = 340
@@ -151,10 +158,10 @@ export function useMarketDaysFill(
     ),
     queryFn: async ({ queryKey: [, of, days, , withoutYahoo], signal }) => {
       progress.value = null
-      const behind = async () => {
+      const behind = async (one = of) => {
         const wanted = { count: Math.min(days, SEED_DAYS), latest: latest.value }
-        const from = marketDaysStart(of)
-        const settled = await marketDaysDb.dates(of)
+        const from = marketDaysStart(one)
+        const settled = await marketDaysDb.dates(one)
         return missingDays(settled, { ...wanted, from, holidays: holidays.value })
       }
       const missing = withoutYahoo ? 0 : await behind()
@@ -164,18 +171,38 @@ export function useMarketDaysFill(
         // below, which says so.
         const ahead = new AbortController()
         const either = AbortSignal.any([signal, ahead.signal])
-        const needed = async () => (await behind()) > SEED_BEYOND
-        const seeding = seedMarket(client, { holidays: holidays.value, needed, signal })
+        const needed = async () => {
+          const missed = await Promise.all(LISTING_VENUES.map((one) => behind(one)))
+          const venues = LISTING_VENUES.filter((_, i) => missed[i]! > SEED_BEYOND)
+          return venues.includes(of) ? venues : []
+        }
+        /** Why there is no history of this exchange, if so. */
+        const seed = async (): Promise<unknown> => {
+          try {
+            const holding = { holidays: holidays.value, needed, signal }
+            const { venues, failures } = await seedMarket(client, holding)
+            // Begun for the other exchange, while another page had the turn: this one is left out.
+            if (!venues.includes(of) && (await behind()) > SEED_BEYOND) {
+              signal.throwIfAborted()
+              return await seed()
+            }
+            return failures[of]
+          } catch (error) {
+            return error
+          }
+        }
+        const seeding = seed()
         const adjusting = seedListed().then(() =>
           either.aborted ? false : adjustAhead(client, of, latest.value, either),
         )
-        await seeding.catch((cause) => {
-          signal.throwIfAborted()
+        const cause = await seeding
+        signal.throwIfAborted()
+        if (cause !== undefined) {
           // Going day by day asks for them by itself, and does not wait for them.
           ahead.abort()
-          if (ask) throw new HistoryUnavailableError(missing, cause)
-          console.warn('[tickside] going on without the market history from Yahoo', cause)
-        })
+          if (ask) throw historyFailure(cause, missing)
+          console.warn('[tickside] going on without the market history at once', cause)
+        }
         justAdjusted = await adjusting
       }
       signal.throwIfAborted()
