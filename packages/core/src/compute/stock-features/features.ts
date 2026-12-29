@@ -71,6 +71,12 @@ const closeAgainstMa = (side: Side, length: number): Condition => ({
   than: { metric: 'ma', params: { days: length } },
 })
 
+const WITHIN = days('幾天內發生', 1, 1, 20)
+/** Went over to one side within the last days, and is still there: going back undoes it. */
+const crossing = (within: number, there: Condition, before: Condition): Condition => ({
+  all: [there, { within, of: { all: [there, { before: 1, of: before }] } }],
+})
+
 const price = (side: Side): Feature[] => {
   const up = side === 'up'
   return [
@@ -82,23 +88,13 @@ const price = (side: Side): Feature[] => {
       slots: {
         days: days('均線', 20, 5, 240),
         held: days('先前在另一側', 10, 1, 60),
-        within: days('幾天內發生', 1, 1, 20),
+        within: WITHIN,
       },
-      when: (s) => {
-        const crossed: Condition = {
-          all: [
-            closeAgainstMa(side, n(s, 'days')),
-            {
-              before: 1,
-              of: { lasting: n(s, 'held'), of: closeAgainstMa(opposite[side], n(s, 'days')) },
-            },
-          ],
-        }
-        // Still on that side: crossing back within the days undoes it.
-        return {
-          all: [closeAgainstMa(side, n(s, 'days')), { within: n(s, 'within'), of: crossed }],
-        }
-      },
+      when: (s) =>
+        crossing(n(s, 'within'), closeAgainstMa(side, n(s, 'days')), {
+          lasting: n(s, 'held'),
+          of: closeAgainstMa(opposite[side], n(s, 'days')),
+        }),
       facts: (s) => [
         { label: '收盤', metric: 'close' },
         { label: lineName(n(s, 'days')).trim(), metric: 'ma', params: { days: n(s, 'days') } },
@@ -179,24 +175,71 @@ const price = (side: Side): Feature[] => {
       name: () => `KD ${up ? '黃金' : '死亡'}交叉`,
       side,
       family: 'indicator',
-      slots: { period: days('週期', 9, 5, 60) },
+      slots: { period: days('週期', 9, 5, 60), within: WITHIN },
       when: (s) => {
         const d = { metric: 'kd-d', params: { period: n(s, 'period') } }
         const k = { ...d, metric: 'kd-k' }
-        const across = { up: '<=', down: '>=' } as const
-        return {
-          all: [
-            { ...k, op: beyond[side], than: d },
-            { before: 1, of: { ...k, op: across[side], than: d } },
-          ],
-        }
+        return crossing(
+          n(s, 'within'),
+          { ...k, op: beyond[side], than: d },
+          { ...k, op: atLeast[opposite[side]], than: d },
+        )
       },
       facts: (s) => [
         { label: 'K', metric: 'kd-k', params: { period: n(s, 'period') } },
         { label: 'D', metric: 'kd-d', params: { period: n(s, 'period') } },
       ],
     },
+    ...macdOf(side),
     // Read both ways, as strength and as having gone too far, so neither side's.
+    {
+      id: up ? 'kd-high' : 'kd-low',
+      name: () => `KD ${up ? '高檔' : '低檔'}`,
+      side: 'none',
+      family: 'indicator',
+      slots: {
+        period: days('週期', 9, 5, 60),
+        value: slot(up ? '以上' : '以下', 'index', up ? 80 : 20, 1, 99),
+      },
+      when: (s) => ({
+        metric: 'kd-k',
+        params: { period: n(s, 'period') },
+        op: atLeast[side],
+        than: n(s, 'value'),
+      }),
+      facts: (s) => [{ label: 'K', metric: 'kd-k', params: { period: n(s, 'period') } }],
+    },
+    {
+      id: up ? 'cci-high' : 'cci-low',
+      name: () => `CCI 偏${up ? '高' : '低'}`,
+      side: 'none',
+      family: 'indicator',
+      slots: {
+        period: days('週期', 14, 5, 60),
+        value: slot(up ? '以上' : '以下', 'index', sign[side] * 100, -500, 500),
+      },
+      when: (s) => ({
+        metric: 'cci',
+        params: { period: n(s, 'period') },
+        op: atLeast[side],
+        than: n(s, 'value'),
+      }),
+      facts: (s) => [{ label: 'CCI', metric: 'cci', params: { period: n(s, 'period') } }],
+    },
+    {
+      id: up ? 'bias-high' : 'bias-low',
+      name: () => `${up ? '正' : '負'}乖離偏大`,
+      side: 'none',
+      family: 'indicator',
+      slots: { days: days('均線', 20, 5, 240), ratio: slot('幅度', 'ratio', 0.1, 0.01, 1) },
+      when: (s) => ({
+        metric: 'bias',
+        params: { days: n(s, 'days') },
+        op: atLeast[side],
+        than: sign[side] * n(s, 'ratio'),
+      }),
+      facts: (s) => [{ label: '乖離率', metric: 'bias', params: { days: n(s, 'days') } }],
+    },
     {
       id: up ? 'rsi-high' : 'rsi-low',
       name: () => `RSI 偏${up ? '高' : '低'}`,
@@ -232,6 +275,7 @@ const price = (side: Side): Feature[] => {
         { label: up ? '上軌' : '下軌', metric: up ? 'band-upper' : 'band-lower', params: s },
       ],
     },
+    ...rangeOf(side),
     /** Against its own ordinary day, for what has no market and sector to compare with. */
     {
       id: up ? 'big-rise' : 'big-fall',
@@ -251,6 +295,195 @@ const price = (side: Side): Feature[] => {
     },
   ]
 }
+
+const dif = ({ fast, slow }: Params) => ({
+  metric: 'macd-dif',
+  params: { fast: fast!, slow: slow! },
+})
+const line = ({ fast, slow, signal }: Params) => ({
+  metric: 'macd-signal',
+  params: { fast: fast!, slow: slow!, signal: signal! },
+})
+const difFact = (s: Params): Fact => ({ label: 'DIF', ...dif(s) })
+/** DIF against its own average, and against nothing: 零軸, where the two averages meet. */
+const macdOf = (side: Side): Feature[] => {
+  const up = side === 'up'
+  const slots = {
+    fast: days('快線', 12, 3, 30),
+    slow: days('慢線', 26, 10, 48),
+    signal: days('訊號線', 9, 3, 20),
+  }
+  const zero = { fast: slots.fast, slow: slots.slow }
+  const common = { side, family: 'indicator' }
+  return [
+    {
+      ...common,
+      id: up ? 'macd-golden' : 'macd-dead',
+      name: () => `MACD ${up ? '黃金' : '死亡'}交叉`,
+      slots: { ...slots, within: WITHIN },
+      // With the numbers of the other line, so that both are worked out at once.
+      when: (s) =>
+        crossing(
+          n(s, 'within'),
+          { ...line(s), metric: 'macd-dif', op: beyond[side], than: line(s) },
+          { ...line(s), metric: 'macd-dif', op: atLeast[opposite[side]], than: line(s) },
+        ),
+      facts: (s) => [difFact(s), { label: 'MACD', ...line(s) }],
+    },
+    {
+      ...common,
+      id: up ? 'macd-zero-up' : 'macd-zero-down',
+      name: () => `MACD ${up ? '上穿' : '跌破'}零軸`,
+      slots: { ...zero, within: WITHIN },
+      when: (s) =>
+        crossing(
+          n(s, 'within'),
+          { ...dif(s), op: beyond[side], than: 0 },
+          { ...dif(s), op: atLeast[opposite[side]], than: 0 },
+        ),
+      facts: (s) => [difFact(s)],
+    },
+    {
+      ...common,
+      id: up ? 'macd-above-zero' : 'macd-below-zero',
+      name: () => `MACD 在零軸之${up ? '上' : '下'}`,
+      slots: zero,
+      when: (s) => ({ ...dif(s), op: beyond[side], than: 0 }),
+      facts: (s) => [difFact(s)],
+    },
+  ]
+}
+
+const span = (s: Params) => ({ days: n(s, 'days') })
+const SPAN = days('期間', 250, 20, 250)
+/** Where the price is in what it has been through, and how far it has come. */
+const rangeOf = (side: Side): Feature[] => {
+  const up = side === 'up'
+  const end = up ? '高' : '低'
+  const fromEnd = up ? 'from-high' : 'from-low'
+  const endFact = (s: Params): Fact => ({ label: `離${end}點`, metric: fromEnd, params: span(s) })
+  return [
+    {
+      id: up ? 'near-high' : 'near-low',
+      name: (s) => `接近${spanName(n(s, 'days'))}${end}點`,
+      side,
+      family: 'price',
+      slots: { days: SPAN, ratio: slot('相差', 'ratio', 0.05, 0.005, 0.5) },
+      when: (s) => ({
+        metric: fromEnd,
+        params: span(s),
+        op: up ? '>=' : '<=',
+        than: -sign[side] * n(s, 'ratio'),
+      }),
+      facts: (s) => [endFact(s)],
+    },
+    {
+      id: up ? 'range-high' : 'range-low',
+      name: (s) => `在${spanName(n(s, 'days'))}${end}檔`,
+      side: 'none',
+      family: 'price',
+      slots: { days: SPAN, share: slot('位置', 'ratio', up ? 0.8 : 0.2, 0.01, 0.99) },
+      when: (s) => ({
+        metric: 'range-place',
+        params: span(s),
+        op: atLeast[side],
+        than: n(s, 'share'),
+      }),
+      facts: (s) => [{ label: '位置', metric: 'range-place', params: span(s) }],
+    },
+    // The other way from the same end: down from the high, up from the low.
+    {
+      id: up ? 'pullback' : 'rebound',
+      name: (s) => `從${spanName(n(s, 'days'))}${end}點${up ? '拉回' : '反彈'}`,
+      side: 'none',
+      family: 'price',
+      slots: {
+        days: SPAN,
+        ratio: slot('幅度', 'ratio', 0.3, 0.01, up ? 0.99 : 10),
+      },
+      when: (s) => ({
+        metric: fromEnd,
+        params: span(s),
+        op: up ? '<=' : '>=',
+        than: -sign[side] * n(s, 'ratio'),
+      }),
+      facts: (s) => [endFact(s)],
+    },
+    {
+      id: up ? 'gain' : 'loss',
+      name: (s) =>
+        `${n(s, 'days') === 1 ? '單日' : `近 ${n(s, 'days')} 日`}${up ? '上漲' : '下跌'}`,
+      side,
+      family: 'move',
+      slots: {
+        days: days('幾天', 5, 1, 240),
+        ratio: slot('幅度', 'ratio', 0.1, 0.005, up ? 10 : 0.99),
+      },
+      when: (s) => ({
+        metric: 'change-over',
+        params: span(s),
+        op: atLeast[side],
+        than: sign[side] * n(s, 'ratio'),
+      }),
+      facts: (s) => [{ label: '漲跌', metric: 'change-over', params: span(s) }],
+    },
+    {
+      id: up ? 'gap-up' : 'gap-down',
+      name: () => `跳空${up ? '上漲' : '下跌'}`,
+      side,
+      family: 'move',
+      slots: { ratio: slot('缺口', 'ratio', 0.01, 0.001, 0.2) },
+      when: (s) => ({ metric: 'gap', op: atLeast[side], than: sign[side] * n(s, 'ratio') }),
+      facts: () => [{ label: '缺口', metric: 'gap' }],
+    },
+    // Prices that go nowhere bring the averages together; which way they leave is what counts.
+    {
+      id: up ? 'tangle-up' : 'tangle-down',
+      name: () => `均線糾結後${up ? '突破' : '跌破'}`,
+      side,
+      family: 'trend',
+      slots: { ...tangleSlots, within: WITHIN },
+      when: (s) => {
+        const out: Condition = {
+          all: [
+            { before: 1, of: tangled(s) },
+            {
+              metric: 'close',
+              op: beyond[side],
+              than: {
+                metric: up ? 'prior-high' : 'prior-low',
+                params: { days: n(s, 'held') + 1 },
+              },
+            },
+          ],
+        }
+        // Still beyond all three.
+        return {
+          all: [
+            ...(['short', 'middle', 'long'] as const).map((key) => closeAgainstMa(side, n(s, key))),
+            { within: n(s, 'within'), of: out },
+          ],
+        }
+      },
+      facts: () => [{ label: '漲跌', metric: 'change' }],
+    },
+  ]
+}
+const tangleSlots = {
+  short: days('短期均線', 5, 3, 20),
+  middle: days('中期均線', 20, 10, 60),
+  long: days('長期均線', 60, 40, 240),
+  ratio: slot('相差', 'ratio', 0.03, 0.005, 0.2),
+  held: days('持續', 5, 1, 60),
+}
+const spreadOf = (s: Params) => ({
+  metric: 'ma-spread',
+  params: { short: n(s, 'short'), middle: n(s, 'middle'), long: n(s, 'long') },
+})
+const tangled = (s: Params): Condition => ({
+  lasting: n(s, 'held'),
+  of: { ...spreadOf(s), op: '<=', than: n(s, 'ratio') },
+})
 
 const relativeSlots = { times: slot('平常差距的幾倍', 'times', 2.5, 1, 10) }
 const relativeFacts = (): Fact[] => [
@@ -507,6 +740,55 @@ const ALL: readonly Feature[] = [
         params: { days: n(s, 'days') },
       },
     ],
+  },
+  {
+    id: 'volume-shrink',
+    name: () => '量縮',
+    side: 'none',
+    family: 'volume',
+    slots: {
+      times: slot('均量的幾倍', 'times', 0.5, 0.05, 1),
+      days: days('均量天數', 20, 5, 60),
+    },
+    when: (s) => ({
+      metric: 'volume-times',
+      params: { days: n(s, 'days') },
+      op: '<=',
+      than: n(s, 'times'),
+    }),
+    facts: (s) => [
+      {
+        label: `近 ${n(s, 'days')} 天均量的`,
+        metric: 'volume-times',
+        params: { days: n(s, 'days') },
+      },
+    ],
+  },
+  {
+    id: 'ma-tangle',
+    name: () => '均線糾結',
+    side: 'none',
+    family: 'trend',
+    slots: tangleSlots,
+    when: tangled,
+    facts: (s) => [{ label: '均線相差', ...spreadOf(s) }],
+  },
+  {
+    id: 'price-between',
+    name: () => '股價範圍',
+    side: 'none',
+    family: 'price',
+    slots: {
+      from: slot('最低', 'price', 10, 0, 100_000),
+      to: slot('最高', 'price', 100, 0.01, 100_000),
+    },
+    when: (s) => ({
+      all: [
+        { metric: 'traded-close', op: '>=', than: n(s, 'from') },
+        { metric: 'traded-close', op: '<=', than: n(s, 'to') },
+      ],
+    }),
+    facts: () => [{ label: '收盤', metric: 'traded-close' }],
   },
   {
     id: 'average-volume',

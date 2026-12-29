@@ -199,3 +199,24 @@ export function bias(closes: readonly number[], period: number): Series {
     return mean == null || mean === 0 ? null : close / mean - 1
   })
 }
+
+/**
+ * Commodity channel index: how far the typical price (high, low and close averaged) is from its
+ * average, against its usual distance from it; 0 where the price does not move at all.
+ */
+export function cci(
+  highs: readonly number[],
+  lows: readonly number[],
+  closes: readonly number[],
+  period = 14,
+): Series {
+  const typical = closes.map((close, i) => (highs[i]! + lows[i]! + close) / 3)
+  return sma(typical, period).map((mean, i) => {
+    if (mean === null) return null
+    let away = 0
+    for (let j = i - period + 1; j <= i; j++) away += Math.abs(typical[j]! - mean)
+    // Averages leave float dust, which would count as a move.
+    const usual = away / period
+    return usual <= Math.abs(mean) * 1e-9 ? 0 : (typical[i]! - mean) / (0.015 * usual)
+  })
+}

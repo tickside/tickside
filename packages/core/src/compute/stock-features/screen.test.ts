@@ -197,6 +197,9 @@ const walk = (n: number): StockHistory => {
 }
 const parts = (condition: Condition): Condition[] => {
   if ('all' in condition) return condition.all.flatMap(parts)
+  if ('within' in condition) {
+    return parts(condition.of).map((of) => ({ within: condition.within, of }))
+  }
   if (!('feature' in condition)) return [condition]
   const feature = FEATURES.get(condition.feature)!
   return parts(feature.when(slotsOf(feature, condition.slots)))
@@ -237,6 +240,21 @@ describe('daysNeeded', () => {
     // As few as it can be worked out from say something else.
     expect(Math.abs(on(period + 1) - on(600))).toBeGreaterThan(1)
   })
+  it.each(['macd-dif', 'macd-signal'])(
+    'is enough for %s not to change with more days',
+    (metric) => {
+      const n = daysNeeded({ metric, op: '>', than: 0 })
+      // It stopped falling thirty days ago, and the averages are still coming down.
+      const on = (days: number) => {
+        const close = Array.from({ length: 400 }, (_, i) => Math.max(100, 470 - i)).slice(-days)
+        const date = close.map((_, i) => dateOf(i))
+        const prices = { date, high: close, low: close, close, volume: close }
+        return valueOn({ metric }, { prices }, date.at(-1)!)!
+      }
+      expect(Math.abs(on(n) - on(400))).toBeLessThan(0.01)
+      expect(Math.abs(on(35) - on(400))).toBeGreaterThan(0.1)
+    },
+  )
   it.each([5, 9, 30, 60])('grows with the period of KD: %i', (period) => {
     const known = { metric: 'kd-k', params: { period }, op: '>', than: -1 } as const
     const n = daysNeeded(known)
@@ -244,11 +262,12 @@ describe('daysNeeded', () => {
     expect(holds(known, walk(n), dateOf(n - 1))).toBe(true)
     expect(holds(known, walk(n - 1), dateOf(n - 2))).toBeNull()
   })
-  it('knows that a year makes do with fewer days than it is long', () => {
-    expect([high(245), high(250)]).toEqual([245, 240])
-    expect(holds({ feature: 'new-high', slots: { days: 250 } }, walk(240), dateOf(239))).not.toBe(
-      null,
-    )
+  it('asks for all of a year, though it makes do with a few days fewer', () => {
+    // With 240 there, some of a year's highs are not: more days would change the answer.
+    expect([high(245), high(250)]).toEqual([245, 250])
+    const year = { feature: 'new-high', slots: { days: 250 } }
+    expect(holds(year, walk(240), dateOf(239))).not.toBe(null)
+    expect(holds(year, walk(239), dateOf(238))).toBe(null)
   })
 
   it('counts the days looked back, and only of the data asked about', () => {

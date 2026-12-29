@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { StockInstitutionalDay } from '../../domain/chips'
+import { macd } from '../indicators'
 import { datasetsOf, holds, latestDayOf, valueOn, type Condition } from './condition'
 import { FEATURES, slotsOf } from './features'
 import { findFeatures } from './find'
@@ -15,7 +16,7 @@ import {
   type DailyHistory,
   type StockHistory,
 } from './history'
-import { METRICS } from './metrics'
+import { METRICS, type Params } from './metrics'
 
 const dateOf = (n: number) =>
   new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toISOString().slice(0, 10)
@@ -478,5 +479,262 @@ describe('what the whole market’s days add', () => {
     expect(now({ feature: 'candle-long-up', slots: { within: 2 } }, history)).toBe(true)
     // What is stored for single stocks has no opening prices.
     expect(now({ feature: 'candle-long-up' }, own)).toBeNull()
+  })
+})
+
+/** Up and down over some forty days, and a little within the week. */
+const wave = (n: number) =>
+  Array.from({ length: n }, (_, i) => 100 + 12 * Math.sin(i / 6.5) + 2 * Math.sin(i * 1.7))
+/** What a line started from is all but gone, not all. */
+const nearly = (value: number | null) => (value === null ? null : expect.closeTo(value, 2))
+const daysWhen = (feature: string, history: StockHistory, slots = {}) =>
+  history.prices!.date.flatMap((date, i) => (holds({ feature, slots }, history, date) ? [i] : []))
+
+const late = (days: number[]) => days.filter((i) => i > 140)
+describe('MACD', () => {
+  const closes = wave(230)
+  const history = prices(closes)
+  const lines = macd(closes)
+  /** Days on which `a` went from one side of `b` to the other. */
+  const crossed = (above: (i: number) => boolean, up: boolean) =>
+    closes.flatMap((_, i) => (i > 140 && above(i) === up && above(i - 1) !== up ? [i] : []))
+  const overLine = (i: number) => lines.dif[i]! > lines.macd[i]!
+  const overZero = (i: number) => lines.dif[i]! > 0
+
+  it('crosses its own average, and zero, on the days the lines on the chart do', () => {
+    for (const [feature, above, up] of [
+      ['macd-golden', overLine, true],
+      ['macd-dead', overLine, false],
+      ['macd-zero-up', overZero, true],
+      ['macd-zero-down', overZero, false],
+    ] as const) {
+      const days = crossed(above, up)
+      expect(days.length).toBeGreaterThan(1)
+      expect(late(daysWhen(feature, history))).toEqual(days)
+    }
+    const above = late(daysWhen('macd-above-zero', history))
+    expect(above).toEqual(closes.flatMap((_, i) => (i > 140 && overZero(i) ? [i] : [])))
+  })
+
+  it('goes by the numbers given', () => {
+    const own = macd(closes, 5, 30, 12)
+    const slots = { fast: 5, slow: 30, signal: 12 }
+    const at = (metric: string) => valueOn({ metric, params: slots }, history, dateOf(229))
+    expect(at('macd-dif')).toBeCloseTo(own.dif[229]!, 2)
+    expect(at('macd-signal')).toBeCloseTo(own.macd[229]!, 2)
+    expect(late(daysWhen('macd-golden', history, slots))).toEqual(
+      crossed((i) => own.dif[i]! > own.macd[i]!, true),
+    )
+  })
+
+  it('starts anew after a missing day', () => {
+    const gap = [...closes.slice(0, 100).map((one) => one * 3), NaN, ...closes.slice(101)]
+    const [with3, without] = [prices(gap), prices(closes.slice(101))]
+    const dif = { metric: 'macd-dif' }
+    expect(valueOn(dif, with3, dateOf(140))).toBeCloseTo(valueOn(dif, without, dateOf(39))!, 9)
+    expect(valueOn(dif, with3, dateOf(110))).toBeNull()
+  })
+
+  it('counts for some days if asked, until it goes back', () => {
+    const [day] = crossed(overLine, true)
+    const back = crossed(overLine, false).find((i) => i > day!)!
+    const held = daysWhen('macd-golden', history, { within: 20 }).filter((i) => i >= day!)
+    const until = Math.min(day! + 20, back)
+    expect(held.filter((i) => i < back)).toEqual(
+      Array.from({ length: until - day! }, (_, k) => day! + k),
+    )
+    expect(held).not.toContain(back)
+  })
+
+  it('is on neither side of zero where the price does not move', () => {
+    const still = prices(Array.from({ length: 200 }, () => 33.35))
+    expect(now({ feature: 'macd-above-zero' }, still)).toBe(false)
+    expect(now({ feature: 'macd-below-zero' }, still)).toBe(false)
+  })
+
+  it('says the same whichever day, stock and numbers were asked about before', () => {
+    const others = wave(230).toReversed()
+    const other = prices(others)
+    type Asked = readonly [of: number[], history: StockHistory, day: number, params: Params]
+    const usual: Params = {}
+    const own: Params = { slow: 30, period: 14 }
+    const asked: Asked[] = [
+      // Days far apart, back and forth; then one stock after the other, then other numbers.
+      ...[229, 150, 228, 40, 33, 229, 10].map((day): Asked => [closes, history, day, usual]),
+      ...[229, 60].flatMap((day): Asked[] => [
+        [closes, history, day, usual],
+        [others, other, day, usual],
+        [others, other, day, own],
+      ]),
+    ]
+    for (const metric of ['macd-dif', 'macd-signal', 'kd-k', 'kd-d']) {
+      // All of these first: each asks about a stock of its own, which nothing is kept of.
+      const alone = asked.map(([of, , day, params]) =>
+        nearly(valueOn({ metric, params }, prices(of), dateOf(day))),
+      )
+      const inTurn = asked.map(([, from, day, params]) =>
+        valueOn({ metric, params }, from, dateOf(day)),
+      )
+      expect(inTurn).toEqual(alone)
+    }
+  })
+})
+
+describe('KD', () => {
+  // Down for long, then up a little more each day: K climbs through D and on to the top.
+  const turn = prices([...Array.from({ length: 40 }, (_, i) => 140 - i), 103, 106, 109, 112, 115])
+  it('is golden on the day, or for some days if asked', () => {
+    const [day] = daysWhen('kd-golden', turn)
+    expect(daysWhen('kd-golden', turn)).toHaveLength(1)
+    expect(daysWhen('kd-golden', turn, { within: 3 })).toEqual([day!, day! + 1, day! + 2])
+  })
+  it('starts from the levels everyone goes by, as CCI does', () => {
+    const levels = ['kd-high', 'kd-low', 'cci-high', 'cci-low'].map(
+      (id) => slotsOf(FEATURES.get(id)!).value,
+    )
+    expect(levels).toEqual([80, 20, 100, -100])
+  })
+  it('is high or low by K against the number asked for', () => {
+    const k = valueOn({ metric: 'kd-k' }, turn, lastOf(turn))!
+    expect(now({ feature: 'kd-high', slots: { value: Math.floor(k) } }, turn)).toBe(true)
+    expect(now({ feature: 'kd-high', slots: { value: Math.ceil(k) } }, turn)).toBe(false)
+    expect(now({ feature: 'kd-low', slots: { value: Math.ceil(k) } }, turn)).toBe(true)
+    expect(now({ feature: 'kd-low', slots: { value: Math.floor(k) } }, turn)).toBe(false)
+  })
+})
+
+const still = (n: number) => Array.from({ length: n }, (_, i) => 100 + (i % 2) * 0.4)
+describe('averages close together', () => {
+  it('are tangled only while all three are, for as long as asked', () => {
+    expect(now({ feature: 'ma-tangle' }, prices(still(80)))).toBe(true)
+    // The short one alone has moved off.
+    expect(now({ feature: 'ma-tangle' }, prices([...still(80), 104, 106, 107, 108]))).toBe(false)
+    // The middle one alone is off: up a while ago, and back since.
+    const bump = [...still(66), ...Array.from({ length: 9 }, () => 118), ...still(6)]
+    const [short, middle, long] = [5, 20, 60].map((n) =>
+      valueOn({ metric: 'ma', params: { days: n } }, prices(bump), dateOf(80))!,
+    )
+    expect(Math.abs(short! / long! - 1)).toBeLessThan(0.03)
+    expect(middle! / long! - 1).toBeGreaterThan(0.03)
+    expect(now({ feature: 'ma-tangle', slots: { held: 1 } }, prices(bump))).toBe(false)
+    // From the first day they are together it takes four more.
+    const whole = prices([...Array.from({ length: 60 }, () => 120), ...still(75)])
+    const [first] = daysWhen('ma-tangle', whole, { held: 1 }).filter((i) => i > 70)
+    expect(daysWhen('ma-tangle', whole, { held: 5 }).filter((i) => i > 70)[0]).toBe(first! + 4)
+  })
+  it('break out when the price leaves what it was in, up or down, and not before', () => {
+    const last = (feature: string, ...closes: number[]) =>
+      now({ feature }, prices([...still(80), ...closes]))
+    expect(last('tangle-up', 101)).toBe(true)
+    expect(last('tangle-down', 101)).toBe(false)
+    expect(last('tangle-down', 99)).toBe(true)
+    // Above all three averages, but no higher than it has been.
+    expect(last('tangle-up', 100.4)).toBe(false)
+    // Nor as high as five days ago, while they were together.
+    expect(last('tangle-up', 101.5, 100, 100, 100, 100, 101)).toBe(false)
+    // Higher than in the days asked about, though not than before them.
+    expect(last('tangle-up', 101.5, 100, 100, 100, 100, 100, 101)).toBe(true)
+    // So far that the averages part on the very day.
+    expect(last('tangle-up', 125)).toBe(true)
+    // Far apart before it: a rise like any other.
+    const rising = Array.from({ length: 80 }, (_, i) => 100 + i)
+    expect(now({ feature: 'tangle-up' }, prices(rising))).toBe(false)
+    // Yesterday's, and what became of it.
+    const since = (next: number) =>
+      now({ feature: 'tangle-up', slots: { within: 2 } }, prices([...still(80), 101, next]))
+    expect([since(100.9), since(99)]).toEqual([true, false])
+    expect(last('tangle-up', 101, 100.9)).toBe(false)
+  })
+})
+
+/** Between 50 and 150 a while ago, at 100 since. */
+const been = (last: number, n = 260) =>
+  prices([
+    ...Array.from({ length: n - 20 }, () => 100),
+    150,
+    50,
+    ...Array.from({ length: 17 }, () => 100),
+    last,
+  ])
+const meets = (feature: string, last: number, slots = {}) => now({ feature, slots }, been(last))
+describe('where the price is', () => {
+  it('is near the high or the low of the year by no more than asked', () => {
+    expect([meets('near-high', 142.5), meets('near-high', 142)]).toEqual([true, false])
+    expect([meets('near-low', 52.5), meets('near-low', 53)]).toEqual([true, false])
+    // The day's own high counts: at a new one it is as near as can be.
+    expect(valueOn({ metric: 'from-high' }, been(200), lastOf(been(200)))).toBe(0)
+  })
+  it('counts the day’s own low too', () => {
+    const fell = been(40)
+    expect(valueOn({ metric: 'from-low' }, fell, lastOf(fell))).toBe(0)
+  })
+  it('is in the upper or the lower part of the year’s range', () => {
+    expect([meets('range-high', 130), meets('range-high', 129)]).toEqual([true, false])
+    expect([meets('range-low', 70), meets('range-low', 71)]).toEqual([true, false])
+  })
+  it('has come down from the high, or up from the low, by at least as much', () => {
+    expect([meets('pullback', 105), meets('pullback', 106)]).toEqual([true, false])
+    expect([meets('rebound', 65), meets('rebound', 64)]).toEqual([true, false])
+    expect(meets('pullback', 105, { ratio: 0.31 })).toBe(false)
+  })
+  it('is not told of a year for one listed since', () => {
+    expect(now({ feature: 'near-high' }, been(150, 200))).toBeNull()
+    expect(now({ feature: 'near-high', slots: { days: 60 } }, been(150, 200))).toBe(true)
+  })
+  it('is within prices as they were that day, whatever was paid out since', () => {
+    const own = prices([101.5, 98], { rescales: [{ date: dateOf(1), factor: 0.95 }] })
+    const upTo100 = { feature: 'price-between', slots: { from: 10, to: 100 } }
+    expect([0, 1].map((n) => holds(upTo100, own, dateOf(n)))).toEqual([false, true])
+  })
+  it('is within the prices given, both included', () => {
+    const slots = { from: 20, to: 50 }
+    const at = (last: number) => now({ feature: 'price-between', slots }, prices([1, last]))
+    expect([19.95, 20, 50, 50.1].map(at)).toEqual([false, true, true, false])
+  })
+})
+
+const after = (last: number) => prices([...Array.from({ length: 19 }, () => 100), last])
+const traded = (volume: number) => lots([...Array.from({ length: 20 }, () => 1000), volume])
+describe('how far it moved', () => {
+  it('is counted from the close so many days before', () => {
+    const history = prices([90, 100, 105, 108, 107, 109, 110])
+    expect(now({ feature: 'gain' }, history)).toBe(true)
+    expect(now({ feature: 'gain', slots: { days: 4 } }, history)).toBe(false)
+    expect(now({ feature: 'loss', slots: { ratio: 0.1 } }, prices([1, 100, 9, 9, 9, 9, 90]))).toBe(
+      true,
+    )
+    expect(now({ feature: 'loss', slots: { ratio: 0.11 } }, prices([1, 100, 9, 9, 9, 9, 90]))).toBe(
+      false,
+    )
+  })
+  it('leaves a gap only where the days have no price in common', () => {
+    const gap = (feature: string, high: number, low: number) =>
+      now({ feature }, prices([100, 101], { high: [102, high], low: [98, low] }))
+    expect([gap('gap-up', 105, 103.1), gap('gap-up', 105, 102.5)]).toEqual([true, false])
+    expect([gap('gap-down', 97, 95), gap('gap-down', 97.5, 95)]).toEqual([true, false])
+    expect(valueOn({ metric: 'gap' }, prices([100, 101]), dateOf(1))).toBeCloseTo(0.01)
+    // Down from a high open, back into yesterday's prices.
+    expect(gap('gap-up', 120, 101)).toBe(false)
+  })
+  it('is far from its average by the close against it', () => {
+    // The average takes the day in: 111 is 10.4% above 100.55.
+    expect([110, 111].map((c) => now({ feature: 'bias-high' }, after(c)))).toEqual([false, true])
+    expect([91, 89].map((c) => now({ feature: 'bias-low' }, after(c)))).toEqual([false, true])
+  })
+  it('comes with less trading than usual', () => {
+    expect([500, 501].map((v) => now({ feature: 'volume-shrink' }, traded(v)))).toEqual([
+      true,
+      false,
+    ])
+  })
+  it('takes CCI on either side', () => {
+    const steady = Array.from({ length: 20 }, (_, i) => 100 + (i % 2))
+    const met = (last: number) =>
+      ['cci-high', 'cci-low'].map((feature) => now({ feature }, prices([...steady, last])))
+    expect([met(110), met(90), met(100.5)]).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+    ])
   })
 })

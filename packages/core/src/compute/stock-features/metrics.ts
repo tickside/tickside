@@ -1,4 +1,4 @@
-import { bollinger, kd, rsi } from '../indicators'
+import { bollinger, cci, kd, macd, rsi } from '../indicators'
 import { CANDLE_BY_ID, candleAt } from '../patterns/candlesticks'
 import type { Column, DatasetId, Series, StockHistory } from './history'
 
@@ -68,9 +68,6 @@ const YEAR = 250
 /** Bars that still count as a year (holidays, a recent listing). */
 const YEAR_MIN = 240
 
-/** A year makes do with a few bars fewer. */
-const barsOfSpan = (days: number) => (days === YEAR ? YEAR_MIN : days)
-
 /** The best of the `days − 1` bars before the `i`-th. */
 function best(column: Column, i: number, days: number, of: (a: number, b: number) => number) {
   const wanted = days - 1
@@ -110,16 +107,97 @@ function tail(column: Column, i: number, n = SETTLED): number[] | null {
 }
 /** Bars before KD, which starts from 50, has settled enough to go by: 29 for the usual nine. */
 const barsOfKd = (params: Params) => number(params, 'period', 9) + 20
-function kdOf(s: Series<'prices'>, i: number, params: Params): { k: number; d: number } | null {
-  const period = number(params, 'period', 9)
-  // Each bar takes away a third of what it started from: after sixty nothing is left of it.
-  const n = period + 60
-  const [high, low, close] = [tail(s.high, i, n), tail(s.low, i, n), tail(s.close, i, n)]
-  if (!high || !low || !close || close.length < barsOfKd(params)) return null
-  const lines = kd(high, low, close, period)
-  const [k, d] = [lines.k.at(-1), lines.d.at(-1)]
-  return k == null || d == null ? null : { k, d }
+/** Days before the one asked about that need no lines of their own. */
+const EARLIER = 25
+type Lines<Line extends string> = Readonly<Record<Line, readonly (number | null)[]>>
+/**
+ * Lines that carry on from bar to bar, worked out once for all of a stock's bars: a condition looks
+ * at several days of them in a row, and at two lines on each. Only the last are kept, as stocks are
+ * gone through one by one. They start anew after a missing value, `bars` counting from there; and
+ * no further back than it takes for them to settle.
+ */
+function carried<Line extends string>(
+  columnsOf: (series: Series<'prices'>) => readonly Column[],
+  linesOf: (values: readonly number[][], params: Params) => Lines<Line>,
+  settledIn: (params: Params) => number,
+) {
+  let kept: {
+    series: Series<'prices'>
+    key: string
+    /** Where the lines start, the first bar they can be asked about, and the end. */
+    from: number
+    first: number
+    to: number
+    lines: Lines<Line>
+  }
+  return (series: Series<'prices'>, i: number, params: Params, line: Line) => {
+    const key = JSON.stringify(params)
+    if (kept?.series !== series || kept.key !== key || i < kept.first || i >= kept.to) {
+      const columns = columnsOf(series)
+      const isWhole = (k: number) => columns.every((column) => read(column, k) !== null)
+      if (i < 0 || !isWhole(i)) return null
+      let [from, to] = [i, i + 1]
+      const least = Math.max(0, i - settledIn(params) - EARLIER)
+      while (from > least && isWhole(from - 1)) from--
+      const isStart = from === 0 || !isWhole(from - 1)
+      const first = isStart ? from : i - EARLIER
+      while (to < series.date.length && isWhole(to)) to++
+      const values = columns.map((column) => {
+        const own: number[] = []
+        for (let k = from; k < to; k++) own.push(column[k]!)
+        return own
+      })
+      kept = { series, key, from, first, to, lines: linesOf(values, params) }
+    }
+    const value = kept.lines[line][i - kept.from]
+    return value == null ? null : { value, bars: i - kept.from + 1 }
+  }
 }
+const kdLines = carried<'k' | 'd'>(
+  ({ high, low, close }) => [high, low, close],
+  ([high, low, close], p) => kd(high!, low!, close!, number(p, 'period', 9)),
+  // Each bar takes away a third of what it started from: after sixty nothing is left of it.
+  (p) => number(p, 'period', 9) + 60,
+)
+function kdOf(s: Series<'prices'>, i: number, params: Params, line: 'k' | 'd') {
+  const point = kdLines(s, i, params, line)
+  return point && point.bars >= barsOfKd(params) ? point.value : null
+}
+const macdSlots = (p: Params) =>
+  [number(p, 'fast', 12), number(p, 'slow', 26), number(p, 'signal', 9)] as const
+/** Of the average it starts from, less than a thousandth is left after so many bars. */
+const barsOfMacd = (params: Params) => {
+  const [, slow, signal] = macdSlots(params)
+  return Math.min(SETTLED, slow * 5 + signal)
+}
+const macdLines = carried<'dif' | 'macd'>(
+  ({ close }) => [close],
+  ([close], p) => macd(close!, ...macdSlots(p)),
+  barsOfMacd,
+)
+function macdOf(s: Series<'prices'>, i: number, params: Params, line: 'dif' | 'macd') {
+  // Both lines from one set of numbers, whichever of them a condition gives for the one.
+  const [fast, slow, signal] = macdSlots(params)
+  const value = macdLines(s, i, { fast, slow, signal }, line)?.value ?? null
+  // Prices that stand still leave float dust, which would be on one side of zero.
+  return value !== null && size(value) <= (read(s.close, i) ?? 0) * 1e-9 ? 0 : value
+}
+/** The highest and the lowest of `days` bars, the `i`-th included. */
+function rangeOf(s: Series<'prices'>, i: number, params: Params) {
+  const days = number(params, 'days', YEAR)
+  const [high, low] = [read(s.high, i), read(s.low, i)]
+  const [highest, lowest] = [best(s.high, i, days, Math.max), best(s.low, i, days, Math.min)]
+  if (high === null || low === null || highest === null || lowest === null) return null
+  return { high: Math.max(high, highest), low: Math.min(low, lowest) }
+}
+const barsOfRange = (params: Params) => number(params, 'days', YEAR)
+function averageOf(column: Column, i: number, days: number): number | null {
+  const total = sum(column, i, days)
+  return total === null ? null : total / days
+}
+const AVERAGES = { short: 5, middle: 20, long: 60 } as const
+const averagesOf = (params: Params) =>
+  Object.entries(AVERAGES).map(([key, days]) => number(params, key, days))
 function bandOf(s: Series<'prices'>, i: number, params: Params, side: 'upper' | 'lower') {
   const period = number(params, 'period', 20)
   const closes = tail(s.close, i, period)
@@ -148,6 +226,8 @@ function balanceChange(balance: Column, i: number, days: number): number | null 
 
 const ALL: readonly Metric[] = [
   define('close', 'prices', 'price', (s, i) => read(s.close, i)),
+  /** What it changed hands at that day, though the price scale changed since. */
+  define('traded-close', 'prices', 'price', (s, i) => read(s.traded ?? s.close, i)),
   define('high', 'prices', 'price', (s, i) => read(s.high, i)),
   define('low', 'prices', 'price', (s, i) => read(s.low, i)),
   /** The average close of `days` days, this one included. */
@@ -155,11 +235,7 @@ const ALL: readonly Metric[] = [
     'ma',
     'prices',
     'price',
-    (s, i, p) => {
-      const days = number(p, 'days', 20)
-      const total = sum(s.close, i, days)
-      return total === null ? null : total / days
-    },
+    (s, i, p) => averageOf(s.close, i, number(p, 'days', 20)),
     (p) => number(p, 'days', 20),
   ),
   /** The high to pass for a new high of `days` days. */
@@ -168,14 +244,14 @@ const ALL: readonly Metric[] = [
     'prices',
     'price',
     (s, i, p) => best(s.high, i, number(p, 'days', 60), Math.max),
-    (p) => barsOfSpan(number(p, 'days', 60)),
+    (p) => number(p, 'days', 60),
   ),
   define(
     'prior-low',
     'prices',
     'price',
     (s, i, p) => best(s.low, i, number(p, 'days', 60), Math.min),
-    (p) => barsOfSpan(number(p, 'days', 60)),
+    (p) => number(p, 'days', 60),
   ),
   define(
     'change',
@@ -183,6 +259,87 @@ const ALL: readonly Metric[] = [
     'ratio',
     (s, i) => dailyMove(s.close, i),
     () => 2,
+  ),
+  /** Against the close `days` days earlier. */
+  define(
+    'change-over',
+    'prices',
+    'ratio',
+    (s, i, p) => {
+      const [now, before] = [read(s.close, i), read(s.close, i - number(p, 'days', 5))]
+      return now === null || !before ? null : now / before - 1
+    },
+    (p) => number(p, 'days', 5) + 1,
+  ),
+  /** How far the day's prices kept clear of the day before's, negative for below; 0 if they met. */
+  define(
+    'gap',
+    'prices',
+    'ratio',
+    (s, i) => {
+      const [high, low] = [read(s.high, i), read(s.low, i)]
+      const [above, below] = [read(s.high, i - 1), read(s.low, i - 1)]
+      if (high === null || low === null || !above || !below) return null
+      return low > above ? low / above - 1 : high < below ? high / below - 1 : 0
+    },
+    () => 2,
+  ),
+  /** The close against the average of `days` days (乖離率). */
+  define(
+    'bias',
+    'prices',
+    'ratio',
+    (s, i, p) => {
+      const [close, average] = [read(s.close, i), averageOf(s.close, i, number(p, 'days', 20))]
+      return close === null || !average ? null : close / average - 1
+    },
+    (p) => number(p, 'days', 20),
+  ),
+  /** How far apart the averages of `short`, `middle` and `long` days are, against the lowest. */
+  define(
+    'ma-spread',
+    'prices',
+    'ratio',
+    (s, i, p) => {
+      const averages = averagesOf(p).map((days) => averageOf(s.close, i, days))
+      if (averages.some((one) => !one)) return null
+      const values = averages.map(Number)
+      return Math.max(...values) / Math.min(...values) - 1
+    },
+    (p) => Math.max(...averagesOf(p)),
+  ),
+  /** The close against the highest and the lowest price of `days` days, this one included. */
+  define(
+    'from-high',
+    'prices',
+    'ratio',
+    (s, i, p) => {
+      const [close, range] = [read(s.close, i), rangeOf(s, i, p)]
+      return close === null || !range?.high ? null : close / range.high - 1
+    },
+    barsOfRange,
+  ),
+  define(
+    'from-low',
+    'prices',
+    'ratio',
+    (s, i, p) => {
+      const [close, range] = [read(s.close, i), rangeOf(s, i, p)]
+      return close === null || !range?.low ? null : close / range.low - 1
+    },
+    barsOfRange,
+  ),
+  /** Where the close is between those two: 0 at the lowest, 1 at the highest. */
+  define(
+    'range-place',
+    'prices',
+    'ratio',
+    (s, i, p) => {
+      const [close, range] = [read(s.close, i), rangeOf(s, i, p)]
+      if (close === null || !range || range.high === range.low) return null
+      return (close - range.low) / (range.high - range.low)
+    },
+    barsOfRange,
   ),
   /** The day's move, signed, in standard deviations of the `days` daily moves before it. */
   define(
@@ -229,8 +386,22 @@ const ALL: readonly Metric[] = [
     // depends on how many there happen to be: 182 stocks differed at 60 days (2026-12-29).
     (p) => Math.min(SETTLED, number(p, 'period', 14) * 5 + 1),
   ),
-  define('kd-k', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.k ?? null, barsOfKd),
-  define('kd-d', 'prices', 'index', (s, i, p) => kdOf(s, i, p)?.d ?? null, barsOfKd),
+  define('kd-k', 'prices', 'index', (s, i, p) => kdOf(s, i, p, 'k'), barsOfKd),
+  define('kd-d', 'prices', 'index', (s, i, p) => kdOf(s, i, p, 'd'), barsOfKd),
+  define('macd-dif', 'prices', 'price', (s, i, p) => macdOf(s, i, p, 'dif'), barsOfMacd),
+  define('macd-signal', 'prices', 'price', (s, i, p) => macdOf(s, i, p, 'macd'), barsOfMacd),
+  define(
+    'cci',
+    'prices',
+    'index',
+    (s, i, p) => {
+      const period = number(p, 'period', 14)
+      const [high, low] = [tail(s.high, i, period), tail(s.low, i, period)]
+      const close = tail(s.close, i, period)
+      return high && low && close && (cci(high, low, close, period).at(-1) ?? null)
+    },
+    (p) => number(p, 'period', 14),
+  ),
   define(
     'band-upper',
     'prices',
@@ -263,11 +434,7 @@ const ALL: readonly Metric[] = [
     'average-volume',
     'prices',
     'lots',
-    (s, i, p) => {
-      const days = number(p, 'days', 5)
-      const total = sum(s.volume, i, days)
-      return total === null ? null : total / days
-    },
+    (s, i, p) => averageOf(s.volume, i, number(p, 'days', 5)),
     (p) => number(p, 'days', 5),
   ),
   /** 1 when the candlestick `pattern` ends on the day, else 0. */

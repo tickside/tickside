@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { atr, bias, bollinger, ema, kd, macd, maDeduction, obv, rsi, sma } from './indicators'
+import { atr, bias, bollinger, cci, ema, kd, maDeduction, macd, obv, rsi, sma } from './indicators'
 
 describe('sma', () => {
   it('averages the trailing window and is null before it fills', () => {
@@ -140,5 +140,16 @@ describe('bias', () => {
     const result = bias([10, 10, 13], 3)
     expect(result.slice(0, 2)).toEqual([null, null])
     expect(result[2]).toBeCloseTo(13 / 11 - 1, 12)
+  })
+})
+
+describe('cci', () => {
+  it('is the distance from the average against the usual one', () => {
+    // Typical prices 1, 2 and 6: 3 on average, 2 away from it on average.
+    expect(cci([2, 2, 9], [0, 1, 3], [1, 3, 6], 3)).toEqual([null, null, expect.closeTo(100, 9)])
+  })
+  it('is 0 where the price does not move, rather than whatever is left of rounding', () => {
+    const still = Array.from({ length: 20 }, () => 33.35)
+    expect(cci(still, still, still, 14).at(-1)).toBe(0)
   })
 })
