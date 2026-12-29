@@ -31,6 +31,8 @@
   - 分時圖 `minBarSpacing` 設為 `0.05`（期貨夜盤 840 根在 popup 不會被截斷）；補 whitespace 到收盤並以 `setVisibleLogicalRange` 固定時段。
   - 價格格式設在各 series 的 `priceFormat`，**不要用全域 `localization.priceFormatter`**（會影響副圖刻度）。
   - 傳給圖表的回呼（如 `autoscaleInfoProvider`）須在建立當下捕捉值，不要在回呼內讀 props。
+  - 跟著報價每 5 秒變的文字，不要和畫在圖上的資料包成同一個新物件，否則整張圖每 5 秒重畫。資料沒變就沿用原本的物件（範例：`TechnicalPanel.vue` 的 `drawing`）。
+  - 要讓圖自己移動可視範圍（例如把整個型態帶進畫面），只能由使用者的動作或第一次打開觸發（`CandleChart` 的 `reveal`），資料更新時不行。
   - 切換週期時用 `isPlaceholderData` 擋掉前一個週期的舊資料；只在 `viewKey`（商品＋週期）改變時重設可視範圍。
   - TradingView 授權聲明放於「關於」頁，不在圖上顯示標誌。
 

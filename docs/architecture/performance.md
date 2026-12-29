@@ -6,7 +6,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 
 | 項目 | 預算 | 現況 | 如何檢查 |
 |---|---|---|---|
-| popup / side panel 首次載入 JS + CSS（gzip） | ≤ 150 KB（防呆門檻） | 139.0 KB（2026-12-28） | `pnpm check:bundle`（含在 `verify`） |
+| popup / side panel 首次載入 JS + CSS（gzip） | ≤ 150 KB（防呆門檻） | 144.2 KB（2026-12-29） | `pnpm check:bundle`（含在 `verify`） |
 | 開啟到 networkidle（headless、本機） | 觀察值，未設硬門檻 | 約 700 ms（含一次台股報價請求） | `pnpm smoke` |
 | 首次載入 bundle 組成 | — | Vue、TanStack Query、tailwind-merge、reka-ui 基礎元件為主 | `pnpm analyze`（`.output/analyze.html`） |
 

@@ -4,13 +4,14 @@ import { computed, nextTick, useTemplateRef } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { shortDate } from '@/features/instrument-detail/chips/chips-format'
+import { drawnOf } from '@/features/patterns/pattern-text'
 import { useRowActions } from '@/features/market/row-actions'
 import { Button } from '@/ui/button'
 import { FlagTag } from '@/ui/flag-tag'
 import { formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
-import { drawnOf, firstShown, layoutChart } from './mini-chart'
+import { firstShown, layoutChart } from './mini-chart'
 import MiniChart from './MiniChart.vue'
 import type { ChartRow } from './ScreenRows.vue'
 

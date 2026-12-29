@@ -15,6 +15,7 @@ import { markRaw, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatCompact } from '../format'
 import { themedChartOptions } from './base-options'
 import { onThemeChange, resolveColor } from './colors'
+import { extentOf, rangeShowing, type ChartDrawing } from './drawing'
 import { marketTimeFormat } from './time'
 
 /** One plotted series, aligned with `bars` (`null` where the indicator has no value yet). */
@@ -53,7 +54,8 @@ export interface PaneBox {
  * Candlesticks with line overlays (moving averages, bands) and any number of indicator panes
  * below, separated by draggable dividers (docs/architecture/frontend.md).
  * Scroll and zoom are enabled; the visible range resets only when `viewKey` changes (another
- * instrument or period), never on a data refresh, so polling does not yank the user's zoom.
+ * instrument or period), never on a data refresh, so polling does not yank the user's zoom. It
+ * widens to take in the whole of `drawing` when `reveal` changes, and only then.
  *
  * Emits the bar index under the crosshair (`hover`), the pane positions whenever they change
  * (`layout`, for legends drawn over the chart) and new height weights after the user drags a
@@ -81,6 +83,9 @@ const props = defineProps<{
   initialBars?: number
   /** Space kept free above the candles, in px, for a legend drawn over them. */
   topInset?: number
+  drawing?: ChartDrawing | null
+  /** Another number each time `drawing` is to be brought into view; 0 for not. */
+  reveal?: number
 }>()
 
 const emit = defineEmits<{
@@ -95,10 +100,16 @@ let candles: ISeriesApi<'Candlestick'> | null = null
 /** Plotted indicator series by `${pane}:${line id}`; rebuilt when the set of lines changes. */
 const plotted = new Map<string, ISeriesApi<'Line'> | ISeriesApi<'Histogram'>>()
 let plottedShape = ''
+let drawn: ISeriesApi<'Line'>[] = []
+let revealed = 0
 let appliedWeights = ''
 let stopThemeWatch: (() => void) | null = null
 let resizeObserver: ResizeObserver | null = null
 let shownKey = ''
+
+/** Behind a drawing the averages stand back: one of them has its colour. */
+const BEHIND = 0.45
+const overlayAlpha = () => (props.drawing ? BEHIND : 1)
 
 const time = (seconds: number) => seconds as UTCTimestamp
 
@@ -223,7 +234,7 @@ function render() {
   for (const { pane, line } of lineSet()) {
     const series = plotted.get(`${pane}:${line.id}`)
     if (!series) continue
-    series.applyOptions({ color: resolveColor(line.color) })
+    series.applyOptions({ color: resolveColor(line.color, pane === 0 ? overlayAlpha() : 1) })
     series.setData(
       bars.flatMap((bar, i) => {
         const value = line.values[i]
@@ -244,7 +255,57 @@ function render() {
     const count = props.initialBars ?? 90
     chart.timeScale().setVisibleLogicalRange({ from: bars.length - count, to: bars.length + 2 })
   }
+  renderDrawing()
   scheduleLayout()
+}
+
+/** Made anew each time, which also keeps it on top of the overlays. */
+function renderDrawing() {
+  if (!chart) return
+  for (const series of drawn) chart.removeSeries(series)
+  drawn = []
+  const { drawing, bars, reveal } = props
+  for (const line of props.overlays) {
+    plotted.get(`0:${line.id}`)?.applyOptions({ color: resolveColor(line.color, overlayAlpha()) })
+  }
+  if (!drawing || bars.length === 0) return
+  const add = (values: readonly (number | null)[], isLevel: boolean) => {
+    const series = chart!.addSeries(LineSeries, {
+      color: resolveColor(isLevel ? '--foreground' : '--series-2'),
+      lineWidth: 2,
+      lineStyle: isLevel ? LineStyle.Dashed : LineStyle.Solid,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+      priceFormat: { type: 'custom', formatter: props.formatPrice, minMove: 0.01 },
+    })
+    series.setData(
+      bars.flatMap((bar, i) => {
+        const value = values[i]
+        return value == null ? [] : [{ time: time(bar.time), value }]
+      }),
+    )
+    // Quieter than the last price, beside which it often is.
+    const end = isLevel ? values.findLast((value) => value !== null) : null
+    if (end != null) {
+      series.createPriceLine({
+        price: end,
+        lineVisible: false,
+        axisLabelVisible: true,
+        axisLabelColor: resolveColor('--border-strong'),
+        axisLabelTextColor: resolveColor('--foreground'),
+      })
+    }
+    drawn.push(series)
+  }
+  for (const line of drawing.lines) add(line, false)
+  if (drawing.level) add(drawing.level, true)
+
+  if (!reveal || reveal === revealed) return
+  revealed = reveal
+  const extent = extentOf([...drawing.lines, ...(drawing.level ? [drawing.level] : [])])
+  const range = extent && rangeShowing(chart.timeScale().getVisibleLogicalRange(), extent)
+  if (range) chart.timeScale().setVisibleLogicalRange(range)
 }
 
 // Pane positions settle after the chart's own layout pass, so they are read a frame later.
@@ -330,6 +391,7 @@ onMounted(() => {
 })
 
 watch(() => [props.bars, props.overlays, props.panes, props.mainWeight, props.viewKey], render)
+watch(() => [props.drawing, props.reveal], renderDrawing)
 watch(() => props.topInset, applyTopInset)
 
 onBeforeUnmount(() => {
@@ -339,6 +401,7 @@ onBeforeUnmount(() => {
   chart?.unsubscribeCrosshairMove(onCrosshairMove)
   chart?.remove()
   chart = candles = null
+  drawn = []
   plotted.clear()
 })
 </script>

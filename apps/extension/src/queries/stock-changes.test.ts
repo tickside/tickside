@@ -10,18 +10,23 @@ import type { Sector } from '@tickside/core/domain/sectors'
 import type * as StockChangesService from '@tickside/core/services/stock-changes'
 
 import { snapshotQueries } from './persistence'
-import { CHIP_GAP_MS, useStockChanges } from './stock-changes'
+import { CHIP_GAP_MS, useRescales, useStockChanges } from './stock-changes'
 
 const calls: string[] = []
 /** How many chip requests were out at once, at most. */
 let most = 0
 let running = 0
+/** What else a round of adjustments does. */
+const refresh = vi.fn<() => Promise<void>>()
 /** The date of the latest day the source has. */
 const answer = vi.fn<(dataset: string, id: string) => string>()
 
 vi.mock('@tickside/core/services/stock-changes', async (original) => ({
   ...(await original<typeof StockChangesService>()),
-  refreshAdjustments: async (venue: string) => void calls.push(`adjustments ${venue}`),
+  refreshAdjustments: async (venue: string) => {
+    calls.push(`adjustments ${venue}`)
+    await refresh()
+  },
   fetchDailyHistories: async (ids: readonly string[], { venue }: { venue: string | null }) => {
     calls.push(`prices ${venue} ${ids.join(' ')}`)
     return Object.fromEntries(ids.map((id) => [id, { date: [id] }]))
@@ -65,7 +70,19 @@ vi.mock('@/platform/daily-history-db', () => ({
     },
   },
 }))
-vi.mock('@/platform/market-days-db', () => ({ marketDaysDb: {} }))
+/** The price adjustments kept on disk; `null`: the exchange was never asked. */
+const events = vi.hoisted(() => ({
+  broken: false,
+  known: null as { code: string; date: string; before: number; reference: number }[] | null,
+}))
+vi.mock('@/platform/market-days-db', () => ({
+  marketDaysDb: {
+    adjustments: async () => {
+      if (events.broken) throw new Error('no storage')
+      return events.known && { events: events.known }
+    },
+  },
+}))
 vi.mock('./calendars', () => ({
   useMarketCalendars: () =>
     computed(() => ({ tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() })),
@@ -123,6 +140,8 @@ describe('useStockChanges', () => {
   beforeEach(() => {
     calls.length = 0
     disk.clear()
+    events.known = null
+    refresh.mockReset().mockResolvedValue()
     most = running = 0
     mostSectors = sectorsRunning = 0
     enabled.value = true
@@ -341,6 +360,133 @@ describe('useStockChanges', () => {
     await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
     expect(of('adjustments tse')).toHaveLength(2)
     expect(of('prices tse')).toHaveLength(2)
+    wrapper.unmount()
+  })
+})
+
+const event = (code: string, date: string, reference: number) => ({
+  code,
+  date,
+  before: 100,
+  reference,
+})
+function lookAt(
+  id: InstrumentId,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  const own = ref(id)
+  let result!: ReturnType<typeof useRescales>
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        result = useRescales(own)
+        return () => null
+      },
+    }),
+    { global: { plugins: [[VueQueryPlugin, { queryClient: client }]] } },
+  )
+  return { own, wrapper, result }
+}
+
+describe('useRescales', () => {
+  beforeEach(() => {
+    calls.length = 0
+    events.broken = false
+    events.known = null
+    refresh.mockReset().mockResolvedValue()
+    vi.useFakeTimers({ now: new Date('2026-12-22T18:00:00+08:00') })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it("gives what is known at once, and the exchange's reports once they are in", async () => {
+    events.known = [event('2330', '2026-09-16', 98), event('1101', '2026-07-01', 90)]
+    refresh.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20_000))
+      events.known = [event('2330', '2026-12-17', 95), ...events.known!]
+    })
+    const { result, own, wrapper } = lookAt('tse:2330')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(result.data.value).toEqual([{ date: '2026-09-16', factor: 0.98 }])
+    expect(result.state.value).toBe('coming')
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(result.data.value).toEqual([
+      { date: '2026-09-16', factor: 0.98 },
+      { date: '2026-12-17', factor: 0.95 },
+    ])
+    expect(result.state.value).toBe('all')
+    // The round was for the whole exchange.
+    own.value = 'tse:1101'
+    await vi.advanceTimersByTimeAsync(100)
+    expect(result.data.value).toEqual([{ date: '2026-07-01', factor: 0.9 }])
+    expect(of('adjustments')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('shares the round of an exchange with what else on the page wants it', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    refresh.mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 5000)))
+    const { wrapper: tags } = setUp(client, ['tse:2330'], { atOnce: true })
+    const { result, wrapper } = lookAt('tse:2330', client)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(result.state.value).toBe('all')
+    expect(of('adjustments')).toHaveLength(1)
+    // Another day's closes are due: another round, once.
+    vi.setSystemTime(new Date('2026-12-23T18:00:00+08:00'))
+    await vi.advanceTimersByTimeAsync(70_000)
+    expect(of('adjustments')).toHaveLength(2)
+    wrapper.unmount()
+    tags.unmount()
+  })
+
+  it('asks again once another day is due, and has what that brought', async () => {
+    const { result, wrapper } = lookAt('tse:2330')
+    await vi.advanceTimersByTimeAsync(100)
+    expect([result.data.value, result.state.value]).toEqual([[], 'all'])
+    refresh.mockImplementation(async () => {
+      events.known = [event('2330', '2026-12-23', 98)]
+    })
+    vi.setSystemTime(new Date('2026-12-23T18:00:00+08:00'))
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(of('adjustments')).toHaveLength(2)
+    expect(result.data.value).toEqual([{ date: '2026-12-23', factor: 0.98 }])
+    wrapper.unmount()
+  })
+
+  it('goes without what is stored when that cannot be read, and says so', async () => {
+    events.broken = true
+    const { result, wrapper } = lookAt('tse:2330')
+    await vi.advanceTimersByTimeAsync(100)
+    expect([result.data.value, result.state.value]).toEqual([[], 'missing'])
+    wrapper.unmount()
+  })
+
+  it('never passes the ex-dividends of one stock for those of the next', async () => {
+    events.known = [event('2330', '2026-09-16', 98)]
+    const { result, own, wrapper } = lookAt('tse:2330')
+    await vi.advanceTimersByTimeAsync(100)
+    own.value = 'tse:1101'
+    await Promise.resolve()
+    expect(result.data.value ?? []).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('says so when the reports are not to be had, and asks again', async () => {
+    events.known = [event('2330', '2026-09-16', 98)]
+    refresh.mockRejectedValueOnce(new Error('offline'))
+    const { result, wrapper } = lookAt('tse:2330')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(result.state.value).toBe('missing')
+    expect(result.data.value).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(6 * 60_000)
+    expect(result.state.value).toBe('all')
+    wrapper.unmount()
+  })
+
+  it('has nothing to ask for but of a Taiwan stock', async () => {
+    const { result, wrapper } = lookAt('us:NVDA')
+    await vi.advanceTimersByTimeAsync(100)
+    expect([result.data.value, result.state.value]).toEqual([[], 'all'])
+    expect(calls).toEqual([])
     wrapper.unmount()
   })
 })

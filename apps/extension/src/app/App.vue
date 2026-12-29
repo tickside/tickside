@@ -139,10 +139,13 @@ onBeforeUnmount(() => {
 const covered = computed(() => coverEnabled.value && pointerAway.value && !terminalHome.value)
 
 const openInstrument = (id: InstrumentId) => nav.push({ kind: 'instrument', id })
-/** From 選股: to the chart it was found on, in the same bars (the period stays, as a tag's does). */
-function openChart(id: InstrumentId, period: ScreenPeriod) {
+/**
+ * From 選股: to the chart it was found on, in the same bars (the period stays, as a tag's does),
+ * with the pattern that was looked for drawn.
+ */
+function openChart(id: InstrumentId, period: ScreenPeriod, pattern?: string) {
   ui.set('chartPeriod', period)
-  nav.push({ kind: 'instrument', id, tab: 'technical' })
+  nav.push({ kind: 'instrument', id, tab: 'technical', ...(pattern ? { pattern } : {}) })
 }
 const openGroup = (group: StockGroup) => nav.push({ kind: 'group', group })
 function selectSection(id: SectionId) {
@@ -303,7 +306,23 @@ const statusText = computed(() => {
           :key="top.id"
           :instrument-id="top.id"
           :start-tab="top.tab"
-          @leave-start-tab="nav.amend({ kind: 'instrument', id: top.id })"
+          :pattern="top.pattern"
+          @leave-start-tab="
+            nav.amend({
+              kind: 'instrument',
+              id: top.id,
+              ...(top.pattern && { pattern: top.pattern }),
+            })
+          "
+          @pick-pattern="
+            nav.amend({
+              kind: 'instrument',
+              id: top.id,
+              ...(top.tab && { tab: top.tab }),
+              ...($event && { pattern: $event }),
+            })
+          "
+          @screen="selectSection('screen')"
           @back="nav.back()"
           @edit-alert="editAlert($event, $event ? undefined : top.id)"
           @all-alerts="openAlerts"

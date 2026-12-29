@@ -5,10 +5,13 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, 
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { marketOf } from '@tickside/core/domain/market'
+import type { Quote } from '@tickside/core/domain/quote'
+import { askForLikeness } from '@/features/screen/look-like'
 import { useCandles } from '@/queries/candles'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import CandleChart, { type ChartPane, type PaneBox } from '@/ui/chart/CandleChart.vue'
+import type { ChartDrawing } from '@/ui/chart/drawing'
 import { marketTimeFormat } from '@/ui/chart/time'
 import { cn } from '@/ui/cn'
 import { formatPriceOf, priceFormatterOf, trendClass } from '@/ui/format'
@@ -26,8 +29,12 @@ import {
   type LegendLine,
   type ResolvedPane,
 } from './indicators'
+import { detailKindOf } from './layout'
 import PaneMenu from './PaneMenu.vue'
+import { drawnPattern, screenPeriodOf } from './pattern-row'
+import PatternRow from './PatternRow.vue'
 import { PERIODS, periodOf } from './periods'
+import { usePatterns, type ShownPattern } from './use-patterns'
 
 /**
  * Candles with overlays and a stack of indicator panes that the user adds, reorders, swaps and
@@ -36,12 +43,23 @@ import { PERIODS, periodOf } from './periods'
  *
  * In a half zone of the detail page it is a preview (ADR 0017): the candles and the volume pane
  * only, without pane menus; the user's other panes appear once the zone is expanded.
+ *
+ * The chart patterns it is in are a line of the main legend, and one of them is drawn.
  */
 const props = defineProps<{
   instrumentId: InstrumentId
   /** Name and price, shown over the chart in full screen (the header is hidden then). */
   summary?: { name: string; price: string; change: string; tone: string }
   preview?: boolean
+  quote?: Quote
+  /** The pattern to draw where these bars have it: come for from 選股, or picked here. */
+  pattern?: string
+}>()
+const emit = defineEmits<{
+  /** None: whichever is first. */
+  pickPattern: [id?: string]
+  /** 選股 has been asked for stocks like this one. */
+  screen: []
 }>()
 /** Full screen (formerly 最大化): the detail page hides its header and tab rows. */
 const fullscreen = defineModel<boolean>('fullscreen', { default: false })
@@ -93,6 +111,63 @@ function onResize(weights: number[]) {
   savePanes(paneLayout.reweigh(paneDefs.value, rest))
 }
 
+// ── Chart patterns ─────────────────────────────────────────────────────────────────────────
+
+const own = usePatterns(
+  () => props.instrumentId,
+  period,
+  bars,
+  () => props.quote,
+  candles.dataUpdatedAt,
+)
+const drawnNow = computed(() =>
+  drawnPattern(own.patterns.value, props.pattern, ui.state.value.patternLinesHidden),
+)
+/** The same object while the lines are: the words beside them change with every quote. */
+const drawing = computed<ChartDrawing | null>((before) => {
+  const now = drawnNow.value
+  if (!now) return null
+  return before && before.lines === now.lines && before.level === now.level
+    ? before
+    : { lines: now.lines, level: now.level }
+})
+const patternRow = computed(
+  () =>
+    own.supported.value &&
+    ((own.patterns.value?.length ?? 0) > 0 ||
+      own.waiting.value ||
+      own.failed.value ||
+      (own.patterns.value !== null && own.adjustments.value !== 'all')),
+)
+// Brought into view when the chart opens with one and when one is picked. Not when data comes in
+// later: the user may have zoomed since.
+const reveal = ref(0)
+let reveals = 0
+const opened = computed(() => (own.patterns.value ? `${props.instrumentId}:${period.value}` : ''))
+watch(
+  opened,
+  (known) => {
+    reveal.value = known && drawnNow.value ? ++reveals : 0
+  },
+  { immediate: true },
+)
+function togglePattern(id: string) {
+  const off = drawnNow.value?.id === id
+  ui.set('patternLinesHidden', off)
+  emit('pickPattern', off ? undefined : id)
+  if (!off) reveal.value = ++reveals
+}
+
+const canFindAlike = computed(
+  () => detailKindOf(props.instrumentId) === 'stock' && screenPeriodOf(period.value) !== null,
+)
+function findAlike({ length }: ShownPattern) {
+  const [bar, chart] = [screenPeriodOf(period.value), own.chart.value]
+  if (!bar || !chart) return
+  askForLikeness(ui, { id: props.instrumentId, period: bar, length, chart })
+  emit('screen')
+}
+
 // Legends follow the crosshair; without one they show the latest bar.
 const hovered = ref<number | null>(null)
 watch([() => props.instrumentId, period], () => (hovered.value = null))
@@ -138,7 +213,7 @@ let observer: ResizeObserver | undefined
 onMounted(() => {
   observer = new ResizeObserver(([entry]) => {
     const height = Math.ceil(entry?.contentRect.height ?? 0)
-    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${fullscreen.value}|${props.preview}|${overlays.value.map((l) => l.id).join()}`
+    const key = `${Math.round(entry?.contentRect.width ?? 0)}|${fullscreen.value}|${props.preview}|${patternRow.value}|${overlays.value.map((l) => l.id).join()}`
     legendHeight.value = key === reservedFor ? Math.max(legendHeight.value, height) : height
     reservedFor = key
   })
@@ -148,7 +223,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 const tab = (active: boolean) =>
   cn(
-    'h-6 rounded-md px-2 text-xs transition-colors',
+    'h-6 rounded-md px-2 text-xs whitespace-nowrap transition-colors',
     active
       ? 'bg-accent font-medium text-foreground'
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
@@ -157,7 +232,7 @@ const tab = (active: boolean) =>
 
 <template>
   <section class="flex min-h-0 flex-1 flex-col" aria-label="技術線圖">
-    <nav class="flex h-8 shrink-0 items-center gap-1 px-3" aria-label="週期">
+    <nav class="flex h-8 shrink-0 items-center gap-0.5 px-3" aria-label="週期">
       <button
         v-for="p in PERIODS"
         :key="p.period"
@@ -198,6 +273,8 @@ const tab = (active: boolean) =>
         :format-price="priceFormatter"
         :view-key="`${instrumentId}:${period}`"
         :top-inset="legendHeight"
+        :drawing="drawing"
+        :reveal="reveal"
         @hover="hovered = $event"
         @layout="boxes = $event"
         @resize="onResize"
@@ -235,6 +312,19 @@ const tab = (active: boolean) =>
             <span :class="field.tone">{{ field.value }}</span>
           </span>
         </div>
+        <PatternRow
+          v-if="patternRow"
+          :patterns="own.patterns.value"
+          :drawn="drawnNow?.id ?? null"
+          :last-text="own.lastText.value"
+          :adjustments="own.adjustments.value"
+          :waiting="own.waiting.value"
+          :failed="own.failed.value"
+          :can-find-alike="canFindAlike"
+          @toggle="togglePattern"
+          @alike="findAlike"
+          @retry="own.retry"
+        />
         <!-- The preview keeps the chart's height for the candles: no overlay legend line. -->
         <div v-if="!preview" class="flex flex-wrap gap-x-3 whitespace-nowrap">
           <!-- Series colour on a line swatch, text in neutrals: series colours as 11 px text fall
@@ -242,6 +332,7 @@ const tab = (active: boolean) =>
           <span v-for="line in overlays" :key="line.id" class="inline-flex items-center gap-1">
             <span
               class="h-0.5 w-2.5 shrink-0 rounded-full"
+              :class="drawing && 'opacity-45'"
               :style="{ background: `var(${line.color})` }"
               aria-hidden="true"
             />

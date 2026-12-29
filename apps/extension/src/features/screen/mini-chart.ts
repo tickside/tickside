@@ -1,6 +1,7 @@
 import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { PatternMatch } from '@tickside/core/compute/patterns/patterns'
-import type { Stage } from '@tickside/core/compute/patterns/stage'
+
+import type { Drawn } from '@/features/patterns/pattern-text'
 
 /**
  * Small candle charts on canvas: a list has hundreds, each one drawing only while in view. What
@@ -49,23 +50,6 @@ const MIN_PITCH = 1.6
 export function firstShown(count: number, match: Pick<PatternMatch, 'from'> | null): number {
   const from = match ? match.from - Math.round((count - match.from) * LEAD) : count - PLAIN_BARS
   return Math.max(0, from)
-}
-
-export interface Drawn {
-  lines: PatternMatch['lines']
-  level: PatternMatch['lines'][number]
-}
-/**
- * What to draw of a match: its own lines, and the one that completes it. For a pattern of lines
- * that is one of its edges, which is then drawn once, as the latter.
- */
-export function drawnOf(
-  match: (Pick<PatternMatch, 'lines'> & { stage?: Stage | null }) | null,
-): Drawn {
-  const level = match?.stage?.line ?? []
-  const isLevel = (line: Drawn['level']) =>
-    line.length === 2 && line[0]!.i === level[0]?.i && line[0]!.price === level[0].price
-  return { lines: (match?.lines ?? []).filter((line) => !isLevel(line)), level }
 }
 
 export function layoutChart(

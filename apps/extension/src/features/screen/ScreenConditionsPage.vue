@@ -3,6 +3,7 @@ import { ChevronRight, Plus, TriangleAlert, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 
 import { shortDate } from '@/features/instrument-detail/chips/chips-format'
+import { spaced } from '@/features/patterns/pattern-text'
 import { describeFailure } from '@/queries/errors'
 import { Button } from '@/ui/button'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
@@ -18,14 +19,7 @@ import IndustryGrid from './IndustryGrid.vue'
 import { industryGroups, shortIndustry } from './industries'
 import { MARKET_OPTIONS, marketText } from './screen-choice'
 import { asCondition, conditionText, isEqual, type ScreenCondition } from './screen-conditions'
-import {
-  companyBasis,
-  companyDataText,
-  findingText,
-  spaced,
-  stageWays,
-  waysOut,
-} from './screen-view'
+import { companyBasis, companyDataText, findingText, stageWays, waysOut } from './screen-view'
 import { useConditionCounts } from './use-condition-counts'
 import { useConditionRows } from './use-condition-rows'
 import { useScreening } from './use-screening'

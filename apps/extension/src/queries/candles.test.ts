@@ -1,9 +1,17 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { QueryClient, VueQueryPlugin, focusManager } from '@tanstack/vue-query'
+import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, defineComponent } from 'vue'
 
 import type { Candle } from '@tickside/core/domain/candle'
 
 import type { MarketCalendars } from './calendars'
-import { awaitingFirstBar } from './candles'
+import { awaitingFirstBar, useCandles } from './candles'
+
+const fetchBars = vi.hoisted(() => vi.fn<() => Promise<object>>(async () => ({})))
+vi.mock('@tickside/core/data/sources/yahoo/chart', () => ({ fetchYahooCandles: fetchBars }))
+vi.mock('./calendars', () => ({ useMarketCalendars: () => computed(() => none) }))
 
 const none: MarketCalendars = { tse: new Set(), otc: new Set(), fut: new Set(), us: new Set() }
 const at = (iso: string) => new Date(`${iso}+08:00`)
@@ -47,5 +55,43 @@ describe('awaitingFirstBar', () => {
     const now = at('2026-12-11T09:02:30')
     expect(awaitingFirstBar(bars, ['tse:2330'], now, none)).toBe(false)
     expect(awaitingFirstBar(bars, ['tse:2330', 'otc:6488'], now, none)).toBe(true)
+  })
+})
+
+describe('useCandles', () => {
+  beforeEach(() => {
+    fetchBars.mockClear()
+    vi.useFakeTimers({ now: at('2026-12-11T13:20:00') })
+  })
+  afterEach(() => {
+    focusManager.setFocused(undefined)
+    vi.useRealTimers()
+  })
+
+  it('asks once more for what it last got in a session that ended while the page was hidden', async () => {
+    // As the app's is: coming back to the page asks for nothing by itself.
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+    })
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useCandles(['tse:2330'], 'd')
+          return () => null
+        },
+      }),
+      { global: { plugins: [[VueQueryPlugin, { queryClient: client }]] } },
+    )
+    await vi.advanceTimersByTimeAsync(30_000)
+    focusManager.setFocused(false)
+    await vi.advanceTimersByTimeAsync(70 * 60_000)
+    expect(fetchBars).toHaveBeenCalledTimes(1)
+    focusManager.setFocused(true)
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    expect(fetchBars.mock.calls.length).toBeGreaterThan(1)
+    const after = fetchBars.mock.calls.length
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+    expect(fetchBars).toHaveBeenCalledTimes(after)
+    wrapper.unmount()
   })
 })

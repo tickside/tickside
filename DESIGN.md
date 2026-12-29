@@ -272,6 +272,7 @@ tickside 看起來像一套成熟的原生桌面金融工具被縮進瀏覽器�
 ### Chart
 
 - **圖表結構**（`chart-grid`、`chart-axis`、`chart-crosshair`）、**K 棒與量**（`candle-up/down`、`volume-up/down`）、**疊加線**（`series-1…6`，刻意避開純紅純綠，供均線、比較線與本益比河流帶使用）。
+- **型態的線**（選股的小圖與詳情頁〔技術〕相同）：走勢是 `series-2` 實線，突破價或跌破價是 `foreground` 虛線，粗 2 px（清單的小圖 1.5 px）。畫在有疊加線的 K 線圖上時，疊加線退到 45%（其中一條同色），圖例用同樣的實線與虛線當記號，沒畫出來時記號變灰。軸上的突破價標籤用 `border-strong` 底，比現價安靜。
 - 圖表透過 `src/ui/chart/colors.ts` 讀取並轉換 CSS 變數；**數值文字不用 `series-*` 上色**（淺色 `series-1` 僅 2.7:1），圖例改用色線配 `foreground` 文字。
 
 ### Token 目錄

@@ -69,6 +69,8 @@ const props = defineProps<{
   instrumentId: InstrumentId
   /** The upper tab to open on for this visit, instead of the one last used. */
   startTab?: string
+  /** The chart pattern to draw on 技術: the one 選股 found, or picked here since. */
+  pattern?: string
 }>()
 const emit = defineEmits<{
   back: []
@@ -78,6 +80,9 @@ const emit = defineEmits<{
   allAlerts: []
   openGroup: [group: StockGroup]
   openInstrument: [id: InstrumentId]
+  /** Coming back to this page is to have the same one drawn; none: whichever is first. */
+  pickPattern: [id?: string]
+  screen: []
 }>()
 
 const ui = useUi()
@@ -466,9 +471,12 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
           :extras-loading="extras.isLoading.value"
           :figures="figures"
           :summary="summary"
+          :pattern="pattern"
           @update:sub="upperSub = $event"
           @open-group="emit('openGroup', $event)"
           @open-instrument="emit('openInstrument', $event)"
+          @pick-pattern="emit('pickPattern', $event)"
+          @screen="emit('screen')"
         />
       </TabsContent>
     </TabsRoot>

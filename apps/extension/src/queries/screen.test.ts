@@ -675,6 +675,22 @@ describe('useScreen', () => {
     page.leave()
   }, 20_000)
 
+  it('goes by the hours that were over when they were fetched', async () => {
+    // The last bar is labelled nine o'clock.
+    vi.setSystemTime(new Date(`${LAST}T08:58:00+08:00`))
+    const page = open({ period: '60m' })
+    await page.done()
+    const bars = () => page.screen.barsOf('tse:1101')!
+    expect(bars().date.at(-1)).toBe('2026-12-18 09:00')
+    // Not by now being later.
+    vi.setSystemTime(new Date(`${LAST}T09:03:00+08:00`))
+    page.change({ period: 'd' })
+    await vi.waitFor(() => expect(bars().date.at(-1)).toBe('2026-12-18'))
+    page.change({ period: '60m' })
+    await vi.waitFor(() => expect(bars().date.at(-1)).toBe('2026-12-18 09:00'))
+    page.leave()
+  })
+
   it('keeps yesterday’s hourly charts while few have traded today', async () => {
     quiet = ['1102', '1103']
     const page = open({ period: '60m' })

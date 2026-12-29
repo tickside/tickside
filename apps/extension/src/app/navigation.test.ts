@@ -197,6 +197,16 @@ describe('parsePages', () => {
     ])
   })
 
+  it('keeps the pattern drawn on a stock, if it can be the name of one', () => {
+    const stored = ['double-bottom', '<script>', 7].map((pattern) => ({
+      ...stock('tse:2330'),
+      tab: 'technical',
+      pattern,
+    }))
+    const opened = { ...stock('tse:2330'), tab: 'technical' }
+    expect(parsePages(stored)).toEqual([{ ...opened, pattern: 'double-bottom' }, opened, opened])
+  })
+
   it('keeps a watchlist group page with a plausible group id, and only that id', () => {
     const pages = parsePages([
       { kind: 'group-items', groupId: 'a1b2c3d4', extra: 1 },

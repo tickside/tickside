@@ -227,7 +227,7 @@ describe('選股 finds something at once', () => {
     // A name the list of securities lacks: its code.
     expect(rows[1]!.text()).toContain('1101')
     await rows[0]!.trigger('click')
-    expect(wrapper.emitted('open')).toEqual([['tse:2330', 'd']])
+    expect(wrapper.emitted('open')).toEqual([['tse:2330', 'd', 'double-bottom']])
     // What else they must meet is told in a line, which leads to the page of it.
     const conditions = wrapper.get('[data-conditions]')
     expect(conditions.attributes('aria-label')).toBe('選股條件：上市，成交熱絡')
@@ -889,6 +889,12 @@ describe('how far along they are', () => {
     quotes.value = { 'tse:2330': quote({ price: 100 }) }
     await flushPromises()
     expect(said()).toContain('還差 12.0% 突破 112.0')
+    // Its previous close stays the last one traded; the limits are 10% of what it opened at.
+    const ex = { price: 100, limitUp: 114, limitDown: 93.6 }
+    quotes.value = { 'tse:2330': quote(ex) }
+    await flushPromises()
+    expect(said()).toContain('還差 1.8% 突破 112.0')
+    // Nor is it told where a day between is missing.
     quotes.value = { 'tse:2330': quote({ price: 100, prevClose: 104 }) }
     await flushPromises()
     expect(said()).toContain('還差 1.8% 突破 112.0')

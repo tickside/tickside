@@ -61,11 +61,16 @@ const props = defineProps<{
   extrasLoading: boolean
   figures?: IntradayFigures | null
   summary?: { name: string; price: string; change: string; tone: string }
+  /** The chart pattern picked on 技術, or come for. */
+  pattern?: string
 }>()
 const emit = defineEmits<{
   'update:sub': [sub: string]
   openGroup: [group: StockGroup]
   openInstrument: [id: InstrumentId]
+  pickPattern: [id?: string]
+  /** To 選股, which has been asked for something. */
+  screen: []
 }>()
 const fullscreen = defineModel<boolean>('fullscreen', { default: false })
 
@@ -113,6 +118,10 @@ const scroll = () => cn(ZONE_SCROLL, !props.expanded && ZONE_COMPACT)
       :instrument-id="instrumentId"
       :summary="summary"
       :preview="!expanded && !fullscreen"
+      :quote="quote"
+      :pattern="pattern"
+      @pick-pattern="emit('pickPattern', $event)"
+      @screen="emit('screen')"
     />
 
     <TabsRoot

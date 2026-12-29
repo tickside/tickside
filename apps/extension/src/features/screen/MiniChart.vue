@@ -4,9 +4,10 @@ import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { PatternMatch } from '@tickside/core/compute/patterns/patterns'
 import type { Stage } from '@tickside/core/compute/patterns/stage'
+import { drawnOf } from '@/features/patterns/pattern-text'
 
 import { paintInView } from './canvas-in-view'
-import { drawnOf, firstShown, layoutChart, paintChart } from './mini-chart'
+import { firstShown, layoutChart, paintChart } from './mini-chart'
 
 /** A stock's last bars with what was found drawn over them; the row or page around it says it. */
 const props = withDefaults(

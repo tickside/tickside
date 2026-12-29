@@ -6,8 +6,11 @@ import type { StockGroup } from '@tickside/core/domain/stock-groups'
 
 /** Pages stacked over the current section (ADR 0008). */
 export type Page =
-  /** `tab`: opened for what that tab shows, whichever was last in use. */
-  | { kind: 'instrument'; id: InstrumentId; tab?: 'technical' }
+  /**
+   * `tab`: opened for what that tab shows, whichever was last in use. `pattern`: the one drawn on
+   * its chart, as 選股 found it or picked since.
+   */
+  | { kind: 'instrument'; id: InstrumentId; tab?: 'technical'; pattern?: string }
   | { kind: 'sector'; sector: Sector }
   /** A concept, business group or electronics industry (Yahoo's groups, no index). */
   | { kind: 'group'; group: StockGroup }
@@ -100,7 +103,19 @@ export function parsePages(value: unknown): Page[] {
     if (item.kind === 'instrument' && 'id' in item && typeof item.id === 'string') {
       if (!isInstrumentId(item.id)) return []
       const technical = 'tab' in item && item.tab === 'technical'
-      return [{ kind: 'instrument', id: item.id, ...(technical ? { tab: 'technical' } : {}) }]
+      // One unknown draws nothing; checking the name here would load every pattern at the start.
+      const pattern =
+        'pattern' in item && typeof item.pattern === 'string' && /^[a-z-]{1,40}$/.test(item.pattern)
+          ? item.pattern
+          : undefined
+      return [
+        {
+          kind: 'instrument',
+          id: item.id,
+          ...(technical ? { tab: 'technical' } : {}),
+          ...(pattern ? { pattern } : {}),
+        },
+      ]
     }
     if (item.kind === 'sector' && 'sector' in item) {
       const stored = item.sector

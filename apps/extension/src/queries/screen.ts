@@ -2,12 +2,13 @@ import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, onScopeDispose, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
+import { isBarInProgress } from '@tickside/core/compute/live-bars'
 import { hourlyReader, type Bars } from '@tickside/core/compute/patterns/bars'
 import {
   chartOf,
   DAY_LENGTHS,
+  optionsOf,
   PATTERNS,
-  WEEK_LENGTHS,
   type Chart,
 } from '@tickside/core/compute/patterns/patterns'
 import { kindOf, type StagedMatch, type StageKind } from '@tickside/core/compute/patterns/stage'
@@ -22,6 +23,7 @@ import {
   tradedRows,
   type TradedRow,
 } from '@tickside/core/compute/stock-features/screen'
+import type { Candle } from '@tickside/core/domain/candle'
 import { instrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import {
   LISTING_VENUES,
@@ -66,11 +68,6 @@ const PATTERN_DAYS: Readonly<Record<ScreenPeriod, number>> = {
   d: Math.max(...DAY_LENGTHS) + SPARE_DAYS,
   w: 340,
 }
-const LENGTHS: Readonly<Record<ScreenPeriod, readonly number[]>> = {
-  '60m': DAY_LENGTHS,
-  d: DAY_LENGTHS,
-  w: WEEK_LENGTHS,
-}
 /** With this share of the days asked for, those still to come can wait for their adjustments. */
 const ENOUGH = 0.9
 /** Hourly bars are good for as long as one is in the making. */
@@ -80,8 +77,6 @@ const HOURS_CUT_RETRY_MS = 2 * 60_000
 const HOURS_KEY = ['market-hours'] as const
 /** Charts gone through at once while counting patterns: about a frame. */
 const COUNTED_AT_ONCE = 50
-/** Further a flag's pole must go in twelve weeks than in twelve days, and less far in hours. */
-const STEEP: Readonly<Record<ScreenPeriod, number>> = { '60m': 0.06, d: 0.12, w: 0.27 }
 
 export type { MarketFetchProgress }
 
@@ -195,11 +190,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const stage = computed(() => toValue(wish).stage ?? null)
   const within = computed(() => toValue(wish).industries)
   const except = computed(() => toValue(wish).except ?? null)
-  const options = computed(() => ({
-    strictness: strictness.value,
-    lengths: LENGTHS[period.value],
-    steep: STEEP[period.value],
-  }))
+  const options = computed(() => optionsOf(period.value, strictness.value))
 
   const venues = computed(() =>
     LISTING_VENUES.filter((venue) => market.value === 'all' || venue === market.value),
@@ -323,11 +314,17 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       }
       const hourlyBars = hours.data.value
       if (!hourlyBars) return null
+      const asked = new Date(hours.dataUpdatedAt.value)
+      // Goes by the hours that are over, as a stock's own page does (`use-patterns.ts`).
+      const over = (id: InstrumentId, candles: readonly Candle[]) => {
+        const end = candles.at(-1)
+        return end && isBarInProgress(id, '60m', end, asked, true) ? candles.slice(0, -1) : candles
+      }
       const read = hourlyReader()
       const events = Map.groupBy(data.adjustments, ({ code }) => code)
       const all = [...hourlyBars].flatMap(([id, candles]) => {
         if (venueOf(id) !== venue) return []
-        const bars = read(candles, events.get(id.slice(id.indexOf(':') + 1)) ?? [])
+        const bars = read(over(id, candles), events.get(id.slice(id.indexOf(':') + 1)) ?? [])
         return bars ? [{ id, bars, last: bars.date.at(-1)!.slice(0, 10) }] : []
       })
       // The latest day that most have traded on: minutes after the open only a few have.

@@ -76,6 +76,8 @@ export interface UiState {
   detailLayout: Readonly<Record<string, DetailMemory>> | null
   /** Last candle period of the technical chart. */
   chartPeriod: string | null
+  /** The technical chart names its patterns without drawing one. */
+  patternLinesHidden: boolean
   /** Period of the market institutional history (`d`, `w`, `m`). */
   institutionalPeriod: string | null
   /**
@@ -133,6 +135,7 @@ export const DEFAULT_UI_STATE: UiState = {
   cmoneyKind: null,
   detailLayout: null,
   chartPeriod: null,
+  patternLinesHidden: false,
   institutionalPeriod: null,
   breadthDays: null,
   screenShape: null,
@@ -182,6 +185,7 @@ const uiSchema = z.object({
   cmoneyKind: text,
   detailLayout: z.optional(z.nullable(z.record(z.string(), detailMemory))),
   chartPeriod: text,
+  patternLinesHidden: z.catch(z.optional(z.boolean()), false),
   institutionalPeriod: text,
   breadthDays: z.optional(z.nullable(z.record(z.string(), z.number()))),
   screenShape: z.catch(
@@ -259,6 +263,7 @@ export async function loadUiState(): Promise<UiState> {
     cmoneyKind: stored.cmoneyKind ?? null,
     detailLayout: stored.detailLayout ?? null,
     chartPeriod: stored.chartPeriod ?? null,
+    patternLinesHidden: stored.patternLinesHidden ?? false,
     institutionalPeriod: stored.institutionalPeriod ?? null,
     breadthDays: stored.breadthDays ?? null,
     screenShape: stored.screenShape ?? null,

@@ -6,7 +6,13 @@ import { realignFuturesNights } from '@tickside/core/compute/futures-night'
 import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
 import type { Candle, CandlePeriod } from '@tickside/core/domain/candle'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import { activeSession, MARKETS, taipeiDate, zonedClock } from '@tickside/core/domain/market'
+import {
+  activeSession,
+  isQuoteWindow,
+  MARKETS,
+  taipeiDate,
+  zonedClock,
+} from '@tickside/core/domain/market'
 
 import { useMarketCalendars, type MarketCalendars } from './calendars'
 import { usePollWhileOpen } from './poll'
@@ -62,6 +68,8 @@ export function useCandles(
   const calendars = useMarketCalendars()
   const poll = usePollWhileOpen(CANDLE_POLL_MS, () => toValue(ids).map(venueOf))
   const catchingUp = ref(false)
+  /** Asked for in a session that is over since, in a page then hidden: the last bar is not whole. */
+  const cut = ref(false)
   const query = useQuery({
     queryKey: computed(() => candleKeys.list(toValue(period), toValue(ids))),
     queryFn: ({ signal }) => fetchYahooCandles(toValue(ids), toValue(period), signal),
@@ -69,13 +77,25 @@ export function useCandles(
     staleTime: CANDLE_POLL_MS,
     placeholderData: keepPreviousData,
     refetchInterval: computed(() =>
-      poll.value === false ? false : catchingUp.value ? CATCH_UP_MS : poll.value,
+      poll.value === false
+        ? cut.value && CANDLE_POLL_MS
+        : catchingUp.value
+          ? CATCH_UP_MS
+          : poll.value,
     ),
     // Futures minute bars come back with misdated night sessions (compute/futures-night.ts).
     select: (data) => realignFuturesNights(data, toValue(period), calendars.value.fut ?? new Set()),
   })
   // Checked on the catch-up beat, and only while polling at all: a closed market costs nothing.
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, CATCH_UP_MS) })
+  watchEffect(() => {
+    const at = query.dataUpdatedAt.value
+    const venues = new Set(toValue(ids).map(venueOf))
+    cut.value =
+      at > 0 &&
+      poll.value === false &&
+      [...venues].some((venue) => isQuoteWindow(venue, new Date(at), calendars.value[venue]))
+  })
   watchEffect(() => {
     catchingUp.value =
       poll.value !== false &&

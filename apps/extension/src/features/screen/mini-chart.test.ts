@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Bars } from '@tickside/core/compute/patterns/bars'
 
-import { drawnOf, firstShown, layoutChart } from './mini-chart'
+import { firstShown, layoutChart } from './mini-chart'
 
 const bars = (
   closes: readonly number[],
@@ -73,34 +73,7 @@ describe('layoutChart', () => {
   })
 })
 
-const edge = (from: number, to: number) => [
-  { i: 2, price: from },
-  { i: 9, price: to },
-]
-
-describe('drawnOf', () => {
-  const [upper, lower] = [edge(20, 18), edge(10, 12)]
-  const stage = { way: 'down', price: 12.3, gap: 0.01, past: 0 } as const
-
-  it('draws the edge that completes it once, on to the last bar', () => {
-    const line = [lower[0]!, { i: 10, price: 12.3 }]
-    expect(drawnOf({ lines: [upper, lower], stage: { ...stage, line } })).toEqual({
-      lines: [upper],
-      level: line,
-    })
-  })
-
-  it('leaves the outline of a drawn one whole, though the level begins on it', () => {
-    const outline = [...edge(20, 10), { i: 10, price: 19 }]
-    const line = [outline[0]!, { i: 10, price: 20 }]
-    expect(drawnOf({ lines: [outline], stage: { ...stage, line } })).toEqual({
-      lines: [outline],
-      level: line,
-    })
-    expect(drawnOf({ lines: [outline], stage: null })).toEqual({ lines: [outline], level: [] })
-    expect(drawnOf(null)).toEqual({ lines: [], level: [] })
-  })
-
+describe('the level of a pattern', () => {
   it('makes room for a level above every bar', () => {
     const level = [
       { i: 0, price: 40 },

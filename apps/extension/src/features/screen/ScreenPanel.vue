@@ -8,9 +8,18 @@ import { changeRatio, type Quote } from '@tickside/core/domain/quote'
 import { limitState } from '@tickside/core/compute/quote-metrics'
 import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS, taipeiDate } from '@tickside/core/domain/market'
+import { isRescaled } from '@tickside/core/compute/stock-features/history'
 import { shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { stampLabel } from '@/features/instrument-detail/stamps'
 import HistoryFooter from '@/features/instrument-detail/chips/HistoryFooter.vue'
+import {
+  lengthText,
+  levelHint,
+  matchText,
+  spaced,
+  stageHint,
+  stageText,
+} from '@/features/patterns/pattern-text'
 import { describeFailure } from '@/queries/errors'
 import type { ScreenPeriod, ScreenRow } from '@/queries/screen'
 import { Button } from '@/ui/button'
@@ -44,16 +53,10 @@ import {
   emptyTitle,
   findingText,
   haltedText,
-  lengthText,
-  levelHint,
   LIST_STEP,
   listFooter,
-  matchText,
   sortLabel,
-  spaced,
-  stageHint,
   stageLabels,
-  stageText,
   stageWays,
   unadjustedText,
   waysOut,
@@ -72,7 +75,8 @@ import WaysOut from './WaysOut.vue'
  * worked out again with every change.
  */
 const emit = defineEmits<{
-  open: [id: InstrumentId, period: ScreenPeriod]
+  /** `pattern`: the one looked for, if it was one. */
+  open: [id: InstrumentId, period: ScreenPeriod, pattern?: string]
   /** To the page of every condition. */
   conditions: []
 }>()
@@ -202,6 +206,10 @@ const hoursAt = computed(() => {
   const at = screen.hoursAt.value
   return at === null ? '' : `（${stampLabel(at.getTime(), new Date())} 更新）`
 })
+/** Whose close the stages go by, to begin a sentence with. */
+const lastText = computed(() =>
+  period.value === '60m' ? '最新一根 60 分 K ' : `${day.value ?? ''} `,
+)
 /** What the prices are of, where that is a later day than the closes. */
 const pricedDay = computed(() => {
   if (!pricedOn.value) return null
@@ -311,9 +319,14 @@ function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
   const likeness = matchText(match)
   const own = match?.stage ?? null
   const level = own && formatPriceOf(id, own.price)
-  // Hourly bars are of today themselves; where it went ex, the closes are not in today's money.
+  // Hourly bars are of today themselves. Going ex today, the closes are not in today's money, which
+  // the previous close quoted does not tell: it stays the last one traded.
   const later =
-    quote?.price && pricedDay.value && period.value !== '60m' && quote.prevClose === row.close
+    quote?.price &&
+    pricedDay.value &&
+    period.value !== '60m' &&
+    quote.prevClose === row.close &&
+    !isRescaled(quote)
       ? { price: quote.price, day: pricedDay.value }
       : null
   const along = own && level ? stageText(own, level, period.value, later) : null
@@ -329,7 +342,7 @@ function makeRow(row: ScreenRow, quote?: Quote): ChartRow {
     match,
     likeness,
     stage: along?.text ?? '',
-    stageHint: own && level ? stageHint(own, level, period.value, day.value ?? '') : '',
+    stageHint: own && level ? stageHint(own, level, period.value, lastText.value) : '',
     far: along?.loud === false,
     levelHint: own && level ? levelHint(own, level) : '',
     bonuses: extras,
@@ -412,7 +425,8 @@ function open(id: InstrumentId) {
     flipped: view.value === 'chart' ? id : null,
     scroll: scroller()?.scrollTop ?? 0,
   })
-  emit('open', id, period.value)
+  const { kind, pattern } = wanted.value
+  emit('open', id, period.value, kind === 'pattern' ? pattern : undefined)
 }
 function toConditions() {
   rememberPlace(key.value, {

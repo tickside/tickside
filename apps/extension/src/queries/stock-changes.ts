@@ -1,4 +1,4 @@
-import { useQueries, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
@@ -13,8 +13,9 @@ import {
   type DailyHistory,
   type Series,
 } from '@tickside/core/compute/stock-features/history'
-import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
-import type { ListingVenue } from '@tickside/core/domain/market-day'
+import { parseInstrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { HolidayCalendar } from '@tickside/core/domain/market'
+import type { ListingVenue, PriceAdjustment } from '@tickside/core/domain/market-day'
 import { SECTORS } from '@tickside/core/domain/sectors'
 import { latestDue } from '@tickside/core/domain/publication'
 import { latestMarketDay } from '@tickside/core/services/market-days'
@@ -84,6 +85,89 @@ function createQueue(gapMs: number) {
 const paced = createQueue(CHIP_GAP_MS)
 const oneSector = createQueue(0)
 
+/** Moves when a day's closes are due, and again in the evening, by when they are final. */
+const settledOn = (now: Date, holidays: HolidayCalendar | undefined) =>
+  [latestMarketDay(now, holidays), latestDue('marketDaysFinal', now, holidays)].join('|')
+
+/**
+ * One round of an exchange's price adjustments, after which `marketDaysDb` has them, serves every
+ * group and page. The popup and the side panel would ask for the same ones: one at a time.
+ */
+const askAdjustments = (
+  client: QueryClient,
+  venue: ListingVenue,
+  settled: string,
+  holidays: HolidayCalendar | undefined,
+) =>
+  client.fetchQuery({
+    queryKey: ['price-adjustments', venue, settled],
+    queryFn: ({ signal }) =>
+      takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, async () => {
+        await refreshAdjustments(venue, { store: marketDaysDb, holidays, signal })
+        return true
+      }),
+    staleTime: Infinity,
+    gcTime: PRICES_KEPT_MS,
+  })
+
+export type Rescales = DailyHistory['rescales']
+const NO_RESCALES: Rescales = []
+const factorsOf = (events: readonly PriceAdjustment[], code: string): Rescales =>
+  events
+    .filter((event) => event.code === code)
+    .map(({ date, before, reference }) => ({ date, factor: reference / before }))
+    .toSorted((a, b) => a.date.localeCompare(b.date))
+
+/**
+ * The changes of one security's price scale (ex-dividends, reductions) over some 14 months. What
+ * is known already comes at once; the exchange's reports, a minute or two the first time, follow.
+ * Nothing but a Taiwan stock has any.
+ */
+export function useRescales(
+  id: MaybeRefOrGetter<InstrumentId>,
+  enabled: MaybeRefOrGetter<boolean> = true,
+) {
+  const client = useQueryClient()
+  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+  const calendars = useMarketCalendars()
+  const venue = computed(() => (toValue(enabled) ? listingVenueOf(toValue(id)) : null))
+  const settled = computed(() => settledOn(now.value, calendars.value.tse))
+  const round = useQuery({
+    queryKey: computed(() => ['price-adjustments-in', venue.value, settled.value] as const),
+    queryFn: () => askAdjustments(client, venue.value!, settled.value, calendars.value.tse),
+    enabled: computed(() => venue.value !== null),
+    staleTime: Infinity,
+    gcTime: PRICES_KEPT_MS,
+    refetchInterval: ({ state }) =>
+      state.status === 'error' ? retryAfter(state.errorUpdateCount) : false,
+  })
+  const known = useQuery({
+    // Read again once the round is over.
+    queryKey: computed(() => ['rescales', toValue(id), settled.value, round.isSuccess.value]),
+    queryFn: async () =>
+      factorsOf(
+        (await marketDaysDb.adjustments(venue.value!))?.events ?? [],
+        parseInstrumentId(toValue(id)).code,
+      ),
+    enabled: computed(() => venue.value !== null),
+    staleTime: Infinity,
+    // Those of another security are none of this one's.
+    placeholderData: (before, query) => (query?.queryKey[1] === toValue(id) ? before : undefined),
+  })
+  return {
+    /** `undefined` for a moment, until what is known has been read. */
+    data: computed(() =>
+      venue.value === null || known.isError.value ? NO_RESCALES : known.data.value,
+    ),
+    /** `missing`: an ex-dividend may still pass for a fall. */
+    state: computed((): 'all' | 'coming' | 'missing' => {
+      if (venue.value === null) return 'all'
+      if (known.isError.value || round.isError.value) return 'missing'
+      return round.isSuccess.value ? 'all' : 'coming'
+    }),
+  }
+}
+
 export interface ChipAnswer {
   id: InstrumentId
   dataset: ChipDataset
@@ -141,12 +225,7 @@ export function useStockChanges(
   const holidays = computed(() => calendars.value.tse)
 
   // Moves when the day's closes are due, and again in the evening, by when they are final.
-  const settled = computed(() =>
-    [
-      latestMarketDay(now.value, holidays.value),
-      latestDue('marketDaysFinal', now.value, holidays.value),
-    ].join('|'),
-  )
+  const settled = computed(() => settledOn(now.value, holidays.value))
 
   const venues = computed(() => {
     const groups = new Map<ListingVenue | null, InstrumentId[]>()
@@ -157,25 +236,8 @@ export function useStockChanges(
     }
     return [...groups]
   })
-  /**
-   * One round of adjustments serves every group. The popup and the side panel would ask for the
-   * same ones: one at a time.
-   */
   const adjusted = (venue: ListingVenue) =>
-    client.fetchQuery({
-      queryKey: ['price-adjustments', venue, settled.value],
-      queryFn: ({ signal }) =>
-        takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, async () => {
-          await refreshAdjustments(venue, {
-            store: marketDaysDb,
-            holidays: holidays.value,
-            signal,
-          })
-          return true
-        }),
-      staleTime: Infinity,
-      gcTime: PRICES_KEPT_MS,
-    })
+    askAdjustments(client, venue, settled.value, holidays.value)
   const prices = useQueries({
     queries: computed(() =>
       venues.value.map(([venue, list]) => ({
