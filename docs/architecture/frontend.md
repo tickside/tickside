@@ -39,6 +39,7 @@
 ## 跨功能互動與實作法則
 
 - **導覽與 Esc（[ADR 0008](../decisions/0008-state-navigation.md)）**：元件自己處理 Esc 時必須 `preventDefault`，否則 Chrome 會關閉整個 popup；輸入框未處理的 Esc 只失焦。
+- **返回時要還在的狀態**：離開的頁面會卸載，所以篩選字、展開、已載入筆數用 `usePageState`，表單用 `useKeptForm`（`ui/page/page-memory.ts`），不要用一般的 `ref` 或模組變數。`main` 的捲動位置由 `app/visits.ts` 統一處理；自己捲動的區域用 `restoreScroll`。編輯既有資料的表單要用 `fits` 確認資料沒在別處改過，否則會用舊內容蓋掉新的。
 - **popup ⇄ 側欄交接**：切換前同步寫入 local `navigation.handoff`（不 `await`，`sidePanel.open` 須在 user gesture 內），帶寄件方 `from` 避免自己吃回。
 - **標題列與搜尋列**：推進頁共用 `ui/page/PageHeader.vue`（`sticky top-0`，寫入 `--page-header-height`）；頁內黏性表頭用 `top-[var(--page-header-height,0px)]`，`main` 設對應 `scroll-pt`。詳情頁與編輯頁收起頂部搜尋列，透過 `PAGE_SEARCH`（`/` 可展開）；搜尋結果須擋 `mousedown` 避免失焦先卸載清單。
 - **捲動區一律用 `scroll-y`**：`styles/main.css` 定義的 `position: relative`＋`overflow-y: auto`，不要直接寫 `overflow-y-auto`。否則 `sr-only` 或絕對定位子元素會跳出裁切容器撐高外層文件，出現雙捲軸（`pnpm smoke` 會驗此項）。

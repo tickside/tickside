@@ -58,6 +58,44 @@ describe('createNavigation', () => {
   })
 })
 
+describe('the memory of a page', () => {
+  it('is there again on the way back and forward, and new for a page opened anew', () => {
+    const nav = createNavigation()
+    const home = nav.memory.value
+    nav.push(stock('tse:2330'))
+    const first = nav.memory.value
+    expect(first).not.toBe(home)
+    nav.push(stock('tse:2317'))
+    nav.push(stock('tse:2330'))
+    expect(nav.memory.value).not.toBe(first)
+    nav.back()
+    nav.back()
+    expect(nav.memory.value).toBe(first)
+    nav.back()
+    expect(nav.memory.value).toBe(home)
+    nav.forward()
+    expect(nav.memory.value).toBe(first)
+  })
+
+  it('stays with a page that is amended, not with one put in its place', () => {
+    const nav = createNavigation()
+    nav.push({ ...stock('tse:2330'), tab: 'technical' })
+    const memory = nav.memory.value
+    nav.amend(stock('tse:2330'))
+    expect(nav.memory.value).toBe(memory)
+    nav.replace(stock('tse:2317'))
+    expect(nav.memory.value).not.toBe(memory)
+  })
+
+  it('starts over with another section', () => {
+    const nav = createNavigation()
+    const home = nav.memory.value
+    nav.push({ kind: 'about' })
+    nav.reset()
+    expect(nav.memory.value).not.toBe(home)
+  })
+})
+
 function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = document.body) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
   target.dispatchEvent(event)
@@ -169,7 +207,8 @@ describe('a stock opened on a tab', () => {
 })
 
 describe('parsePages', () => {
-  it('hands the page of 選股’s conditions over', () => {
+  it('hands the pages of 選股 and of its conditions over', () => {
+    expect(parsePages([{ kind: 'screen', left: 1 }])).toEqual([{ kind: 'screen' }])
     expect(parsePages([{ kind: 'screen-conditions', left: 1 }])).toEqual([
       { kind: 'screen-conditions' },
     ])

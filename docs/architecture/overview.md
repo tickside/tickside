@@ -162,7 +162,7 @@ PinnedStrip.vue ──useQuotes(ids)──▶ queries/quotes.ts
 
 - 沒有 router，決策見 [ADR 0008](../decisions/0008-state-navigation.md)。`App.vue` 保存兩個狀態：
   - `section`：底部狀態列切換的區塊（自選、類股、排行、帳務），存在本機 `ui.section`。
-  - `stack`：疊在區塊上的頁面（個股詳情、類股成分股、群組管理、帳務單檔／交易頁等），只渲染最上層；返回鍵或 Esc pop 一層，切換區塊時清空。
+  - `stack`：疊在區塊上的頁面（個股詳情、類股成分股、群組管理、帳務單檔／交易頁等），只渲染最上層；返回鍵或 Esc pop 一層，切換區塊時清空。每一頁的捲動位置與頁內狀態跟著歷程保留，返回時還原。
 - 釘選區在每個區塊頂部都顯示；點釘選格開啟該商品的詳情頁。
 - 區塊與 stack 頁面都是延遲載入的 chunk（`features/market/index.ts`、`features/instrument-detail/index.ts`）。離開的頁面直接卸載，它的 query 不再輪詢；不用 `<KeepAlive>`。
 

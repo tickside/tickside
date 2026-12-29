@@ -22,6 +22,8 @@ import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
 import { currentToast } from '@/ui/toast/toast'
 
+import { PAGE_MEMORY, type PageMemory } from '@/ui/page/page-memory'
+
 import DrawPad from './DrawPad.vue'
 import { DEFAULT_CHOICE } from './screen-choice'
 import ScreenPanel from './ScreenPanel.vue'
@@ -139,6 +141,12 @@ const drawn = () => {
 }
 
 let mounted: VueWrapper
+/** Of the visit: another with every `show`, the same for what is mounted again after it. */
+let memory: PageMemory
+const inPage = () => ({
+  attachTo: document.body,
+  global: { provide: { [PAGE_MEMORY as symbol]: () => memory } },
+})
 type Stored = Partial<
   Pick<UiState, 'screenShape' | 'screenConditions' | 'screenPeriod' | 'screenView' | 'screenStage'>
 >
@@ -151,7 +159,8 @@ async function show(state: Stored = {}) {
   ui.set('screenSort', null)
   ui.set('screenStage', state.screenStage ?? null)
   ui.set('screenView', state.screenView ?? null)
-  const wrapper = mount(ScreenPanel, { attachTo: document.body })
+  memory = { scroll: 0, state: new Map() }
+  const wrapper = mount(ScreenPanel, inPage())
   mounted = wrapper
   await flushPromises()
   const press = async (text: string) => {
@@ -369,7 +378,7 @@ describe('a line of one’s own', () => {
     first.wrapper.getComponent(DrawPad).vm.$emit('commit', line(0.1))
     await flushPromises()
     first.wrapper.unmount()
-    mounted = mount(ScreenPanel, { attachTo: document.body })
+    mounted = mount(ScreenPanel, inPage())
     await flushPromises()
     expect(mounted.findComponent(DrawPad).exists()).toBe(true)
     await mounted.get('[aria-label="上一步"]').trigger('click')
@@ -420,7 +429,7 @@ describe('a line of one’s own', () => {
     expect(drawn()).not.toEqual(before)
     // Also after a stock's page, which takes this one away.
     mounted.unmount()
-    mounted = mount(ScreenPanel, { attachTo: document.body })
+    mounted = mount(ScreenPanel, inPage())
     await flushPromises()
     await mounted.get('[aria-label="不找像台積電的了"]').trigger('click')
     expect(drawn()).toEqual(before)
@@ -555,7 +564,7 @@ describe('the line of conditions', () => {
     ready(found(row('2330')))
     const again = async () => {
       mounted.unmount()
-      mounted = mount(ScreenPanel, { attachTo: document.body })
+      mounted = mount(ScreenPanel, inPage())
       await flushPromises()
       return document.activeElement?.hasAttribute('data-conditions')
     }
@@ -705,20 +714,25 @@ describe('the results', () => {
     expect(text()).toContain('3／4')
   })
 
-  it('are where they were left after a stock’s page', async () => {
+  it('are as far down as they were left on the way back, and from the top for another question', async () => {
     ready(found(...many))
-    const main = document.body.appendChild(document.createElement('main'))
-    const { wrapper, press } = await show()
-    main.append(wrapper.element)
+    const { wrapper, press, ui } = await show()
     await press('顯示第 31–60 檔')
-    main.scrollTop = 1234
-    await wrapper.findAll('li[role=row]')[40]!.trigger('click')
-    wrapper.unmount()
-    main.scrollTop = 0
-    mounted = mount(ScreenPanel, { attachTo: main })
-    await vi.waitFor(() => expect(main.scrollTop).toBe(1234))
-    expect(mounted.findAll('li[role=row]')).toHaveLength(60)
-    main.remove()
+    const back = async () => {
+      mounted.unmount()
+      // Where the app has it go (app/visits.ts), unless the page says otherwise.
+      memory.scroll = 1234
+      mounted = mount(ScreenPanel, inPage())
+      await flushPromises()
+      return [mounted.findAll('li[role=row]').length, memory.scroll]
+    }
+    expect(wrapper.findAll('li[role=row]')).toHaveLength(60)
+    expect(await back()).toEqual([60, 1234])
+    ui.set('screenConditions', [])
+    mounted.unmount()
+    ui.set('screenStrictness', 'loose')
+    expect(await back()).toEqual([30, 0])
+    ui.set('screenStrictness', null)
   })
 
   it('go into the current group together, and out again', async () => {

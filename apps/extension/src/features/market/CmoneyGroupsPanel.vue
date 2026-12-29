@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ListFilter, TriangleAlert, X } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import { useMarketCalendars } from '@/queries/calendars'
 import { CmoneyAccessError, useCmoneyGroups, type CmoneyGroupKind } from '@/queries/cmoney-groups'
@@ -10,6 +10,7 @@ import { useUi } from '@/stores/ui'
 import { cn } from '@/ui/cn'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import { usePageState } from '@/ui/page/page-memory'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import CmoneyAccessGate from './CmoneyAccessGate.vue'
@@ -53,7 +54,7 @@ const sort = computed(() =>
 )
 const setSort = (next: RankSort) => ui.set('cmoneyRankSort', next)
 
-const filter = ref('')
+const filter = usePageState('filter:cmoney', '')
 const filtering = computed(() => filter.value.trim() !== '')
 const items = computed(() => cmoneyItems(query.data.value?.groups ?? [], kind.value))
 const noun = computed(() =>

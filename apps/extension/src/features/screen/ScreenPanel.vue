@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChartCandlestick, List, PencilLine, TriangleAlert, Undo2, X } from '@lucide/vue'
 import { useIntersectionObserver } from '@vueuse/core'
-import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
 
 import { PATTERN_BY_ID } from '@tickside/core/compute/patterns/patterns'
 import { changeRatio, type Quote } from '@tickside/core/domain/quote'
@@ -28,6 +28,7 @@ import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
+import { usePageMemory, usePageState } from '@/ui/page/page-memory'
 import { formatCompact, formatPriceOf } from '@/ui/format'
 import { toast } from '@/ui/toast/toast'
 import Tooltip from '@/ui/tooltip/Tooltip'
@@ -40,7 +41,6 @@ import DrawPad from './DrawPad.vue'
 import ExchangeOffer from './ExchangeOffer.vue'
 import { industriesText } from './industries'
 import PatternPicker from './PatternPicker.vue'
-import { backFromConditions, leaveForConditions, recallPlace, rememberPlace } from './place'
 import { marketText, PERIODS, SORTS, sortRows, spanNear, type Sort } from './screen-choice'
 import { conditionText, isSame, type ScreenCondition } from './screen-conditions'
 import { SCREEN_HELP } from './screen-help'
@@ -368,7 +368,14 @@ const key = computed(() =>
     sorting.value,
   ]),
 )
-const before = recallPlace(key.value)
+// Where the list was left, for the very same question; for another it starts from the top.
+const visit = usePageMemory()
+const place = usePageState<{ key: string; count: number; flipped: InstrumentId | null } | null>(
+  'place',
+  null,
+)
+const before = place.value?.key === key.value ? place.value : null
+if (!before) visit.scroll = 0
 const grown = shallowRef({ key: key.value, count: before?.count ?? LIST_STEP })
 // While a line is pulled every step lists others: only as many as come first.
 const count = computed(() =>
@@ -419,43 +426,29 @@ function show(next: 'list' | 'chart') {
   })
 }
 
-// Going through what was found means opening one and coming back: to the same place.
 function open(id: InstrumentId) {
-  rememberPlace(key.value, {
-    count: count.value,
-    flipped: view.value === 'chart' ? id : null,
-    scroll: scroller()?.scrollTop ?? 0,
-  })
   const { kind, pattern } = wanted.value
   emit('open', id, period.value, kind === 'pattern' ? pattern : undefined)
 }
-function toConditions() {
-  rememberPlace(key.value, {
+// Going through what was found means opening one and coming back: to the same place.
+onBeforeUnmount(() => {
+  place.value = {
+    key: key.value,
     count: count.value,
     flipped: view.value === 'chart' ? (flip.value?.id ?? null) : null,
-    scroll: scroller()?.scrollTop ?? 0,
-  })
-  leaveForConditions()
+  }
+})
+/** Left for the page of the conditions: the keyboard is to be on them again on the way back. */
+const away = usePageState('away', false)
+function toConditions() {
+  away.value = true
   emit('conditions')
 }
 onMounted(() => {
-  if (!backFromConditions()) return
-  // Something else is found now, or it is scrolled to below.
-  scroller()?.scrollTo({ top: 0 })
+  if (!away.value) return
+  away.value = false
   void carryOn()
 })
-if (before) {
-  const stop = watch(
-    () => rows.value.length > 0 && !naming.value,
-    async (there) => {
-      if (!there) return
-      await nextTick()
-      stop()
-      scroller()?.scrollTo({ top: before.scroll })
-    },
-    { immediate: true, flush: 'post' },
-  )
-}
 
 function leaveLike() {
   screening.leaveLike()

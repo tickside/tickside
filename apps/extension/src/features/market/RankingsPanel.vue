@@ -10,6 +10,7 @@ import { cn } from '@/ui/cn'
 import { formatCompact, formatMagnitude } from '@/ui/format'
 
 import RowsSkeleton from '@/ui/loading/RowsSkeleton.vue'
+import { usePageState } from '@/ui/page/page-memory'
 
 import CurrentGroupPicker from '@/features/watchlist/CurrentGroupPicker.vue'
 import { describeFailure } from '@/queries/errors'
@@ -116,7 +117,7 @@ const market = computed<RankingMarket>(() => {
 
 // Each list starts at its first 30 places; 「顯示第 31–60 名」 grows only the list it was pressed on.
 const list = computed(() => `${kind.value.id}:${market.value}`)
-const grown = shallowRef<{ list: string; count: number } | null>(null)
+const grown = usePageState<{ list: string; count: number } | null>('grown', null)
 const count = computed(() => (grown.value?.list === list.value ? grown.value.count : RANKING_STEP))
 const ranking = useRanking(
   () => kind.value.id,

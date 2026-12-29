@@ -12,6 +12,7 @@ import { useAlertLog } from '@/stores/alert-log'
 import { useAlerts, type AlertStatus } from '@/stores/alerts'
 import { Button } from '@/ui/button'
 import { cn } from '@/ui/cn'
+import { usePageState } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { toast } from '@/ui/toast/toast'
 import Tooltip from '@/ui/tooltip/Tooltip'
@@ -55,7 +56,7 @@ const nasdaqMissing = computed(
 )
 
 const RECENT = 8
-const showAll = ref(false)
+const showAll = usePageState('showAll', false)
 const recent = computed(() =>
   showAll.value ? log.entries.value : log.entries.value.slice(0, RECENT),
 )

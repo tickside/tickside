@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue'
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import { SECTORS, type Sector } from '@tickside/core/domain/sectors'
 import type { StockGroup } from '@tickside/core/domain/stock-groups'
+import type { PageMemory } from '@/ui/page/page-memory'
 
 /** Pages stacked over the current section (ADR 0008). */
 export type Page =
@@ -21,6 +22,8 @@ export type Page =
   | { kind: 'group-items'; groupId: string }
   /** Pasting codes into a watchlist group. */
   | { kind: 'group-import'; groupId: string }
+  /** 選股 asked for something on a stock's page (找像它的): over that page, which back returns to. */
+  | { kind: 'screen' }
   /** What 選股 asks of a stock besides its shape: every condition there is. */
   | { kind: 'screen-conditions' }
   | { kind: 'about' }
@@ -54,6 +57,7 @@ export function parsePages(value: unknown): Page[] {
       item.kind === 'about' ||
       item.kind === 'settings' ||
       item.kind === 'alerts' ||
+      item.kind === 'screen' ||
       item.kind === 'screen-conditions' ||
       item.kind === 'holdings-settings'
     ) {
@@ -148,17 +152,32 @@ const samePage = (a: Page | undefined, b: Page) =>
     ? a.id === b.id
     : JSON.stringify(a) === JSON.stringify(b)
 
+const blank = (): PageMemory => ({ scroll: 0, state: new Map() })
+
 /**
  * A page stack with browser-like back and forward. Pushing a new page drops the forward
  * history; pushing the page already on top is a no-op (e.g. clicking the same row twice).
+ * Every page in the history, and the section under them, keeps its own memory.
  */
 export function createNavigation() {
   const stack = shallowRef<Page[]>([])
   const ahead = shallowRef<Page[]>([])
+  const home = shallowRef(blank())
+  const memories = new WeakMap<Page, PageMemory>()
+  const memoryOf = (page: Page) => {
+    const memory = memories.get(page) ?? blank()
+    memories.set(page, memory)
+    return memory
+  }
 
   return {
     stack,
     top: computed(() => stack.value.at(-1)),
+    /** Of the page on top, or of the section: another object with every page opened or returned to. */
+    memory: computed(() => {
+      const top = stack.value.at(-1)
+      return top ? memoryOf(top) : home.value
+    }),
     canGoForward: computed(() => ahead.value.length > 0),
     push(page: Page) {
       if (samePage(stack.value.at(-1), page)) return
@@ -175,6 +194,8 @@ export function createNavigation() {
     },
     /** The top page as it is now, after the user changed what it was opened with; history stays. */
     amend(page: Page) {
+      const top = stack.value.at(-1)
+      if (top) memories.set(page, memoryOf(top))
       stack.value = [...stack.value.slice(0, -1), page]
     },
     /** Returns false when already at the section (nothing to go back to). */
@@ -199,6 +220,7 @@ export function createNavigation() {
     },
     /** Back to the bare section, forgetting both directions (switching sections). */
     reset() {
+      home.value = blank()
       stack.value = []
       ahead.value = []
     },

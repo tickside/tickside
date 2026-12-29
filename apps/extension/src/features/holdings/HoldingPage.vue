@@ -18,6 +18,7 @@ import { cn } from '@/ui/cn'
 import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { formatPercent, formatPrice, formatPriceOf, trendClass } from '@/ui/format'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import { usePageState } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
@@ -84,11 +85,8 @@ const quote = computed(() => quotes.data.value[props.id])
 const known = useKnownNames(() => !quote.value?.name)
 const name = computed(() => quote.value?.name ?? known.nameOf(props.id) ?? code)
 
-/**
- * The tab shown. Not remembered: only 紀錄 (the first) leads to another page and back, so a
- * return lands where it left.
- */
-const tab = ref<'records' | 'dividends' | 'years'>('records')
+/** The tab shown: 紀錄 on opening, the same one on coming back (詳情 is there from all of them). */
+const tab = usePageState<'records' | 'dividends' | 'years'>('tab', 'records')
 
 const row = computed(() =>
   holding.value

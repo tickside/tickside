@@ -7,6 +7,7 @@ import { resolveCodeList, STATIC_ENTRIES } from '@tickside/core/domain/directory
 import { MAX_ITEMS_PER_GROUP } from '@/domain/watchlist'
 import { useTaiwanDirectory, useUsTickers } from '@/queries/directory'
 import { useWatchlist } from '@/stores/watchlist'
+import { useKeptForm } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
 import Tooltip from '@/ui/tooltip/Tooltip'
@@ -32,6 +33,7 @@ const items = computed(() => group.value?.items ?? [])
 const free = computed(() => MAX_ITEMS_PER_GROUP - items.value.length)
 
 const text = ref('')
+const form = useKeptForm({ text })
 const settled = refDebounced(text, 200)
 const directory = useTaiwanDirectory(true)
 /**
@@ -89,7 +91,9 @@ const summary = computed(() => {
 
 function add() {
   if (!canAdd.value) return
-  if (addItems(props.groupId, preview.value.fresh)) emit('done')
+  if (!addItems(props.groupId, preview.value.fresh)) return
+  form.forget()
+  emit('done')
 }
 
 const field = useTemplateRef<HTMLTextAreaElement>('field')

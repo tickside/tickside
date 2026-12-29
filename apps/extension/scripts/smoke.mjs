@@ -771,6 +771,73 @@ for (const [width, height, label] of [
   await page.close()
 }
 
+// The way back (ADR 0008): a list is where it was left, with as much of it loaded; 找像它的 on a
+// stock's page opens 選股 over it, and back leads to the stock and on to what was asked before.
+{
+  const page = await context.newPage()
+  await page.setViewportSize({ width: 400, height: 560 })
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+  // 選股 as on a first visit: the runs above left it with a line drawn by hand.
+  await page.evaluate(async () => {
+    const { ui } = await chrome.storage.local.get('ui')
+    const first = { screenShape: null, screenConditions: null, screenPeriod: null }
+    await chrome.storage.local.set({ ui: { ...ui, ...first } })
+  })
+  await page.reload()
+  await settled(page)
+  const section = (name) =>
+    page.locator('nav[aria-label="區塊"]').getByRole('button', { name, exact: true }).click()
+  const back = () => page.getByRole('button', { name: '返回', exact: true }).click()
+  const place = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('main')
+      return `${Math.round(main.scrollTop)} px of ${main.querySelectorAll('li').length} rows`
+    })
+  const stockOpen = () => page.waitForSelector('[aria-label="上半區"]', { timeout: 15000 })
+
+  await section('排行')
+  await page.getByRole('button', { name: /^顯示第 31/ }).click({ timeout: 20000 })
+  await page.waitForFunction(() => document.querySelectorAll('main li').length > 30)
+  const row = page.locator('main li').nth(40)
+  await row.scrollIntoViewIfNeeded()
+  const left = await place()
+  await row.click({ position: { x: 60, y: 10 } })
+  await stockOpen()
+  await back()
+  await page.waitForTimeout(1000)
+  if ((await place()) !== left) errors.push(`排行 was left at ${left}, back at ${await place()}`)
+
+  await section('選股')
+  const found = page.locator('section[aria-label="選股"]')
+  await found
+    .locator('li[role=row]')
+    .first()
+    .click({ timeout: 60000, position: { x: 40, y: 10 } })
+  await stockOpen()
+  const title = () => page.locator('main h1').textContent()
+  const stock = await title()
+  await page.getByRole('button', { name: /種型態與說明/ }).click({ timeout: 20000 })
+  await page.getByRole('button', { name: '找像它的' }).first().click()
+  await found
+    .getByRole('button', { name: /^不找像/ })
+    .first()
+    .waitFor({ timeout: 15000 })
+  await page.waitForTimeout(500)
+  const file = join(OUT, `screen-alike${SUFFIX}-${RUN}.png`)
+  await page.screenshot({ path: file })
+  await back()
+  await stockOpen()
+  if ((await title()) !== stock) errors.push(`找像它的 came back to ${await title()}, not ${stock}`)
+  await back()
+  await found.locator('li[role=row]').first().waitFor({ timeout: 15000 })
+  if ((await found.getByRole('button', { name: /^不找像/ }).count()) > 0)
+    errors.push('選股 still looks for what 找像它的 asked, not for what it was left with')
+  report.push({ page: 'way-back', loadMs: 0, screenshot: file, errors })
+  await page.close()
+}
+
 // Onboarding (ADR 0023) in the popup: the tour's four stops, each bubble inside the window; then
 // the side panel's hint on the day's third popup, and 釘選's on the third visit to a stock.
 {

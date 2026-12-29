@@ -2,7 +2,7 @@
 import { TriangleAlert } from '@lucide/vue'
 import { useElementSize, useEventListener, useIntervalFn, useNow } from '@vueuse/core'
 import { TabsContent, TabsRoot } from 'reka-ui'
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 
 import { intradayFigures } from '@tickside/core/compute/quote-metrics'
 import { displayLabel } from '@tickside/core/domain/directory'
@@ -37,6 +37,7 @@ import { FlagTag } from '@/ui/flag-tag'
 import { formatChangeOf, formatPercent, formatPriceOf, trendClass } from '@/ui/format'
 import ErrorState from '@/ui/loading/ErrorState.vue'
 import Skeleton from '@/ui/loading/Skeleton.vue'
+import { restoreScroll, usePageState } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
@@ -124,9 +125,24 @@ function showFeature(target: FeatureTarget) {
   if (expanded.value === 'lower') expanded.value = null
 }
 
-// Expanding is not remembered: a page always opens with both zones.
-const expanded = ref<Zone | null>(null)
+// Expanding is not remembered: a page always opens with both zones, unless it is come back to.
+const expanded = usePageState<Zone | null>('expanded', null)
 const fullscreen = ref(false)
+// So is how far down the upper zone was: its lists (an ETF's constituents) lead to other stocks.
+const upperPlace = usePageState<{ of: string; top: number } | null>('upperPlace', null)
+const upperShown = () => `${upperTab.value}:${upperSub.value ?? ''}`
+const upperScroller = () =>
+  page.value?.querySelector<HTMLElement>('[data-zone-content="upper"] .scroll-y')
+let stopScroll = () => false
+onMounted(() => {
+  const place = upperPlace.value
+  if (place && place.top > 0 && place.of === upperShown())
+    stopScroll = restoreScroll(upperScroller, () => place.top)
+})
+onBeforeUnmount(() => {
+  // Left again before its content was back: the place stays what it was.
+  if (!stopScroll()) upperPlace.value = { of: upperShown(), top: upperScroller()?.scrollTop ?? 0 }
+})
 const toggle = (zone: Zone) => (expanded.value = expanded.value === zone ? null : zone)
 
 // Expanding unmounts the other zone: when the focus went with it, it lands on the selected tab
@@ -448,6 +464,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
            would add a second stop over the same content. -->
       <TabsContent
         :value="upperTab"
+        data-zone-content="upper"
         tabindex="-1"
         class="flex min-h-0 flex-col overflow-hidden"
         :class="expanded === 'upper' || fullscreen ? 'flex-1' : ''"

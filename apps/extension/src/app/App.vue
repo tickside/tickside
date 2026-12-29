@@ -48,6 +48,8 @@ import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { useWatchlist } from '@/stores/watchlist'
 import { cn } from '@/ui/cn'
+import { PAGE_MEMORY } from '@/ui/page/page-memory'
+import PageHeader from '@/ui/page/PageHeader.vue'
 import { PAGE_SEARCH } from '@/ui/page/search-key'
 import { toast } from '@/ui/toast/toast'
 import ToastHost from '@/ui/toast/ToastHost.vue'
@@ -55,6 +57,7 @@ import Tooltip from '@/ui/tooltip/Tooltip'
 import TooltipHost from '@/ui/tooltip/TooltipHost.vue'
 
 import { bindNavigationInputs, createNavigation, parsePages } from './navigation'
+import { followVisits } from './visits'
 
 // reka's menu stays out of the first load; the placeholder has the trigger's footprint.
 const FooterMenu = defineAsyncComponent({
@@ -148,12 +151,25 @@ function openChart(id: InstrumentId, period: ScreenPeriod, pattern?: string) {
   nav.push({ kind: 'instrument', id, tab: 'technical', ...(pattern ? { pattern } : {}) })
 }
 const openGroup = (group: StockGroup) => nav.push({ kind: 'group', group })
+/** 選股 over a stock's page is that section too, whichever the stock was opened from. */
+const shownSection = computed<SectionId>(() =>
+  nav.stack.value.some(({ kind }) => kind === 'screen') ? 'screen' : section.value,
+)
+const atSection = computed(() => !top.value || top.value.kind === 'screen')
 function selectSection(id: SectionId) {
+  // Already there: to its top, as tab bars do.
+  if (id === shownSection.value && atSection.value) return main.value?.scrollTo({ top: 0 })
   nav.reset()
   ui.set('section', id)
 }
 
 onMounted(() => onBeforeUnmount(bindNavigationInputs(nav)))
+
+// Every page scrolls in `main`, and is as it was left when it is come back to.
+const main = ref<HTMLElement>()
+const visits = followVisits(nav, { region: main, section, ui })
+onBeforeUnmount(visits.stop)
+provide(PAGE_MEMORY, () => nav.memory.value)
 const openAlerts = () => nav.push({ kind: 'alerts' })
 const watchlist = useWatchlist()
 /**
@@ -231,7 +247,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onSlash))
 // Popup ⇄ side panel: the other surface is a new page, so it is handed the open pages and the
 // scroll position and continues from there. The write is not awaited: opening the side panel
 // must happen within the click's user gesture.
-const main = ref<HTMLElement>()
 function switchTo(surface: Surface) {
   void writeHandoff(props.surface, { pages: nav.stack.value, scroll: main.value?.scrollTop ?? 0 })
   void switchSurface(surface)
@@ -242,8 +257,7 @@ onBeforeUnmount(
     const pages = 'pages' in state ? parsePages(state.pages) : []
     if (pages.length > 0) nav.restore(pages)
     const scroll = 'scroll' in state && typeof state.scroll === 'number' ? state.scroll : 0
-    // Best effort: the page's content has to render (and lazy chunks load) first.
-    if (scroll > 0) setTimeout(() => main.value?.scrollTo({ top: scroll }), 400)
+    if (scroll > 0) visits.scrollBack(() => scroll)
   }),
 )
 
@@ -322,7 +336,7 @@ const statusText = computed(() => {
               ...($event && { pattern: $event }),
             })
           "
-          @screen="selectSection('screen')"
+          @screen="nav.push({ kind: 'screen' })"
           @back="nav.back()"
           @edit-alert="editAlert($event, $event ? undefined : top.id)"
           @all-alerts="openAlerts"
@@ -371,6 +385,10 @@ const statusText = computed(() => {
           @back="nav.back()"
           @done="nav.back()"
         />
+        <template v-else-if="top?.kind === 'screen'">
+          <PageHeader title="選股" @back="nav.back()" />
+          <ScreenPanel @open="openChart" @conditions="nav.push({ kind: 'screen-conditions' })" />
+        </template>
         <ScreenConditionsPage v-else-if="top?.kind === 'screen-conditions'" @back="nav.back()" />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
         <SettingsPage v-else-if="top?.kind === 'settings'" @back="nav.back()" />
@@ -454,11 +472,11 @@ const statusText = computed(() => {
         <Tooltip v-for="s in SECTIONS" :key="s.id" :text="working ? s.label : undefined">
           <button
             type="button"
-            :aria-current="s.id === section && !top ? 'page' : undefined"
+            :aria-current="s.id === shownSection && atSection ? 'page' : undefined"
             :class="
               cn(
                 'h-6 rounded-md px-1 text-xs transition-colors @[22rem]/footer:px-1.5 @[26rem]/footer:px-2.5',
-                s.id === section
+                s.id === shownSection
                   ? 'bg-accent font-medium text-foreground'
                   : 'text-muted-foreground hover:bg-accent hover:text-foreground',
               )

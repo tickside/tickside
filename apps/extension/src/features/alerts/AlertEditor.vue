@@ -44,6 +44,7 @@ import { useNasdaqAccess } from '@/queries/extended-quotes'
 import { useQuotes } from '@/queries/quotes'
 import { useAlerts } from '@/stores/alerts'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
+import { useKeptForm } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import SelectField from '@/ui/select/SelectField.vue'
@@ -100,6 +101,22 @@ const TEMPLATE_BY_ID = new Map(TEMPLATES.map((t) => [t.id, t]))
 const rows = ref<ConditionRow[]>([
   { key: nextKey++, templateId: TEMPLATES[0]!.id, input: '', filled: '', param: 5 },
 ])
+// A notification can lead away from a half-written alert: back from there it is as it was.
+// Unless the alert has been changed or deleted since: then the form is of one that is no more.
+const asEdited = (alert: AlertDraft) =>
+  JSON.stringify([
+    alert.target,
+    alert.conditions,
+    alert.repeat,
+    alert.cooldownMinutes,
+    alert.extendedHours === true,
+  ])
+const source = ref<string | null>(null)
+const form = useKeptForm(
+  { kind, ids, groupId, repeat, cooldown, extendedHours, rows, source },
+  (kept) => !props.alertId || (!!existing.value && kept.source === asEdited(existing.value)),
+)
+nextKey = Math.max(nextKey, ...rows.value.map(({ key }) => key + 1))
 const valueInputs = new Map<number, HTMLInputElement>()
 const addButton = ref<HTMLButtonElement>()
 function bindValueInput(key: number, el: unknown) {
@@ -281,7 +298,7 @@ function onValueInput(index: number, event: Event) {
 
 // Fill the form once: from the alert being edited, else defaults (the price default needs the
 // quote, which may arrive later).
-let filled = false
+let filled = form.restored
 watch(
   [existing, () => store.alerts.value.length],
   () => {
@@ -293,6 +310,7 @@ watch(
       rows.value = [freshRow(TEMPLATES[0]!)]
       return
     }
+    source.value = asEdited(alert)
     if (alert.target.kind === 'group') {
       kind.value = 'group'
       groupId.value = alert.target.groupId
@@ -353,7 +371,7 @@ watch(offered, (list) => {
 })
 
 onMounted(() => {
-  if (props.instrumentId && !props.alertId) {
+  if (props.instrumentId && !props.alertId && !form.restored) {
     void nextTick(() => {
       const field = valueInputs.get(rows.value[0]!.key)
       field?.focus()
@@ -588,6 +606,7 @@ function save() {
       store.add(draft())
       toast('已新增提醒')
     }
+    form.forget()
     emit('back')
   } catch (error) {
     if (error instanceof AlertError) toast(error.message, { tone: 'warning' })
@@ -599,6 +618,7 @@ function remove() {
   const alert = existing.value
   if (!alert) return
   const removed = store.remove(alert.id)
+  form.forget()
   emit('back')
   if (removed) toast('已刪除提醒', { action: { label: '復原', run: () => store.restore(removed) } })
 }

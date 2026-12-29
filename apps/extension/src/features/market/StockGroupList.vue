@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ChevronRight, ListFilter, X } from '@lucide/vue'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 
 import type { StockGroup, StockGroupKind } from '@tickside/core/domain/stock-groups'
 import { useUi } from '@/stores/ui'
+import { usePageState } from '@/ui/page/page-memory'
 import Tooltip from '@/ui/tooltip/Tooltip'
 
 import { GROUP_NOUN } from './group-summary'
@@ -22,7 +23,7 @@ const props = defineProps<{ kind: StockGroupKind }>()
 const emit = defineEmits<{ select: [group: StockGroup] }>()
 
 const noun = computed(() => GROUP_NOUN[props.kind])
-const filter = ref('')
+const filter = usePageState(`filter:${props.kind}`, '')
 const all = computed(() => groupList(props.kind))
 const shown = computed(() => groupList(props.kind, filter.value))
 const filtering = computed(() => filter.value.trim() !== '')

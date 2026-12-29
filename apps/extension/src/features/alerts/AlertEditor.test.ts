@@ -9,6 +9,7 @@ import type { Quote } from '@tickside/core/domain/quote'
 import { buildCondition, TEMPLATES } from '@/compute/alert-templates'
 import type { AlertCondition } from '@/domain/alerts'
 import { useAlerts } from '@/stores/alerts'
+import { PAGE_MEMORY } from '@/ui/page/page-memory'
 import { currentToast } from '@/ui/toast/toast'
 
 import AlertEditor from './AlertEditor.vue'
@@ -669,5 +670,70 @@ describe('AlertEditor', () => {
       expect(store.find(id)).not.toHaveProperty('extendedHours')
       edited.unmount()
     })
+  })
+})
+
+const price = (value: number) => ({
+  target: { kind: 'instruments' as const, ids: ['tse:2330' as const] },
+  conditions: [buildCondition(t('price-above'), value)],
+  repeat: 'once' as const,
+  cooldownMinutes: 10,
+})
+const priceOf = (wrapper: Awaited<ReturnType<typeof open>>) =>
+  wrapper.get<HTMLInputElement>('input[aria-label="價格 ≥ 的數值"]')
+async function start() {
+  fakeBrowser.reset()
+  quotes.value = { 'tse:2330': QUOTE }
+  const store = useAlerts()
+  await store.ready
+  for (const alert of store.alerts.value.slice()) store.remove(alert.id)
+  const memory = { scroll: 0, state: new Map<string, unknown>() }
+  const provide = { [PAGE_MEMORY as symbol]: () => memory }
+  const arrive = async (props: { alertId?: string; instrumentId?: 'tse:2330' }) => {
+    const wrapper = mount(AlertEditor, { props, attachTo: document.body, global: { provide } })
+    await flushPromises()
+    return wrapper
+  }
+  return { store, arrive }
+}
+
+describe('AlertEditor: come back to', () => {
+  it('is as far as it was filled in, and starts over after saving', async () => {
+    const { store, arrive } = await start()
+    const first = await arrive({ instrumentId: 'tse:2330' })
+    await priceOf(first).setValue('2500')
+    first.unmount()
+    const again = await arrive({ instrumentId: 'tse:2330' })
+    expect(priceOf(again).element.value).toBe('2500')
+    await again.get('form').trigger('submit')
+    expect(store.alerts.value).toHaveLength(1)
+    again.unmount()
+    const anew = await arrive({ instrumentId: 'tse:2330' })
+    expect(priceOf(anew).element.value).toBe('2285')
+    anew.unmount()
+  })
+
+  it('shows the alert as it is now when that was changed meanwhile, not what it was', async () => {
+    const { store, arrive } = await start()
+    const id = store.add(price(2400))
+    const first = await arrive({ alertId: id })
+    first.unmount()
+    store.update(id, price(2600))
+    const again = await arrive({ alertId: id })
+    expect(priceOf(again).element.value).toBe('2600')
+    again.unmount()
+  })
+
+  it('does not bring a deleted alert back', async () => {
+    const { store, arrive } = await start()
+    const id = store.add(price(2400))
+    const first = await arrive({ alertId: id })
+    first.unmount()
+    store.remove(id)
+    const again = await arrive({ alertId: id })
+    expect(again.find('input[aria-label="價格 ≥ 的數值"]').element).toHaveProperty('value', '')
+    await again.get('form').trigger('submit')
+    expect(store.alerts.value).toHaveLength(0)
+    again.unmount()
   })
 })

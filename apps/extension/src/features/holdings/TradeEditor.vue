@@ -23,6 +23,7 @@ import { useHoldings } from '@/stores/holdings'
 import { cn } from '@/ui/cn'
 import { usePageFooterOffset } from '@/ui/page/footer-offset'
 import { formatPrice, formatPriceOf } from '@/ui/format'
+import { useKeptForm } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import PickerSearch from '@/ui/search/PickerSearch.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
@@ -108,6 +109,25 @@ const error = ref<string | null>(null)
 // A split or capital reduction: new shares per old share, and cash back per old share.
 const ratio = ref('')
 const cashPerShare = ref('')
+/** The price the form filled in; `null` when the field holds what was typed (or nothing). */
+const filledPrice = ref<string | null>(null)
+// 手續費設定 is a page of its own: back from it, the trade is as far as it was filled in.
+const form = useKeptForm({
+  picked,
+  original,
+  kind,
+  date,
+  lots,
+  odd,
+  price,
+  feeText,
+  taxText,
+  dayTradeSet,
+  note,
+  ratio,
+  cashPerShare,
+  filledPrice,
+})
 
 // Editing: fill the form once, from the stored trade.
 watch(
@@ -150,8 +170,6 @@ const payouts = computed(() =>
 // again for the new instrument or kind); a typed one stays.
 const quotes = useQuotes(() => (instrument.value && !editing ? [instrument.value] : []))
 const quote = computed(() => (instrument.value ? quotes.data.value[instrument.value] : undefined))
-/** The price the form filled in; `null` when the field holds what was typed (or nothing). */
-const filledPrice = ref<string | null>(null)
 watch(
   [instrument, kind, () => quote.value?.price ?? quote.value?.prevClose] as const,
   ([id, k, last], previous) => {
@@ -354,6 +372,7 @@ function save() {
         : message
     return
   }
+  form.forget()
   emit('saved', id)
 }
 
@@ -367,6 +386,7 @@ function remove() {
   if (
     removeTradeWithUndo(store, id, props.index!, { today: today.value, payouts: payouts.value })
   ) {
+    form.forget()
     emit('back')
   }
 }

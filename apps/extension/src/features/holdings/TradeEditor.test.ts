@@ -9,6 +9,8 @@ import { taipeiDate } from '@tickside/core/domain/market'
 import type { PositionRecord, PositionTrade } from '@tickside/core/domain/position'
 import { useHoldings } from '@/stores/holdings'
 
+import { PAGE_MEMORY } from '@/ui/page/page-memory'
+
 import TradeEditor from './TradeEditor.vue'
 
 const ID = 'tse:2330' as InstrumentId
@@ -350,5 +352,49 @@ describe('TradeEditor: splits and capital reductions (ADR 0020「分割與減資
       .find((b) => b.text() === '全部賣出')!
       .trigger('click')
     expect(field(wrapper, '張數').element.value).toBe('4')
+  })
+})
+
+const visit = () => {
+  const memory = { scroll: 0, state: new Map<string, unknown>() }
+  return async (props: Record<string, unknown>) => {
+    const provide = { [PAGE_MEMORY as symbol]: () => memory }
+    const wrapper = mount(TradeEditor, { props, attachTo: document.body, global: { provide } })
+    await flushPromises()
+    return wrapper
+  }
+}
+
+describe('TradeEditor: come back to', () => {
+  it('is as far as it was filled in, with the fee by settings changed meanwhile', async () => {
+    reset([])
+    const arrive = visit()
+    const first = await arrive({ id: ID })
+    await field(first, '張數').setValue('2')
+    await field(first, '每股成交價').setValue('600')
+    first.unmount()
+    store.setSettings({
+      fees: { discount: 1, minFee: 20, minFeeOddLot: 1 },
+      cashDividends: 'income',
+    })
+    const again = await arrive({ id: ID })
+    expect(field(again, '張數').element.value).toBe('2')
+    expect(field(again, '每股成交價').element.value).toBe('600')
+    expect(field(again, '手續費').element.value).toBe('1710')
+  })
+
+  it('keeps what was changed of a stored trade, and is empty after saving', async () => {
+    reset([buyToday])
+    const arrive = visit()
+    const first = await arrive({ id: ID, index: 0 })
+    await field(first, '每股成交價').setValue('610')
+    first.unmount()
+    const again = await arrive({ id: ID, index: 0 })
+    expect(field(again, '每股成交價').element.value).toBe('610')
+    await again.get('form').trigger('submit')
+    expect(again.emitted('saved')).toHaveLength(1)
+    again.unmount()
+    store.updateTrade(ID, 0, { ...buyToday, price: 700 }, { today, payouts: [] })
+    expect(field(await arrive({ id: ID, index: 0 }), '每股成交價').element.value).toBe('700')
   })
 })
