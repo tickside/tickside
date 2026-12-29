@@ -2,37 +2,30 @@ import { describe, expect, it } from 'vitest'
 
 import {
   addRow,
-  candlesWithin,
   change,
-  conditionOf,
   conditionsOf,
   emptyRows,
-  pick,
+  isTyped,
+  moreAfter,
+  nameOfRow,
   place,
-  shownOf,
+  toggle,
   type ConditionRow,
 } from './condition-rows'
 import { catalogue, defaultsOf, restore, type Slots } from './screen-conditions'
 
 const of = (feature: string, slots: Slots = {}) => defaultsOf(feature, slots)
-const picked = (rows: readonly ConditionRow[]) =>
-  Object.fromEntries(rows.flatMap((row) => (row.picked === null ? [] : [[row.key, row.picked]])))
-const rowOf = (rows: readonly ConditionRow[], key: string) => rows.find((row) => row.key === key)!
+const names = (rows: readonly ConditionRow[]) => rows.map(nameOfRow)
+const picked = (rows: readonly ConditionRow[]) => names(rows.filter((row) => row.picked))
 
 describe('emptyRows', () => {
-  it('has a place for every condition there is, opposites in one row', () => {
+  it('has a row for every condition there is, none of them picked', () => {
     const rows = emptyRows()
-    const offered = catalogue().flatMap(({ entries }) => entries.map(({ feature }) => feature))
-    const placed = rows.flatMap(({ sides }) => sides.map(({ condition }) => condition.feature))
-    expect(new Set(placed)).toEqual(new Set(offered))
+    expect(rows.map(({ condition }) => condition)).toEqual(
+      catalogue().flatMap(({ entries }) => entries),
+    )
     expect(new Set(rows.map(({ key }) => key)).size).toBe(rows.length)
-    // A side called by a name of its own, or two of them could not be told apart.
-    for (const { sides } of rows)
-      expect(new Set(sides.map(({ label }) => label)).size).toBe(sides.length)
-    expect(rowOf(rows, 'above-ma:1').sides.map(({ condition }) => condition)).toEqual([
-      of('above-ma', { days: 60 }),
-      of('below-ma', { days: 60 }),
-    ])
+    expect(conditionsOf(rows)).toEqual([])
   })
 })
 
@@ -42,76 +35,95 @@ describe('place', () => {
       of('above-ma', { days: 100 }),
       of('below-ma', { days: 20 }),
       of('above-ma', { days: 240 }),
-      of('above-ma', { days: 5 }),
       of('average-volume', { lots: 800 }),
+      of('candle-doji', { within: 5 }),
+      of('candle-long-up', { within: 2 }),
     ]
     const rows = place(emptyRows(), kept)
     const given = conditionsOf(rows)
     expect(given).toHaveLength(kept.length)
     expect(given).toEqual(expect.arrayContaining(kept))
-    // 20 days has its own row; 100 goes to that of 60, the others below them.
-    expect(conditionOf(rowOf(rows, 'above-ma:0'))).toEqual(of('below-ma', { days: 20 }))
-    expect(conditionOf(rowOf(rows, 'above-ma:1'))).toEqual(of('above-ma', { days: 100 }))
+    // What the catalogue has is still there to be picked beside them.
+    expect(names(rows)).toEqual(expect.arrayContaining(names(emptyRows())))
     // As they are read back from this device.
     expect(restore(given)).toEqual(given)
   })
-})
 
-describe('a row', () => {
-  it('is put to use by a number typed, and keeps it when let go', () => {
-    const typed = change(emptyRows(), 'above-ma:1', of('above-ma', { days: 100 }))
-    expect(picked(typed)).toEqual({ 'above-ma:1': 0 })
-    const off = pick(typed, 'above-ma:1', 0)
-    expect(picked(off)).toEqual({})
-    expect(shownOf(rowOf(off, 'above-ma:1')).slots).toEqual({ days: 100 })
-  })
-
-  it('goes by the same numbers on both sides, as only one set is shown', () => {
-    const typed = change(emptyRows(), 'kd-golden:0', of('kd-golden', { period: 6 }))
-    expect(conditionOf(rowOf(pick(typed, 'kd-golden:0', 1), 'kd-golden:0'))).toEqual(
-      of('kd-dead', { period: 6 }),
+  it('leaves a row typed into where it is, and lets go of what is not asked for', () => {
+    const typed = change(
+      toggle(emptyRows(), 'above-ma:0'),
+      'above-ma:0',
+      of('above-ma', { days: 100 }),
     )
-    for (const { sides } of [...emptyRows(), ...typed])
-      expect(sides.map(({ condition }) => condition.slots)).toEqual(
-        sides.map(() => sides[0]!.condition.slots),
-      )
-  })
-
-  it('takes over from another that asks for the same', () => {
-    let rows = pick(pick(emptyRows(), 'above-ma:0', 0), 'above-ma:1', 0)
-    rows = change(rows, 'above-ma:0', of('above-ma', { days: 60 }))
-    expect(picked(rows)).toEqual({ 'above-ma:0': 0 })
-    // The opposite is something else.
-    expect(picked(pick(rows, 'above-ma:1', 1))).toEqual({ 'above-ma:0': 0, 'above-ma:1': 1 })
-  })
-
-  it('can be had once more, right below, as a row of its own', () => {
-    const rows = addRow(emptyRows(), 'above-ma:0')
-    const keys = rows.map(({ key }) => key)
-    expect(keys.indexOf('above-ma:2')).toBe(keys.indexOf('above-ma:1') + 1)
-    const both = change(rows, 'above-ma:2', of('above-ma', { days: 120 }))
-    expect(picked(both)).toEqual({ 'above-ma:2': 0 })
-    expect(new Set(addRow(both, 'above-ma:0').map(({ key }) => key)).size).toBe(rows.length + 1)
+    const more = place(typed, [of('above-ma', { days: 100 }), of('kd-golden')])
+    expect(more.find(({ key }) => key === 'above-ma:0')?.condition).toEqual(
+      of('above-ma', { days: 100 }),
+    )
+    expect(place(more, [])).toEqual(emptyRows())
   })
 })
 
-const days = (rows: readonly ConditionRow[], key: string) => shownOf(rowOf(rows, key)).slots.within
-describe('the days of a candlestick', () => {
-  const doji = 'candle-doji:0'
+describe('letting go', () => {
+  it('takes the numbers of the catalogue again', () => {
+    const typed = change(emptyRows(), 'volume-surge:0', of('volume-surge', { times: 4 }))
+    expect(isTyped(typed.find(({ key }) => key === 'volume-surge:0')!)).toBe(true)
+    // Its count would otherwise be of a number that is not shown.
+    expect(toggle(typed, 'volume-surge:0')).toEqual(emptyRows())
+  })
+})
 
-  it('are one number for all, which picks none by itself', () => {
-    const rows = candlesWithin(pick(emptyRows(), doji, 0), 3)
-    expect(picked(rows)).toEqual({ [doji]: 0 })
-    expect(conditionsOf(pick(rows, 'candle-long-up:0', 0)).map(({ slots }) => slots)).toEqual([
-      { within: 3 },
-      { within: 3 },
-    ])
-    // Of candlesticks alone: 站上 has days of the same name.
-    expect(days(rows, 'ma-cross-up:0')).toBe(1)
+describe('typing', () => {
+  it('passes by the numbers of another row without a trace', () => {
+    const other = of('above-ma', { days: 20 })
+    let rows = addRow(toggle(emptyRows(), 'above-ma:0'), 'above-ma')
+    const { key } = rows.find((row) => row.preset === null)!
+    for (const days of [18, 19, 20]) rows = change(rows, key, of('above-ma', { days }))
+    // The same twice is one condition.
+    expect(conditionsOf(rows)).toEqual([other])
+    rows = change(rows, key, of('above-ma', { days: 21 }))
+    expect(conditionsOf(rows)).toEqual([other, of('above-ma', { days: 21 })])
   })
 
-  it('are those kept, also for one picked next', () => {
-    const rows = place(emptyRows(), [of('candle-doji', { within: 5 })])
-    expect(days(rows, 'candle-long-up:0')).toBe(5)
+  it('leaves another of the same name its own numbers', () => {
+    const month = of('ma-cross-up', { within: 5, held: 30 })
+    const rows = place(emptyRows(), [month, of('ma-cross-up', { days: 60, held: 20 })])
+    const typed = change(rows, 'ma-cross-up:1', of('ma-cross-up', { days: 20, held: 20 }))
+    expect(conditionsOf(typed)).toContainEqual(month)
+    expect(typed.map(({ key }) => key)).toEqual(rows.map(({ key }) => key))
+    // And both come back as they are kept.
+    expect(conditionsOf(place(emptyRows(), conditionsOf(typed)))).toEqual(
+      expect.arrayContaining(conditionsOf(typed)),
+    )
+  })
+})
+
+describe('addRow', () => {
+  it('adds one picked, at a length not there yet, below the last of its kind', () => {
+    let rows = emptyRows()
+    for (let i = 0; i < 8; i++) rows = addRow(rows, 'above-ma')
+    expect(picked(rows)).toHaveLength(8)
+    expect(new Set(names(rows)).size).toBe(rows.length)
+    expect(new Set(rows.map(({ key }) => key)).size).toBe(rows.length)
+    const last = rows.findLastIndex(({ condition }) => condition.feature === 'above-ma')
+    expect(moreAfter(rows, last).map(({ feature }) => feature)).toEqual(['above-ma', 'below-ma'])
+  })
+
+  it('is offered once for each kind that goes by a length', () => {
+    const rows = emptyRows()
+    const offered = rows.flatMap((_, i) => moreAfter(rows, i).map(({ feature }) => feature))
+    expect(offered).toEqual([
+      'ma-cross-up',
+      'ma-cross-down',
+      'above-ma',
+      'below-ma',
+      'new-high',
+      'new-low',
+    ])
+  })
+
+  it('is gone once let go', () => {
+    const rows = addRow(emptyRows(), 'new-high')
+    const added = rows.find((row) => row.picked)!
+    expect(toggle(rows, added.key)).toEqual(emptyRows())
   })
 })

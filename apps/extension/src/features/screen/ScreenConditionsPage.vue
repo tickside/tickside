@@ -10,28 +10,27 @@ import PageHeader from '@/ui/page/PageHeader.vue'
 import SegmentedControl from '@/ui/segmented/SegmentedControl.vue'
 import { toast } from '@/ui/toast/toast'
 
-import CandleGrid from './CandleGrid.vue'
 import ConditionItem from './ConditionItem.vue'
-import { conditionOf, isCandle, type ConditionRow } from './condition-rows'
+import { isTyped, moreAfter, nameOfRow, type ConditionRow } from './condition-rows'
 import IndustryGrid from './IndustryGrid.vue'
 import { industryGroups, shortIndustry } from './industries'
 import { MARKET_OPTIONS, marketText } from './screen-choice'
-import { asCondition, conditionText, isSame } from './screen-conditions'
+import { asCondition, conditionText, isEqual } from './screen-conditions'
 import { findingText, waysOut } from './screen-view'
 import { useConditionCounts } from './use-condition-counts'
 import { useConditionRows } from './use-condition-rows'
 import { useScreening } from './use-screening'
 
 /**
- * Every condition 選股 can ask for besides the shape (docs/plans/screening.md「條件頁」): a row
- * each, with its numbers in it, always in the same place. What is found is counted at the bottom
- * with every change.
+ * Every condition 選股 can ask for besides the shape (docs/plans/screening.md「條件頁」), by name:
+ * pick first, and its numbers open in its own row. What is found is counted at the bottom with
+ * every change.
  */
 const emit = defineEmits<{ back: [] }>()
 const {
   conditions,
   market,
-  industry,
+  industries,
   wanted,
   likeName,
   screen,
@@ -41,16 +40,16 @@ const {
   loading,
   empty,
 } = useScreening()
-const { rows, pick, change, add, candlesWithin, clear, putBack } = useConditionRows(conditions)
+const { rows, toggle, change, add, settle, clear, putBack } = useConditionRows(conditions)
 
 const [PICKED, INDUSTRY] = ['*', '產業']
 const tab = shallowRef(PICKED)
-const total = computed(() => conditions.value.length + (industry.value === null ? 0 : 1))
+const total = computed(() => conditions.value.length + Number(industries.value.length > 0))
 const sections = [...new Set(rows.value.map(({ section }) => section))]
 const pickedIn = (section: string) =>
   section === INDUSTRY
-    ? Number(industry.value !== null)
-    : rows.value.filter((row) => row.section === section && row.picked !== null).length
+    ? industries.value.length
+    : rows.value.filter((row) => row.section === section && row.picked).length
 const tabs = computed(() => [
   { value: PICKED, label: '已選', count: total.value },
   ...[...sections, INDUSTRY].map((value) => ({ value, label: value, count: pickedIn(value) })),
@@ -58,12 +57,12 @@ const tabs = computed(() => [
 
 // 已選 lists what was picked when it was opened: one let go stays in place, to be picked again.
 const listed = shallowRef<ReadonlySet<string>>(new Set())
-const keysPicked = () =>
-  new Set(rows.value.filter((row) => row.picked !== null).map(({ key }) => key))
+const keysPicked = () => new Set(rows.value.filter(({ picked }) => picked).map(({ key }) => key))
 const root = useTemplateRef<HTMLElement>('root')
 watch(
   tab,
   () => {
+    settle()
     listed.value = keysPicked()
     root.value?.closest('main')?.scrollTo({ top: 0 })
   },
@@ -72,21 +71,11 @@ watch(
 onMounted(() => root.value?.closest('main')?.scrollTo({ top: 0 }))
 const shown = computed(() =>
   rows.value.filter((row) =>
-    tab.value === PICKED
-      ? row.picked !== null || listed.value.has(row.key)
-      : row.section === tab.value,
+    tab.value === PICKED ? row.picked || listed.value.has(row.key) : row.section === tab.value,
   ),
 )
-const candles = computed(() => shown.value.filter(isCandle))
-const others = computed(() => shown.value.filter((row) => !isCandle(row)))
-const kindOf = ({ key }: ConditionRow) => key.split(':')[0]
-const endsKind = (row: ConditionRow, i: number) =>
-  tab.value !== PICKED &&
-  row.several &&
-  (!others.value[i + 1] || kindOf(others.value[i + 1]!) !== kindOf(row))
-
 const countOf = useConditionCounts(
-  () => shown.value.flatMap(({ sides }) => sides.map(({ condition }) => condition)),
+  () => shown.value.map(({ condition }) => condition),
   screen.result,
   (condition) => screen.countOf(asCondition(condition)),
 )
@@ -95,9 +84,9 @@ const countOf = useConditionCounts(
 const offers = computed(() => [
   ...sections.map((section) => ({
     section,
-    examples: rows.value
-      .filter((row) => row.section === section && row.key.endsWith(':0'))
-      .map(({ sides }) => conditionText(sides[0]!.condition).name),
+    examples: rows.value.flatMap(({ key, preset, section: own }) =>
+      own === section && preset && key.endsWith(':0') ? [conditionText(preset).name] : [],
+    ),
   })),
   {
     section: INDUSTRY,
@@ -108,9 +97,10 @@ const offers = computed(() => [
 ])
 
 const list = useTemplateRef<HTMLElement>('list')
-async function addRow(row: ConditionRow) {
+/** One more average, on and ready to be given its days. */
+async function addRow(feature: string) {
   const before = new Set(rows.value.map(({ key }) => key))
-  add(row.key)
+  add(feature)
   const added = rows.value.find(({ key }) => !before.has(key))
   await nextTick()
   const input = list.value?.querySelector<HTMLInputElement>(`[data-row="${added?.key}"] input`)
@@ -121,26 +111,27 @@ async function addRow(row: ConditionRow) {
 const undoable = (text: string, undo: () => void) =>
   toast(text, { action: { label: '復原', run: undo } })
 function letGo(row: ConditionRow) {
-  const removed = conditionOf(row)!
-  pick(row.key, row.picked!)
-  undoable(`已移除「${conditionText(removed).name}」`, () => putBack([removed]))
+  toggle(row.key)
+  undoable(`已取消「${nameOfRow(row)}」`, () => putBack([row.condition]))
 }
-/** The keyboard goes on from what comes next, or else from the top of the list. */
-async function remove(row: ConditionRow, i: number) {
-  letGo(row)
-  listed.value = keysPicked()
+/** Only what a second press would not bring back can be undone: the numbers typed. */
+async function press(row: ConditionRow, i: number) {
+  if (row.picked && isTyped(row)) letGo(row)
+  else toggle(row.key)
+  if (row.preset || !row.picked) return
+  // Its row is gone: the keyboard goes on from the one that took its place.
   await nextTick()
-  const buttons = list.value?.querySelectorAll<HTMLElement>('[aria-label^="移除"]')
-  ;(buttons?.[Math.min(i, buttons.length - 1)] ?? firstTab())?.focus()
+  const boxes = list.value?.querySelectorAll<HTMLElement>('[role=checkbox]')
+  ;(boxes?.[Math.min(i, boxes.length - 1)] ?? firstTab())?.focus()
 }
 function clearAll() {
-  const [before, own] = [conditions.value, industry.value]
+  const [before, own] = [conditions.value, industries.value]
   clear()
-  industry.value = null
+  industries.value = []
   listed.value = new Set()
   undoable('已清掉全部條件', () => {
     putBack(before)
-    industry.value ??= own
+    industries.value = [...new Set([...own, ...industries.value])]
   })
   firstTab()?.focus()
 }
@@ -153,24 +144,32 @@ const wayOut = computed(() => {
   if (!empty.value) return null
   const names = conditions.value.map((one) => conditionText(one).name)
   const ways = waysOut(screen.result.value, names, wanted.value, {
-    industry: industry.value,
+    narrowed: industries.value.length > 0,
     strict: false,
     patternCounts: null,
   })
   return ways.find(({ kind }) => kind === 'condition' || kind === 'industry') ?? null
 })
-function takeWayOut() {
+async function takeWayOut() {
   const way = wayOut.value
-  if (way?.kind === 'industry') industry.value = null
+  if (way?.kind === 'industry') {
+    industries.value = []
+    await focusBar()
+  }
   if (way?.kind !== 'condition') return
   const one = conditions.value[way.index]!
-  const row = rows.value.find((own) => {
-    const condition = conditionOf(own)
-    return condition && isSame(condition, one)
-  })
+  const row = rows.value.find(({ picked, condition }) => picked && isEqual(condition, one))
   if (row) letGo(row)
+  await focusBar()
 }
-usePageFooterOffset(useTemplateRef<HTMLElement>('bar'))
+const bar = useTemplateRef<HTMLElement>('bar')
+usePageFooterOffset(bar)
+/** The way out is gone once taken, unless there is another. */
+async function focusBar() {
+  await nextTick()
+  if (!bar.value?.contains(document.activeElement))
+    bar.value?.querySelector<HTMLElement>('button:last-of-type')?.focus()
+}
 </script>
 
 <template>
@@ -183,7 +182,7 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('bar'))
       :options="tabs"
       label="條件分類"
       tight
-      class="sticky top-[var(--page-header-height,0px)] z-[5] bg-background px-3 pt-1 pb-2 @[22rem]:gap-0.5"
+      class="sticky top-[var(--page-header-height,0px)] z-[5] bg-background px-3 pt-1 pb-2 @max-[24rem]:gap-0 @max-[24rem]:px-1.5 @[24rem]:gap-0.5 @max-[24rem]:[&>button]:px-1"
     />
 
     <div
@@ -203,54 +202,58 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('bar'))
           />
         </div>
         <div class="flex min-h-9 items-center gap-2 px-3 text-sm text-muted-foreground">
-          產業
+          <span class="shrink-0">產業</span>
           <Button
             variant="ghost"
             size="sm"
-            class="ml-auto"
-            :class="industry === null ? '-mr-1' : 'font-medium text-foreground'"
+            class="ml-auto min-w-0 shrink"
+            :class="industries.length === 0 ? '-mr-1' : 'font-medium text-foreground'"
             @click="tab = INDUSTRY"
           >
-            {{ industry ?? '全部產業' }}<ChevronRight class="size-3.5 text-subtle-foreground" />
+            <span class="truncate">{{
+              industries.length === 0 ? '全部產業' : industries.map(shortIndustry).join('、')
+            }}</span
+            ><ChevronRight class="size-3.5 shrink-0 text-subtle-foreground" />
           </Button>
           <Button
-            v-if="industry !== null"
+            v-if="industries.length > 0"
             variant="ghost"
             size="icon"
             class="-mr-1.5"
             aria-label="改回全部產業"
-            @click="industry = null"
+            @click="industries = []"
           >
             <X class="size-3.5" />
           </Button>
         </div>
       </template>
 
-      <ul v-if="others.length > 0">
-        <template v-for="(row, i) in others" :key="row.key">
+      <ul v-if="shown.length > 0">
+        <template v-for="(row, i) in shown" :key="row.key">
           <ConditionItem
             :data-row="row.key"
             :row="row"
-            :count-of="countOf"
-            :removable="tab === PICKED"
-            @pick="pick(row.key, $event)"
+            :count="countOf(row.condition)"
+            :loading="!settled"
+            @toggle="press(row, i)"
             @change="change(row.key, $event)"
-            @remove="remove(row, i)"
           />
-          <li v-if="endsKind(row, i)" class="px-1 pb-1">
-            <Button variant="ghost" size="sm" @click="addRow(row)">
-              <Plus class="size-3" />再加一條
+          <li
+            v-if="tab !== PICKED && moreAfter(shown, i).length > 0"
+            class="flex flex-wrap gap-x-1 px-1 pt-0.5 pb-3"
+          >
+            <Button
+              v-for="{ feature, more } in moreAfter(shown, i)"
+              :key="feature"
+              variant="ghost"
+              size="sm"
+              @click="addRow(feature)"
+            >
+              <Plus class="size-3" />{{ more }}
             </Button>
           </li>
         </template>
       </ul>
-      <CandleGrid
-        v-if="candles.length > 0"
-        :rows="candles"
-        :count-of="countOf"
-        @pick="pick($event)"
-        @within="candlesWithin"
-      />
 
       <template v-if="tab === INDUSTRY">
         <button
@@ -272,7 +275,7 @@ usePageFooterOffset(useTemplateRef<HTMLElement>('bar'))
           正在載入產業資料
         </p>
         <IndustryGrid
-          v-model="industry"
+          v-model="industries"
           :names="screen.industryNames.value"
           :counts="has ? screen.result.value.industries : null"
         />

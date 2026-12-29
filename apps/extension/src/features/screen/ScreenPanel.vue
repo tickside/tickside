@@ -23,7 +23,7 @@ import Tooltip from '@/ui/tooltip/Tooltip'
 import AddAll from './AddAll.vue'
 import ConditionSummary from './ConditionSummary.vue'
 import DrawPad from './DrawPad.vue'
-import { shortIndustry } from './industries'
+import { industriesText } from './industries'
 import PatternPicker from './PatternPicker.vue'
 import { backFromConditions, leaveForConditions, recallPlace, rememberPlace } from './place'
 import { marketText, PERIODS, SORTS, sortRows, spanNear } from './screen-choice'
@@ -67,7 +67,7 @@ const {
   market,
   strictness,
   period,
-  industry,
+  industries,
   sort,
   view,
   screen,
@@ -124,10 +124,10 @@ const likeStays = computed(() => {
 })
 // ── What else they must meet ───────────────────────────────────────────────────────────────
 
-/** Where to look: all industries are the usual, so only one picked is worth the room. */
+/** Where to look: all industries are the usual, so only those picked are worth the room. */
 const scope = computed(() => [
   marketText(market.value),
-  ...(industry.value === null ? [] : [shortIndustry(industry.value)]),
+  ...(industries.value.length === 0 ? [] : [industriesText(industries.value)]),
 ])
 const names = computed(() => conditions.value.map((one) => conditionText(one).name))
 // What was pressed goes away with its row: the keyboard carries on from the conditions.
@@ -217,7 +217,10 @@ const finding = computed(() => findingText(wanted.value, likeName.value, conditi
 const nothing = computed(() =>
   closest.value
     ? closestTitle(listed.value)
-    : emptyTitle(finding.value, shape.value !== null && (names.value.length > 0 || industry.value)),
+    : emptyTitle(
+        finding.value,
+        shape.value !== null && (names.value.length > 0 || industries.value.length > 0),
+      ),
 )
 const sortOptions = computed(() => [
   {
@@ -271,7 +274,7 @@ const key = computed(() =>
     period.value,
     strictness.value,
     conditions.value,
-    industry.value,
+    industries.value,
     sorting.value,
   ]),
 )
@@ -371,7 +374,7 @@ function findAlike(id: InstrumentId) {
 
 const allWays = computed(() =>
   waysOut(result.value, names.value, wanted.value, {
-    industry: industry.value,
+    narrowed: industries.value.length > 0,
     strict: strictness.value !== 'loose',
     patternCounts: patternCounts.value,
   }),
@@ -384,7 +387,7 @@ function take(way: WayOut) {
   if (way.kind === 'condition') return remove(way.index)
   if (way.kind === 'conditions') return toConditions()
   void carryOn()
-  if (way.kind === 'industry') industry.value = null
+  if (way.kind === 'industry') industries.value = []
   else if (way.kind === 'loosen') strictness.value = 'loose'
   else choose(way.id)
 }
@@ -524,7 +527,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
       <ConditionSummary data-conditions :scope="scope" :names="names" @click="toConditions" />
     </div>
     <button
-      v-if="screen.industriesError.value && industry"
+      v-if="screen.industriesError.value && industries.length > 0"
       type="button"
       :class="NOTE"
       class="pt-1.5"

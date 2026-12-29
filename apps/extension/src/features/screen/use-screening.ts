@@ -34,7 +34,7 @@ export const forgetPad = () => (pad = null)
  */
 export function useScreening() {
   const state = useScreenState()
-  const { choice, conditions, market, strictness, period, industry } = state
+  const { choice, conditions, market, strictness, period, industries } = state
   const left = pad && looksForSame(pad.choice, choice.value) ? pad : null
 
   const edit = (change: Partial<Choice>) => (choice.value = { ...choice.value, ...change })
@@ -162,7 +162,7 @@ export function useScreening() {
     shape: shape.value,
     strictness: strictness.value,
     conditions: judged.value,
-    industry: industry.value,
+    industries: industries.value,
     except: like.value?.id ?? null,
   }))
   const { result, patternCounts, fetching, filling, complete, days, daysNeeded, failed } = screen

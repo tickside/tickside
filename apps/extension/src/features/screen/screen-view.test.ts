@@ -116,7 +116,7 @@ it('says how far the days go when they stopped coming, and why', () => {
 
 describe('waysOut', () => {
   const names = ['成交熱絡', '多頭吞噬', '站上月線']
-  const free = { industry: null, strict: false, patternCounts: null }
+  const free = { narrowed: false, strict: false, patternCounts: null }
 
   it('names the condition that gives the most back, and never one that gives nothing', () => {
     const ways = waysOut({ without: [2, 41, 0], industries: [] }, names, DEFAULT_CHOICE, free)
@@ -143,7 +143,7 @@ describe('waysOut', () => {
     ]
     const ways = waysOut({ without: [], industries }, [], DEFAULT_CHOICE, {
       ...free,
-      industry: '水泥工業',
+      narrowed: true,
     })
     expect(ways).toEqual([{ kind: 'industry', text: '不限產業會有 15 檔' }])
   })
@@ -155,7 +155,7 @@ describe('waysOut', () => {
       ['double-top', 0],
     ])
     const ways = waysOut({ without: [0], industries: [] }, ['成交熱絡'], DEFAULT_CHOICE, {
-      industry: null,
+      narrowed: false,
       strict: true,
       patternCounts,
     })

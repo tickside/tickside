@@ -63,7 +63,7 @@ async function show(conditions: ScreenCondition[]) {
   await ui.ready
   ui.set('screenShape', { kind: 'any', pattern: null, points: null, snapped: false, like: null })
   ui.set('screenConditions', conditions)
-  ui.set('screenIndustry', null)
+  ui.set('screenIndustries', null)
   ui.set('twMarket', null)
   page = mount(ScreenConditionsPage, { attachTo: document.body })
   await flushPromises()
@@ -90,15 +90,22 @@ const go = async (name: string) => {
 }
 const row = (key: string) => page.get(`[data-row="${key}"]`)
 const inputs = (key: string) => row(key).findAll('input')
-const side = (name: string) =>
-  row('above-ma:1')
-    .findAll('button')
-    .find((one) => one.text().startsWith(name))!
 const order = () => page.findAll('[data-row]').map((one) => one.attributes('data-row'))
-const pressed = (key: string) =>
-  row(key)
-    .findAll('[aria-pressed=true]')
-    .map((one) => one.get('span').text())
+const box = (name: string) =>
+  page.findAll<HTMLElement>('[role=checkbox]').find((one) => one.get('.truncate').text() === name)
+const tick = async (name: string) => {
+  const one = box(name)
+  if (!one) throw new Error(`no condition ${name}`)
+  one.element.focus()
+  await one.trigger('click')
+  await flushPromises()
+}
+const ticked = () =>
+  page.findAll('[role=checkbox][aria-checked=true]').map((one) => one.get('.truncate').text())
+const undo = async () => {
+  currentToast.value!.action!.run()
+  await flushPromises()
+}
 async function type(input: ReturnType<typeof inputs>[number], value: string) {
   input.element.focus()
   input.element.value = value
@@ -125,62 +132,63 @@ beforeEach(() => {
 })
 afterEach(() => page.unmount())
 
-describe('a row', () => {
-  it('has both sides with how many each has by itself, and a press picks one', async () => {
+describe('a condition', () => {
+  it('is a name and how many it has, and shows its numbers once picked', async () => {
     await show([])
     await go('均線')
-    expect(row('above-ma:0').text().replace(/\s+/g, '')).toBe('收盤在日均線之上443之下628')
-    await press('之下：在月線之下，628 檔')
-    expect(kept()).toEqual([{ feature: 'below-ma', slots: { days: 20 } }])
-    expect(pressed('above-ma:0')).toEqual(['之下'])
-    expect(text()).toContain('99 檔符合條件')
-    // The other side instead of it, and the same once more for neither.
-    await press('之上：在月線之上，443 檔')
+    expect(page.findAll('input')).toHaveLength(0)
+    expect(box('在月線之上')!.text().replace(/\s+/g, '')).toBe('在月線之上443檔')
+    await tick('在月線之上')
     expect(kept()).toEqual([average(20)])
-    await press('之上：在月線之上，443 檔')
+    expect(row('above-ma:0').text().replace(/\s+/g, '')).toBe('在月線之上443檔收盤在日均線之上')
+    expect(page.findAll('input')).toHaveLength(1)
+    expect(text()).toContain('99 檔符合條件')
+    await tick('在月線之上')
     expect(kept()).toEqual([])
-    expect(text()).toContain('100 檔有成交')
+    expect(page.findAll('input')).toHaveLength(0)
   })
 
-  it('is put to use by typing in it, without moving', async () => {
+  it('has numbers of its own, whatever else is picked', async () => {
     await show([])
+    await go('K 棒')
+    await tick('長紅')
+    await tick('十字線')
+    await type(inputs('candle-doji:0')[0]!, '3')
+    expect(kept()).toEqual([candle('candle-long-up', 1), candle('candle-doji', 3)])
+    expect(box('十字線')!.text()).toContain('90 檔')
+  })
+
+  it('goes by its numbers in name and count, in its place', async () => {
+    await show([average(60)])
     await go('均線')
     const before = order()
-    await type(inputs('above-ma:1')[0]!, '100')
-    expect(kept()).toEqual([average(100)])
-    expect(pressed('above-ma:1')).toEqual(['之上'])
+    await type(inputs('above-ma:1')[0]!, '20')
+    expect(ticked()).toEqual(['在月線之上'])
     expect(order()).toEqual(before)
     // Beyond what can be asked: what is used instead.
     await type(inputs('above-ma:1')[0]!, '9999')
     expect(inputs('above-ma:1')[0]!.element.value).toBe('240')
+    expect(ticked()).toEqual(['在年線之上'])
+    expect(order()).toEqual(before)
+    // Where the catalogue has it, once this list has been left.
+    await type(inputs('above-ma:1')[0]!, '20')
+    await go('價格')
+    await go('均線')
+    expect(order()).toEqual(before)
+    expect(row('above-ma:0').find('[aria-checked=true]').exists()).toBe(true)
+    expect(ticked()).toEqual(['在月線之上'])
   })
 
-  it('stays picked by a press on the side that typing has just picked', async () => {
+  it('says why there is no count', async () => {
     await show([])
     await go('均線')
-    // As a browser sends them: the press leaves the field, which then says that it changed.
-    const typeThenPress = async (days: string, name: string) => {
-      const input = inputs('above-ma:1')[0]!
-      input.element.value = days
-      await side(name).trigger('pointerdown')
-      await input.trigger('change')
-      await side(name).trigger('click')
-    }
-    await typeThenPress('100', '之上')
-    expect(kept()).toEqual([average(100)])
-    await side('之上').trigger('pointerdown')
-    await side('之上').trigger('click')
-    expect(kept()).toEqual([])
-    await typeThenPress('120', '之下')
-    expect(kept()).toEqual([{ feature: 'below-ma', slots: { days: 120 } }])
-    // Typed anew where it was picked already: the press lets go of it.
-    await typeThenPress('130', '之下')
-    expect(kept()).toEqual([])
+    expect(box('在季線之上')!.text()).toContain('選了才算')
+    await tick('在季線之上')
+    expect(box('在季線之上')!.text()).toContain('資料不足')
   })
 
   it('takes back on Esc what was typed', async () => {
     await show([active])
-    await go('成交量')
     const lots = inputs('average-volume:0')[1]!
     lots.element.focus()
     lots.element.value = '900'
@@ -191,53 +199,45 @@ describe('a row', () => {
     expect(kept()).toEqual([active])
   })
 
-  it('takes over from another that asks for the same', async () => {
-    await show([average(20), average(60)])
+  it('is as it was to begin with after letting go, and 復原 brings back what was typed', async () => {
+    await show([average(60)])
     await go('均線')
-    await type(inputs('above-ma:1')[0]!, '20')
-    expect(kept()).toEqual([average(20)])
-    expect(pressed('above-ma:0')).toEqual([])
-    expect(pressed('above-ma:1')).toEqual(['之上'])
+    await type(inputs('above-ma:1')[0]!, '100')
+    await tick('在 100 日線之上')
+    expect(kept()).toEqual([])
+    expect(box('在季線之上')).toBeDefined()
+    // Also where it was picked again first, which has only the numbers it began with.
+    await tick('在季線之上')
+    await undo()
+    expect(kept()).toEqual(expect.arrayContaining([average(100)]))
+    await go('成交量')
+    await tick('爆量')
+    const surge = kept()!.find(({ feature }) => feature === 'volume-surge')!
+    await type(inputs('volume-surge:0')[1]!, '4')
+    await tick('爆量')
+    await tick('爆量')
+    expect(kept()).toContainEqual(surge)
+    await undo()
+    expect(kept()!.filter(({ feature }) => feature === 'volume-surge')).toEqual([
+      { ...surge, slots: { ...surge.slots, times: 4 } },
+    ])
   })
 
-  it('can be had once more, ready to be typed in', async () => {
-    await show([average(20), average(60)])
+  it('can be added at another length, and is gone once let go', async () => {
+    await show([average(20)])
     await go('均線')
-    const more = page
-      .findAll('button')
-      .filter((one) => one.text().includes('再加一條'))
-      .at(-1)!
-    await more.trigger('click')
-    await flushPromises()
+    const before = order()
+    await press('在其他均線之上')
+    expect(kept()).toEqual([average(20), average(10)])
     const input = inputs('above-ma:2')[0]!
     expect(document.activeElement).toBe(input.element)
-    expect(kept()).toHaveLength(2)
-    await type(input, '5')
-    expect(kept()).toEqual([average(20), average(60), average(5)])
-  })
-})
-
-describe('candlesticks', () => {
-  it('share one number, and count anew with it', async () => {
-    await show([])
-    await go('K 棒')
-    expect(page.findAll('input')).toHaveLength(1)
-    await type(page.findAll('input')[0]!, '3')
-    expect(kept()).toEqual([])
-    await press('十字線90')
-    expect(kept()).toEqual([{ feature: 'candle-doji', slots: { within: 3 } }])
-    await type(page.findAll('input')[0]!, '1')
-    expect(kept()).toEqual([{ feature: 'candle-doji', slots: { within: 1 } }])
-  })
-
-  it('that were kept with a number each go by the one on screen', async () => {
-    await show([candle('candle-long-up', 1), candle('candle-doji', 5)])
-    expect(asked().conditions).toEqual([candle('candle-long-up', 1), candle('candle-doji', 1)])
-    await press('長紅–')
-    await type(page.findAll('input')[0]!, '3')
-    currentToast.value?.action?.run()
-    await press('長紅–')
-    expect(kept()).toEqual([candle('candle-long-up', 3), candle('candle-doji', 3)])
+    await type(input, '8')
+    expect(kept()).toEqual([average(20), average(8)])
+    await tick('在 8 日線之上')
+    expect(kept()).toEqual([average(20)])
+    expect(order()).toEqual(before)
+    // The keyboard goes on from the one that took its place.
+    expect(document.activeElement?.getAttribute('role')).toBe('checkbox')
   })
 })
 
@@ -248,9 +248,9 @@ describe('nothing found', () => {
     await show([average(20), active])
     expect(text()).toContain('0 檔符合條件')
     await press('拿掉「成交熱絡」會有41檔')
+    expect(document.activeElement).not.toBe(document.body)
     expect(kept()).toEqual([average(20)])
-    currentToast.value!.action!.run()
-    await flushPromises()
+    await undo()
     expect(kept()).toEqual([average(20), active])
   })
 })
@@ -269,26 +269,14 @@ describe('已選', () => {
     expect(page.find('[data-row="kd-golden:0"]').exists()).toBe(true)
   })
 
-  it('takes one out for good with ×, and the keyboard to the next', async () => {
-    await show([average(20), active])
-    await press('移除「在月線之上」')
-    expect(kept()).toEqual([active])
-    expect(page.find('[data-row="above-ma:0"]').exists()).toBe(false)
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('移除「成交熱絡」')
-    currentToast.value!.action!.run()
-    await flushPromises()
-    expect(kept()).toEqual([average(20), active])
-    expect(pressed('above-ma:0')).toEqual(['之上'])
-  })
-
   it('puts one back beside what was picked after coming here again', async () => {
-    await show([average(20), active])
-    await press('移除「在月線之上」')
+    await show([average(100), active])
+    await tick('在 100 日線之上')
     const { run } = currentToast.value!.action!
     page.unmount()
     page = mount(ScreenConditionsPage, { attachTo: document.body })
     await go('指標')
-    await press('黃金交叉–')
+    await tick('KD 黃金交叉')
     run()
     await flushPromises()
     expect(
@@ -300,29 +288,28 @@ describe('已選', () => {
 
   it('leaves one let go in its place, to be picked again', async () => {
     await show([average(20), active])
-    await press('之上：在月線之上，443 檔')
+    await tick('在月線之上')
     expect(kept()).toEqual([active])
-    expect(pressed('above-ma:0')).toEqual([])
-    await press('之上：在月線之上，443 檔')
+    expect(ticked()).toEqual(['成交熱絡'])
+    await tick('在月線之上')
     expect(kept()).toEqual([average(20), active])
   })
 
   it('is emptied at once, the industry too, and filled again by 復原', async () => {
     const ui = await show([average(20), active])
-    ui.set('screenIndustry', '半導體業')
+    ui.set('screenIndustries', ['半導體業'])
     await flushPromises()
     expect(text()).toContain('上市，3 個條件')
     await press('全部清掉')
     expect(kept()).toEqual([])
-    expect(asked().industry).toBeNull()
+    expect(asked().industries).toEqual([])
     expect(page.findAll('[data-row]')).toHaveLength(0)
     expect(text()).toContain('沒有其他條件')
     expect(button('全部清掉')).toBeUndefined()
     // Beside what has been picked since.
     await go('指標')
-    await press('黃金交叉–')
-    currentToast.value!.action!.run()
-    await flushPromises()
+    await tick('KD 黃金交叉')
+    await undo()
     expect(kept()).toHaveLength(3)
     expect(kept()).toEqual(
       expect.arrayContaining([
@@ -331,21 +318,36 @@ describe('已選', () => {
         expect.objectContaining({ feature: 'kd-golden' }),
       ]),
     )
-    expect(asked().industry).toBe('半導體業')
+    expect(asked().industries).toEqual(['半導體業'])
   })
 })
 
-it('narrows to a market and an industry, and lets go of it', async () => {
+it('narrows to a market and to any of several industries, and lets go of them', async () => {
   await show([])
   await page
     .findAll('[role=radio]')
     .find((one) => one.text() === '上櫃')!
     .trigger('click')
   await press('全部產業')
-  await press('半導體84')
-  expect(asked()).toMatchObject({ market: 'otc', industry: '半導體業' })
-  await press('半導體84')
-  expect(asked().industry).toBeNull()
+  await tick('半導體')
+  expect(asked()).toMatchObject({ market: 'otc', industries: ['半導體業'] })
+  expect(box('半導體')!.text()).toContain('84 檔')
+  await tick('水泥')
+  expect(asked().industries).toEqual(['半導體業', '水泥工業'])
+  // However many, they are one thing asked for.
+  expect(text()).toContain('上櫃，1 個條件')
+  await go('已選')
+  expect(text()).toContain('半導體、水泥')
+  await go('產業')
+  await tick('半導體')
+  expect(asked().industries).toEqual(['水泥工業'])
+  await press('電子全選')
+  expect(asked().industries).toEqual(['水泥工業', '半導體業'])
+  await press('電子取消全選')
+  expect(asked().industries).toEqual(['水泥工業'])
+  await go('已選')
+  await press('改回全部產業')
+  expect(asked().industries).toEqual([])
 })
 
 it('goes back from its head and from what is found', async () => {
@@ -363,9 +365,9 @@ it('counts a few at a time, all of them in the end', async () => {
   await show([])
   counting.mockClear()
   await go('均線')
-  // Not all ten sides before anything is on screen.
+  // Not all ten before anything is on screen.
   expect(counting.mock.calls.length).toBeLessThan(5)
-  await vi.waitFor(() => expect(row('ma-bullish:0').text()).toMatch(/多頭排列\s*7\s*空頭排列\s*7/))
+  await vi.waitFor(() => expect(box('均線空頭排列')!.text()).toMatch(/7 檔$/))
   // And no further once it is left.
   await go('價格')
   page.unmount()

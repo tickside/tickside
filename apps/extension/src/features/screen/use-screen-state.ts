@@ -18,6 +18,7 @@ import {
 } from './screen-choice'
 import { restore, type ScreenCondition } from './screen-conditions'
 
+const ALL: readonly string[] = []
 const field = <T>(get: () => T, set: (value: T) => void) => computed({ get, set })
 
 /**
@@ -55,9 +56,10 @@ export function useScreenState() {
       () => oneOf(SCREEN_PERIODS, ui.state.value.screenPeriod, 'd'),
       (next) => ui.set('screenPeriod', next),
     ),
-    industry: field<string | null>(
-      () => ui.state.value.screenIndustry,
-      (next) => ui.set('screenIndustry', next),
+    /** Any of these; none: all. */
+    industries: field<readonly string[]>(
+      () => ui.state.value.screenIndustries ?? ALL,
+      (next) => ui.set('screenIndustries', next),
     ),
     sort: field<Sort>(
       () => oneOf(SORTS, ui.state.value.screenSort, 'alike'),

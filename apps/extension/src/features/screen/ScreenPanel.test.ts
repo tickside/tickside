@@ -192,7 +192,7 @@ describe('選股 finds something at once', () => {
       period: 'd',
       shape: { kind: 'pattern', id: 'double-bottom' },
       conditions: [{ feature: 'average-volume', slots: { lots: 500, days: 5 } }],
-      industry: null,
+      industries: [],
     })
     expect(text()).toContain('2 檔走勢像 W 底')
     expect(text()).toContain('12/23 收盤')
@@ -509,12 +509,15 @@ describe('the line of conditions', () => {
   it('names what is asked for, and says so when nothing is', async () => {
     ready(found(row('2330')))
     const { wrapper, ui } = await show({ screenConditions: kept })
-    ui.set('screenIndustry', '半導體業')
+    ui.set('screenIndustries', ['半導體業'])
     await flushPromises()
     const said = () => wrapper.get('[data-conditions]').text().replace(/\s+/g, ' ')
     expect(said()).toContain('上市 · 半導體')
     expect(said()).toContain('在季線之上、成交熱絡')
-    ui.set('screenIndustry', null)
+    ui.set('screenIndustries', ['半導體業', '光電業', '航運業'])
+    await flushPromises()
+    expect(said()).toContain('上市 · 半導體 +2')
+    ui.set('screenIndustries', [])
     ui.set('screenConditions', [])
     await flushPromises()
     expect(said()).toContain('加條件')

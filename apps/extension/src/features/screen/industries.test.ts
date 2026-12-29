@@ -18,10 +18,7 @@ it('lists every industry once, electronics first, and one that is new among the 
 })
 
 it('leaves out only what a heading of industries says already', () => {
-  expect(['水泥工業', '半導體業', '電機機械', '其他'].map(shortIndustry)).toEqual([
-    '水泥',
-    '半導體',
-    '電機機械',
-    '其他',
-  ])
+  expect(
+    ['水泥工業', '電腦及週邊設備業', '半導體業', '電機機械', '其他'].map(shortIndustry),
+  ).toEqual(['水泥', '電腦週邊', '半導體', '電機機械', '其他'])
 })

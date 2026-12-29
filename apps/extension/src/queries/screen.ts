@@ -83,8 +83,8 @@ export interface ScreenWish {
   strictness: Strictness
   /** Judged on daily closes, whatever the period of the shape. */
   conditions: readonly Condition[]
-  /** `null`: all. */
-  industry: string | null
+  /** In any of these; none: all. */
+  industries: readonly string[]
   /** The one a drawing was taken from (像這檔的), which is no answer to itself. */
   except?: InstrumentId | null
 }
@@ -126,7 +126,7 @@ export interface Screening {
   alone: number[]
   /** How many more there would be without each condition. */
   without: number[]
-  /** Industries of what is found before one is picked, the most first; empty until known. */
+  /** Industries of what is found before any is picked, the most first; empty until known. */
   industries: { name: string; count: number }[]
 }
 
@@ -150,7 +150,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const shape = computed(() => toValue(wish).shape)
   const strictness = computed(() => toValue(wish).strictness)
   const conditions = computed(() => toValue(wish).conditions)
-  const industry = computed(() => toValue(wish).industry)
+  const within = computed(() => toValue(wish).industries)
   const except = computed(() => toValue(wish).except ?? null)
   const options = computed(() => ({
     strictness: strictness.value,
@@ -326,13 +326,13 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   })
 
   const { industries, error: industriesError, retry: retryIndustries } = useIndustries()
-  /** One is picked, but which stocks are in it is still to come: all are listed meanwhile. */
+  /** Some are picked, but which stocks are in them is still to come: all are listed meanwhile. */
   const awaitingIndustries = computed(
-    () => industry.value !== null && !industries.value && !industriesError.value,
+    () => within.value.length > 0 && !industries.value && !industriesError.value,
   )
   const inIndustry = computed(() => {
-    const [name, all] = [industry.value, industries.value]
-    return (id: InstrumentId) => name === null || !all || all.get(id) === name
+    const [picked, all] = [new Set(within.value), industries.value]
+    return (id: InstrumentId) => picked.size === 0 || !all || picked.has(all.get(id) ?? '')
   })
 
   /** For a drawing only: a pattern is either there or not. */

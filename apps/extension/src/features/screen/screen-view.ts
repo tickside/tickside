@@ -163,11 +163,12 @@ export function waysOut(
   names: readonly string[],
   choice: Choice,
   {
-    industry,
+    narrowed,
     strict,
     patternCounts,
   }: {
-    industry: string | null
+    /** Some industries are left out. */
+    narrowed: boolean
     strict: boolean
     patternCounts: ReadonlyMap<string, number> | null
   },
@@ -183,7 +184,7 @@ export function waysOut(
       text: `拿掉「${names[index]}」會有 ${count(more)} 檔`,
     }))
   const elsewhere = industries.reduce((sum, { count: own }) => sum + own, 0)
-  if (industry !== null && elsewhere > 0) {
+  if (narrowed && elsewhere > 0) {
     ways.push({ kind: 'industry', text: `不限產業會有 ${count(elsewhere)} 檔` })
   }
   // Several are too much together, and which is for the user to say.

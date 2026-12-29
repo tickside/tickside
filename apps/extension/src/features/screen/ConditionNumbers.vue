@@ -9,12 +9,7 @@ import { conditionText, fieldsOf, withSlot, type ScreenCondition } from './scree
  * A condition as a sentence with its numbers to type in, the lesser ones on a line of their own.
  * A number counts once the field is left or Enter is pressed; Esc takes it back.
  */
-const props = defineProps<{
-  condition: ScreenCondition
-  picked: boolean
-  /** Whose numbers they are, where that is not this condition alone. */
-  name?: string
-}>()
+const props = defineProps<{ condition: ScreenCondition }>()
 const emit = defineEmits<{ change: [condition: ScreenCondition] }>()
 const lines = computed(() => {
   const fields = fieldsOf(props.condition)
@@ -22,7 +17,6 @@ const lines = computed(() => {
     ({ length }) => length > 0,
   )
 })
-const owner = computed(() => props.name ?? conditionText(props.condition).name)
 
 function onChange(key: string, event: Event) {
   const input = event.target
@@ -42,16 +36,10 @@ const count = (value: number) => value.toLocaleString('en-US')
 <template>
   <div
     role="group"
-    :aria-label="`${owner}的數字`"
-    class="space-y-1"
-    :class="picked ? 'text-foreground' : 'text-muted-foreground'"
+    :aria-label="`${conditionText(condition).name}的設定`"
+    class="space-y-1 text-xs text-muted-foreground"
   >
-    <p
-      v-for="(fields, line) in lines"
-      :key="line"
-      class="flex flex-wrap items-center gap-x-1 gap-y-1"
-      :class="line > 0 && 'text-xs'"
-    >
+    <p v-for="(fields, line) in lines" :key="line" class="flex flex-wrap items-center gap-1">
       <Tooltip
         v-for="field in fields"
         :key="field.key"
@@ -72,7 +60,10 @@ const count = (value: number) => value.toLocaleString('en-US')
             @change="onChange(field.key, $event)"
             @keydown.esc="takeBack(field.value, $event)"
           />
-          <template v-if="field.after">{{ field.after }}</template>
+          <!-- A full-width comma brings its own space. -->
+          <span v-if="field.after" :class="field.after.endsWith('，') && '-mr-1'">{{
+            field.after
+          }}</span>
         </label>
       </Tooltip>
     </p>

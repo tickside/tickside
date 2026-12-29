@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
 
-import { emptyRows } from './condition-rows'
 import {
   candleOf,
   catalogue,
@@ -62,13 +61,19 @@ it('has words around every number a condition takes', () => {
   }
 })
 
-const words = ({ condition }: { condition: ScreenCondition }) =>
-  fieldsOf(entry(condition.feature)).map(({ before, after }) => [before, after])
-it('says the same of opposites: which way is on the button beside it', () => {
-  const pairs = emptyRows().filter(({ sides }) => sides.length === 2)
-  expect(pairs.map(({ sides }) => words(sides[1]!))).toEqual(
-    pairs.map(({ sides }) => words(sides[0]!)),
-  )
+const said = (feature: string) =>
+  fieldsOf(entry(feature))
+    .map(({ before, value, after }) => `${before}${value}${after}`)
+    .join('')
+it('says which way in the words, as the name alone is above them', () => {
+  expect(said('ma-cross-down')).toBe('跌破20日均線，最近1天內發生跌破前至少10天都在均線上')
+  expect(said('ma-cross-up')).toBe('站上20日均線，最近1天內發生站上前至少10天都在均線下')
+  expect(said('below-ma')).toBe('收盤在20日均線之下')
+  // No two conditions read alike, or one would be picked for the other.
+  const all = [...new Set(entries().map(({ feature }) => feature))]
+    .filter((feature) => !candleOf(feature))
+    .map(said)
+  expect(new Set(all).size).toBe(all.length)
 })
 
 describe('candlesticks', () => {
@@ -90,6 +95,14 @@ describe('restore', () => {
     ])
     expect(kept).toEqual([{ feature: 'new-high', slots: { days: 120 } }])
     expect(restore(null)).toEqual([])
+  })
+
+  it('leaves every candlestick the days it was given', () => {
+    const kept = [
+      { feature: 'candle-long-up', slots: { within: 1 } },
+      { feature: 'candle-doji', slots: { within: 5 } },
+    ]
+    expect(restore(kept)).toEqual(kept)
   })
 
   it('brings numbers within bounds, fills in missing ones and drops unknown ones', () => {

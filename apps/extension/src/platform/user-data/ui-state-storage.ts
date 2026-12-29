@@ -88,8 +88,8 @@ export interface UiState {
   screenStrictness: string | null
   /** The bars the shape is looked for in (`60m`, `d`, `w`). */
   screenPeriod: string | null
-  /** `null`: all. */
-  screenIndustry: string | null
+  /** Any of these; `null` or none: all. */
+  screenIndustries: readonly string[] | null
   screenSort: string | null
   /** 選股's results as a list or as one chart at a time. */
   screenView: string | null
@@ -135,7 +135,7 @@ export const DEFAULT_UI_STATE: UiState = {
   screenConditions: null,
   screenStrictness: null,
   screenPeriod: null,
-  screenIndustry: null,
+  screenIndustries: null,
   screenSort: null,
   screenView: null,
   alertsSeenAt: null,
@@ -213,7 +213,7 @@ const uiSchema = z.object({
   ),
   screenStrictness: looseText,
   screenPeriod: looseText,
-  screenIndustry: looseText,
+  screenIndustries: z.catch(z.optional(z.nullable(z.array(z.string()))), null),
   screenSort: looseText,
   screenView: looseText,
   alertsSeenAt: z.optional(z.nullable(z.number())),
@@ -254,7 +254,7 @@ export async function loadUiState(): Promise<UiState> {
     screenConditions: stored.screenShape ? (stored.screenConditions ?? null) : null,
     screenStrictness: stored.screenStrictness ?? null,
     screenPeriod: stored.screenPeriod ?? null,
-    screenIndustry: stored.screenIndustry ?? null,
+    screenIndustries: stored.screenIndustries ?? null,
     screenSort: stored.screenSort ?? null,
     screenView: stored.screenView ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,

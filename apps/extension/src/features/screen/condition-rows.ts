@@ -1,229 +1,171 @@
 import {
-  candleOf,
   catalogue,
   conditionText,
   defaultsOf,
+  isEqual,
   isSame,
   type ScreenCondition,
-  type Slots,
 } from './screen-conditions'
 
 /**
- * The conditions as 條件頁 lays them out: a row each, always in the same place, with its numbers
- * in it whether it is picked or not. Opposites are one row with a side to pick.
+ * The conditions as 條件頁 lists them: a row each, by name. Picking one opens its own numbers under
+ * it. Those of the catalogue are always there; others of a kind (站上 10 日線) are added, and gone
+ * once let go.
  */
-
-/**
- * What the two sides of a row are called on it; the first feature is the one that rises. Only those
- * that go by the same numbers: RSI over 70 and under 30 are a row each, or the count on one side
- * would be of a number not shown.
- */
-const OPPOSITES: readonly (readonly [
-  up: string,
-  down: string,
-  upName: string,
-  downName: string,
-])[] = [
-  ['ma-cross-up', 'ma-cross-down', '站上', '跌破'],
-  ['above-ma', 'below-ma', '之上', '之下'],
-  ['ma-bullish', 'ma-bearish', '多頭排列', '空頭排列'],
-  ['new-high', 'new-low', '新高', '新低'],
-  ['big-rise', 'big-fall', '大漲', '大跌'],
-  ['rising-days', 'falling-days', '連漲', '連跌'],
-  ['kd-golden', 'kd-dead', '黃金交叉', '死亡交叉'],
-  ['band-upper', 'band-lower', '上軌', '下軌'],
-]
-/** Asked for more than once with other numbers: above one average and below another. */
-const SEVERAL = new Set(['ma-cross-up', 'above-ma', 'new-high'])
-
-export interface RowSide {
-  /** On its button. */
-  label: string
-  condition: ScreenCondition
-}
 export interface ConditionRow {
   /** Stays the same whatever numbers are typed, which can rename the condition. */
   key: string
   section: string
-  /** One, or two opposites. */
-  sides: readonly RowSide[]
-  /** Which of `sides` is picked; `null` for none. */
-  picked: number | null
-  /** Another of the kind can be added below it. */
-  several: boolean
+  /** With the numbers in use; as the catalogue has it while not picked. */
+  condition: ScreenCondition
+  picked: boolean
+  /** As the catalogue has it; `null` for one that was added. */
+  preset: ScreenCondition | null
 }
 
-export const conditionOf = ({ sides, picked }: ConditionRow): ScreenCondition | null =>
-  picked === null ? null : sides[picked]!.condition
-/** What the row reads as: the side picked, or the first. */
-export const shownOf = ({ sides, picked }: ConditionRow): ScreenCondition =>
-  sides[picked ?? 0]!.condition
+/** Those asked for at other lengths too, with the lengths to start from, the usual ones first. */
+interface Kind {
+  features: readonly { feature: string; more: string }[]
+  days: readonly number[]
+}
+const AVERAGES = [10, 5, 120, 240, 20, 60]
+const KINDS: readonly Kind[] = [
+  {
+    features: [
+      { feature: 'ma-cross-up', more: '站上其他均線' },
+      { feature: 'ma-cross-down', more: '跌破其他均線' },
+    ],
+    days: AVERAGES,
+  },
+  {
+    features: [
+      { feature: 'above-ma', more: '在其他均線之上' },
+      { feature: 'below-ma', more: '在其他均線之下' },
+    ],
+    days: AVERAGES,
+  },
+  {
+    features: [
+      { feature: 'new-high', more: '其他天數新高' },
+      { feature: 'new-low', more: '其他天數新低' },
+    ],
+    days: [20, 120, 10, 5, 60, 250],
+  },
+]
+const kindOf = ({ condition }: ConditionRow) =>
+  KINDS.find(({ features }) => features.some(({ feature }) => feature === condition.feature))
 
-const sideOf = (feature: string, label: string, slots: Slots): RowSide => ({
-  label,
-  condition: defaultsOf(feature, slots),
-})
+/** What can be added below `rows[at]`: only after the last of its kind. */
+export function moreAfter(rows: readonly ConditionRow[], at: number): Kind['features'] {
+  const kind = kindOf(rows[at]!)
+  const next = rows[at + 1]
+  return kind && !(next && kindOf(next) === kind) ? kind.features : []
+}
 
 /** Every row there is, none picked. */
-export function emptyRows(): ConditionRow[] {
-  const downs = new Set(OPPOSITES.map(([, down]) => down))
-  return catalogue().flatMap(({ title, entries }) => {
+export const emptyRows = (): ConditionRow[] =>
+  catalogue().flatMap(({ title, entries }) => {
     const seen = new Map<string, number>()
-    return entries.flatMap(({ feature, slots }): ConditionRow[] => {
-      if (downs.has(feature)) return []
-      const pair = OPPOSITES.find(([up]) => up === feature)
-      const nth = seen.get(feature) ?? 0
-      seen.set(feature, nth + 1)
-      const down = pair && entries.filter((one) => one.feature === pair[1])[nth]
-      return [
-        {
-          key: `${feature}:${nth}`,
-          section: title,
-          sides: pair
-            ? [
-                sideOf(feature, pair[2], slots),
-                sideOf(pair[1], pair[3], down?.slots ?? defaultsOf(pair[1]).slots),
-              ]
-            : [
-                {
-                  label: conditionText({ feature, slots }).name,
-                  condition: { feature, slots },
-                },
-              ],
-          picked: null,
-          several: SEVERAL.has(feature),
-        },
-      ]
+    return entries.map((condition): ConditionRow => {
+      const nth = seen.get(condition.feature) ?? 0
+      seen.set(condition.feature, nth + 1)
+      return {
+        key: `${condition.feature}:${nth}`,
+        section: title,
+        condition,
+        picked: false,
+        preset: condition,
+      }
     })
+  })
+
+/** Let go: back to how the catalogue has it, and gone if it is not in there. */
+const letGo = (row: ConditionRow): ConditionRow[] =>
+  row.preset ? [{ ...row, condition: row.preset, picked: false }] : []
+
+/** `rows` and one more for `condition`, below the last of its kind. */
+function withOne(rows: readonly ConditionRow[], condition: ScreenCondition): ConditionRow[] {
+  const { feature } = condition
+  const like = rows.find((row) => row.condition.feature === feature)
+  if (!like) return [...rows]
+  const kind = kindOf(like)
+  const last = rows.findLastIndex((row) =>
+    kind ? kindOf(row) === kind : row.condition.feature === feature,
+  )
+  const numbers = rows
+    .filter(({ key }) => key.startsWith(`${feature}:`))
+    .map(({ key }) => Number(key.slice(feature.length + 1)))
+  return rows.toSpliced(last + 1, 0, {
+    key: `${feature}:${Math.max(...numbers) + 1}`,
+    section: like.section,
+    condition,
+    picked: true,
+    preset: null,
   })
 }
 
-/** `side` given `condition`, and the other the numbers that mean the same on it. */
-function withCondition(row: ConditionRow, side: number, condition: ScreenCondition): ConditionRow {
-  return {
-    ...row,
-    sides: row.sides.map((one, i) =>
-      i === side ? { ...one, condition } : { ...one, condition: carried(one.condition, condition) },
-    ),
-  }
-}
-/** What is typed for one side holds for its opposite. */
-const carried = (to: ScreenCondition, { slots }: ScreenCondition): ScreenCondition => ({
-  ...to,
-  slots: Object.fromEntries(Object.entries(to.slots).map(([key, own]) => [key, slots[key] ?? own])),
-})
-
-/** How far the numbers of two of a kind are apart. */
-const apart = (a: Slots, b: Slots) =>
-  Object.keys(a).reduce((sum, key) => sum + Math.abs((a[key] ?? 0) - (b[key] ?? 0)), 0)
-
-/** `rows` with `conditions` picked in them, each where it fits best; more of a kind are added. */
+/** `rows` with exactly `conditions` picked: each where it is already, or else in a row by itself. */
 export function place(
   rows: readonly ConditionRow[],
   conditions: readonly ScreenCondition[],
 ): ConditionRow[] {
-  const placed = rows.map((row) => ({ ...row, picked: null as number | null }))
-  const sideFor = (row: ConditionRow, { feature }: ScreenCondition) =>
-    row.sides.findIndex(({ condition }) => condition.feature === feature)
-  const put = (at: number, condition: ScreenCondition) => {
-    const side = sideFor(placed[at]!, condition)
-    placed[at] = { ...withCondition(placed[at]!, side, condition), picked: side }
+  const left = [...conditions]
+  const take = (own: ScreenCondition) => {
+    const equal = left.findIndex((one) => isEqual(one, own))
+    const at = equal < 0 ? left.findIndex((one) => isSame(one, own)) : equal
+    return at < 0 ? undefined : left.splice(at, 1)[0]
   }
-  // Those with a row of their own first, or one renamed by its numbers would take it.
-  const left = conditions.filter((condition) => {
-    const at = placed.findIndex(
-      (row) => row.picked === null && row.sides.some((side) => isSame(side.condition, condition)),
-    )
-    if (at >= 0) put(at, condition)
-    return at < 0
+  // Rows in use first: one typed to 100 days keeps them, rather than going back to 20.
+  const kept = rows.flatMap((row) => {
+    const condition = row.picked ? take(row.condition) : undefined
+    return condition ? [{ ...row, condition }] : letGo(row)
   })
-  for (const condition of left) {
-    const free = placed
-      .map((row, at) => ({ row, at, side: sideFor(row, condition) }))
-      .filter(({ row, side }) => row.picked === null && side >= 0)
-      .toSorted(
-        (a, b) =>
-          apart(a.row.sides[a.side]!.condition.slots, condition.slots) -
-          apart(b.row.sides[b.side]!.condition.slots, condition.slots),
-      )[0]
-    if (free) {
-      put(free.at, condition)
-      continue
-    }
-    const last = placed.findLastIndex((row) => sideFor(row, condition) >= 0)
-    if (last < 0) continue
-    placed.splice(last + 1, 0, another(placed, placed[last]!))
-    put(last + 1, condition)
-  }
-  // One number for all candlesticks: one picked next is as recent as those picked already.
-  const within = conditions.find(({ feature }) => candleOf(feature))?.slots['within']
-  return within === undefined ? placed : candlesWithin(placed, within)
+  const placed = kept.map((row) => {
+    const condition = row.picked ? undefined : take(row.condition)
+    return condition ? { ...row, condition, picked: true } : row
+  })
+  return left.reduce<ConditionRow[]>(withOne, placed)
 }
 
-export const isCandle = (row: ConditionRow) => candleOf(row.sides[0]!.condition.feature) !== null
-const as = (row: ConditionRow, within: number): ConditionRow =>
-  isCandle(row)
-    ? {
-        ...row,
-        sides: row.sides.map((side) => ({
-          ...side,
-          condition: { ...side.condition, slots: { ...side.condition.slots, within } },
-        })),
-      }
-    : row
-/** The same for every candlestick, picked or not; it picks none, as it does not say which. */
-export const candlesWithin = (rows: readonly ConditionRow[], within: number) =>
-  rows.map((row) => as(row, within))
+/** Picks a row, or lets go of it. */
+export const toggle = (rows: readonly ConditionRow[], key: string): ConditionRow[] =>
+  rows.flatMap((row) => {
+    if (row.key !== key) return [row]
+    return row.picked ? letGo(row) : [{ ...row, picked: true }]
+  })
 
-/** One more row like `row`, not picked, under a key of its own. */
-function another(rows: readonly ConditionRow[], row: ConditionRow): ConditionRow {
-  const kind = row.key.split(':')[0]!
-  const numbers = rows
-    .filter(({ key }) => key.startsWith(`${kind}:`))
-    .map(({ key }) => Number(key.slice(kind.length + 1)))
-  return { ...row, key: `${kind}:${Math.max(...numbers) + 1}`, picked: null }
-}
-export const addRow = (rows: readonly ConditionRow[], key: string): ConditionRow[] => {
-  const last = rows.findLastIndex((one) => one.key.split(':')[0] === key.split(':')[0])
-  return last < 0 ? [...rows] : rows.toSpliced(last + 1, 0, another(rows, rows[last]!))
-}
-
-/** Picks a side of a row, or lets go of the one picked. */
-export function pick(rows: readonly ConditionRow[], key: string, side: number): ConditionRow[] {
-  return only(
-    rows.map((row) =>
-      row.key === key ? { ...row, picked: row.picked === side ? null : side } : row,
-    ),
-    key,
-  )
-}
-
-/** Numbers typed into a row put it to use: on the side picked, or else the first. */
-export function change(
+/**
+ * Other numbers for a row. No other row is touched, also when both now ask for the same: typing
+ * passes by other numbers on its way (↑ from 18 to 22), and a list that moves loses the next press.
+ */
+export const change = (
   rows: readonly ConditionRow[],
   key: string,
   condition: ScreenCondition,
-): ConditionRow[] {
-  return only(
-    rows.map((row) => {
-      if (row.key !== key) return row
-      const side = row.picked ?? 0
-      return { ...withCondition(row, side, condition), picked: side }
-    }),
-    key,
-  )
+): ConditionRow[] =>
+  rows.map((row) => (row.key === key ? { ...row, condition, picked: true } : row))
+
+/** One more of `feature`, picked, at a length none has yet. */
+export function addRow(rows: readonly ConditionRow[], feature: string): ConditionRow[] {
+  const days = KINDS.find(({ features }) => features.some((one) => one.feature === feature))?.days
+  const free = (condition: ScreenCondition) =>
+    !rows.some(
+      (row) =>
+        isSame(row.condition, condition) || (row.preset !== null && isSame(row.preset, condition)),
+    )
+  const every = [...(days ?? []), ...Array.from({ length: 236 }, (_, i) => i + 5)]
+  const condition = every.map((length) => defaultsOf(feature, { days: length })).find(free)
+  return condition ? withOne(rows, condition) : [...rows]
 }
 
-/** The same asked for in another row as well is asked for once: in the one just used. */
-function only(rows: readonly ConditionRow[], key: string): ConditionRow[] {
-  const used = rows.find((row) => row.key === key)
-  const own = used && conditionOf(used)
-  if (!own) return [...rows]
-  return rows.map((row) => {
-    const other = conditionOf(row)
-    return row.key !== key && other && isSame(other, own) ? { ...row, picked: null } : row
-  })
-}
+/** Other numbers than it started with, which letting go of it loses. */
+export const isTyped = ({ condition, preset }: ConditionRow): boolean =>
+  preset === null || !isEqual(condition, preset)
 
+/** What is picked; the same asked for in two rows is asked for once. */
 export const conditionsOf = (rows: readonly ConditionRow[]): ScreenCondition[] =>
-  rows.flatMap((row) => conditionOf(row) ?? [])
+  rows
+    .flatMap(({ picked, condition }) => (picked ? [condition] : []))
+    .filter((one, i, all) => all.findIndex((other) => isEqual(one, other)) === i)
+
+export const nameOfRow = ({ condition }: ConditionRow) => conditionText(condition).name

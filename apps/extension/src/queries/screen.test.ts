@@ -213,7 +213,7 @@ function open(first: Partial<ScreenModule.ScreenWish>, client = newClient()) {
     shape: null,
     strictness: 'normal',
     conditions: [],
-    industry: null,
+    industries: [],
     ...first,
   })
   let screen!: ReturnType<typeof useScreen>
@@ -448,7 +448,7 @@ describe('useScreen', () => {
   it('is not done while the industry picked is not known', async () => {
     let release!: () => void
     industriesGate = new Promise((resolve) => (release = resolve))
-    const page = open({ industry: '食品工業' })
+    const page = open({ industries: ['食品工業'] })
     await vi.waitFor(() => expect(page.ids()).toHaveLength(3), { timeout: 5000 })
     await vi.waitFor(() => expect(page.screen.filling.value).toEqual([]), { timeout: 5000 })
     expect(page.screen.awaitingIndustries.value).toBe(true)
@@ -459,7 +459,7 @@ describe('useScreen', () => {
     page.leave()
   })
 
-  it('says which industries are found, and keeps to the one picked', async () => {
+  it('says which industries are found, and keeps to those picked', async () => {
     const page = open({ conditions: [] })
     await page.done()
     await vi.waitFor(() =>
@@ -468,9 +468,12 @@ describe('useScreen', () => {
         { name: '食品工業', count: 1 },
       ]),
     )
-    page.change({ industry: '食品工業' })
+    page.change({ industries: ['食品工業'] })
     expect(page.ids()).toEqual(['tse:1103'])
     expect(page.screen.result.value.industries).toHaveLength(2)
+    // In any of them, not in all.
+    page.change({ industries: ['食品工業', '水泥工業'] })
+    expect(page.ids().toSorted()).toEqual(['tse:1101', 'tse:1102', 'tse:1103'])
     page.leave()
   })
 

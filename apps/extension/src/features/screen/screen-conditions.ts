@@ -122,6 +122,11 @@ const nameOf = ({ feature, slots }: ScreenCondition) =>
 export const isSame = (a: ScreenCondition, b: ScreenCondition) =>
   a.feature === b.feature && nameOf(a) === nameOf(b)
 
+/** With the same numbers too. */
+export const isEqual = (a: ScreenCondition, b: ScreenCondition) =>
+  a.feature === b.feature &&
+  Object.keys({ ...a.slots, ...b.slots }).every((key) => a.slots[key] === b.slots[key])
+
 /** Days, weeks and an index are whole; a ratio is typed as a percentage. */
 const isWhole = ({ unit }: Slot) => unit !== 'times' && unit !== 'ratio' && unit !== 'price'
 const scaleOf = ({ unit }: Slot) => (unit === 'ratio' ? 100 : 1)
@@ -155,7 +160,7 @@ const inOrder = (id: string, slots: Slots) =>
 
 /** What was stored, as far as this version can judge it: the rest is left out. */
 export function restore(stored: readonly ScreenCondition[] | null): ScreenCondition[] {
-  const known = (stored ?? []).flatMap(({ feature: id, slots }) => {
+  return (stored ?? []).flatMap(({ feature: id, slots }) => {
     const feature = FEATURES.get(id)
     if (!feature || !isOffered(id)) return []
     const kept = Object.fromEntries(
@@ -166,12 +171,6 @@ export function restore(stored: readonly ScreenCondition[] | null): ScreenCondit
     )
     return [inOrder(id, kept) ? { feature: id, slots: kept } : defaultsOf(id)]
   })
-  // Candlesticks share the one number shown for them all.
-  const candles = known.filter(({ feature }) => candleOf(feature))
-  const within = candles[0]?.slots['within']
-  return candles.every(({ slots }) => slots['within'] === within)
-    ? known
-    : known.map((one) => (candles.includes(one) ? { ...one, slots: { within: within! } } : one))
 }
 
 const UNITS: Partial<Record<Slot['unit'], string>> = {
@@ -209,75 +208,66 @@ const LABELS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 
 /** `more`: a lesser number, said after the rest. */
 type Phrase = readonly [key: string, before: string, after: string, more?: 'more']
-/**
- * A condition in words around its numbers, in the order they are said. Opposites share theirs: which
- * way is on the button that picks it (`condition-rows.ts`), so the words must hold for both.
- */
-const PHRASES: Readonly<Record<string, readonly Phrase[]>> = Object.fromEntries(
-  (
-    [
-      [
-        ['ma-cross-up', 'ma-cross-down'],
-        [
-          ['days', '', '日均線'],
-          ['held', '之前', '天都在另一邊，', 'more'],
-          ['within', '', '天內發生', 'more'],
-        ],
-      ],
-      [['above-ma', 'below-ma'], [['days', '收盤在', '日均線']]],
-      [
-        ['ma-bullish', 'ma-bearish'],
-        [
-          ['short', '', '、'],
-          ['middle', '', '、'],
-          ['long', '', '日均線'],
-        ],
-      ],
-      [['new-high', 'new-low'], [['days', '盤中創近', '天']]],
-      [['big-rise', 'big-fall'], [['times', '漲跌是平常的', '倍以上']]],
-      [['rising-days', 'falling-days'], [['days', '連續', '天以上']]],
-      [['kd-golden', 'kd-dead'], [['period', '', '日 KD']]],
-      [
-        ['rsi-high'],
-        [
-          ['period', '', '日 RSI 在'],
-          ['value', '', '以上'],
-        ],
-      ],
-      [
-        ['rsi-low'],
-        [
-          ['period', '', '日 RSI 在'],
-          ['value', '', '以下'],
-        ],
-      ],
-      [
-        ['band-upper', 'band-lower'],
-        [
-          ['period', '收盤到布林', '日、'],
-          ['width', '', '倍的'],
-        ],
-      ],
-      [
-        ['average-volume'],
-        [
-          ['days', '近', '天平均每天'],
-          ['lots', '', '張以上'],
-        ],
-      ],
-      [
-        ['volume-surge'],
-        [
-          ['days', '成交量是前', '天平均的'],
-          ['times', '', '倍以上'],
-        ],
-      ],
-    ] satisfies [string[], Phrase[]][]
-  ).flatMap(([ids, phrases]) => ids.map((id) => [id, phrases])),
-)
+/** A condition in words around its numbers, in the order they are said. */
+const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
+  'ma-cross-up': [
+    ['days', '站上', '日均線，'],
+    ['within', '最近', '天內發生'],
+    ['held', '站上前至少', '天都在均線下', 'more'],
+  ],
+  'ma-cross-down': [
+    ['days', '跌破', '日均線，'],
+    ['within', '最近', '天內發生'],
+    ['held', '跌破前至少', '天都在均線上', 'more'],
+  ],
+  'above-ma': [['days', '收盤在', '日均線之上']],
+  'below-ma': [['days', '收盤在', '日均線之下']],
+  'ma-bullish': [
+    ['short', '', '日線在上，'],
+    ['middle', '', '日線居中，'],
+    ['long', '', '日線在下'],
+  ],
+  'ma-bearish': [
+    ['short', '', '日線在下，'],
+    ['middle', '', '日線居中，'],
+    ['long', '', '日線在上'],
+  ],
+  'new-high': [['days', '盤中最高價是近', '天最高']],
+  'new-low': [['days', '盤中最低價是近', '天最低']],
+  'big-rise': [['times', '漲幅是平常的', '倍以上']],
+  'big-fall': [['times', '跌幅是平常的', '倍以上']],
+  'rising-days': [['days', '連續', '天以上收漲']],
+  'falling-days': [['days', '連續', '天以上收跌']],
+  'kd-golden': [['period', '', '日 KD，當天 K 往上穿過 D']],
+  'kd-dead': [['period', '', '日 KD，當天 K 往下穿過 D']],
+  'rsi-high': [
+    ['period', '', '日 RSI 在'],
+    ['value', '', '以上'],
+  ],
+  'rsi-low': [
+    ['period', '', '日 RSI 在'],
+    ['value', '', '以下'],
+  ],
+  'band-upper': [
+    ['period', '收盤到', '日布林上軌，'],
+    ['width', '寬度', '倍標準差'],
+  ],
+  'band-lower': [
+    ['period', '收盤到', '日布林下軌，'],
+    ['width', '寬度', '倍標準差'],
+  ],
+  'average-volume': [
+    ['days', '近', '天平均每天'],
+    ['lots', '', '張以上'],
+  ],
+  'volume-surge': [
+    ['days', '成交量是前', '天平均的'],
+    ['times', '', '倍以上'],
+  ],
+}
 /** One without words of its own yet makes do with core's label and unit. */
 function phrasesOf(id: string): readonly Phrase[] {
-  if (candleOf(id)) return [['within', '近', '天內出現過']]
+  if (candleOf(id)) return [['within', '最近', '天內出現']]
   return (
     PHRASES[id] ??
     Object.entries(FEATURES.get(id)?.slots ?? {}).map(([key, { label, unit }]): Phrase => [

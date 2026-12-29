@@ -56,7 +56,7 @@ describe('saveUiState', () => {
       },
       screenStrictness: 'strict',
       screenPeriod: 'w',
-      screenIndustry: '半導體業',
+      screenIndustries: ['半導體業', '光電業'],
       screenSort: 'rise',
       screenView: 'chart',
     }
@@ -65,7 +65,7 @@ describe('saveUiState', () => {
   })
 
   it('gives up only the 選股 fields it cannot read, not everything else', async () => {
-    await saveUiState({ ...DEFAULT_UI_STATE, section: 'screen', screenIndustry: '航運業' })
+    await saveUiState({ ...DEFAULT_UI_STATE, section: 'screen', screenIndustries: ['航運業'] })
     const { ui } = await fakeBrowser.storage.local.get<{ ui: object }>('ui')
     await fakeBrowser.storage.local.set({
       ui: {
@@ -77,7 +77,7 @@ describe('saveUiState', () => {
     })
     expect(await loadUiState()).toMatchObject({
       section: 'screen',
-      screenIndustry: '航運業',
+      screenIndustries: ['航運業'],
       screenConditions: null,
       screenShape: { kind: 'drawing', pattern: null, points: null, snapped: false, like: null },
       screenPeriod: null,

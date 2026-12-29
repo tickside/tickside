@@ -54,5 +54,13 @@ export function industryGroups(known: ReadonlySet<string>) {
   ].filter(({ names }) => names.length > 0)
 }
 
-/** 「水泥」 for 水泥工業: under a heading that says industries, the rest only takes room. */
-export const shortIndustry = (name: string) => name.replace(/(?<=..)(工業|事業|業)$/, '')
+/**
+ * 「水泥」 for 水泥工業: under a heading that says industries, the rest only takes room. The one long
+ * name goes by what everyone calls it.
+ */
+export const shortIndustry = (name: string) =>
+  name === '電腦及週邊設備業' ? '電腦週邊' : name.replace(/(?<=..)(工業|事業|業)$/, '')
+
+/** For a line shared with others: the first picked, and how many more. */
+export const industriesText = ([first = '', ...more]: readonly string[]) =>
+  [shortIndustry(first), more.length > 0 && `+${more.length}`].filter(Boolean).join(' ')
