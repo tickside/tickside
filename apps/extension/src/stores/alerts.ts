@@ -18,7 +18,7 @@ import {
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { loadAlerts, onAlertsChanged, saveAlerts } from '@/platform/user-data/alerts-storage'
 
-import { canCombine } from '@/compute/alert-metrics'
+import { canCombine } from '@/compute/alert-combine'
 
 import { createPersistedState } from './persisted-state'
 import { useWatchlist, type WatchlistStore } from './watchlist'

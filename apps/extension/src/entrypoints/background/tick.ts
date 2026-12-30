@@ -4,12 +4,12 @@ import {
   conditionsExtendable,
   dataNeeded,
   hasExtendedHours,
-  isPostClose,
   needsHolding,
   sampleOf,
   type MetricData,
   type PositionInput,
 } from '@/compute/alert-metrics'
+import { isPostClose } from '@/compute/alert-combine'
 import { evaluateAlerts, evaluatePostClose, type Firing } from '@/compute/alerts'
 import { activeMembers, recordFirings, type Alert, type GroupMembers } from '@/domain/alerts'
 import type { HoldingsState } from '@/domain/holdings'

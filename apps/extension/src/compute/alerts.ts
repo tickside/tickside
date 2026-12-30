@@ -11,7 +11,6 @@ import {
   extendedSessionQuote,
   hasExtendedHours,
   historyFor,
-  isPostClose,
   metricValue,
   postCloseDate,
   type MetricContext,
@@ -19,6 +18,7 @@ import {
   type PositionInput,
   type Sample,
 } from './alert-metrics'
+import { isPostClose } from './alert-combine'
 
 /** Key of an (alert, instrument) pair in per-target state. */
 export const pairKey = (alertId: string, id: InstrumentId) => `${alertId}|${id}`

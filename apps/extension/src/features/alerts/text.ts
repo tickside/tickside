@@ -1,4 +1,5 @@
-import { isPostClose, METRICS, metricValue, type MetricContext } from '@/compute/alert-metrics'
+import { METRICS, metricValue, type MetricContext } from '@/compute/alert-metrics'
+import { isPostClose } from '@/compute/alert-combine'
 import type { Firing } from '@/compute/alerts'
 import { describeCondition, describeValue, type ConditionFormat } from '@/compute/alert-templates'
 import type { Alert, AlertCondition, AlertTarget, GroupMembers } from '@/domain/alerts'

@@ -3,17 +3,16 @@ import { Plus, Trash2, TriangleAlert, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref, watch, useTemplateRef } from 'vue'
 
 import {
-  canCombine,
   conditionHolds,
   conditionsApply,
   conditionsExtendable,
   dataNeeded,
   extendedSessionQuote,
   hasExtendedHours,
-  isPostClose,
   METRICS,
   postCloseDate,
 } from '@/compute/alert-metrics'
+import { canCombine, isPostClose } from '@/compute/alert-combine'
 import {
   buildCondition,
   choicesFor,

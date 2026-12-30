@@ -23,6 +23,8 @@ import type { CashDividendMode, PositionRecord } from '@tickside/core/domain/pos
 import type { FeeSchedule } from '@tickside/core/domain/tw-trading-costs'
 import { canHold } from '@/domain/holdings'
 
+import { POST_CLOSE_METRICS } from './alert-combine'
+
 /**
  * The metric registry behind alert conditions (docs/plans/alerts-v2.md). Every metric declares
  * which instruments it applies to and computes its value from the live quote plus the samples the
@@ -68,7 +70,6 @@ type QuoteContext = MetricContext & { quote: Quote }
  * comes out after the close and is judged then (`isPostClose`), not every check.
  */
 export type MetricData = 'daily' | 'intraday' | 'institutional' | 'margin' | 'dividends'
-const POST_CLOSE_DATA: ReadonlySet<MetricData> = new Set(['institutional', 'margin'])
 
 export type MetricValue = number | boolean | null
 
@@ -121,7 +122,8 @@ const hasChips = (id: InstrumentId) =>
   (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
 /** A figure of core's (`stock-features/metrics.ts`) on the latest day of its data. */
-function chipMetric(id: string, data: 'institutional' | 'margin', figure: MetricRef): MetricDef {
+function chipMetric(id: keyof typeof POST_CLOSE_METRICS, figure: MetricRef): MetricDef {
+  const data = POST_CLOSE_METRICS[id]
   const evaluate = (context: MetricContext): MetricValue => {
     const series = context[data]
     const day = series?.date.at(-1)
@@ -140,11 +142,11 @@ function chipMetric(id: string, data: 'institutional' | 'margin', figure: Metric
 const of = (group: 'foreign' | 'trust') => ({ params: { group } })
 /** Chip metrics in lots or days, signed: buying and increases positive (docs/plans/alerts-v2.md D). */
 const chipMetrics: MetricDef[] = [
-  chipMetric('foreign-net', 'institutional', { metric: 'flow', ...of('foreign') }),
-  chipMetric('trust-net', 'institutional', { metric: 'flow', ...of('trust') }),
-  chipMetric('foreign-streak', 'institutional', { metric: 'flow-run', ...of('foreign') }),
-  chipMetric('trust-streak', 'institutional', { metric: 'flow-run', ...of('trust') }),
-  chipMetric('margin-change', 'margin', { metric: 'margin-change', params: { days: 1 } }),
+  chipMetric('foreign-net', { metric: 'flow', ...of('foreign') }),
+  chipMetric('trust-net', { metric: 'flow', ...of('trust') }),
+  chipMetric('foreign-streak', { metric: 'flow-run', ...of('foreign') }),
+  chipMetric('trust-streak', { metric: 'flow-run', ...of('trust') }),
+  chipMetric('margin-change', { metric: 'margin-change', params: { days: 1 } }),
 ]
 
 type AlertParams = Readonly<Record<string, number>>
@@ -379,20 +381,6 @@ export const METRICS: ReadonlyMap<string, MetricDef> = new Map(
 /** Whether any of these conditions is judged on the user's holding. */
 export function needsHolding(conditions: readonly AlertCondition[]): boolean {
   return conditions.some((condition) => METRICS.get(condition.metric)?.holding ?? false)
-}
-
-/** Whether these conditions are judged on post-close data, once per data date, not every check. */
-export function isPostClose(conditions: readonly AlertCondition[]): boolean {
-  return [...dataNeeded(conditions)].some((data) => POST_CLOSE_DATA.has(data))
-}
-
-/**
- * Whether these conditions can share one alert. Post-close conditions are judged once a data day
- * without a quote, so a quote or K-line condition beside them would never hold: they only combine
- * with each other (docs/plans/alerts-v2.md C).
- */
-export function canCombine(conditions: readonly AlertCondition[]): boolean {
-  return conditions.every((condition) => isPostClose([condition]) === isPostClose(conditions))
 }
 
 /**

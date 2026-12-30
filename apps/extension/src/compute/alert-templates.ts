@@ -1,7 +1,8 @@
 import type { AlertCondition, AlertOp } from '@/domain/alerts'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 
-import { canCombine, isPostClose, METRICS, type MetricValue } from './alert-metrics'
+import { METRICS, type MetricValue } from './alert-metrics'
+import { canCombine, isPostClose } from './alert-combine'
 
 /**
  * The conditions the editor offers. A template is a metric plus an operator, presented in plain

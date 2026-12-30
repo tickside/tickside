@@ -6,7 +6,8 @@ import { fakeBrowser } from 'wxt/testing/fake-browser'
 
 import { replayPosition } from '@tickside/core/compute/positions'
 import { isInstrumentId } from '@tickside/core/domain/instrument'
-import { canCombine, METRICS } from '@/compute/alert-metrics'
+import { METRICS } from '@/compute/alert-metrics'
+import { canCombine } from '@/compute/alert-combine'
 import { checkTrade } from '@/domain/holdings'
 
 import { loadAlerts } from '@/platform/user-data/alerts-storage'
