@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -66,6 +66,8 @@ let events: [code: string, date: string, before: number, reference: number][]
 let eventsGate: Promise<void> | null
 /** Holds back Yahoo's answers after the first ten. */
 let gate: Promise<void> | null
+/** And of its hourly bars. */
+let hoursGate: Promise<void> | null
 let industries: Record<string, string>
 let industriesGate: Promise<void> | null
 /** Codes without hourly bars on the last day. */
@@ -99,6 +101,7 @@ async function answer(address: string): Promise<Response> {
     const symbols = decodeURIComponent(address).match(/\d{4}\.TWO?/g) ?? []
     const hourly = address.includes('60m')
     requests.push(hourly ? 'yahoo 60m' : 'yahoo d')
+    if (hourly && hoursGate) await hoursGate
     if (yahoo === 'down') return new Response('', { status: 503 })
     if (gate && requests.filter((r) => r === 'yahoo d').length > 10) await gate
     return Response.json(
@@ -355,6 +358,7 @@ beforeEach(async () => {
   yahoo = 'up'
   late = null
   gate = null
+  hoursGate = null
   events = []
   eventsGate = null
   industriesGate = null
@@ -413,6 +417,24 @@ function open(first: Partial<ScreenModule.ScreenWish>, client = newClient()) {
       vi.waitFor(() => expect(screen.complete.value).toBe(true), { timeout: 10_000, interval: 20 }),
     leave: () => wrapper.unmount(),
   }
+}
+
+/** As closing the popup and opening it again: nothing is left but what is saved. */
+const reopened = async () => {
+  const page = open({ period: '60m' })
+  await vi.waitFor(() => expect(page.screen.barsOf('tse:1101')).not.toBeNull(), { timeout: 5000 })
+  return page
+}
+const until = (time: string) => vi.setSystemTime(new Date(`${time}:00+08:00`))
+
+/** Fetched, and saved: that is not waited for by what is on screen. */
+async function fetchedOnce() {
+  const page = await reopened()
+  await page.done()
+  const { marketHoursDb } = await import('@/platform/market-hours-db')
+  await vi.waitFor(async () => expect(await marketHoursDb.at('tse')).not.toBeNull())
+  page.leave()
+  requests = []
 }
 
 /** Closes that follow a pattern's drawing over the last 60 days. */
@@ -1297,6 +1319,149 @@ describe('useScreen', () => {
     await vi.waitFor(() => expect(page.screen.hoursAt.value!.getTime()).toBeGreaterThan(failed))
     page.leave()
   }, 20_000)
+
+  it('opens again without fetching a bar until the market has traded since', async () => {
+    await fetchedOnce()
+    // LAST is a Monday: later that evening, and before the next open.
+    for (const time of [`${LAST}T23:00`, '2026-12-22T08:50']) {
+      until(time)
+      const page = await reopened()
+      await page.done()
+      expect(page.screen.hoursAt.value!.toISOString()).toMatch(`${LAST}T10:00`)
+      page.leave()
+    }
+    expect(asked('yahoo 60m')).toBe(0)
+  })
+
+  it('shows the bars of the day before while those of today come', async () => {
+    await fetchedOnce()
+    until('2026-12-22T10:05')
+    let release!: () => void
+    hoursGate = new Promise((resolve) => (release = resolve))
+    const page = await reopened()
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBe(1))
+    expect(page.screen.hoursAt.value!.toISOString()).toMatch(`${LAST}T10:00`)
+    // Nothing is said to be downloading: there is something to look at.
+    expect(page.screen.fetching.value).toBeNull()
+    release()
+    await vi.waitFor(() =>
+      expect(page.screen.hoursAt.value!.getTime()).toBeGreaterThan(
+        new Date('2026-12-22T10:00:00+08:00').getTime(),
+      ),
+    )
+    page.leave()
+  })
+
+  it('does not go by bars that lack more than the day under way', async () => {
+    await fetchedOnce()
+    until('2026-12-23T10:05')
+    yahoo = 'down'
+    const page = open({ period: '60m' })
+    await vi.waitFor(() => expect(page.screen.hoursError.value).not.toBeNull(), { timeout: 5000 })
+    expect(page.screen.barsOf('tse:1101')).toBeNull()
+    page.leave()
+  })
+
+  it('says so when newer bars do not come, and asks again until they do, also after the close', async () => {
+    await fetchedOnce()
+    until('2026-12-22T14:30')
+    yahoo = 'down'
+    const page = await reopened()
+    // The request is tried again a few times first.
+    await vi.advanceTimersByTimeAsync(60_000)
+    const failure = { venue: 'tse', hourly: true, none: false }
+    await vi.waitFor(() => expect(page.screen.failed.value).toMatchObject([failure]))
+    expect(page.screen.hoursAt.value!.toISOString()).toMatch(`${LAST}T10:00`)
+    yahoo = 'up'
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await vi.waitFor(() => expect(page.screen.failed.value).toEqual([]))
+    expect(page.screen.hoursAt.value!.toISOString()).toMatch('2026-12-22')
+    page.leave()
+  }, 15_000)
+
+  it('is not done with one exchange saved while the other is on its way, or fails', async () => {
+    otc = { 5483: ending(140, 140) }
+    const both = open({ market: 'all' })
+    await both.done()
+    both.leave()
+    tpexDown = 'lists'
+    await fetchedOnce()
+    tpexDown = null
+    let release!: () => void
+    hoursGate = new Promise((resolve) => (release = resolve))
+    const shape = { kind: 'pattern', id: 'double-top' } as const
+    const page = open({ market: 'all', period: '60m', shape })
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBe(1), { timeout: 5000 })
+    expect(page.screen.hoursAt.value).not.toBeNull()
+    expect(page.screen.complete.value).toBe(false)
+    expect(page.screen.fetching.value).not.toBeNull()
+    // Not for having traded too little.
+    expect(page.screen.result.value.unknown).toBe(0)
+    yahoo = 'down'
+    release()
+    await vi.advanceTimersByTimeAsync(60_000)
+    const failure = { venue: 'otc', hourly: true, none: true }
+    await vi.waitFor(() => expect(page.screen.failed.value).toMatchObject([failure]))
+    yahoo = 'up'
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await vi.waitFor(() => expect(page.screen.failed.value).toEqual([]), { timeout: 5000 })
+    await page.done()
+    page.leave()
+  }, 30_000)
+
+  it('has the saved bars without a connection too', async () => {
+    await fetchedOnce()
+    onlineManager.setOnline(false)
+    try {
+      const page = await reopened()
+      expect(page.screen.hoursError.value).toBeNull()
+      page.leave()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
+  it('does nothing for them before the open, though quotes move by then', async () => {
+    await fetchedOnce()
+    until('2026-12-22T08:35')
+    const page = await reopened()
+    await page.done()
+    const { marketHoursDb } = await import('@/platform/market-hours-db')
+    const read = vi.spyOn(marketHoursDb, 'at')
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(read).not.toHaveBeenCalled()
+    // And they go on with the open.
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBeGreaterThan(0))
+    read.mockRestore()
+    page.leave()
+  }, 15_000)
+
+  it.each(['10:05', '14:30'])('asks again when there were none at all, at %s', async (time) => {
+    await fetchedOnce()
+    until(`2026-12-23T${time}`)
+    yahoo = 'down'
+    const page = open({ period: '60m' })
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBeGreaterThan(0), { timeout: 5000 })
+    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.waitFor(() => expect(page.screen.hoursError.value).not.toBeNull())
+    yahoo = 'up'
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await vi.waitFor(() => expect(page.screen.barsOf('tse:1101')).not.toBeNull())
+    expect(page.screen.hoursError.value).toBeNull()
+    page.leave()
+  })
+
+  it('renews them half an hour after they were asked for, not after the page was opened', async () => {
+    until(`${LAST}T10:00`)
+    await fetchedOnce()
+    until(`${LAST}T10:28`)
+    const page = await reopened()
+    expect(asked('yahoo 60m')).toBe(0)
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await vi.waitFor(() => expect(asked('yahoo 60m')).toBe(1))
+    page.leave()
+  })
 
   it('goes by the hours that were over when they were fetched', async () => {
     // The last bar is labelled nine o'clock.

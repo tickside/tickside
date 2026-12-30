@@ -1,7 +1,8 @@
 import type { Candle } from '../domain/candle'
 import { venueOf, type InstrumentId } from '../domain/instrument'
-import type { HolidayCalendar } from '../domain/market'
+import { MARKETS, zonedClock, type HolidayCalendar } from '../domain/market'
 import { LISTING_VENUES, type ListingVenue } from '../domain/market-day'
+import { isTaiwanTradingDate, previousTaiwanTradingDate } from '../domain/publication'
 
 import { latestMarketDay } from './market-days'
 import {
@@ -49,4 +50,22 @@ export async function fetchMarketHours({
     ([id]) => !LISTING_VENUES.some((v) => failures[v] && venueOf(id) === v),
   )
   return { bars: new Map(whole), failures }
+}
+
+/**
+ * How many days of trading bars asked for at `at` lack some of: those that were not over by then
+ * and have begun by `now`. With none, they are all there is, however long ago that was.
+ */
+export function sessionsMissing(at: Date, now: Date, holidays?: HolidayCalendar): number {
+  const { sessions, quotePadding, timeZone } = MARKETS.tse
+  const { open, close } = sessions[0]!
+  const [asked, today] = [zonedClock(at, timeZone), zonedClock(now, timeZone)]
+  const hasBegun = isTaiwanTradingDate(today.date, holidays) && today.minutes >= open
+  let day = hasBegun ? today.date : previousTaiwanTradingDate(today.date, holidays)
+  let missing = 0
+  while (day > asked.date || (day === asked.date && asked.minutes < close + quotePadding.after)) {
+    missing++
+    day = previousTaiwanTradingDate(day, holidays)
+  }
+  return missing
 }

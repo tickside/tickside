@@ -39,9 +39,9 @@ import {
   type MarketDay,
   type PriceAdjustment,
 } from '@tickside/core/domain/market-day'
-import { isQuoteWindow } from '@tickside/core/domain/market'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 import { loadMarketDays } from '@tickside/core/services/market-days'
+import { sessionsMissing } from '@tickside/core/services/market-hours'
 import type { MarketFetchProgress } from '@tickside/core/services/market-seed'
 import { marketDaysDb } from '@/platform/market-days-db'
 
@@ -56,7 +56,7 @@ import {
   SECONDS_PER_DAY,
   useMarketDaysFill,
 } from './market-days'
-import { renewHours, type KeptHours } from './market-hours'
+import { renewHours, withSavedHours, type KeptHours } from './market-hours'
 import { seedPreview, seedProgress } from './market-seed'
 import { sheetDaysOf, useMarketSheets } from './market-sheets'
 import { usePollWhileOpen } from './poll'
@@ -79,10 +79,10 @@ const PATTERN_DAYS: Readonly<Record<ScreenPeriod, number>> = {
 }
 /** With this share of the days asked for, those still to come can wait for their adjustments. */
 const ENOUGH = 0.9
-/** Hourly bars are good for as long as one is in the making. */
+/** While they trade, hourly bars are good for as long as one is in the making. */
 const HOURS_STALE_MS = 30 * 60_000
-/** After the close, until the day's last bars are in. */
-const HOURS_CUT_RETRY_MS = 2 * 60_000
+/** After a failure, and after the close until the day's last bars are in. */
+const HOURS_RETRY_MS = 2 * 60_000
 const HOURS_KEY = ['market-hours'] as const
 /** Charts gone through at once while counting patterns: about a frame. */
 const COUNTED_AT_ONCE = 50
@@ -354,17 +354,28 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const hoursOpen = usePollWhileOpen(HOURS_STALE_MS, LISTING_VENUES)
   const calendars = useMarketCalendars()
   const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
-  /** Asked for before the close, which has been since: the last bars are not whole. */
-  const isCut = (at: number) =>
-    at < now.value.getTime() &&
-    !hoursOpen.value &&
-    isQuoteWindow('tse', new Date(at), calendars.value.tse)
+  const missingOf = (at: number) =>
+    // From when the computer's clock was ahead: there is no telling.
+    at > Date.now() ? Infinity : sessionsMissing(new Date(at), new Date(), calendars.value.tse)
+  /** Nothing has traded since, or it does now and has not for long. */
+  const areGood = (at: number) =>
+    missingOf(at) === 0 || (hoursOpen.value !== false && Date.now() - at < HOURS_STALE_MS)
+  /** Looking for what is saved, which takes no time worth a word. */
+  const readingHours = shallowRef(false)
   const hours = useQuery({
     queryKey: HOURS_KEY,
     queryFn: async ({ signal }) => {
       hoursProgress.value = null
-      return renewHours(client.getQueryData<KeptHours>(HOURS_KEY), {
-        isGood: (at) => !isCut(at) && Date.now() - at < HOURS_STALE_MS,
+      const before = client.getQueryData<KeptHours>(HOURS_KEY)
+      readingHours.value = true
+      // One day behind they do while newer ones come; more than that they are of another week.
+      const saved = await withSavedHours(before, (at) => missingOf(at) <= 1).finally(() => {
+        readingHours.value = false
+      })
+      signal.throwIfAborted()
+      if (saved && saved !== before) client.setQueryData(HOURS_KEY, saved)
+      return renewHours(saved, {
+        isGood: areGood,
         holidays: fills[0]!.holidays.value,
         signal,
         onProgress: (next) => {
@@ -373,6 +384,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       })
     },
     shallow: true,
+    // What is saved needs no connection.
+    networkMode: 'offlineFirst',
     // After the daily closes, which the first visit fetches from the same source.
     enabled: computed(
       () => hourly.value && date.value !== null && (!seedProgress.value || onlyRetrying.value),
@@ -381,17 +394,23 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       // The clock, as nothing else tells that the market has closed since.
       const time = now.value.getTime()
       return ({ state }: { state: { data?: KeptHours } }) =>
-        time > 0 && Object.values(state.data?.of ?? {}).some(({ at }) => isCut(at))
+        time > 0 && Object.values(state.data?.of ?? {}).some(({ at }) => !areGood(at))
           ? 0
-          : HOURS_STALE_MS
+          : Infinity
     }),
     refetchInterval: computed(() => {
       const [open, wanted, time] = [hoursOpen.value, venues.value, now.value.getTime()]
-      return ({ state }: { state: { data?: KeptHours } }) => {
-        const { of = {}, failures = {} } = state.data ?? {}
-        const wrong = (venue: ListingVenue) =>
-          failures[venue] !== undefined || (time > 0 && !!of[venue] && isCut(of[venue].at))
-        return wanted.some(wrong) ? HOURS_CUT_RETRY_MS : open
+      return ({ state }: { state: { data?: KeptHours; status: string } }) => {
+        if (!state.data) return state.status === 'error' && HOURS_RETRY_MS
+        const { of, failures } = state.data
+        const ats = wanted.map((venue) => (failures[venue] === undefined ? of[venue]?.at : null))
+        if (ats.some((at) => at == null)) return HOURS_RETRY_MS
+        const oldest = Math.min(...ats.map(Number))
+        // Also before the open, when quotes move already and no bar does.
+        if (time > 0 && missingOf(oldest) === 0) return false
+        if (open === false) return HOURS_RETRY_MS
+        // From when they were asked for, which may be well before this page was opened.
+        return Math.max(1000, oldest + HOURS_STALE_MS - Date.now())
       }
     }),
     structuralSharing: false,
@@ -403,6 +422,13 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const hoursOf = (venue: ListingVenue) => hours.data.value?.of[venue]
   /** Of none of those asked about. */
   const noHours = computed(() => hourly.value && !venues.value.some(hoursOf))
+  /** Of one of them neither bars nor why not: they are on their way. */
+  const awaitingHours = computed(
+    () =>
+      noHours.value ||
+      (hourly.value &&
+        venues.value.some((venue) => !hoursOf(venue) && hoursFailure(venue) === undefined)),
+  )
 
   const exDates = useExDates(hourly)
 
@@ -476,7 +502,12 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const judged = LISTING_VENUES.map((venue, i) =>
     computed(() => {
       const [data, day] = [loaded[i]!.value, date.value]
-      if (!data || day === null || (hoursFailure(venue) && !hoursOf(venue))) return null
+      if (
+        !data ||
+        day === null ||
+        (hourly.value && !hoursOf(venue) && (!noHours.value || hoursFailure(venue) !== undefined))
+      )
+        return null
       const { days, adjustments } = data
       const stocks = informed(i, data.stocks, day, wished.value, sheetDays.value.size > 0)
       const wanted = conditions.value.map(asTold(venue, day))
@@ -727,7 +758,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       () =>
         (onlyRetrying.value ? null : seedProgress.value) ??
         // Fetched again while they are on screen, those there are do meanwhile.
-        (noHours.value && hours.isFetching.value
+        (awaitingHours.value && hours.isFetching.value && !readingHours.value
           ? (hoursProgress.value ?? { stocks: 0, total: 0 })
           : null),
     ),
@@ -762,7 +793,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
           ({ fill }, i) =>
             fill.isSuccess.value && !fill.isFetching.value && stored.value[i]?.isFetching === false,
         ) &&
-        !noHours.value &&
+        !awaitingHours.value &&
         !awaitingIndustries.value &&
         !sheets.updating.value &&
         ![...wished.value].some((one) => companies.loading.value.has(one)),
