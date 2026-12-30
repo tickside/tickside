@@ -73,6 +73,8 @@ const SCHEDULES = {
    */
   marketMargin: { from: STOCK_CLOSE, every: HALF_HOUR },
   marketDayTrades: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
+  /** Yahoo's rankings by what institutions bought: seen in a session only, with the day before. */
+  institutionalRanking: { from: STOCK_CLOSE, every: HALF_HOUR },
   /** P/E, yield and P/B of a whole exchange: 110–150 KB. */
   valuation: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
 } as const satisfies Record<string, Schedule>

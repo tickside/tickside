@@ -25,6 +25,14 @@ describe('snapshotQueries', () => {
     ])
   })
 
+  it('leaves the charts out, which are kept one by one', () => {
+    const client = new QueryClient()
+    for (const period of ['1m', 'd', '60m']) {
+      client.setQueryData(['candles', period, 'tse:2330'], {}, { updatedAt: NOW })
+    }
+    expect(snapshotQueries(client, NOW).map(({ key }) => key[1])).toEqual(['1m'])
+  })
+
   it('keeps a company’s history for 12 hours, so a reopened popup shows 基本 at once', () => {
     const client = new QueryClient()
     const fresh = companyKeys.part('revenue', 'tse:2330')

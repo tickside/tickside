@@ -103,7 +103,7 @@ packages/core/src/data/
 4. 寫端點模組：schema、normalize、fetch。
 5. 錄製 fixture 到 `packages/core/tests/fixtures/<source>/`，寫單元測試。
 6. 在 `sources.live.test.ts` 加契約測試，跑 `pnpm test:live`。
-7. 使用端：擴充功能在 `apps/extension/src/queries/` 寫對應的 `useXxx()`，決定 query key、輪詢條件、快取時間；MCP 要用的話在 `apps/mcp/src/market-data.ts` 接上，再加工具。
+7. 使用端：擴充功能在 `apps/extension/src/queries/` 寫對應的 `useXxx()`，決定 query key、輪詢條件、快取時間，並寫明何時定稿、重開後從哪裡讀（見 AGENTS.md「架構不變式」）；MCP 要用的話在 `apps/mcp/src/market-data.ts` 接上，再加工具。
 
 ## 錄製 fixture
 

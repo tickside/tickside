@@ -45,7 +45,10 @@ const PERSISTED: Record<string, number> = {
 const SAVE_DELAY_MS = 2_000
 
 const maxAgeOf = (key: readonly unknown[]) =>
-  typeof key[0] === 'string' ? PERSISTED[key[0]] : undefined
+  // Of candles today's minutes only: the charts are kept one by one (queries/candles.ts).
+  typeof key[0] === 'string' && (key[0] !== 'candles' || key[1] === '1m')
+    ? PERSISTED[key[0]]
+    : undefined
 
 /**
  * Seeds the client with the last snapshot. `updatedAt` is preserved, so staleness rules still

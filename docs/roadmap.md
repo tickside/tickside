@@ -39,11 +39,12 @@
 ### 全市場與盤中深度（進行中主線）
 
 - [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步在分支 `feat/screening-chips` 上進行，法人、外資持股、融資券與當沖已完成，接著是主力與千張大戶。
-- [ ] 量測全市場法人、外資持股、融資券與當沖每天的公布時刻，以及當沖到 T+2 會改多少，校正 `publication.ts` 的 `marketInstitutionalByStock`、`marketOwnership`、`marketMargin` 與 `marketDayTrades`。
+- [ ] 量測全市場法人、外資持股、融資券與當沖每天的公布時刻，以及當沖到 T+2 會改多少，校正 `publication.ts` 的 `marketInstitutionalByStock`、`marketOwnership`、`marketMargin` 與 `marketDayTrades`。Yahoo 法人買賣超排行（`institutionalRanking`）也沒量過。
 - [ ] 選股第 1 步的收尾：
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
   - 月 K 與 4 小時還沒做。月 K 的還原事件可以用 ADR 0033 的做法補，但全市場要一檔一個請求；4 小時一天只有兩根。
   - 週 K 第一次切換仍會分段卡住，最長一段約 0.3 秒（一次載入一年半；2026-12-29 正式版實測）。離開超過 1 分鐘再回來也要重新載入，頁面先出現，約 0.3 秒後才有清單。
+  - 60 分 K 已經不必每次重新下載（ADR 0030），但打開時整理與比對全市場仍會停頓 150–490 ms。
   - 待使用者決定：連續幾季的財報條件要不要為公開資訊觀測站加一個網域授權（[ADR 0027](decisions/0027-features-and-signals.md)「開放問題」）。
   - 只看過一天的檔數，嚴格程度要多看幾個月份再校正（ADR 0031 開放問題）。
 - [ ] 量測每日收盤的公布與定稿時刻，校正 `PUBLISHED_BY` 的 `marketDays`（15:00）與 `marketDaysFinal`（17:30）。

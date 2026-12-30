@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, ref, toValue, watchEffect, type MaybeRefOrGetter } from 'vue'
 
@@ -13,6 +13,8 @@ import {
   taipeiDate,
   zonedClock,
 } from '@tickside/core/domain/market'
+
+import { postCloseDb } from '@/platform/post-close-db'
 
 import { useMarketCalendars, type MarketCalendars } from './calendars'
 import { usePollWhileOpen } from './poll'
@@ -56,6 +58,63 @@ export const candleKeys = {
     ['candles', period, ids.toSorted().join('|')] as const,
 }
 
+type Bars = Partial<Record<InstrumentId, Candle[]>>
+
+/** Older than over a weekend, bars are not worth a look while the latest come. */
+const SHOWN_AGAIN_MS = 72 * 60 * 60_000
+
+/** The bars the source gives now; those of a chart seen before are shown until it has. */
+async function askChart(
+  client: QueryClient,
+  id: InstrumentId,
+  period: CandlePeriod,
+  signal: AbortSignal,
+): Promise<Bars> {
+  const queryKey = candleKeys.list(period, [id])
+  const diskKey = `candles:${period}:${id}`
+  if (client.getQueryData(queryKey) === undefined) {
+    const stored = await postCloseDb.load<Candle[]>(diskKey, 1).catch(() => undefined)
+    signal.throwIfAborted()
+    if (stored && Date.now() - stored.asked < SHOWN_AGAIN_MS) {
+      client.setQueryData<Bars>(queryKey, { [id]: stored.data }, { updatedAt: stored.at })
+    }
+  }
+  const bars = await fetchYahooCandles([id], period, signal)
+  const own = bars[id]
+  if (own && own.length > 0) {
+    const now = Date.now()
+    // The latest answer stays, not the latest bar: the time Yahoo gives a day's bar can go back.
+    const record = { data: own, asOf: String(now), at: now, asked: now }
+    postCloseDb.save(diskKey, 1, record).catch((error: unknown) => {
+      console.warn(`[tickside] could not keep ${diskKey}`, error)
+    })
+  }
+  return bars
+}
+
+/**
+ * The query of some bars. A chart, of one instrument and longer than today's minutes, is kept on
+ * disk (ADR 0029): in the query cache's one snapshot it would be written again every few seconds,
+ * and be gone five minutes after it was left.
+ */
+export function candleQuery(
+  client: QueryClient,
+  ids: readonly InstrumentId[],
+  period: CandlePeriod,
+) {
+  const [only, ...others] = ids
+  const chart = period !== '1m' && only !== undefined && others.length === 0 ? only : null
+  return {
+    queryKey: candleKeys.list(period, ids),
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<Bars> =>
+      chart === null
+        ? fetchYahooCandles(ids, period, signal)
+        : askChart(client, chart, period, signal),
+    // What is on disk needs no connection.
+    networkMode: chart === null ? ('online' as const) : ('offlineFirst' as const),
+  }
+}
+
 /**
  * OHLCV bars of one period for many instruments in one Yahoo request, refreshed every minute while
  * any of their markets can move. Runs only when `enabled` (e.g. a sparkline column is visible).
@@ -70,9 +129,12 @@ export function useCandles(
   const catchingUp = ref(false)
   /** Asked for in a session that is over since, in a page then hidden: the last bar is not whole. */
   const cut = ref(false)
+  const client = useQueryClient()
+  const wanted = computed(() => candleQuery(client, toValue(ids), toValue(period)))
   const query = useQuery({
-    queryKey: computed(() => candleKeys.list(toValue(period), toValue(ids))),
-    queryFn: ({ signal }) => fetchYahooCandles(toValue(ids), toValue(period), signal),
+    queryKey: computed(() => wanted.value.queryKey),
+    queryFn: (context) => wanted.value.queryFn(context),
+    networkMode: computed(() => wanted.value.networkMode),
     enabled: computed(() => toValue(enabled) && toValue(ids).length > 0),
     staleTime: CANDLE_POLL_MS,
     placeholderData: keepPreviousData,
@@ -123,9 +185,12 @@ export function useDailyCloses(
   wanted: MaybeRefOrGetter<string | null>,
 ) {
   const missing = ref(false)
+  const client = useQueryClient()
+  const daily = computed(() => candleQuery(client, [toValue(id)], 'd'))
   const query = useQuery({
-    queryKey: computed(() => candleKeys.list('d', [toValue(id)])),
-    queryFn: ({ signal }) => fetchYahooCandles([toValue(id)], 'd', signal),
+    queryKey: computed(() => daily.value.queryKey),
+    queryFn: (context) => daily.value.queryFn(context),
+    networkMode: 'offlineFirst',
     staleTime: CANDLE_POLL_MS,
     refetchInterval: computed(() => (missing.value ? CANDLE_POLL_MS : false)),
   })

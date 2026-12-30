@@ -18,7 +18,6 @@ import {
   BROKER_HISTORY_MAX_DAYS,
   fetchYahooBrokerTrades,
 } from '@tickside/core/data/sources/yahoo/broker-trades'
-import { fetchYahooCandles } from '@tickside/core/data/sources/yahoo/chart'
 import {
   CHIP_HISTORY_MAX_DAYS,
   fetchYahooInstitutionalHistory,
@@ -40,7 +39,7 @@ import {
   type HolderSlice,
 } from '@/platform/user-data/holders-cache-storage'
 
-import { CANDLE_POLL_MS, candleKeys } from './candles'
+import { CANDLE_POLL_MS, candleQuery } from './candles'
 import { institutionalDays, marginDays } from './chip-days'
 import { hasStockChips } from './chips-scope'
 import { usePostClose, type PostCloseSource } from './post-close'
@@ -123,22 +122,32 @@ export function marginView(days: StockMarginDay[]): MarginView | null {
 export const useStockInstitutional = (id: MaybeRefOrGetter<InstrumentId>) =>
   usePostClose(institutionalDays, id, institutionalView, () => hasStockChips(toValue(id)))
 
+/** Past days do not change; those since are in `institutionalDays`, which has three months. */
+const OLDER_KEPT_MS = 7 * DAY_MS
+const olderInstitutionalDays: PostCloseSource<StockInstitutionalDay[]> = {
+  name: 'institutional-older',
+  shape: 1,
+  fetch: async (_client, id, signal) => ({
+    data: await fetchYahooInstitutionalHistory(id, CHIP_HISTORY_MAX_DAYS, signal),
+  }),
+  asOf: (days) => days.at(-1)?.date ?? '',
+  due: ({ asked }, now) => now.getTime() - asked >= OLDER_KEPT_MS,
+}
+
 /**
  * The days before those `useStockInstitutional` has, oldest first, as far back as Yahoo goes (210
- * trading days). One more request, only while `wanted`, and not kept on disk: few look that far.
+ * trading days). One more request, only while `wanted`.
  */
 export function useOlderInstitutionalDays(
   id: MaybeRefOrGetter<InstrumentId>,
   wanted: MaybeRefOrGetter<boolean>,
 ) {
-  return useQuery({
-    queryKey: computed(() => ['chips', 'institutional-older', toValue(id)] as const),
-    queryFn: ({ queryKey: [, , of], signal }) =>
-      fetchYahooInstitutionalHistory(of, CHIP_HISTORY_MAX_DAYS, signal),
-    enabled: computed(() => toValue(wanted) && hasStockChips(toValue(id))),
-    // Past days do not change.
-    staleTime: Infinity,
-  })
+  return usePostClose(
+    olderInstitutionalDays,
+    id,
+    (days) => days,
+    () => toValue(wanted) && hasStockChips(toValue(id)),
+  )
 }
 
 export const useStockMargin = (id: MaybeRefOrGetter<InstrumentId>) =>
@@ -312,8 +321,7 @@ const brokerDays: PostCloseSource<BrokerDays> = {
       fetchYahooBrokerTrades(id, BROKER_HISTORY_MAX_DAYS, signal),
       client
         .fetchQuery({
-          queryKey: candleKeys.list('d', [id]),
-          queryFn: ({ signal: barsSignal }) => fetchYahooCandles([id], 'd', barsSignal),
+          ...candleQuery(client, [id], 'd'),
           // A bar fetched mid-session lacks the close: reuse only a fresh one.
           staleTime: CANDLE_POLL_MS,
         })

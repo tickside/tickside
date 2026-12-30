@@ -58,16 +58,30 @@ const week = (date: string, over1000 = 0.8): ShareholderDistribution => ({
   totalShares: 120_000_000,
 })
 
+const older = (today: string) => holderPages(today, 10).slice(1)
+
 describe('holderPages', () => {
-  it('cuts the pages exactly as core chains them, and stops at the page reaching Yahoo’s start', async () => {
+  it('leaves no gap between the pages as core cuts them, and stops at the page reaching Yahoo’s start', async () => {
     const pages = holderPages('2026-12-07', 10)
     expect(pages.map((p) => p.live)).toEqual([true, false, false, false])
     expect(reachesHolderStart(pages.at(-1)!)).toBe(true)
-    // Each page's `to` is the `next` core hands back for the page before it.
+    // Core's `next` is the day before a page begins: the page after it has that one, and at most
+    // the rest of its month besides.
     for (const [i, page] of pages.entries()) {
       const { next } = await fetchMajorHolderHistory('tse:2330', { to: page.to })
-      expect(next).toBe(pages[i + 1]?.to ?? null)
+      const after = pages[i + 1]?.to ?? null
+      expect(after?.slice(0, 7)).toBe(next?.slice(0, 7))
+      expect((after ?? '') >= (next ?? '')).toBe(true)
     }
+  })
+
+  it('has the same older pages on another day of the month, so that they are found on disk', () => {
+    expect(older('2026-12-08')).toEqual(older('2026-12-07'))
+    expect(older('2026-12-08').map(({ to }) => to)).toEqual([
+      '2024-12-31',
+      '2023-01-31',
+      '2021-01-31',
+    ])
   })
 
   it('asks for one page by default', () => {

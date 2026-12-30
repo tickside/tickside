@@ -89,6 +89,9 @@ domain → data / compute → services → platform → queries / stores → ui 
 - `data/` 只負責取得基本資料；衍生計算（指標、聚合、條件引擎…）一律寫成 `compute/` 的純函式。
 - 跨來源的路由、備援、組合寫在 core 的 `services/`。services 不快取、不輪詢（[ADR 0013](docs/decisions/0013-core-services.md)）。
 - 沒有啟用的功能不能產生執行成本：不抓資料、不計算、不載入程式碼。
+- **定稿的資料不重複下載**（[ADR 0029](docs/decisions/0029-post-close-store.md)）。新增或修改查詢時要先回答兩題，寫進 `performance.md` 的「各類資料策略速查」：
+  - 這份資料何時定稿（下一筆什麼時候才可能出現）？
+  - 關掉再打開時從哪裡讀？會定稿的存 IndexedDB，到下一筆該公布前不再問；刻意只放記憶體的要寫理由。
 - 所有對外 HTTP 都走 `packages/core/src/data/sources/<source>/`。
   - 回應一律用 zod schema 驗證，失敗時拋出 `SourceError`。
   - 對同一個主機要自我限流。
