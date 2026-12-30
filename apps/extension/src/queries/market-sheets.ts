@@ -1,14 +1,12 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
-import {
-  datasetsOf,
-  daysNeeded,
-  type Condition,
-} from '@tickside/core/compute/stock-features/condition'
-import type { DatasetId, StockHistory } from '@tickside/core/compute/stock-features/history'
+import { latestSaved, sharedDay, unbrokenTo } from '@tickside/core/compute/screening/days'
+import { codeOf } from '@tickside/core/compute/screening/judge'
+import { sheetDaysOf } from '@tickside/core/compute/screening/needs'
+import type { StockReader } from '@tickside/core/compute/stock-features/companies'
+import type { Condition } from '@tickside/core/compute/stock-features/condition'
 import { sheetSeries } from '@tickside/core/compute/stock-features/sheets'
-import type { InstrumentId } from '@tickside/core/domain/instrument'
 import type { HolidayCalendar } from '@tickside/core/domain/market'
 import { LISTING_VENUES, type ListingVenue, type MarketDay } from '@tickside/core/domain/market-day'
 import { SHEET_IDS, type SheetId } from '@tickside/core/domain/market-sheet'
@@ -26,20 +24,6 @@ export const UNASKED_SHEETS = 6
 /** The newest day may come out any time now, or be corrected: `sheetsDue` says whether to ask. */
 const LOOK_AGAIN_MS = 10 * 60_000
 const FAILED_RETRY_MS = 2 * 60_000
-
-export const isSheet = (dataset: DatasetId): dataset is SheetId =>
-  (SHEET_IDS as readonly DatasetId[]).includes(dataset)
-
-/** Those `conditions` read, and how many trading days of each. */
-export function sheetDaysOf(conditions: readonly Condition[]): ReadonlyMap<SheetId, number> {
-  const days = new Map<SheetId, number>()
-  for (const condition of conditions) {
-    for (const sheet of [...datasetsOf(condition)].filter(isSheet)) {
-      days.set(sheet, Math.max(days.get(sheet) ?? 0, daysNeeded(condition, sheet)))
-    }
-  }
-  return days
-}
 
 /** Agreed to wait for, for as long as this page lives: what has come is kept anyway. */
 const agreed = shallowRef<ReadonlySet<SheetId>>(new Set())
@@ -144,13 +128,9 @@ export function useMarketSheets({
           : null
       })
       const saved = computed(() => new Set((raw.data.value ?? []).map(({ date }) => date)))
-      const latest = computed(() => dates.value.slice(0, 2).find((date) => saved.value.has(date)))
+      const latest = computed(() => latestSaved(dates.value, saved.value))
       /** How many days there are without a gap, back from `day`. */
-      const daysTo = (day: string) => {
-        const back = dates.value.slice(Math.max(0, dates.value.indexOf(day)))
-        const gap = back.findIndex((date) => !saved.value.has(date))
-        return dates.value.includes(day) ? (gap < 0 ? back.length : gap) : 0
-      }
+      const daysTo = (day: string) => unbrokenTo(dates.value, saved.value, day)
       return { sheet, venue, isAsked, need, dates, rawKey, isFilling, raw, series, latest, daysTo }
     }),
   )
@@ -160,7 +140,7 @@ export function useMarketSheets({
     const lasts = stored.flatMap(({ sheet, isAsked, latest }) =>
       ids.has(sheet) && isAsked.value ? (latest.value ?? []) : [],
     )
-    return lasts.toSorted()[0] ?? null
+    return sharedDay(lasts)
   }
   const judgedOn = computed(() => latestOf(needs.value.keys()) ?? toValue(closedOn))
 
@@ -274,12 +254,10 @@ export function useMarketSheets({
   )
   return {
     /** What the sheets of one exchange tell of a stock. */
-    readers: (venue: ListingVenue): ((id: InstrumentId) => StockHistory)[] =>
+    readers: (venue: ListingVenue): StockReader[] =>
       parts.flatMap(({ venue: own, series }) => {
         const all = own === venue ? series.value : null
-        return all && all.size > 0
-          ? [(id: InstrumentId) => all.get(id.slice(id.indexOf(':') + 1)) ?? {}]
-          : []
+        return all && all.size > 0 ? [(id) => all.get(codeOf(id)) ?? {}] : []
       }),
     /** The latest day all of `sheets` are there for, of the exchanges asked; `null` without one. */
     latestOf,

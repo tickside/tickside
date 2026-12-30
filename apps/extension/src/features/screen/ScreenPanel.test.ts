@@ -7,15 +7,9 @@ import type { Bars } from '@tickside/core/compute/patterns/bars'
 import type { Drawing } from '@tickside/core/compute/patterns/outline'
 import { instrumentId } from '@tickside/core/domain/instrument'
 import type { UiState } from '@/platform/user-data/ui-state-storage'
-import { NO_STAGES } from '@/queries/screen'
+import { NO_STAGES, type Screening, type ScreenRow } from '@tickside/core/compute/screening/result'
 import type * as ScreenQuery from '@/queries/screen'
-import type {
-  FillingVenue,
-  MarketFetchProgress,
-  Screening,
-  ScreenRow,
-  ScreenWish,
-} from '@/queries/screen'
+import type { FillingVenue, MarketFetchProgress, ScreenWish } from '@/queries/screen'
 import type { Quote } from '@tickside/core/domain/quote'
 import { loadUiState } from '@/platform/user-data/ui-state-storage'
 import { useUi } from '@/stores/ui'

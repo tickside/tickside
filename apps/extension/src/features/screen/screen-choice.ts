@@ -6,7 +6,8 @@ import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
 import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 import type { StoredCondition, StoredShape } from '@/platform/user-data/ui-state-storage'
-import type { ScreenPeriod, ScreenRow } from '@/queries/screen'
+import type { ScreenPeriod } from '@tickside/core/compute/screening/needs'
+import type { ScreenRow } from '@tickside/core/compute/screening/result'
 
 import { restorePoints } from './drawing'
 

@@ -1,6 +1,6 @@
 import { drawingOf, type Chart } from '@tickside/core/compute/patterns/patterns'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
-import type { ScreenPeriod } from '@/queries/screen'
+import type { ScreenPeriod } from '@tickside/core/compute/screening/needs'
 import type { useUi } from '@/stores/ui'
 
 import { mainTurns } from './drawing'

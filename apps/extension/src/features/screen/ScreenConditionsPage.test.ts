@@ -12,9 +12,9 @@ import {
   type MaybeRefOrGetter,
 } from 'vue'
 
-import { NO_STAGES } from '@/queries/screen'
+import { NO_STAGES, type Screening } from '@tickside/core/compute/screening/result'
 import type * as ScreenQuery from '@/queries/screen'
-import type { Screening, ScreenWish } from '@/queries/screen'
+import type { ScreenWish } from '@/queries/screen'
 import { useUi } from '@/stores/ui'
 import { PAGE_MEMORY, type PageMemory } from '@/ui/page/page-memory'
 import { PAGE_SEARCH } from '@/ui/page/search-key'

@@ -1,16 +1,12 @@
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter, type Ref } from 'vue'
 
-import { datasetsOf, type Condition } from '@tickside/core/compute/stock-features/condition'
 import {
-  earningsSeries,
-  reportSeries,
-  salesSeries,
-  sizeSeries,
-  valuationSeries,
-  worthSeries,
-  type DatasetId,
-  type StockHistory,
-} from '@tickside/core/compute/stock-features/history'
+  COMPANY_DATASETS,
+  COMPANY_READERS,
+  type CompanyDataset,
+  type StockReader,
+} from '@tickside/core/compute/stock-features/companies'
+import type { DatasetId } from '@tickside/core/compute/stock-features/history'
 import type { CompanyEarnings, CompanyReport } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { LISTING_VENUES, type ListingVenue } from '@tickside/core/domain/market-day'
@@ -24,19 +20,6 @@ import { latestMarketDay } from '@tickside/core/services/market-days'
 import { useCompanyMonths } from './company-months'
 import { useValuations } from './exchange-tables'
 import { usePostClose, type PostCloseSource } from './post-close'
-
-/** What a condition can read of a company rather than of its trading. */
-export const COMPANY_DATASETS = [
-  'valuation',
-  'earnings',
-  'sales',
-  'report',
-  'size',
-  'worth',
-] as const satisfies readonly DatasetId[]
-export type CompanyDataset = (typeof COMPANY_DATASETS)[number]
-export const isCompanyDataset = (dataset: DatasetId): dataset is CompanyDataset =>
-  (COMPANY_DATASETS as readonly DatasetId[]).includes(dataset)
 
 const DAY_MS = 24 * 60 * 60_000
 /** They change with a quarter's reports, which come in on any day of a month or more. */
@@ -84,15 +67,9 @@ interface Asked {
   refetch: () => Promise<unknown>
 }
 
-/** Those `conditions` read, each fetched only then. */
-export const companyDatasetsOf = (conditions: readonly Condition[]) =>
-  new Set(conditions.flatMap((one) => [...datasetsOf(one)].filter(isCompanyDataset)))
+export type CompanyReaders = Readonly<Record<CompanyDataset, ComputedRef<StockReader | null>>>
 
-/** What one dataset has of a stock on `day`, which closed at `close`. */
-type Reader = (id: InstrumentId, day: string, close: number | null) => Partial<StockHistory>
-export type CompanyReaders = Readonly<Record<CompanyDataset, ComputedRef<Reader | null>>>
-
-const reader = <T>(data: () => T | undefined, read: (all: T) => Reader) =>
+const reader = <T>(data: () => T | undefined, read: (all: T) => StockReader) =>
   computed(() => {
     const all = data()
     return all === undefined ? null : read(all)
@@ -148,51 +125,17 @@ export function useCompanies(
       return {
         venue,
         readers: {
-          valuation: reader(
-            () => valuation.data.value,
-            (all) => (id, day) => {
-              const own = all[id]
-              return own ? { valuation: valuationSeries(day, own) } : {}
-            },
-          ),
-          earnings: reader(
-            () => eps.data.value,
-            (all) => (id, day) => {
-              const own = all.get(id)
-              return own ? { earnings: earningsSeries(day, own) } : {}
-            },
-          ),
-          sales: reader(
-            () => sales.data.value,
-            (all) => (id, day) => {
-              const own = all.get(id)
-              return own ? { sales: salesSeries(day, own) } : {}
-            },
-          ),
-          report: reader(
-            () => report.data.value,
-            (all) => (id, day) => {
-              const own = all.get(id)
-              return own ? { report: reportSeries(day, own) } : {}
-            },
-          ),
-          size: reader(
-            () => size.data.value,
-            (all) => (id, day, close) => {
-              const own = all.get(id)
-              return own ? { size: sizeSeries(day, close, own) } : {}
-            },
-          ),
+          valuation: reader(() => valuation.data.value, COMPANY_READERS.valuation),
+          earnings: reader(() => eps.data.value, COMPANY_READERS.earnings),
+          sales: reader(() => sales.data.value, COMPANY_READERS.sales),
+          report: reader(() => report.data.value, COMPANY_READERS.report),
+          size: reader(() => size.data.value, COMPANY_READERS.size),
           worth: reader(
             () =>
               size.data.value && sales.data.value
                 ? { sizes: size.data.value, months: sales.data.value }
                 : undefined,
-            ({ sizes, months }) =>
-              (id, day, close) => {
-                const [own, month] = [sizes.get(id), months.get(id)]
-                return own && month ? { worth: worthSeries(day, close, own, month) } : {}
-              },
+            COMPANY_READERS.worth,
           ),
         },
       }

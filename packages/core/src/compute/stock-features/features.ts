@@ -16,6 +16,10 @@ export interface Feature {
   /** Those that say much the same: a surface short of room shows one of each. */
   family: string
   slots: Readonly<Record<string, Slot>>
+  /** Slots that only make sense each below the next: a shorter average against a longer. */
+  ascending?: readonly string[]
+  /** Slots that are the two ends of a range. */
+  range?: readonly [from: string, to: string]
   when: (slots: Params) => Condition
   /** The figures behind it. */
   facts: (slots: Params) => readonly Fact[]
@@ -71,6 +75,8 @@ const closeAgainstMa = (side: Side, length: number): Condition => ({
   than: { metric: 'ma', params: { days: length } },
 })
 
+/** The three averages of a feature that compares them. */
+const AVERAGES = ['short', 'middle', 'long'] as const
 const WITHIN = days('幾天內發生', 1, 1, 20)
 /** Went over to one side within the last days, and is still there: going back undoes it. */
 const crossing = (within: number, there: Condition, before: Condition): Condition => ({
@@ -141,6 +147,7 @@ const price = (side: Side): Feature[] => {
         middle: days('中期均線', 20, 10, 60),
         long: days('長期均線', 60, 40, 240),
       },
+      ascending: AVERAGES,
       when: (s) => ({
         all: (
           [
@@ -314,7 +321,7 @@ const macdOf = (side: Side): Feature[] => {
     signal: days('訊號線', 9, 3, 20),
   }
   const zero = { fast: slots.fast, slow: slots.slow }
-  const common = { side, family: 'indicator' }
+  const common = { side, family: 'indicator', ascending: ['fast', 'slow'] }
   return [
     {
       ...common,
@@ -443,6 +450,7 @@ const rangeOf = (side: Side): Feature[] => {
       side,
       family: 'trend',
       slots: { ...tangleSlots, within: WITHIN },
+      ascending: AVERAGES,
       when: (s) => {
         const out: Condition = {
           all: [
@@ -906,6 +914,7 @@ const between = (id: string, name: string, metric: string, from: Slot, to: Slot)
   side: 'none',
   family: 'value',
   slots: { from, to },
+  range: ['from', 'to'],
   when: (s) => ({
     all: [
       { metric, op: '>=', than: n(s, 'from') },
@@ -1059,6 +1068,7 @@ const ALL: readonly Feature[] = [
     side: 'none',
     family: 'trend',
     slots: tangleSlots,
+    ascending: AVERAGES,
     when: tangled,
     facts: (s) => [{ label: '均線相差', ...spreadOf(s) }],
   },
@@ -1071,6 +1081,7 @@ const ALL: readonly Feature[] = [
       from: slot('最低', 'price', 10, 0, 100_000),
       to: slot('最高', 'price', 100, 0.01, 100_000),
     },
+    range: ['from', 'to'],
     when: (s) => ({
       all: [
         { metric: 'traded-close', op: '>=', than: n(s, 'from') },

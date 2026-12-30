@@ -18,7 +18,7 @@ import { SettingsPage } from '@/features/settings'
 import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
-import type { ScreenPeriod } from '@/queries/screen'
+import type { ScreenPeriod } from '@tickside/core/compute/screening/needs'
 import {
   CmoneyGroupPage,
   GroupPage,

@@ -2,7 +2,7 @@ import { computed } from 'vue'
 
 import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
-import { SCREEN_PERIODS, type ScreenPeriod } from '@/queries/screen'
+import { SCREEN_PERIODS, type ScreenPeriod } from '@tickside/core/compute/screening/needs'
 import { useUi } from '@/stores/ui'
 
 import {

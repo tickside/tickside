@@ -21,7 +21,8 @@ import {
   stageText,
 } from '@/features/patterns/pattern-text'
 import { describeFailure } from '@/queries/errors'
-import type { ScreenPeriod, ScreenRow } from '@/queries/screen'
+import type { ScreenPeriod } from '@tickside/core/compute/screening/needs'
+import type { ScreenRow } from '@tickside/core/compute/screening/result'
 import { Button } from '@/ui/button'
 import HelpTip from '@/ui/help/HelpTip.vue'
 import ErrorState from '@/ui/loading/ErrorState.vue'

@@ -114,7 +114,7 @@ pnpm workspace，根目錄放共用的 lint、format、測試設定與文件。
 ```
 packages/core/
   src/domain/         instrument.ts、market.ts、quote.ts、candle.ts、tick.ts（跳動單位）、directory.ts（證券清單與搜尋）、report-periods.ts（日、週、月報表的期間與翻頁）…
-  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）、stock-features/（特徵：指標與特徵的登錄表、條件判斷、籌碼總結、全市場篩選、歷史檢驗；怎麼新增見 ADR 0027）、patterns/（線型與 K 線型態的比對，ADR 0031）、price-scale.ts（還原權息，ADR 0033）
+  src/compute/        indicators.ts、technical.ts、quote-metrics.ts（振幅、漲跌停）、series.ts（降採樣）、futures-night.ts、chips.ts、derivatives.ts、options.ts（最大痛點、未平倉牆）、stock-features/（特徵：指標與特徵的登錄表、條件判斷、插槽的合法範圍、籌碼總結、全市場篩選、歷史檢驗；怎麼新增見 ADR 0027）、patterns/（線型與 K 線型態的比對，ADR 0031）、screening/（全市場選股的規則，ADR 0027「選股」）、price-scale.ts（還原權息，ADR 0033）
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組

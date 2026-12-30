@@ -11,7 +11,8 @@ import {
   withMore,
   withoutRepeats,
 } from './condition-list'
-import { catalogue, conditionText, defaultsOf, type Slots } from './screen-conditions'
+import type { Slots } from '@tickside/core/compute/stock-features/slots'
+import { catalogue, conditionText, defaultsOf } from './screen-conditions'
 
 const of = (feature: string, slots: Slots = {}) => defaultsOf(feature, slots)
 const [month, ten, surge, doji] = [

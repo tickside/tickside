@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { PATTERN_BY_ID, PATTERNS } from '@tickside/core/compute/patterns/patterns'
 import { instrumentId } from '@tickside/core/domain/instrument'
-import type { ScreenRow } from '@/queries/screen'
+import type { ScreenRow } from '@tickside/core/compute/screening/result'
 
 import {
   DEFAULT_CHOICE,

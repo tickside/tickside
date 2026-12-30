@@ -1,6 +1,6 @@
 import { onScopeDispose, shallowRef, watch } from 'vue'
 
-import type { Screening } from '@/queries/screen'
+import type { Screening } from '@tickside/core/compute/screening/result'
 
 import type { ScreenCondition } from './screen-conditions'
 

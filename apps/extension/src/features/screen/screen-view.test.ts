@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { NO_STAGES } from '@/queries/screen'
+import { NO_STAGES } from '@tickside/core/compute/screening/result'
 
 import { DEFAULT_CHOICE, type Choice } from './screen-choice'
 import {

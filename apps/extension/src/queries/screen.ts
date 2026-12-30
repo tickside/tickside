@@ -1,5 +1,4 @@
-import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/vue-query'
-import { useIntervalFn, useNow } from '@vueuse/core'
+import { useQueries, useQueryClient, type QueryClient } from '@tanstack/vue-query'
 import {
   computed,
   onScopeDispose,
@@ -10,29 +9,33 @@ import {
   type ShallowRef,
 } from 'vue'
 
-import { isBarInProgress } from '@tickside/core/compute/live-bars'
-import { hourlyReader, type Bars } from '@tickside/core/compute/patterns/bars'
-import {
-  chartOf,
-  DAY_LENGTHS,
-  optionsOf,
-  PATTERNS,
-  type Chart,
-} from '@tickside/core/compute/patterns/patterns'
-import { kindOf, type StagedMatch, type StageKind } from '@tickside/core/compute/patterns/stage'
-import { chartsOn, finderOf, patternsIn, type Shape } from '@tickside/core/compute/patterns/search'
+import type { Bars } from '@tickside/core/compute/patterns/bars'
+import { optionsOf, PATTERNS } from '@tickside/core/compute/patterns/patterns'
+import { finderOf, patternsIn, type Shape } from '@tickside/core/compute/patterns/search'
+import type { StageKind } from '@tickside/core/compute/patterns/stage'
 import type { Strictness } from '@tickside/core/compute/patterns/trend-lines'
-import { daysNeeded, holds, type Condition } from '@tickside/core/compute/stock-features/condition'
-import type { StockHistory } from '@tickside/core/compute/stock-features/history'
+import { dailyCharts, hourlyCharts, type Charts } from '@tickside/core/compute/screening/charts'
+import { judgedDay, sharedDay } from '@tickside/core/compute/screening/days'
 import {
-  marketHistories,
-  pricesOf,
-  screenAll,
-  tradedRows,
-  type TradedRow,
-} from '@tickside/core/compute/stock-features/screen'
-import type { Candle } from '@tickside/core/domain/candle'
-import { instrumentId, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+  bonusesOf,
+  countAlone,
+  informed,
+  judge,
+  type Stocks,
+} from '@tickside/core/compute/screening/judge'
+import {
+  screenDaysOf,
+  sheetDaysOf,
+  type ScreenPeriod,
+} from '@tickside/core/compute/screening/needs'
+import { industryFilter, matchesIn, screeningOf } from '@tickside/core/compute/screening/result'
+import {
+  companyDatasetsOf,
+  type CompanyDataset,
+} from '@tickside/core/compute/stock-features/companies'
+import { daysNeeded, type Condition } from '@tickside/core/compute/stock-features/condition'
+import { marketHistories, pricesOf } from '@tickside/core/compute/stock-features/screen'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
 import {
   LISTING_VENUES,
   type ListingVenue,
@@ -41,12 +44,10 @@ import {
 } from '@tickside/core/domain/market-day'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
 import { loadMarketDays } from '@tickside/core/services/market-days'
-import { sessionsMissing } from '@tickside/core/services/market-hours'
 import type { MarketFetchProgress } from '@tickside/core/services/market-seed'
 import { marketDaysDb } from '@/platform/market-days-db'
 
-import { useMarketCalendars } from './calendars'
-import { companyDatasetsOf, useCompanies, type CompanyDataset } from './companies'
+import { useCompanies } from './companies'
 import { useIndustries } from './company-months'
 import { useExDates } from './exchange-tables'
 import {
@@ -56,34 +57,12 @@ import {
   SECONDS_PER_DAY,
   useMarketDaysFill,
 } from './market-days'
-import { renewHours, withSavedHours, type KeptHours } from './market-hours'
+import { useMarketHours } from './market-hours'
 import { seedPreview, seedProgress } from './market-seed'
-import { sheetDaysOf, useMarketSheets } from './market-sheets'
-import { usePollWhileOpen } from './poll'
+import { useMarketSheets } from './market-sheets'
 
-/** 60 分 K、日 K、週 K. */
-export type ScreenPeriod = '60m' | 'd' | 'w'
-export const SCREEN_PERIODS: readonly ScreenPeriod[] = ['60m', 'd', 'w']
-
-/**
- * Beyond the days a condition takes: a stock that did not trade on some of them needs older ones.
- * With 60 days for a 60-day average, 186 of TPEx's 903 stocks could not be told; ten more leave
- * hardly any (2026-12-24).
- */
-const SPARE_DAYS = 10
-/** Trading days that patterns of each period reach back: half a year of days, a year of weeks. */
-const PATTERN_DAYS: Readonly<Record<ScreenPeriod, number>> = {
-  '60m': 60,
-  d: Math.max(...DAY_LENGTHS) + SPARE_DAYS,
-  w: 340,
-}
 /** With this share of the days asked for, those still to come can wait for their adjustments. */
 const ENOUGH = 0.9
-/** While they trade, hourly bars are good for as long as one is in the making. */
-const HOURS_STALE_MS = 30 * 60_000
-/** After a failure, and after the close until the day's last bars are in. */
-const HOURS_RETRY_MS = 2 * 60_000
-const HOURS_KEY = ['market-hours'] as const
 /** Charts gone through at once while counting patterns: about a frame. */
 const COUNTED_AT_ONCE = 50
 
@@ -133,83 +112,17 @@ function lastErrorsOf(client: QueryClient): LastErrors {
   return known
 }
 
-/** Trading days of closes to have for `wish`. */
-export const screenDaysOf = ({
-  period,
-  conditions,
-  bonuses = [],
-}: Pick<ScreenWish, 'period' | 'conditions' | 'bonuses'>) =>
-  Math.max(
-    PATTERN_DAYS[period],
-    ...[...conditions, ...bonuses].map((one) => daysNeeded(one) + SPARE_DAYS),
-    // Of the reports by stock too, whose days are told by those of the closes: each exchange may be
-    // a day ahead of the other, and the newest not out.
-    ...[...sheetDaysOf([...conditions, ...bonuses]).values()].map((days) => days + 2),
-  )
-
 interface VenueStocks {
   /** The latest days kept, oldest first. */
   days: MarketDay[]
   /** By code, adjusted by what is known. */
-  stocks: Map<string, StockHistory>
+  stocks: Stocks
   adjustments: readonly PriceAdjustment[]
   /** Whether that is all of it. */
   adjusted: boolean
 }
 
-export interface ScreenRow extends Omit<TradedRow, 'code'> {
-  id: InstrumentId
-  /** Its bars of the period asked about, for a chart; `null` when there are too few. */
-  bars: Bars | null
-  /** Where the shape was found; `null` without one. */
-  match: StagedMatch | null
-  /** By bonus condition, in the order given, whether it is met; `null`: too little to tell. */
-  bonuses: readonly (boolean | null)[]
-}
-
-/** How many bonuses it meets. */
-export const metOf = ({ bonuses }: Pick<ScreenRow, 'bonuses'>) => bonuses.filter(Boolean).length
-
-export interface Screening {
-  /** The trading day judged; `null` until the first is in. */
-  date: string | null
-  /** Those that meet the most bonuses first, then the most alike, then the most traded. */
-  rows: ScreenRow[]
-  /** None is alike enough to a drawing: `rows` are those that come nearest. */
-  closest: boolean
-  /** Stocks looked at. */
-  total: number
-  /**
-   * Stocks, of the industries asked about, too new for a condition or the shape to tell, not
-   * traded that day, or without hourly bars to go by.
-   */
-  unknown: number
-  /** How many meet each condition by itself, in the order given. */
-  alone: number[]
-  /** How many more there would be without each condition. */
-  without: number[]
-  /** How many are how far along, whichever stage is asked for; all 0 for a shape without stages. */
-  stages: Record<StageKind, number>
-  /** Industries of what is found before any is picked, the most first; empty until known. */
-  industries: { name: string; count: number }[]
-}
-
-export const NO_STAGES: Readonly<Record<StageKind, number>> = {
-  forming: 0,
-  'near-up': 0,
-  'near-down': 0,
-  'past-up': 0,
-  'past-down': 0,
-}
 const NO_BONUSES: readonly Condition[] = []
-/** Of any stock: there is no such metric. */
-const NOT_KNOWN: Condition = { metric: '', op: '>', than: 0 }
-/** So many of those that come nearest, when none is alike enough. */
-const CLOSEST = 10
-
-const byId = <T>(venue: ListingVenue, entries: Iterable<readonly [string, T]>) =>
-  [...entries].map(([code, value]) => [instrumentId(venue, code), value] as const)
-
 /**
  * The common stocks that look like `shape` and meet every condition on the latest trading day kept
  * for all of them (ADR 0027), judged on this device from the whole market's closes (ADR 0025).
@@ -233,13 +146,9 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   const venues = computed(() =>
     LISTING_VENUES.filter((venue) => market.value === 'all' || venue === market.value),
   )
-  const count = computed(() =>
-    screenDaysOf({
-      period: period.value,
-      conditions: conditions.value,
-      bonuses: bonuses.value,
-    }),
-  )
+  /** What the list depends on, as against what is only shown. */
+  const depended = computed(() => [...conditions.value, ...bonuses.value])
+  const count = computed(() => screenDaysOf(period.value, depended.value))
   // One each whether wanted or not: composables cannot come and go with the choice.
   const fills = LISTING_VENUES.map((venue) => ({
     venue,
@@ -311,12 +220,10 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     }),
   )
   /** The latest day there are closes of. One exchange may be a day ahead: both go by the same. */
-  const closedOn = computed(
-    () =>
-      loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : [])).toSorted()[0] ?? null,
+  const closedOn = computed(() =>
+    sharedDay(loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : []))),
   )
-  /** The market's reports by stock: fetched for what the list depends on, not for what is shown. */
-  const depended = computed(() => [...conditions.value, ...bonuses.value])
+  /** The market's reports by stock: fetched for what the list depends on alone. */
   const sheetDays = computed(() => sheetDaysOf(depended.value))
   const sheets = useMarketSheets({
     wanted: depended,
@@ -327,14 +234,10 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     areClosesComing: (venue) => isToCome(venue),
     holidays: fills[0]!.holidays,
   })
-  /** What there are not the days for on `day` cannot be told, whatever the days there are say. */
-  const asTold = (venue: ListingVenue, day: string) => (condition: Condition) =>
-    sheets.reaches(condition, venue, day) ? condition : NOT_KNOWN
-  /** They come out hours after the closes: until then all is judged on the day before. */
-  const date = computed(() => {
-    const [closed, told] = [closedOn.value, sheets.latestOf(sheetDays.value.keys())]
-    return closed !== null && told !== null && told < closed ? told : closed
-  })
+  /** Whether there are the days that a condition takes, back from `day`. */
+  const isTold = (venue: ListingVenue, day: string) => (condition: Condition) =>
+    sheets.reaches(condition, venue, day)
+  const date = computed(() => judgedDay(closedOn.value, sheets.latestOf(sheetDays.value.keys())))
 
   /** Asked again for what it failed with, while there is something to look at: no news of it. */
   const isRetrying = ({ venue, fill, progress }: (typeof fills)[number]) =>
@@ -350,189 +253,56 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   )
 
   const hourly = computed(() => period.value === '60m')
-  const hoursProgress = shallowRef<MarketFetchProgress | null>(null)
-  const hoursOpen = usePollWhileOpen(HOURS_STALE_MS, LISTING_VENUES)
-  const calendars = useMarketCalendars()
-  const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
-  const missingOf = (at: number) =>
-    // From when the computer's clock was ahead: there is no telling.
-    at > Date.now() ? Infinity : sessionsMissing(new Date(at), new Date(), calendars.value.tse)
-  /** Nothing has traded since, or it does now and has not for long. */
-  const areGood = (at: number) =>
-    missingOf(at) === 0 || (hoursOpen.value !== false && Date.now() - at < HOURS_STALE_MS)
-  /** Looking for what is saved, which takes no time worth a word. */
-  const readingHours = shallowRef(false)
-  const hours = useQuery({
-    queryKey: HOURS_KEY,
-    queryFn: async ({ signal }) => {
-      hoursProgress.value = null
-      const before = client.getQueryData<KeptHours>(HOURS_KEY)
-      readingHours.value = true
-      // One day behind they do while newer ones come; more than that they are of another week.
-      const saved = await withSavedHours(before, (at) => missingOf(at) <= 1).finally(() => {
-        readingHours.value = false
-      })
-      signal.throwIfAborted()
-      if (saved && saved !== before) client.setQueryData(HOURS_KEY, saved)
-      return renewHours(saved, {
-        isGood: areGood,
-        holidays: fills[0]!.holidays.value,
-        signal,
-        onProgress: (next) => {
-          if (!signal.aborted) hoursProgress.value = next
-        },
-      })
-    },
-    shallow: true,
-    // What is saved needs no connection.
-    networkMode: 'offlineFirst',
+  const hours = useMarketHours(venues, {
+    wanted: hourly,
     // After the daily closes, which the first visit fetches from the same source.
-    enabled: computed(
-      () => hourly.value && date.value !== null && (!seedProgress.value || onlyRetrying.value),
-    ),
-    staleTime: computed(() => {
-      // The clock, as nothing else tells that the market has closed since.
-      const time = now.value.getTime()
-      return ({ state }: { state: { data?: KeptHours } }) =>
-        time > 0 && Object.values(state.data?.of ?? {}).some(({ at }) => !areGood(at))
-          ? 0
-          : Infinity
-    }),
-    refetchInterval: computed(() => {
-      const [open, wanted, time] = [hoursOpen.value, venues.value, now.value.getTime()]
-      return ({ state }: { state: { data?: KeptHours; status: string } }) => {
-        if (!state.data) return state.status === 'error' && HOURS_RETRY_MS
-        const { of, failures } = state.data
-        const ats = wanted.map((venue) => (failures[venue] === undefined ? of[venue]?.at : null))
-        if (ats.some((at) => at == null)) return HOURS_RETRY_MS
-        const oldest = Math.min(...ats.map(Number))
-        // Also before the open, when quotes move already and no bar does.
-        if (time > 0 && missingOf(oldest) === 0) return false
-        if (open === false) return HOURS_RETRY_MS
-        // From when they were asked for, which may be well before this page was opened.
-        return Math.max(1000, oldest + HOURS_STALE_MS - Date.now())
-      }
-    }),
-    structuralSharing: false,
-    gcTime: 5 * 60_000,
+    ready: computed(() => date.value !== null && (!seedProgress.value || onlyRetrying.value)),
+    holidays: fills[0]!.holidays,
   })
-  /** Why there are no hourly bars of an exchange, or not the latest. */
-  const hoursFailure = (venue: ListingVenue): unknown =>
-    hourly.value ? hours.data.value?.failures[venue] : undefined
-  const hoursOf = (venue: ListingVenue) => hours.data.value?.of[venue]
-  /** Of none of those asked about. */
-  const noHours = computed(() => hourly.value && !venues.value.some(hoursOf))
-  /** Of one of them neither bars nor why not: they are on their way. */
-  const awaitingHours = computed(
-    () =>
-      noHours.value ||
-      (hourly.value &&
-        venues.value.some((venue) => !hoursOf(venue) && hoursFailure(venue) === undefined)),
-  )
-
   const exDates = useExDates(hourly)
 
   /** By exchange, what the shape is looked for in. */
   const charts = LISTING_VENUES.map((venue, i) =>
-    computed((): ReadonlyMap<InstrumentId, Chart> | null => {
+    computed((): Charts | null => {
       const [data, day] = [loaded[i]!.value, date.value]
       if (!data || day === null) return null
       if (!hourly.value) {
         return chartsKept(venue, data.stocks, day, period.value === 'w' ? 'w' : 'd')
       }
-      const own = hoursOf(venue)
-      if (!own) return null
-      const asked = new Date(own.at)
-      // Goes by the hours that are over, as a stock's own page does (`use-patterns.ts`).
-      const over = (id: InstrumentId, candles: readonly Candle[]) => {
-        const end = candles.at(-1)
-        return end && isBarInProgress(id, '60m', end, asked, true) ? candles.slice(0, -1) : candles
-      }
-      const read = hourlyReader()
-      const events = Map.groupBy(data.adjustments, ({ code }) => code)
-      const all = [...own.bars].flatMap(([id, candles]) => {
-        const bars = read(over(id, candles), events.get(id.slice(id.indexOf(':') + 1)) ?? [])
-        return bars ? [{ id, bars, last: bars.date.at(-1)!.slice(0, 10) }] : []
-      })
-      // The latest day that most have traded on: minutes after the open only a few have.
-      const days = all.map((one) => one.last).toSorted()
-      const last = days[days.length >> 1] ?? ''
-      return new Map(
-        all
-          // One that has not traded today would be compared by where it ended days ago; and what a
-          // price going ex today is worth against yesterday's is only published after the close.
-          .filter((one) => one.last >= last)
-          .filter((one) => !exDates.value.get(one.id)?.some((on) => on > day && on <= one.last))
-          .map(({ id, bars }) => [id, chartOf(bars)]),
-      )
+      const own = hours.of(venue)
+      const { adjustments } = data
+      return own ? hourlyCharts(own, { day, adjustments, exDates: exDates.value }) : null
     }),
   )
 
   /** Datasets of companies: that the list depends on, and those looked at besides. */
-  const wished = computed(() => companyDatasetsOf([...conditions.value, ...bonuses.value]))
+  const wished = computed(() => companyDatasetsOf(depended.value))
   const companies = useCompanies(
     computed(() => new Set([...wished.value, ...companyDatasetsOf(toValue(wish).looking ?? [])])),
     venues,
   )
   /** `stocks` of one exchange with what `datasets` tell of them, as far as that is in. */
-  const informed = (
+  const informedBy = (
     i: number,
-    stocks: ReadonlyMap<string, StockHistory>,
+    stocks: Stocks,
     day: string,
     datasets: Iterable<CompanyDataset>,
     withSheets: boolean,
-  ): ReadonlyMap<string, StockHistory> => {
+  ) => {
     const { venue, readers } = companies.venues[i]!
-    const known = [
+    return informed(venue, stocks, day, [
       ...[...datasets].flatMap((one) => readers[one].value ?? []),
       ...(withSheets ? sheets.readers(venue) : []),
-    ]
-    // The very same: counts are kept with it.
-    if (known.length === 0) return stocks
-    return new Map(
-      [...stocks].map(([code, history]) => {
-        const at = history.prices?.date.lastIndexOf(day) ?? -1
-        const close = at < 0 ? null : (history.prices!.traded?.[at] ?? null)
-        const id = instrumentId(venue, code)
-        return [code, Object.assign({}, history, ...known.map((read) => read(id, day, close)))]
-      }),
-    )
+    ])
   }
 
   const judged = LISTING_VENUES.map((venue, i) =>
     computed(() => {
       const [data, day] = [loaded[i]!.value, date.value]
-      if (
-        !data ||
-        day === null ||
-        (hourly.value && !hoursOf(venue) && (!noHours.value || hoursFailure(venue) !== undefined))
-      )
-        return null
-      const { days, adjustments } = data
-      const stocks = informed(i, data.stocks, day, wished.value, sheetDays.value.size > 0)
-      const wanted = conditions.value.map(asTold(venue, day))
-      const at = days.findLastIndex((one) => one.date <= day)
-      const own = days[at]
-      const traded =
-        own?.date === day
-          ? byId(
-              venue,
-              tradedRows(own, data.stocks, data.stocks.keys(), adjustments).map((r) => [r.code, r]),
-            )
-          : []
-      const found = screenAll(stocks, day, wanted)
-      const idsOf = (codes: readonly string[]) =>
-        new Set(codes.map((code) => instrumentId(venue, code)))
-      return {
-        day,
-        stocks,
-        days: at + 1,
-        traded: new Map<InstrumentId, TradedRow>(traded),
-        met: wanted.length === 0 ? new Set(traded.map(([id]) => id)) : idsOf(found.codes),
-        allBut: found.allBut.map(idsOf),
-        alone: found.alone,
-        unknown: idsOf(found.unknown),
-      }
+      if (!data || day === null || hours.isMissing(venue)) return null
+      const stocks = informedBy(i, data.stocks, day, wished.value, sheetDays.value.size > 0)
+      const asked = { day, conditions: conditions.value, isTold: isTold(venue, day) }
+      return judge(venue, { ...data, stocks }, asked)
     }),
   )
 
@@ -546,139 +316,59 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       )
       const sheetsToo =
         sheetDays.value.size === 0 && sheetDaysOf(toValue(wish).looking ?? []).size > 0
-      return { ...data, stocks: informed(i, data.stocks, data.day, more, sheetsToo) }
+      return { ...data, stocks: informedBy(i, data.stocks, data.day, more, sheetsToo) }
     }),
   )
 
   /** Of those that meet the conditions, which bonuses each meets too; apart, as they keep none out. */
   const extras = judged.map((one, i) =>
-    computed(() => {
-      const data = one.value
-      if (!data || bonuses.value.length === 0) return null
-      const wanted = bonuses.value.map(asTold(LISTING_VENUES[i]!, data.day))
-      return new Map(
-        [...data.met].map((id) => {
-          const history = data.stocks.get(id.slice(id.indexOf(':') + 1))
-          return [id, wanted.map((own) => (history ? holds(own, history, data.day) : null))]
-        }),
-      )
-    }),
+    computed(() =>
+      one.value && bonuses.value.length > 0
+        ? bonusesOf(one.value, bonuses.value, isTold(LISTING_VENUES[i]!, one.value.day))
+        : null,
+    ),
   )
 
   const finder = computed(() => (shape.value ? finderOf(shape.value, options.value) : null))
   /** Every stock in the shape, whatever its conditions: those change more often. */
-  const shaped = computed(() => {
-    const find = finder.value
-    if (!find) return null
-    const matches = new Map<InstrumentId, StagedMatch>()
-    for (const { value } of charts) {
-      for (const [id, chart] of value ?? []) {
-        const match = id === except.value ? null : find(chart)
-        if (match) matches.set(id, match)
-      }
-    }
-    return matches
-  })
+  const shaped = computed(
+    () =>
+      finder.value &&
+      matchesIn(
+        charts.map(({ value }) => value),
+        finder.value,
+        except.value,
+      ),
+  )
 
   const { industries, error: industriesError, retry: retryIndustries } = useIndustries()
   /** Some are picked, but which stocks are in them is still to come: all are listed meanwhile. */
   const awaitingIndustries = computed(
     () => within.value.length > 0 && !industries.value && !industriesError.value,
   )
-  const inIndustry = computed(() => {
-    const [picked, all] = [new Set(within.value), industries.value]
-    return (id: InstrumentId) => picked.size === 0 || !all || picked.has(all.get(id) ?? '')
-  })
+  const inIndustry = computed(() => industryFilter(within.value, industries.value))
 
-  /** For a drawing only: a pattern is either there or not. */
-  const nearestOf = (ids: readonly InstrumentId[]) => {
-    const find =
-      shape.value?.kind === 'drawing' ? finderOf(shape.value, { ...options.value, least: 0 }) : null
-    if (!find) return []
-    return ids
-      .filter((id) => id !== except.value && inIndustry.value(id))
-      .flatMap((id) => {
-        const chart =
-          charts[LISTING_VENUES.findIndex((venue) => venue === venueOf(id))]?.value?.get(id)
-        const match = chart && find(chart)
-        return match ? [{ id, match }] : []
-      })
-      .toSorted((a, b) => b.match.score - a.match.score)
-      .slice(0, CLOSEST)
-  }
-
-  const hasChart = (id: InstrumentId) => charts.some(({ value }) => value?.has(id))
-
-  const result = computed((): Screening => {
-    const parts = judged.flatMap(({ value }) => (value ? [value] : []))
-    const matches = shaped.value
-    const stageOf = (id: InstrumentId) => {
-      const own = matches?.get(id)?.stage
-      return own ? kindOf(own) : null
-    }
-    const looksRight = (id: InstrumentId) =>
-      !shape.value ||
-      ((matches?.has(id) ?? false) && (stage.value === null || stageOf(id) === stage.value))
-    const found = parts.flatMap(({ met }) => [...met].filter(looksRight))
-    const stages = { ...NO_STAGES }
-    for (const id of parts.flatMap(({ met }) => [...met])) {
-      const own = stageOf(id)
-      if (own && inIndustry.value(id)) stages[own] += 1
-    }
-    const perIndustry = Map.groupBy(found, (id) => industries.value?.get(id))
-    const rowOf = (id: InstrumentId, match: StagedMatch | null): ScreenRow[] => {
-      const at = LISTING_VENUES.findIndex((venue) => venue === venueOf(id))
-      const row = judged[at]?.value?.traded.get(id)
-      if (!row) return []
-      const { code: _, ...figures } = row
-      return [
-        {
-          ...figures,
-          id,
-          bars: charts[at]!.value?.get(id)?.bars ?? null,
-          match,
-          bonuses: extras[at]!.value?.get(id) ?? [],
-        },
-      ]
-    }
-    const alike = found
-      .filter(inIndustry.value)
-      .flatMap((id) => rowOf(id, matches?.get(id) ?? null))
-    const nearest = alike.length > 0 ? [] : nearestOf(parts.flatMap(({ met }) => [...met]))
-    const rows = alike.length > 0 ? alike : nearest.flatMap(({ id, match }) => rowOf(id, match))
-    return {
-      date: date.value,
-      rows: rows.toSorted(
-        (a, b) =>
-          metOf(b) - metOf(a) ||
-          (b.match?.score ?? 0) - (a.match?.score ?? 0) ||
-          b.turnover - a.turnover,
-      ),
-      closest: nearest.length > 0,
-      stages,
-      total: parts.reduce((sum, { traded }) => sum + traded.size, 0),
-      unknown: parts
-        .flatMap(({ met, unknown }) => [
-          ...unknown,
-          ...(shape.value ? [...met].filter((id) => id !== except.value && !hasChart(id)) : []),
-        ])
-        .filter(inIndustry.value).length,
-      alone: conditions.value.map((_, i) =>
-        parts.reduce((sum, { alone }) => sum + (alone[i] ?? 0), 0),
-      ),
-      without: conditions.value.map((_, i) =>
-        parts.reduce(
-          (sum, { allBut }) =>
-            sum +
-            [...(allBut[i] ?? [])].filter((id) => looksRight(id) && inIndustry.value(id)).length,
-          0,
-        ),
-      ),
-      industries: [...perIndustry]
-        .flatMap(([name, ids]) => (name ? [{ name, count: ids.length }] : []))
-        .toSorted((a, b) => b.count - a.count),
-    }
-  })
+  const result = computed(() =>
+    screeningOf(
+      LISTING_VENUES.map((venue, i) => ({
+        venue,
+        judged: judged[i]!.value,
+        charts: charts[i]!.value,
+        bonuses: extras[i]!.value,
+      })),
+      {
+        date: date.value,
+        conditions: conditions.value.length,
+        shape: shape.value,
+        options: options.value,
+        matches: shaped.value,
+        stage: stage.value,
+        except: except.value,
+        within: within.value,
+        industries: industries.value,
+      },
+    ),
+  )
 
   const patternCounts = usePatternCounts(
     charts,
@@ -729,12 +419,11 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         continue
       }
       if (value.days < daysNeeded(condition)) return null
-      const day = told !== null && told < value.day ? told : value.day
+      const day = judgedDay(value.day, told)!
       if (!sheets.reaches(condition, LISTING_VENUES[i]!, day)) {
         return [...reports.keys()].some((one) => sheets.failed.value.has(one)) ? undefined : null
       }
       const own = countedAlone(value.stocks, day, condition)
-      // Not one could be told, as of tables that are of another quarter: that is not none.
       if (own === undefined) return undefined
       stocks += own
     }
@@ -755,12 +444,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
      * `null` when neither runs.
      */
     fetching: computed(
-      () =>
-        (onlyRetrying.value ? null : seedProgress.value) ??
-        // Fetched again while they are on screen, those there are do meanwhile.
-        (awaitingHours.value && hours.isFetching.value && !readingHours.value
-          ? (hoursProgress.value ?? { stocks: 0, total: 0 })
-          : null),
+      () => (onlyRetrying.value ? null : seedProgress.value) ?? hours.progress.value,
     ),
     /** Trading days there are of those the wish takes, of the exchange with the fewest. */
     days: computed(() => {
@@ -793,7 +477,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
           ({ fill }, i) =>
             fill.isSuccess.value && !fill.isFetching.value && stored.value[i]?.isFetching === false,
         ) &&
-        !awaitingHours.value &&
+        !hours.awaiting.value &&
         !awaitingIndustries.value &&
         !sheets.updating.value &&
         ![...wished.value].some((one) => companies.loading.value.has(one)),
@@ -807,9 +491,9 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         const error = errorOf(of, i)
         const none = !loaded[LISTING_VENUES.indexOf(of.venue)]!.value
         if (error) return [{ venue: of.venue, error, none, retrying: isRetrying(of) }]
-        const reason = noHours.value ? undefined : hoursFailure(of.venue)
+        const reason = hours.areNone.value ? undefined : hours.failureOf(of.venue)
         if (reason === undefined) return []
-        const [old, retrying] = [hoursOf(of.venue), hours.isFetching.value]
+        const [old, retrying] = [hours.of(of.venue), hours.isFetching.value]
         return [{ venue: of.venue, error: reason, none: !old, hourly: true, retrying }]
       }),
     ),
@@ -841,18 +525,9 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
      */
     unadjusted: computed(() => loaded.some(({ value }) => value && !value.adjusted)),
     /** When the hourly bars were fetched; `null` while they are not what is looked at. */
-    hoursAt: computed(() => {
-      if (!hourly.value) return null
-      const ats = venues.value.flatMap((venue) => hoursOf(venue)?.at ?? [])
-      return ats.length > 0 ? new Date(Math.min(...ats)) : null
-    }),
+    hoursAt: hours.at,
     /** Why there are no hourly bars. */
-    hoursError: computed(() =>
-      noHours.value && !hours.isFetching.value
-        ? (venues.value.map(hoursFailure).find((reason) => reason !== undefined) ??
-          hours.error.value)
-        : null,
-    ),
+    hoursError: hours.error,
     awaitingIndustries,
     /** What is told of companies: on its way, and what did not come. */
     companiesLoading: companies.loading,
@@ -891,8 +566,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     retry: () => {
       for (const { fill } of active.value) if (fill.isError.value) void fill.refetch()
       for (const one of stored.value) if (one.isError) void one.refetch()
-      if (!hours.isFetching.value && (hours.isError.value || venues.value.some(hoursFailure)))
-        void hours.refetch()
+      hours.retry()
       retryIndustries()
       companies.retry()
       sheets.retry()
@@ -900,42 +574,27 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   }
 }
 
-const charted = new WeakMap<
-  ReadonlyMap<string, StockHistory>,
-  { key: string; charts: ReadonlyMap<InstrumentId, Chart> }
->()
+const charted = new WeakMap<Stocks, { key: string; charts: Charts }>()
 /**
  * Kept with the closes they are made of, and let go with them: 選股 is gone while a stock is open,
  * and coming back is not to wait for the whole market's charts again. Only the last asked for.
  */
-function chartsKept(
-  venue: ListingVenue,
-  stocks: ReadonlyMap<string, StockHistory>,
-  day: string,
-  period: 'd' | 'w',
-): ReadonlyMap<InstrumentId, Chart> {
+function chartsKept(venue: ListingVenue, stocks: Stocks, day: string, period: 'd' | 'w'): Charts {
   const key = `${day} ${period}`
   const known = charted.get(stocks)
   if (known?.key === key) return known.charts
-  const charts = new Map(byId(venue, chartsOn(stocks, day, period)))
+  const charts = dailyCharts(venue, stocks, day, period)
   charted.set(stocks, { key, charts })
   return charts
 }
 
-const counted = new WeakMap<ReadonlyMap<string, StockHistory>, Map<string, number | undefined>>()
-/** `undefined` where none of them could be told. Kept with the closes it was counted in: a page of conditions shows dozens, and one changes. */
-function countedAlone(
-  stocks: ReadonlyMap<string, StockHistory>,
-  day: string,
-  condition: Condition,
-): number | undefined {
+const counted = new WeakMap<Stocks, Map<string, number | undefined>>()
+/** Kept with the closes it was counted in: a page of conditions shows dozens, and one changes. */
+function countedAlone(stocks: Stocks, day: string, condition: Condition): number | undefined {
   const known = counted.get(stocks) ?? new Map<string, number | undefined>()
   counted.set(stocks, known)
   const key = JSON.stringify([day, condition])
-  if (!known.has(key)) {
-    const { alone, unknown } = screenAll(stocks, day, [condition])
-    known.set(key, unknown.length === stocks.size ? undefined : alone[0])
-  }
+  if (!known.has(key)) known.set(key, countAlone(stocks, day, condition))
   return known.get(key)
 }
 
@@ -963,7 +622,7 @@ async function loadStocks(
 
 /** Counted a frame's worth at a time: all patterns of the whole market take some 400 ms. */
 function usePatternCounts(
-  charts: readonly { readonly value: ReadonlyMap<InstrumentId, Chart> | null }[],
+  charts: readonly { readonly value: Charts | null }[],
   options: { readonly value: { strictness: Strictness; lengths: readonly number[] } },
   counts: (id: InstrumentId) => boolean,
 ) {

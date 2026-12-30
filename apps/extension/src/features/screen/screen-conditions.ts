@@ -1,15 +1,22 @@
 import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
 import { datasetsOf, type Condition } from '@tickside/core/compute/stock-features/condition'
-import { FEATURES, slotsOf, type Slot } from '@tickside/core/compute/stock-features/features'
-import { isCompanyDataset } from '@/queries/companies'
-import { isSheet } from '@/queries/market-sheets'
+import { FEATURES, type Slot } from '@tickside/core/compute/stock-features/features'
+import {
+  boundedBy,
+  defaultSlots,
+  fit,
+  isWhole,
+  usableSlots,
+  type Slots,
+} from '@tickside/core/compute/stock-features/slots'
+import { isSheet } from '@tickside/core/compute/screening/needs'
+import { isCompanyDataset } from '@tickside/core/compute/stock-features/companies'
 
 /**
  * 選股's conditions: what there is to choose from, how each reads, and keeping what was stored
  * within what core knows (ADR 0027). A feature core adds that takes closes alone turns up under
  * 其他 by itself; a line here gives it a place, and its own wording is optional.
  */
-export type Slots = Readonly<Record<string, number>>
 export interface ScreenCondition {
   feature: string
   slots: Slots
@@ -33,9 +40,7 @@ function isOffered(id: string): boolean {
 
 export const defaultsOf = (id: string, given: Slots = {}): ScreenCondition => ({
   feature: id,
-  slots: Object.fromEntries(
-    Object.entries(slotsOf(FEATURES.get(id)!, given)).map(([key, value]) => [key, Number(value)]),
-  ),
+  slots: defaultSlots(FEATURES.get(id)!, given),
 })
 
 type Entry = readonly [feature: string, slots?: Slots]
@@ -275,69 +280,14 @@ export const asksTheSame = (a: ScreenCondition, b: ScreenCondition) =>
 export const isEqual = (a: ScreenCondition, b: ScreenCondition) =>
   asksTheSame(a, b) && !a.bonus === !b.bonus
 
-/** Days, weeks and an index are whole. */
-const isWhole = ({ unit }: Slot) => !['times', 'ratio', 'price', 'money'].includes(unit)
 /** A ratio in percent, NT$ in 億. */
 const scaleOf = ({ unit }: Slot) => (unit === 'ratio' ? 100 : unit === 'money' ? 1e-8 : 1)
 
-/** `value` as the slot takes it: within its bounds, whole where it counts something. */
-export function fit(slot: Slot, value: number): number {
-  if (!Number.isFinite(value)) return slot.default
-  const near = isWhole(slot) ? Math.round(value) : Number(value.toFixed(4))
-  return Math.min(slot.max, Math.max(slot.min, near))
-}
-
-/** Slots that only make sense in this order: a shorter average against a longer. */
-const ASCENDING: Readonly<Record<string, readonly string[]>> = {
-  ...Object.fromEntries(
-    ['ma-bullish', 'ma-bearish', 'ma-tangle', 'tangle-up', 'tangle-down'].map((id) => [
-      id,
-      ['short', 'middle', 'long'],
-    ]),
-  ),
-  ...Object.fromEntries(
-    ['golden', 'dead', 'zero-up', 'zero-down', 'above-zero', 'below-zero'].map((id) => [
-      `macd-${id}`,
-      ['fast', 'slow'],
-    ]),
-  ),
-}
-/** The ends of a range: one typed past the other takes it along. */
-const RANGES: Readonly<Record<string, readonly [from: string, to: string]>> = {
-  'price-between': ['from', 'to'],
-  'pe-between': ['from', 'to'],
-  'pb-between': ['from', 'to'],
-  'ps-between': ['from', 'to'],
-}
-/** `slot` as the numbers beside it leave it. */
-function boundedBy(id: string, key: string, slot: Slot, slots: Slots): Slot {
-  const order = ASCENDING[id] ?? []
-  const at = order.indexOf(key)
-  if (at < 0) return slot
-  const [below, above] = [slots[order[at - 1] ?? ''], slots[order[at + 1] ?? '']]
-  return {
-    ...slot,
-    min: Math.max(slot.min, below === undefined ? slot.min : below + 1),
-    max: Math.min(slot.max, above === undefined ? slot.max : above - 1),
-  }
-}
-const inOrder = (id: string, slots: Slots) =>
-  (!RANGES[id] || slots[RANGES[id][0]]! <= slots[RANGES[id][1]]!) &&
-  (ASCENDING[id] ?? []).every((key, i, order) => i === 0 || slots[order[i - 1]!]! < slots[key]!)
-
 /** What was stored, as far as this version can judge it: the rest is left out. */
 export function restore(stored: readonly ScreenCondition[] | null): ScreenCondition[] {
-  return (stored ?? []).flatMap(({ feature: id, slots, bonus }) => {
-    const feature = FEATURES.get(id)
-    if (!feature || !isOffered(id)) return []
-    const kept = Object.fromEntries(
-      Object.entries(feature.slots).map(([key, slot]) => [
-        key,
-        fit(slot, slots[key] ?? slot.default),
-      ]),
-    )
-    const own = inOrder(id, kept) ? { feature: id, slots: kept } : defaultsOf(id)
-    return [bonus ? { ...own, bonus } : own]
+  return (stored ?? []).flatMap(({ feature, slots: given, bonus }) => {
+    const slots = isOffered(feature) ? usableSlots(feature, given) : null
+    return slots ? [{ feature, slots, ...(bonus && { bonus }) }] : []
   })
 }
 
@@ -673,8 +623,7 @@ function phrasesOf(id: string): readonly Phrase[] {
 
 export function fieldsOf({ feature: id, slots }: ScreenCondition): SlotField[] {
   return phrasesOf(id).map(([key, before, after, more]) => {
-    const own = FEATURES.get(id)!.slots[key]!
-    const slot = boundedBy(id, key, own, slots)
+    const slot = boundedBy(FEATURES.get(id)!, key, slots)
     const typed = (value: number) => Number((value * scaleOf(slot)).toFixed(4))
     return {
       key,
@@ -694,12 +643,14 @@ export function fieldsOf({ feature: id, slots }: ScreenCondition): SlotField[] {
 
 /** `condition` with one number typed anew, brought within bounds; nothing typed changes nothing. */
 export function withSlot(condition: ScreenCondition, key: string, typed: string): ScreenCondition {
-  const slot = FEATURES.get(condition.feature)?.slots[key]
-  if (!slot || typed.trim() === '' || !Number.isFinite(Number(typed))) return condition
-  const bounded = boundedBy(condition.feature, key, slot, condition.slots)
-  const value = fit(bounded, Number(typed) / scaleOf(slot))
+  const feature = FEATURES.get(condition.feature)
+  if (!feature?.slots[key] || typed.trim() === '' || !Number.isFinite(Number(typed)))
+    return condition
+  const slot = boundedBy(feature, key, condition.slots)
+  const value = fit(slot, Number(typed) / scaleOf(slot))
   const slots = { ...condition.slots, [key]: value }
-  const [from, to] = RANGES[condition.feature] ?? []
+  // One end typed past the other takes it along.
+  const [from, to] = feature.range ?? []
   if (from && to && slots[from]! > slots[to]!) slots[key === from ? to : from] = value
   return { ...condition, slots }
 }

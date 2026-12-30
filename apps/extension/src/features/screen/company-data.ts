@@ -1,5 +1,8 @@
-import { companyDatasetsOf, type CompanyDataset } from '@/queries/companies'
-import { sheetDaysOf } from '@/queries/market-sheets'
+import { sheetDaysOf } from '@tickside/core/compute/screening/needs'
+import {
+  companyDatasetsOf,
+  type CompanyDataset,
+} from '@tickside/core/compute/stock-features/companies'
 import type { SheetId } from '@tickside/core/domain/market-sheet'
 
 import { asCondition, type ScreenCondition } from './screen-conditions'
