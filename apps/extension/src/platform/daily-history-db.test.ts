@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { StoredHistory } from './daily-history-db'
 import { stubIndexedDB, watchConnections } from './fake-indexeddb'
@@ -13,6 +13,9 @@ const one = (id: StoredHistory['id'], version: string, at = NOW): StoredHistory 
 })
 
 describe('dailyHistoryDb', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
   beforeEach(() => {
     stubIndexedDB()
     vi.resetModules()
@@ -36,6 +39,24 @@ describe('dailyHistoryDb', () => {
     await dailyHistoryDb.save([one('tse:1101', 'now')], NOW)
     const found = await dailyHistoryDb.load(['tse:2330', 'tse:2317', 'tse:1101'])
     expect(found.map(({ id }) => id)).toEqual(['tse:2317', 'tse:1101'])
+  })
+
+  it('keeps what replaces one not renewed for a week', async () => {
+    const { dailyHistoryDb } = await import('./daily-history-db')
+    await dailyHistoryDb.save([one('tse:2330', 'old', NOW - 8 * DAY)], NOW - 8 * DAY)
+    await dailyHistoryDb.save([one('tse:2330', 'now')], NOW)
+    expect((await dailyHistoryDb.load(['tse:2330'])).map(({ version }) => version)).toEqual(['now'])
+  })
+
+  it('does not say it is saved when the disk is full, which shows at the commit', async () => {
+    const { dailyHistoryDb } = await import('./daily-history-db')
+    await dailyHistoryDb.load([])
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore) {
+      const accepted: IDBRequest = this.count()
+      accepted.addEventListener('success', () => this.transaction.abort())
+      return accepted
+    })
+    await expect(dailyHistoryDb.save([one('tse:2330', 'now')], NOW)).rejects.toThrow('AbortError')
   })
 
   it('goes on after the browser has closed the database', async () => {

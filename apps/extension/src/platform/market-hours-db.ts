@@ -6,11 +6,6 @@ import type { ListingVenue } from '@tickside/core/domain/market-day'
 
 import { database } from './database'
 
-/**
- * The whole market's 60-minute bars in IndexedDB, for every page of the extension: some 30 MB and
- * 12 seconds of asking Yahoo, which closing the popup would otherwise throw away (ADR 0030). A
- * database of its own, so that a change of shape here empties nothing else.
- */
 /** An exchange's hourly bars, and when they were asked for (epoch ms). */
 export interface VenueHours {
   bars: ReadonlyMap<InstrumentId, readonly Candle[]>
@@ -31,6 +26,11 @@ interface Schema extends DBSchema {
   hours: { key: ListingVenue; value: Stored; indexes: { at: [ListingVenue, number] } }
 }
 
+/**
+ * The whole market's 60-minute bars in IndexedDB, for every page of the extension: some 30 MB and
+ * 12 seconds of asking Yahoo, which closing the popup would otherwise throw away (ADR 0030). A
+ * database of its own, so that a change of shape here empties nothing else.
+ */
 const open = database<Schema>('tickside-market-hours', 1, (db) => {
   db.createObjectStore('hours', { keyPath: 'venue' }).createIndex('at', ['venue', 'at'])
 })

@@ -5,11 +5,6 @@ import type { MarketSheet, MarketSheetStore, SheetId } from '@tickside/core/doma
 
 import { database } from './database'
 
-/**
- * The whole market's daily reports that screening reads besides prices, in IndexedDB for every page
- * of the extension: 20 to 60 KB a day and exchange. A database of its own, so that a change of shape
- * here never empties `market-days-db.ts`, which takes far longer to fetch again.
- */
 /** Conditions reach back some 60 trading days; older ones are let go as new ones come. */
 const KEPT_DAYS = 200
 
@@ -26,6 +21,11 @@ interface Schema extends DBSchema {
   }
 }
 
+/**
+ * The whole market's daily reports that screening reads besides prices, in IndexedDB for every page
+ * of the extension: 20 to 60 KB a day and exchange. A database of its own, so that a change of shape
+ * here never empties `market-days-db.ts`, which takes far longer to fetch again.
+ */
 const open = database<Schema>('tickside-market-sheets', 2, (db) => {
   const sheets = db.createObjectStore('sheets', { keyPath: ['sheet', 'venue', 'date'] })
   sheets.createIndex('at', ['sheet', 'venue', 'date', 'at'])
