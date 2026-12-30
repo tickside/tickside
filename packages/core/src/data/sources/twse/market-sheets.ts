@@ -2,7 +2,10 @@ import type { MarketSheet } from '../../../domain/market-sheet'
 import { requestJson } from '../../http/request'
 import {
   columnNamed,
+  MARGIN_NAMES,
+  marginRow,
   ownershipOf,
+  readDayTrades,
   readSheet,
   sheetSchema,
   type SheetResponse,
@@ -46,9 +49,46 @@ export const normalizeTwseOwnership = (response: SheetResponse, date: string) =>
     },
   )
 
-const request = (report: string, date: string, signal?: AbortSignal) =>
+/** Its columns have the same names twice over: 融資 first, then 融券. */
+export const normalizeTwseMargin = (response: SheetResponse, date: string) =>
+  readSheet(
+    response,
+    { sheet: 'margin', venue: 'tse', date },
+    from('MI_MARGN'),
+    (fields, fail) => {
+      const twice = (name: string): [number, number] => {
+        const at = fields.flatMap((field, i) => (field === name ? [i] : []))
+        return at.length === 2 ? [at[0]!, at[1]!] : fail(`has ${at.length} of ${name}`)
+      }
+      const [balance, short] = twice('今日餘額')
+      const [limit, shortLimit] = twice('次一營業日限額')
+      const [offset, note] = [
+        columnNamed(fields, '資券互抵', fail),
+        columnNamed(fields, '註記', fail),
+      ]
+      return {
+        code: columnNamed(fields, '代號', fail),
+        names: MARGIN_NAMES,
+        read: (cell, _, text) =>
+          marginRow({
+            balance: cell(balance),
+            limit: cell(limit),
+            short: cell(short),
+            shortLimit: cell(shortLimit),
+            offset: cell(offset),
+            note: text(note),
+          }),
+      }
+    },
+    1,
+  )
+
+export const normalizeTwseDayTrades = (response: SheetResponse, date: string) =>
+  readDayTrades(response, { venue: 'tse', date }, from('TWTB4U'))
+
+const request = (report: string, selectType: string, date: string, signal?: AbortSignal) =>
   requestJson(
-    `https://www.twse.com.tw/rwd/zh/fund/${report}?date=${date.replaceAll('-', '')}&selectType=ALLBUT0999&response=json`,
+    `https://www.twse.com.tw/rwd/zh/${report}?date=${date.replaceAll('-', '')}&selectType=${selectType}&response=json`,
     sheetSchema,
     { source: TWSE_SOURCE, signal, limiter: twseLimiter, timeoutMs: 20_000 },
   )
@@ -58,11 +98,25 @@ export const fetchTwseInstitutional = async (
   date: string,
   signal?: AbortSignal,
 ): Promise<MarketSheet | null> =>
-  normalizeTwseInstitutional(await request('T86', date, signal), date)
+  normalizeTwseInstitutional(await request('fund/T86', 'ALLBUT0999', date, signal), date)
 
 /** What foreigners hold of every listed security on `date` (~170 KB). */
 export const fetchTwseOwnership = async (
   date: string,
   signal?: AbortSignal,
 ): Promise<MarketSheet | null> =>
-  normalizeTwseOwnership(await request('MI_QFIIS', date, signal), date)
+  normalizeTwseOwnership(await request('fund/MI_QFIIS', 'ALLBUT0999', date, signal), date)
+
+/** Margin trading of every listed security that has it, as of `date` (~130 KB). */
+export const fetchTwseMargin = async (
+  date: string,
+  signal?: AbortSignal,
+): Promise<MarketSheet | null> =>
+  normalizeTwseMargin(await request('marginTrading/MI_MARGN', 'ALL', date, signal), date)
+
+/** Day trades of every listed security that may be, on `date` (~75 KB). */
+export const fetchTwseDayTrades = async (
+  date: string,
+  signal?: AbortSignal,
+): Promise<MarketSheet | null> =>
+  normalizeTwseDayTrades(await request('dayTrading/TWTB4U', 'All', date, signal), date)

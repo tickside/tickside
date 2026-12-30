@@ -121,6 +121,20 @@ describe('postCloseDue', () => {
     expect(structure(asked, '2026-12-09T14:45:00')).toBe(true)
   })
 
+  it('asks for the market’s margin and day trades from the close on', () => {
+    const final = known('2026-12-08', '2026-12-09T08:00:00')
+    const asked = known('2026-12-08', '2026-12-09T08:00:00', '2026-12-09T14:00:00')
+    const wanted = (dataset: 'marketMargin' | 'marketDayTrades', now: string, of = final) =>
+      postCloseDue(dataset, of, at(now))
+    for (const dataset of ['marketMargin', 'marketDayTrades'] as const) {
+      expect(wanted(dataset, '2026-12-09T13:29:00')).toBe(false)
+      expect(wanted(dataset, '2026-12-09T13:30:00')).toBe(true)
+    }
+    expect(wanted('marketMargin', '2026-12-09T14:30:00', asked)).toBe(true)
+    expect(wanted('marketDayTrades', '2026-12-09T14:59:00', asked)).toBe(false)
+    expect(wanted('marketDayTrades', '2026-12-09T15:00:00', asked)).toBe(true)
+  })
+
   it('goes by when each dataset comes out', () => {
     const final = known('2026-12-08', '2026-12-09T08:00:00')
     const daily = ['institutional', 'brokers', 'margin'] as const

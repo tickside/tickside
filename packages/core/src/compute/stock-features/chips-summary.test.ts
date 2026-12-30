@@ -48,6 +48,8 @@ describe('chipsSummary', () => {
   it('takes no side from margin, and has nothing to say without data', () => {
     const margin = { margin: { date: date(6), balance: [100, 100, 100, 100, 100, 150] } }
     expect(read(margin)).toEqual({ lean: null, ids: ['margin-up'] })
+    const begun = { margin: { date: date(6), balance: [0, 0, 0, 0, 0, 3] } }
+    expect(read(begun)).toEqual({ lean: null, ids: [] })
     expect(read()).toEqual({ lean: null, ids: [] })
   })
 })

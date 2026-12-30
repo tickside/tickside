@@ -1,6 +1,15 @@
 import type { MarketSheet } from '../../../domain/market-sheet'
 import { requestJson } from '../../http/request'
-import { ownershipOf, readSheet, sheetSchema, type SheetResponse } from '../sheet-table'
+import {
+  columnNamed,
+  MARGIN_NAMES,
+  marginRow,
+  ownershipOf,
+  readDayTrades,
+  readSheet,
+  sheetSchema,
+  type SheetResponse,
+} from '../sheet-table'
 import { TPEX_SOURCE, tpexLimiter } from './client'
 
 // docs/research/data-sources.md §20.
@@ -56,9 +65,37 @@ export const normalizeTpexOwnership = (response: SheetResponse, date: string) =>
     },
   )
 
+export const normalizeTpexMargin = (response: SheetResponse, date: string) =>
+  readSheet(
+    response,
+    { sheet: 'margin', venue: 'otc', date },
+    from('margin/balance'),
+    (fields, fail) => {
+      const at = (name: string) => columnNamed(fields, name, fail)
+      const [balance, limit, short] = [at('資餘額'), at('資限額'), at('券餘額')]
+      const [shortLimit, note, offset] = [at('券限額'), at('備註'), at('資券相抵(張)')]
+      return {
+        code: at('代號'),
+        names: MARGIN_NAMES,
+        read: (cell, _, text) =>
+          marginRow({
+            balance: cell(balance),
+            limit: cell(limit),
+            short: cell(short),
+            shortLimit: cell(shortLimit),
+            offset: cell(offset),
+            note: text(note),
+          }),
+      }
+    },
+  )
+
+export const normalizeTpexDayTrades = (response: SheetResponse, date: string) =>
+  readDayTrades(response, { venue: 'otc', date }, from('intraday/stat'))
+
 const request = (report: string, date: string, signal?: AbortSignal) =>
   requestJson(
-    `https://www.tpex.org.tw/www/zh-tw/insti/${report}date=${encodeURIComponent(date.replaceAll('-', '/'))}&response=json`,
+    `https://www.tpex.org.tw/www/zh-tw/${report}date=${encodeURIComponent(date.replaceAll('-', '/'))}&response=json`,
     sheetSchema,
     { source: TPEX_SOURCE, signal, limiter: tpexLimiter, timeoutMs: 20_000 },
   )
@@ -68,10 +105,28 @@ export const fetchTpexInstitutional = async (
   date: string,
   signal?: AbortSignal,
 ): Promise<MarketSheet | null> =>
-  normalizeTpexInstitutional(await request('dailyTrade?type=Daily&sect=EW&', date, signal), date)
+  normalizeTpexInstitutional(
+    await request('insti/dailyTrade?type=Daily&sect=EW&', date, signal),
+    date,
+  )
 
 /** What foreigners hold of every OTC company on `date` (~80 KB). */
 export const fetchTpexOwnership = async (
   date: string,
   signal?: AbortSignal,
-): Promise<MarketSheet | null> => normalizeTpexOwnership(await request('qfii?', date, signal), date)
+): Promise<MarketSheet | null> =>
+  normalizeTpexOwnership(await request('insti/qfii?', date, signal), date)
+
+/** Margin trading of every OTC security that has it, as of `date` (~110 KB). */
+export const fetchTpexMargin = async (
+  date: string,
+  signal?: AbortSignal,
+): Promise<MarketSheet | null> =>
+  normalizeTpexMargin(await request('margin/balance?', date, signal), date)
+
+/** Day trades of every OTC security that may be, on `date` (~50 KB). */
+export const fetchTpexDayTrades = async (
+  date: string,
+  signal?: AbortSignal,
+): Promise<MarketSheet | null> =>
+  normalizeTpexDayTrades(await request('intraday/stat?type=Daily&', date, signal), date)

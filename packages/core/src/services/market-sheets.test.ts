@@ -46,6 +46,42 @@ describe('sheetsDue', () => {
   })
 })
 
+describe('sheetsDue of day trades', () => {
+  // Christmas is a holiday, and two weekends lie between.
+  const dates = ['2026-12-29', '2026-12-28', '2026-12-24', '2026-12-23']
+  const holidays = new Set(['2026-12-25'])
+  const due = (sheet: 'dayTrades' | 'margin', days: Record<string, string>, now: string) =>
+    sheetsDue(sheet, dates, saved(days), { now: at(now), holidays })
+
+  const newest = (time: string, now: string) =>
+    sheetsDue('dayTrades', dates.slice(0, 1), saved({ '2026-12-29': time }), {
+      now: at(now),
+      holidays,
+    })
+
+  it('asks once more after two trading days, when brokers have reported the last changes', () => {
+    const morning = {
+      '2026-12-29': '2026-12-30T08:00',
+      '2026-12-28': '2026-12-30T08:00',
+      '2026-12-24': '2026-12-29T08:00',
+      '2026-12-23': '2026-12-29T08:00',
+    }
+    // T+2 of the 24th is the 29th, and of the 23rd the 28th.
+    expect(due('dayTrades', morning, '2026-12-30T05:59')).toEqual([])
+    expect(due('dayTrades', morning, '2026-12-30T10:00')).toEqual(['2026-12-24'])
+    const again = { ...morning, '2026-12-24': '2026-12-30T10:00' }
+    expect(due('dayTrades', again, '2026-12-30T12:00')).toEqual([])
+    // Margin is not corrected for that long.
+    expect(due('margin', morning, '2026-12-30T10:00')).toEqual([])
+  })
+
+  it('goes back to the newest only for as long as it is likely to change', () => {
+    expect(newest('2026-12-29T21:30', '2026-12-29T22:00')).toEqual([])
+    expect(newest('2026-12-29T21:30', '2026-12-30T08:00')).toEqual(['2026-12-29'])
+    expect(newest('2026-12-30T08:00', '2026-12-30T13:00')).toEqual([])
+  })
+})
+
 /** The fake exchange's: nothing yet for the 29th. */
 const answer = (date: string) =>
   date === '20261229'

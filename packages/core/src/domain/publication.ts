@@ -67,6 +67,12 @@ const SCHEDULES = {
    */
   marketInstitutionalByStock: { from: 15 * 60, every: HALF_HOUR },
   marketOwnership: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
+  /**
+   * Margin and day trades of a whole exchange by stock: 50–130 KB. Not measured themselves; Yahoo,
+   * which makes its `margin` from the first, had it from 21:15.
+   */
+  marketMargin: { from: STOCK_CLOSE, every: HALF_HOUR },
+  marketDayTrades: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
   /** P/E, yield and P/B of a whole exchange: 110–150 KB. */
   valuation: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
 } as const satisfies Record<string, Schedule>

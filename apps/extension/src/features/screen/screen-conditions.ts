@@ -21,7 +21,7 @@ export const asCondition = ({ feature, slots }: ScreenCondition): Condition => (
 
 /** Whole-market prices (ADR 0025), its daily reports, and what is told of every company. */
 const isCompany = (id: string) => [...datasetsOf({ feature: id })].some(isCompanyDataset)
-/** Of the market's daily reports: who bought and sold, what foreigners hold. */
+/** Of the market's daily reports: institutions, margin, day trades. */
 const isReport = (id: string) => [...datasetsOf({ feature: id })].some(isSheet)
 function isOffered(id: string): boolean {
   const datasets = datasetsOf({ feature: id })
@@ -164,6 +164,32 @@ const SECTIONS: readonly { title: string; groups: readonly (readonly (Entry | nu
         ['foreign-holding-rising'],
         ['foreign-holding-falling'],
       ],
+      // Of a few lots, one more is a tenth: a size is asked for besides.
+      [
+        ['margin-up', { lots: 100 }],
+        ['margin-down', { lots: 100 }],
+        ['margin-rising'],
+        ['margin-falling'],
+        ['margin-surge', { lots: 100 }],
+        ['margin-drop', { lots: 100 }],
+        ['margin-use-high'],
+        ['margin-use-low'],
+      ],
+      [
+        ['short-up'],
+        ['short-down'],
+        ['short-rising'],
+        ['short-falling'],
+        ['short-surge'],
+        ['short-drop'],
+        ['short-to-margin-high'],
+        ['short-use-high'],
+        ['margin-offset'],
+        null,
+        ['margin-allowed'],
+        ['short-allowed'],
+      ],
+      [['day-trade-high'], ['day-trade-low'], ['day-trade-lots'], ['day-trade-allowed']],
     ],
   },
   {
@@ -404,9 +430,46 @@ const FLOW_PHRASES: Readonly<Record<string, readonly Phrase[]>> = Object.fromEnt
     ]),
   ),
 )
+const CREDIT = [
+  ['margin', '融資'],
+  ['short', '融券'],
+] as const
+const CREDIT_PHRASES: Readonly<Record<string, readonly Phrase[]>> = Object.fromEntries(
+  CREDIT.flatMap(([kind, what]) =>
+    (
+      [
+        ['up', 'rising', 'surge', '增加'],
+        ['down', 'falling', 'drop', '減少'],
+      ] as const
+    ).flatMap(([by, run, record, change]): (readonly [string, readonly Phrase[]])[] => {
+      const least: Phrase = ['lots', '至少', '張', 'more']
+      return [
+        [`${kind}-${by}`, [['days', '近', '天'], ['ratio', `${what}${change}`, '% 以上'], least]],
+        [`${kind}-${run}`, [['days', `${what}連續`, `天以上${change}`]]],
+        [`${kind}-${record}`, [['days', '近', `天${what}${change}，增減是 60 天來最大`], least]],
+      ]
+    }),
+  ),
+)
+const DAY_TRADES = (side: string): readonly Phrase[] => [
+  ['days', '近', '天合計'],
+  ['share', '當沖占成交量', side],
+]
 /** A condition in words around its numbers, in the order they are said. */
 const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
   ...FLOW_PHRASES,
+  ...CREDIT_PHRASES,
+  'margin-use-high': [['ratio', '融資餘額是限額的', '% 以上']],
+  'margin-use-low': [['ratio', '融資餘額是限額的', '% 以下']],
+  'short-use-high': [['ratio', '融券餘額是限額的', '% 以上']],
+  'short-to-margin-high': [['value', '融券餘額是融資餘額的', '% 以上']],
+  'margin-offset': [['value', '當天資券互抵', '張以上']],
+  'day-trade-high': DAY_TRADES('% 以上'),
+  'day-trade-low': DAY_TRADES('% 以下'),
+  'day-trade-lots': [
+    ['days', '近', '天平均每天當沖'],
+    ['lots', '', '張以上'],
+  ],
   'foreign-holding-high': [['ratio', '外資持有', '% 以上的股份']],
   'foreign-holding-low': [['ratio', '外資持有', '% 以下的股份']],
   'foreign-holding-rising': [
@@ -658,7 +721,22 @@ const whenOf = ({ within = 1 }: Slots) => (within === 1 ? '' : `近 ${within} �
 const tangleOf = ({ short, middle, long, ratio }: Slots) =>
   `${short}、${middle}、${long} 日均線相差 ${percent(ratio)} 以內`
 
+const togetherOf = ({ days = 1 }: Slots) => (days === 1 ? '當天' : `近 ${days} 天合計`)
+const changedOf = ({ days, ratio, lots = 0 }: Slots, name: string) =>
+  `近 ${days} 天${name} ${percent(ratio)} 以上${lots > 0 ? `，至少 ${lots.toLocaleString('en-US')} 張` : ''}`
+
 const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
+  // Named after what they ask.
+  ...Object.fromEntries(
+    CREDIT.flatMap(([kind]) => ['up', 'down'].map((by) => [`${kind}-${by}`, changedOf])),
+  ),
+  'margin-allowed': () => '下一個交易日可以融資買進',
+  'short-allowed': () => '下一個交易日可以融券賣出',
+  'day-trade-high': (s) => `${togetherOf(s)}當沖占成交量 ${percent(s.share)} 以上`,
+  'day-trade-low': (s) => `${togetherOf(s)}當沖占成交量 ${percent(s.share)} 以下`,
+  'day-trade-lots': ({ days, lots = 0 }) =>
+    `${days === 1 ? '當天' : `近 ${days} 天平均每天`}當沖 ${lots.toLocaleString('en-US')} 張以上`,
+  'day-trade-allowed': () => '當天可以現股當沖',
   profitable: () => '最近四季合計賺錢',
   losing: () => '最近四季合計虧損',
   'eps-turned': () => '最近四季合計賺錢，前四季合計是虧損',

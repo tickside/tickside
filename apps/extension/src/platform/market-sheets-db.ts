@@ -7,7 +7,7 @@ import type { MarketSheet, MarketSheetStore } from '@tickside/core/domain/market
  */
 const NAME = 'tickside-market-sheets'
 /** All of it can be fetched again: a change of shape bumps this and starts empty. */
-const VERSION = 1
+const VERSION = 2
 /** A sheet with `at`, by `[sheet, venue, date]`. */
 const STORE = 'sheets'
 /** Conditions reach back some 60 trading days; older ones are let go as new ones come. */

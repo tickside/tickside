@@ -45,6 +45,36 @@ const SERIES_OF: Readonly<Record<SheetId, (days: readonly StockDay[]) => StockHi
       foreign: days.map(({ figure }) => figure('foreign') ?? null),
     },
   }),
+  margin: (days) => {
+    // Without margin trading, or none any more, there is none of it: no condition is unknown for
+    // that. Before it had any, there is no telling what the days would have been.
+    const last = days.findLastIndex(({ figure }) => figure('balance') !== undefined)
+    const of = (column: string) =>
+      days.map(({ figure }, i) => figure(column) ?? (i > last ? 0 : null))
+    return {
+      margin: {
+        date: days.map(({ date }) => date),
+        balance: of('balance'),
+        rest: {
+          limit: of('limit'),
+          marginable: of('marginable'),
+          short: of('short'),
+          shortLimit: of('shortLimit'),
+          shortable: of('shortable'),
+          offset: of('offset'),
+        },
+      },
+    }
+  },
+  // Left out is one that may not be day-traded, as those under 處置: none of it was.
+  dayTrades: (days) => ({
+    dayTrades: {
+      date: days.map(({ date }) => date),
+      lots: days.map(({ figure }) => (figure('shares') ?? 0) / 1000),
+      volume: days.map(({ volume }) => (volume ?? 0) / 1000),
+      allowed: days.map(({ figure }) => Number(figure('shares') !== undefined)),
+    },
+  }),
 }
 
 /**

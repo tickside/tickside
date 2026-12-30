@@ -67,8 +67,47 @@ const flows = Object.fromEntries(
   ),
 )
 
+const credit = Object.fromEntries(
+  (['margin', 'short'] as const).flatMap((kind) =>
+    (['增加', '減少'] as const).flatMap((change): [string, Questions][] => {
+      const up = change === '增加'
+      const lots = ['至少幾張', [[0, '不限'], 100, 500, 1000]] as const
+      return [
+        [
+          `${kind}-${up ? 'up' : 'down'}`,
+          {
+            days: ['近幾天', TOGETHER],
+            ratio: [`${change}多少以上`, kind === 'margin' ? [5, 10, 20, 30] : [10, 20, 50, 100]],
+            lots,
+          },
+        ],
+        [
+          `${kind}-${up ? 'rising' : 'falling'}`,
+          { days: [`連續${change}幾天以上`, [2, 3, 5, 10]] },
+        ],
+        [`${kind}-${up ? 'surge' : 'drop'}`, { days: ['近幾天', [[1, '當天'], 3, 5]], lots }],
+      ]
+    }),
+  ),
+)
+
 const QUESTIONS: Readonly<Record<string, Questions>> = {
   ...flows,
+  ...credit,
+  ...both(['margin-use-high', 'margin-use-low'], (up) => ({
+    ratio: up ? ['使用率以上', [20, 30, 40, 60]] : ['使用率以下', [1, 5, 10]],
+  })),
+  'short-use-high': { ratio: ['使用率以上', [1, 2, 5]] },
+  'short-to-margin-high': figure('券資比以上', [10, 20, 30, 50]),
+  'margin-offset': figure('當天互抵至少幾張', [10, 50, 100, 500]),
+  ...both(['day-trade-high', 'day-trade-low'], (up) => ({
+    days: ['合計幾天', TOGETHER],
+    share: up ? ['占成交量以上', [30, 40, 50, 60, 70]] : ['占成交量以下', [5, 10, 20]],
+  })),
+  'day-trade-lots': {
+    days: ['近幾天平均', TOGETHER],
+    lots: ['每天至少幾張', [500, 1000, 3000, 5000]],
+  },
   ...both(['ma-cross-up', 'ma-cross-down'], (up) => ({
     days: ['均線', LINES],
     ...within(`最近幾天內${up ? '站上' : '跌破'}`),

@@ -59,8 +59,18 @@ import {
 } from './tpex/market-day'
 import { isCommonStockCode, type MarketDay } from '../../domain/market-day'
 import type { MarketSheet } from '../../domain/market-sheet'
-import { fetchTpexInstitutional, fetchTpexOwnership } from './tpex/market-sheets'
-import { fetchTwseInstitutional, fetchTwseOwnership } from './twse/market-sheets'
+import {
+  fetchTpexDayTrades,
+  fetchTpexInstitutional,
+  fetchTpexMargin,
+  fetchTpexOwnership,
+} from './tpex/market-sheets'
+import {
+  fetchTwseDayTrades,
+  fetchTwseInstitutional,
+  fetchTwseMargin,
+  fetchTwseOwnership,
+} from './twse/market-sheets'
 import { taipeiDate } from '../../domain/market'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
@@ -722,6 +732,26 @@ describe('whole-market closes and price adjustments (data-sources §19)', () => 
     const ratio = held!.columns.foreign![held!.codes.indexOf('2330')]
     expect(ratio).toBeGreaterThan(0.5)
     expect(ratio).toBeLessThan(1)
+  }, 60_000)
+
+  it('has margin and day trades by stock, as Yahoo has the margin of one', async () => {
+    // Not the latest day: these come out in the evening.
+    const [listed] = await fetchYahooMarginHistory('tse:2330', 5)
+    const { date, margin, short, offset } = listed!
+    const [open, traded, otcOpen, otcTraded] = await Promise.all([
+      fetchTwseMargin(date),
+      fetchTwseDayTrades(date),
+      fetchTpexMargin(date),
+      fetchTpexDayTrades(date),
+    ])
+    expect(sheetStocks(open)).toBeGreaterThan(900)
+    expect(sheetStocks(otcOpen)).toBeGreaterThan(600)
+    expect(sheetStocks(traded)).toBeGreaterThan(800)
+    expect(sheetStocks(otcTraded)).toBeGreaterThan(600)
+    const at = open!.codes.indexOf('2330')
+    const own = Object.fromEntries(Object.entries(open!.columns).map(([k, v]) => [k, v[at]]))
+    expect(own).toMatchObject({ balance: margin.balance, short: short.balance, offset })
+    expect(traded!.columns.shares![traded!.codes.indexOf('2330')]).toBeGreaterThan(0)
   }, 60_000)
 
   it('has half a year of adjustments, asked for at once', async () => {

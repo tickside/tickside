@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { MarketDay } from '../../domain/market-day'
 import type { MarketSheet } from '../../domain/market-sheet'
-import { holds, valueOn, type Condition } from './condition'
+import { daysNeeded, holds, valueOn, type Condition } from './condition'
+import type { StockHistory } from './history'
 import { sheetSeries } from './sheets'
 
 const DATES = ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29']
@@ -139,5 +140,185 @@ describe('sheetSeries', () => {
     expect(rising(4, 0.05)).toBe(true)
     expect(rising(4, 0.051)).toBe(false)
     expect(rising(5, 0.001)).toBeNull()
+  })
+})
+
+type Margin = Partial<
+  Record<
+    'balance' | 'limit' | 'marginable' | 'short' | 'shortLimit' | 'shortable' | 'offset',
+    number
+  >
+>
+/** 1101 by day; `null` leaves it out of that day's sheet. */
+const credit = (days: (Margin | null)[]): MarketSheet[] =>
+  days.map((own, i) => {
+    const may = { limit: 5000, marginable: 1, shortLimit: 5000, shortable: 1 }
+    const all = { ...may, balance: 0, short: 0, offset: 0 }
+    const figures = Object.entries({ ...all, ...own })
+    return {
+      sheet: 'margin',
+      venue: 'tse',
+      date: DATES[i]!,
+      codes: own ? ['1101'] : [],
+      columns: Object.fromEntries(figures.map(([k, v]) => [k, Float64Array.from(own ? [v] : [])])),
+    }
+  })
+const marginOf = (days: (Margin | null)[]) =>
+  sheetSeries('margin', credit(days), market({ 1101: BUSY })).get('1101')!
+const met = (own: ReturnType<typeof marginOf>, feature: string, slots = {}) =>
+  holds({ feature, slots }, own, LAST)
+
+const reach = (feature: string, slots = {}) => daysNeeded({ feature, slots }, 'margin')
+
+describe('margin trading', () => {
+  it('compares what is open with days ago, by share and by size', () => {
+    const own = marginOf([1000, 1010, 1030, 1060, 1100].map((balance) => ({ balance })))
+    const up = (ratio: number, lots: number) => met(own, 'margin-up', { days: 4, ratio, lots })
+    expect([up(0.1, 100), up(0.11, 0), up(0.1, 101)]).toEqual([true, false, false])
+    expect(met(own, 'margin-down', { days: 4, ratio: 0.01, lots: 0 })).toBe(false)
+    expect(met(own, 'margin-rising', { days: 4 })).toBe(true)
+    // Sold short is another figure, of which there is none.
+    expect(met(own, 'short-rising', { days: 2 })).toBe(false)
+  })
+
+  it('counts a size the right way round for less of it', () => {
+    const own = marginOf([500, 450, 450, 400, 300].map((short) => ({ short })))
+    const down = (lots: number) => met(own, 'short-down', { days: 4, ratio: 0.4, lots })
+    expect([down(200), down(201)]).toEqual([true, false])
+    // A day of no change ends the run.
+    expect([2, 3].map((days) => met(own, 'short-falling', { days }))).toEqual([true, false])
+  })
+
+  it('takes selling short from none at all for growth, and none after none for no change', () => {
+    const grown = marginOf([0, 0, 0, 0, 133].map((short) => ({ short })))
+    expect(met(grown, 'short-up', { days: 4, ratio: 1, lots: 100 })).toBe(true)
+    const none = marginOf([{}, {}, {}, {}, {}])
+    expect(met(none, 'short-up', { days: 4, ratio: 0.1, lots: 0 })).toBe(false)
+    expect(met(none, 'short-to-margin-high')).toBe(false)
+  })
+
+  it('knows a stock without margin trading to meet none of it, 使用率低 neither', () => {
+    // As 1310, which may not be bought on margin any more but still has some.
+    const stopped = marginOf(
+      DATES.map(() => ({ balance: 7, limit: 0, marginable: 0, shortLimit: 0, shortable: 0 })),
+    )
+    for (const own of [marginOf([null, null, null, null, null]), stopped]) {
+      const ids = ['margin-use-low', 'margin-use-high', 'margin-allowed', 'short-allowed']
+      expect(ids.map((id) => met(own, id))).toEqual([false, false, false, false])
+      expect(met(own, 'margin-down', { days: 4, ratio: 0.1, lots: 0 })).toBe(false)
+    }
+    // Taken off the list on the last day: on the day before it still could be.
+    const gone = marginOf([{}, {}, {}, {}, null])
+    expect(met(gone, 'margin-allowed')).toBe(false)
+    expect(holds({ feature: 'margin-allowed' }, gone, DATES.at(-2)!)).toBe(true)
+    const used = marginOf(DATES.map(() => ({ balance: 250, short: 100, shortable: 0 })))
+    expect(met(used, 'margin-use-low', { ratio: 0.05 })).toBe(true)
+    expect(met(used, 'margin-use-low', { ratio: 0.04 })).toBe(false)
+    const ratio = (value: number) => met(used, 'short-to-margin-high', { value })
+    expect([ratio(0.4), ratio(0.41)]).toEqual([true, false])
+    const shortUse = (least: number) => met(used, 'short-use-high', { ratio: least })
+    expect([shortUse(0.02), shortUse(0.021)]).toEqual([true, false])
+    expect([met(used, 'margin-allowed'), met(used, 'short-allowed')]).toEqual([true, false])
+  })
+
+  it('tells what was offset within the day', () => {
+    const own = marginOf(DATES.map(() => ({ balance: 900, short: 800, offset: 10 })))
+    const offset = (value: number) => met(own, 'margin-offset', { value })
+    expect([offset(10), offset(11)]).toEqual([true, false])
+  })
+
+  it('does not know how one changed that has it only since', () => {
+    const own = marginOf([null, null, null, { balance: 10 }, { balance: 900 }])
+    expect(met(own, 'margin-up', { days: 4, ratio: 0.1, lots: 0 })).toBeNull()
+    expect(met(own, 'margin-up', { days: 1, ratio: 0.1, lots: 0 })).toBe(true)
+  })
+
+  it('takes as many days as each condition reads', () => {
+    expect(reach('margin-up', { days: 5 })).toBe(6)
+    expect(reach('short-falling', { days: 3 })).toBe(4)
+    expect(reach('margin-surge', { days: 5 })).toBe(65)
+    expect(reach('margin-use-high')).toBe(1)
+  })
+})
+
+/** Shares of 1101 day-traded, by day; `null` where it may not be. */
+const traded = (shares: (number | null)[]): MarketSheet[] =>
+  shares.map((one, i) => ({
+    sheet: 'dayTrades',
+    venue: 'tse',
+    date: DATES[i]!,
+    codes: one === null ? [] : ['1101'],
+    columns: { shares: Float64Array.from(one === null ? [] : [one]) },
+  }))
+
+const dayTraded = (shares: (number | null)[], volumes = BUSY) =>
+  sheetSeries('dayTrades', traded(shares), market({ 1101: volumes })).get('1101')!
+
+// 66 days, each a little off the one before; `end` is the last.
+const series = (end: number) => [...Array.from({ length: 65 }, (_, i) => 1000 + (i % 2) * 10), end]
+const flat = series(1000)
+const both = (balance: number[], short: number[]): StockHistory => {
+  const date = balance.map((_, i) => new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10))
+  const none = balance.map(() => 0)
+  const rest = { limit: none, marginable: none, shortLimit: none, shortable: none, offset: none }
+  return { margin: { date, balance, rest: { ...rest, short } } }
+}
+const largest = (history: StockHistory, feature: string, lots = 0) =>
+  holds({ feature, slots: { days: 5, lots } }, history, history.margin!.date.at(-1)!)
+const LARGEST = ['margin-surge', 'margin-drop', 'short-surge', 'short-drop']
+const metOf = (history: StockHistory) => LARGEST.filter((id) => largest(history, id))
+
+describe('the largest change in 60 days', () => {
+  it('is of what is bought on margin or sold short, and up or down', () => {
+    expect(metOf(both(series(1200), flat))).toEqual(['margin-surge'])
+    expect(metOf(both(series(800), flat))).toEqual(['margin-drop'])
+    expect(metOf(both(flat, series(1200)))).toEqual(['short-surge'])
+    expect(metOf(both(flat, series(800)))).toEqual(['short-drop'])
+  })
+
+  it('takes a size where one is asked for', () => {
+    // From 1,000 five days earlier, or from 1,010.
+    const change = 1200 - series(1200).at(-6)!
+    const grown = both(series(1200), flat)
+    expect([
+      largest(grown, 'margin-surge', change),
+      largest(grown, 'margin-surge', change + 1),
+    ]).toEqual([true, false])
+  })
+})
+
+const reachOfDayTrades = (feature: string, slots = {}) =>
+  daysNeeded({ feature, slots }, 'dayTrades')
+
+describe('day trades', () => {
+  it('measures them against all trading of the same days', () => {
+    // 60% of the last day; 26% of the five together.
+    const own = dayTraded([1e6, 2e6, 3e6, 1e6, 6e6])
+    const high = (days: number, share: number) => met(own, 'day-trade-high', { days, share })
+    expect([high(1, 0.6), high(1, 0.61)]).toEqual([true, false])
+    expect([high(5, 0.26), high(5, 0.27)]).toEqual([true, false])
+    const lots = (days: number, least: number) => met(own, 'day-trade-lots', { days, lots: least })
+    expect([lots(1, 6000), lots(1, 6001), lots(5, 2600), lots(5, 2601)]).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ])
+  })
+
+  it('takes the days it adds up', () => {
+    expect(reachOfDayTrades('day-trade-high', { days: 5 })).toBe(5)
+    expect(reachOfDayTrades('day-trade-lots', { days: 10 })).toBe(10)
+    expect(reachOfDayTrades('day-trade-allowed')).toBe(1)
+  })
+
+  it('has none of a stock that may not be, and cannot tell of one that did not trade', () => {
+    const barred = dayTraded([5e6, 5e6, 5e6, null, null])
+    expect(met(barred, 'day-trade-allowed')).toBe(false)
+    expect(met(barred, 'day-trade-high', { days: 1, share: 0.01 })).toBe(false)
+    expect(met(barred, 'day-trade-high', { days: 5, share: 0.3 })).toBe(true)
+    const still = dayTraded([5e6, 5e6, 5e6, 5e6, 0], BUSY.with(4, NaN))
+    expect(met(still, 'day-trade-allowed')).toBe(true)
+    expect(met(still, 'day-trade-low', { days: 1, share: 0.1 })).toBeNull()
   })
 })

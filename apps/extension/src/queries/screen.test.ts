@@ -72,6 +72,10 @@ let industriesGate: Promise<void> | null
 let quiet: string[]
 /** P/E as TWSE has it, blank for a loss; and what holds back its answer. */
 let ratios: Record<string, string>
+/** Margin balances of TWSE's stocks up to the last day, lots, 100 before. */
+let margins: Record<string, number[]>
+/** Shares day-traded, on every day but the last, of which there is only the list of stocks. */
+let dayTraded: Record<string, number>
 let valuationGate: Promise<void> | null
 let valuationDown: boolean
 /** Foreign net buying by code, lots on the last days, as TWSE has it; when it is not out, or fails. */
@@ -241,6 +245,42 @@ async function answer(address: string): Promise<Response> {
       data: Object.entries(held).map(([code, own]) => [code, '100', String(own)]),
     })
   }
+  if (address.includes('/MI_MARGN')) {
+    requests.push(`margin ${date}`)
+    const back = DATES.length - DATES.indexOf(date)
+    const twice = ['今日餘額', '次一營業日限額']
+    return Response.json({
+      stat: 'OK',
+      date: compact,
+      tables: [
+        { fields: ['項目'], data: [['融資']] },
+        {
+          fields: ['代號', ...twice, ...twice, '資券互抵', '註記'],
+          data: Object.entries(margins).map(([code, own]) => {
+            return [code, String(own.at(-back) ?? 100), '9999', '0', '9999', '0', ' ']
+          }),
+        },
+      ],
+    })
+  }
+  if (address.includes('/TWTB4U')) {
+    requests.push(`day trades ${date}`)
+    const names = ['證券代號', '證券名稱', '暫停現股賣出後現款買進當沖註記']
+    const isOut = date !== LAST
+    return Response.json({
+      stat: 'OK',
+      date: compact,
+      tables: [
+        {},
+        {
+          fields: isOut ? [...names, '當日沖銷交易成交股數'] : names,
+          data: Object.entries(dayTraded).map(([code, shares]) =>
+            isOut ? [code, code, '', String(shares)] : [code, code, ''],
+          ),
+        },
+      ],
+    })
+  }
   if (address.includes('/fund/T86')) {
     requests.push(`flows ${date}`)
     if (netsDown) return new Response('', { status: 503 })
@@ -327,6 +367,8 @@ beforeEach(async () => {
   otcNets = {}
   held = {}
   heldLate = false
+  margins = {}
+  dayTraded = {}
   ratios = { 1101: '10', 1102: '12', 1103: '' }
   valuationGate = null
   valuationDown = false
@@ -955,6 +997,25 @@ describe('useScreen', () => {
     page.change({ conditions: [above] })
     expect(page.screen.result.value.date).toBe(LAST)
     expect(page.ids()).toEqual(['tse:1103'])
+    page.leave()
+  })
+
+  it('judges margin and day trades on the last day both are told of', async () => {
+    margins = { 1101: [100, 100, 100, 100, 100, 200, 100], 1102: [100], 1103: [100, 300] }
+    const grown: Condition = { feature: 'margin-up', slots: { days: 5, ratio: 0.5, lots: 100 } }
+    const page = open({ conditions: [grown] })
+    await page.done()
+    // One day is enough for neither, and a stock is told apart from the day it is asked of.
+    expect(page.screen.result.value.date).toBe(LAST)
+    expect(page.ids()).toEqual(['tse:1103'])
+    expect(requests.filter((one) => one.startsWith('margin'))).toHaveLength(6)
+    dayTraded = { 1101: 500, 1103: 100 }
+    page.change({ conditions: [grown, { feature: 'day-trade-allowed' }] })
+    await vi.waitFor(() => expect(page.screen.result.value.date).toBe(DATES.at(-2)), {
+      timeout: 10_000,
+    })
+    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101']), { timeout: 10_000 })
+    expect(page.screen.awaitingSheets.value).toBe(LAST)
     page.leave()
   })
 

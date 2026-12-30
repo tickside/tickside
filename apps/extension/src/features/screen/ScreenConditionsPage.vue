@@ -255,10 +255,8 @@ const basis = computed(() => {
   if (tab.value === '規模')
     return `${day ? `市值用 ${day} 收盤算` : '市值用收盤算'}，股本看公司資料`
   return (
-    companyBasis(
-      tab.value,
-      screen.companiesLatest.value,
-      screen.sheets.latestOf(['institutional']),
+    companyBasis(tab.value, screen.companiesLatest.value, (sheet) =>
+      screen.sheets.latestOf([sheet]),
     ) ?? (day ? `看 ${day} 的日 K 收盤` : '看日 K 收盤')
   )
 })

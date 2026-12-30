@@ -34,7 +34,10 @@ const WANTED: readonly Wanted[] = [
 const INSTITUTIONS = ['foreign', 'trust']
 
 export function chipsSummary(history: StockHistory): ChipsSummary {
-  const found = findFeatures(history, WANTED)
+  // Margin that began from nothing grew by no percentage there is to tell, and mostly by a few lots.
+  const found = findFeatures(history, WANTED).filter(({ facts }) =>
+    facts.every(({ value }) => value !== Infinity),
+  )
   const voices = (side: 'up' | 'down') => {
     const families = found.filter((f) => f.side === side).map((f) => f.family)
     const seen = families.some((family) => INSTITUTIONS.includes(family))

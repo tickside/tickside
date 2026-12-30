@@ -5,7 +5,7 @@ import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/c
 import { SECONDS_PER_DAY } from '@/queries/market-days'
 import type { CompanyDataset } from '@/queries/companies'
 import { UNASKED_SHEETS, type SheetProgress } from '@/queries/market-sheets'
-import type { SheetId } from '@tickside/core/domain/market-sheet'
+import { SHEET_IDS, type SheetId } from '@tickside/core/domain/market-sheet'
 import type { FillingVenue, MarketFetchProgress, Screening, ScreenPeriod } from '@/queries/screen'
 
 import { STAGES, type Choice, type Sort, type StageChoice } from './screen-choice'
@@ -132,6 +132,8 @@ export function companyFailedText(datasets: readonly CompanyDataset[]): string {
 const SHEETS: Readonly<Record<SheetId, string>> = {
   institutional: '法人買賣超',
   ownership: '外資持股',
+  margin: '融資融券',
+  dayTrades: '當沖量',
 }
 export const sheetText = (sheets: Iterable<SheetId>) =>
   [...sheets].map((one) => SHEETS[one]).join('、')
@@ -140,12 +142,21 @@ export const sheetText = (sheets: Iterable<SheetId>) =>
 export function companyBasis(
   section: string,
   latest: { valuation: string | null; report: string | null; sales: string | null },
-  /** The latest day of trading by institutions there is. */
-  chips: string | null = null,
+  /** The latest day there is of each of the market's reports: they come out hours apart. */
+  chips: (sheet: SheetId) => string | null = () => null,
 ): string | null {
   const { valuation, report, sales } = latest
   if (section === '籌碼') {
-    return `看${chips ? ` ${shortDate(chips)} 的` : ''}法人買賣超與外資持股`
+    const known = SHEET_IDS.flatMap((sheet) => {
+      const date = chips(sheet)
+      return date === null ? [] : [{ sheet, date }]
+    })
+    if (known.length === 0) return `看${sheetText(SHEET_IDS)}`
+    const days = [...Map.groupBy(known, ({ date }) => date)]
+    const said = days.map(([date, own]) => {
+      return `${shortDate(date)} 的${sheetText(own.map(({ sheet }) => sheet))}`
+    })
+    return `看 ${said.join('，')}`
   }
   if (section === '估值' && valuation) return `看 ${shortDate(valuation)} 的本益比、淨值比與殖利率`
   if (section === '財報') {

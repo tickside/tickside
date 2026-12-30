@@ -52,15 +52,27 @@ describe('sortLabel', () => {
 
 const at = (saved: number, count = 140) => ({ venue: 'tse' as const, progress: { saved, count } })
 
+const untold = { valuation: null, report: null, sales: null }
+const on = (dates: Record<string, string>) =>
+  companyBasis('籌碼', untold, (sheet) => dates[sheet] ?? null)
+
 describe('what is told of companies', () => {
-  const none = { valuation: null, report: null, sales: null }
   it('says of when it is, once that is known', () => {
     const latest = { valuation: '2026-12-28', report: '2026-Q3', sales: '2026-11' }
-    expect(companyBasis('財報', none)).toBe('看各公司公布的財報')
+    expect(companyBasis('財報', untold)).toBe('看各公司公布的財報')
     expect(companyBasis('財報', latest)).toBe('看各公司公布的財報，最新是 2026 年第 3 季')
     expect(companyBasis('營收', latest)).toBe('看各公司公布的月營收，最新是 2026 年 11 月')
     expect(companyBasis('估值', latest)).toBe('看 12/28 的本益比、淨值比與殖利率')
-    expect([companyBasis('估值', none), companyBasis('均線', latest)]).toEqual([null, null])
+    expect([companyBasis('估值', untold), companyBasis('均線', latest)]).toEqual([null, null])
+  })
+  it('says of which day each of the market’s reports is, as they come out hours apart', () => {
+    expect(on({})).toBe('看法人買賣超、外資持股、融資融券、當沖量')
+    expect(on({ institutional: '2026-12-29', margin: '2026-12-29' })).toBe(
+      '看 12/29 的法人買賣超、融資融券',
+    )
+    expect(on({ institutional: '2026-12-30', margin: '2026-12-29', dayTrades: '2026-12-29' })).toBe(
+      '看 12/30 的法人買賣超，12/29 的融資融券、當沖量',
+    )
   })
   it('names what did not come', () => {
     expect(companyFailedText(['earnings'])).toMatch(/^EPS 沒有載入/)

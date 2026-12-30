@@ -690,49 +690,151 @@ const flows = (group: keyof typeof GROUPS, side: Side): Feature[] => {
   ]
 }
 
+const CREDIT = { margin: '融資', short: '融券' } as const
+/** So many lots at least: of a few, one more is a large part. 0 asks for no size. */
+const leastLots = (value: number) => slot('增減至少', 'lots', value, 0, 100_000)
+
+/** What is still open, bought on margin or sold short: neither side's, as it is read both ways. */
+const credit = (kind: keyof typeof CREDIT, side: Side): Feature[] => {
+  const up = side === 'up'
+  const [grew, change] = [up ? '增' : '減', up ? '增加' : '減少']
+  const common = { side: 'none', family: kind } as const
+  const lots = leastLots(kind === 'margin' ? 0 : 100)
+  const sized = (s: Params): Condition[] =>
+    n(s, 'lots') > 0
+      ? [
+          {
+            metric: `${kind}-change`,
+            params: span(s),
+            op: atLeast[side],
+            than: sign[side] * n(s, 'lots'),
+          },
+        ]
+      : []
+  const changeFact = (metric: string, s: Params): Fact => ({
+    label: `${n(s, 'days')} 天${change}`,
+    metric,
+    params: span(s),
+  })
+  return [
+    {
+      ...common,
+      id: `${kind}-${up ? 'surge' : 'drop'}`,
+      name: () => `${CREDIT[kind]}大${grew}`,
+      slots: { days: days('幾天的增減', 5, 1, 5), lots },
+      when: (s) => ({
+        all: [
+          { metric: `${kind}-change`, params: span(s), op: beyond[side], than: 0 },
+          { metric: `${kind}-change-of-largest`, params: span(s), op: '>', than: 1 },
+          ...sized(s),
+        ],
+      }),
+      facts: (s) => [changeFact(`${kind}-change`, s)],
+    },
+    {
+      ...common,
+      id: `${kind}-${side}`,
+      name: () => `${CREDIT[kind]}${change}`,
+      slots: {
+        days: days('幾天的增減', 5, 1, 60),
+        ratio: slot('幅度', 'ratio', 0.1, 0.01, 1),
+        lots,
+      },
+      when: (s) => ({
+        all: [
+          {
+            metric: `${kind}-change-ratio`,
+            params: span(s),
+            op: atLeast[side],
+            than: sign[side] * n(s, 'ratio'),
+          },
+          ...sized(s),
+        ],
+      }),
+      facts: (s) => [changeFact(`${kind}-change-ratio`, s)],
+    },
+    {
+      ...common,
+      id: `${kind}-${up ? 'rising' : 'falling'}`,
+      name: () => `${CREDIT[kind]}連${grew}`,
+      slots: { days: days('連續', 3, 2, 60) },
+      when: (s) => ({
+        metric: `${kind}-run`,
+        op: atLeast[side],
+        than: sign[side] * n(s, 'days'),
+      }),
+      facts: () => [{ label: '連續', metric: `${kind}-run` }],
+    },
+  ]
+}
+
+/** How much of what may be is; none may be of one without, which is not 「使用率低」. */
+const creditUse = (kind: keyof typeof CREDIT, side: Side, ratio: number): Feature => ({
+  id: `${kind}-use-${side === 'up' ? 'high' : 'low'}`,
+  name: () => `${CREDIT[kind]}使用率${side === 'up' ? '高' : '低'}`,
+  side: 'none',
+  family: kind,
+  slots: { ratio: slot(side === 'up' ? '至少' : '最多', 'ratio', ratio, 0, 1) },
+  when: (s) => ({
+    all: [
+      { metric: `${kind}-limit`, op: '>', than: 0 },
+      { metric: `${kind}-use`, op: atLeast[side], than: n(s, 'ratio') },
+    ],
+  }),
+  facts: () => [{ label: '使用率', metric: `${kind}-use` }],
+})
+
+const allowed = (id: string, name: string, metric: string, family: string): Feature => ({
+  id,
+  name: () => name,
+  side: 'none',
+  family,
+  slots: {},
+  when: () => ({ metric, op: '>', than: 0 }),
+  facts: () => [],
+})
+
+const dayTraded = (s: Params) => ({ metric: 'day-trade-share', params: span(s) })
+const dayTradeShare = (side: Side): Feature => {
+  return {
+    id: `day-trade-${side === 'up' ? 'high' : 'low'}`,
+    name: () => `當沖率${side === 'up' ? '高' : '低'}`,
+    side: 'none',
+    family: 'day-trade',
+    slots: {
+      days: days('幾天合計', 1, 1, 60),
+      share: slot('占成交量', 'ratio', side === 'up' ? 0.5 : 0.1, 0, 1),
+    },
+    when: (s) => ({ ...dayTraded(s), op: atLeast[side], than: n(s, 'share') }),
+    facts: (s) => [{ label: '當沖率', ...dayTraded(s) }],
+  }
+}
+const dayTrades: readonly Feature[] = [
+  ...SIDES.map(dayTradeShare),
+  {
+    id: 'day-trade-lots',
+    name: () => '當沖量大',
+    side: 'none',
+    family: 'day-trade',
+    slots: {
+      days: days('幾天平均', 1, 1, 60),
+      lots: slot('平均每天至少', 'lots', 1000, 1, 1e6),
+    },
+    when: (s) => ({
+      metric: 'day-trade-lots',
+      params: { days: n(s, 'days') },
+      op: '>=',
+      than: n(s, 'lots'),
+    }),
+    facts: (s) => [{ label: '當沖量', metric: 'day-trade-lots', params: { days: n(s, 'days') } }],
+  },
+  allowed('day-trade-allowed', '可現股當沖', 'day-trade-allowed', 'day-trade'),
+]
+
 const holdings = (side: Side): Feature[] => {
   const up = side === 'up'
   const grew = up ? '增' : '減'
   return [
-    {
-      id: up ? 'margin-surge' : 'margin-drop',
-      name: () => `融資大${grew}`,
-      side: 'none',
-      family: 'margin',
-      slots: { days: days('幾天的增減', 5, 1, 5) },
-      when: (s) => ({
-        all: [
-          { metric: 'margin-change', params: s, op: beyond[side], than: 0 },
-          { metric: 'margin-change-of-largest', params: s, op: '>', than: 1 },
-        ],
-      }),
-      facts: (s) => [
-        { label: `${n(s, 'days')} 天${up ? '增加' : '減少'}`, metric: 'margin-change', params: s },
-      ],
-    },
-    {
-      id: up ? 'margin-up' : 'margin-down',
-      name: () => `融資${up ? '增加' : '減少'}`,
-      side: 'none',
-      family: 'margin',
-      slots: {
-        days: days('幾天的增減', 5, 1, 60),
-        ratio: slot('幅度', 'ratio', 0.1, 0.01, 1),
-      },
-      when: (s) => ({
-        metric: 'margin-change-ratio',
-        params: { days: n(s, 'days') },
-        op: atLeast[side],
-        than: sign[side] * n(s, 'ratio'),
-      }),
-      facts: (s) => [
-        {
-          label: `${n(s, 'days')} 天${up ? '增加' : '減少'}`,
-          metric: 'margin-change-ratio',
-          params: { days: n(s, 'days') },
-        },
-      ],
-    },
     {
       id: up ? 'brokers-buying' : 'brokers-selling',
       name: () => `主力${up ? '買超' : '賣超'}`,
@@ -815,6 +917,20 @@ const between = (id: string, name: string, metric: string, from: Slot, to: Slot)
 const times = (label: string, value: number) => slot(label, 'times', value, 0, 10_000)
 const share = (label: string, value: number, max = 1) => slot(label, 'ratio', value, 0.001, max)
 const money = (label: string, value: number) => slot(label, 'money', value, 1e8, 1e14)
+
+const creditStates: readonly Feature[] = [
+  creditUse('margin', 'up', 0.3),
+  creditUse('margin', 'down', 0.05),
+  creditUse('short', 'up', 0.01),
+  figure('short-to-margin-high', '券資比高', 'short-to-margin', 'least', share('至少', 0.3, 10), {
+    family: 'short',
+  }),
+  figure('margin-offset', '資券互抵', 'margin-offset', 'least', slot('至少', 'lots', 10, 1, 1e6), {
+    family: 'short',
+  }),
+  allowed('margin-allowed', '可融資', 'marginable', 'margin'),
+  allowed('short-allowed', '可融券', 'shortable', 'short'),
+]
 
 const company: readonly Feature[] = [
   between('pe-between', '本益比', 'pe', times('最低', 0), times('最高', 15)),
@@ -1005,6 +1121,9 @@ const ALL: readonly Feature[] = [
     SIDES.map((side) => flowShare(group, side)),
   ),
   ...SIDES.flatMap(ownership),
+  ...(['margin', 'short'] as const).flatMap((kind) => SIDES.flatMap((side) => credit(kind, side))),
+  ...creditStates,
+  ...dayTrades,
   ...SIDES.flatMap(holdings),
   ...company,
   {

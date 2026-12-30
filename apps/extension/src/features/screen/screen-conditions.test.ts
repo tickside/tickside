@@ -26,11 +26,11 @@ describe('catalogue', () => {
     const offered = new Set(entries().map(({ feature }) => feature))
     expect(offered).toContain('ma-cross-up')
     expect(offered).toContain('volume-surge')
-    for (const id of ['margin-up', 'holders-rising', 'revenue-record', 'stronger-than-market'])
+    for (const id of ['brokers-buying', 'holders-rising', 'revenue-record', 'stronger-than-market'])
       expect(offered).not.toContain(id)
-    // Core's 45 of prices, two of volume, 17 candlesticks, 22 of trading by institutions and 26 of
-    // companies: one it adds shows up by itself.
-    expect(offered.size).toBe(112)
+    // Core's 45 of prices, two of volume, 17 candlesticks, 22 of trading by institutions, 23 of
+    // margin and day trades and 26 of companies: one it adds shows up by itself.
+    expect(offered.size).toBe(135)
     // Every one has its place: 其他 is only for what is newer than this list.
     expect(catalogue().map(({ title }) => title)).not.toContain('其他')
   })
@@ -140,6 +140,27 @@ describe('who bought', () => {
   })
 })
 
+const detail = (feature: string, slots = {}) => conditionText(entry(feature, slots)).detail
+
+describe('margin and day trades', () => {
+  it('say what is compared, and a size only where one is asked for', () => {
+    expect(detail('margin-up')).toBe('近 5 天融資增加 10% 以上')
+    // Offered with a size, as one lot more of ten is a tenth.
+    const offered = ['margin-up', 'margin-down', 'margin-surge', 'margin-drop'].map(
+      (id) => entries().find(({ feature }) => feature === id)!.slots['lots'],
+    )
+    expect(offered).toEqual([100, 100, 100, 100])
+    expect(detail('short-down', { days: 10 })).toBe('近 10 天融券減少 10% 以上，至少 100 張')
+    expect(detail('short-surge')).toBe('近 5 天融券增加，增減是 60 天來最大，至少 100 張')
+    expect(detail('margin-falling')).toBe('融資連續 3 天以上減少')
+    expect(detail('short-to-margin-high')).toBe('融券餘額是融資餘額的 30% 以上')
+    expect(detail('day-trade-high')).toBe('當天當沖占成交量 50% 以上')
+    expect(detail('day-trade-low', { days: 5 })).toBe('近 5 天合計當沖占成交量 10% 以下')
+    expect(detail('day-trade-lots')).toBe('當天當沖 1,000 張以上')
+    expect(detail('day-trade-lots', { days: 5 })).toBe('近 5 天平均每天當沖 1,000 張以上')
+  })
+})
+
 describe('candlesticks', () => {
   it('say what the pattern takes, and how recent it may be', () => {
     const today = entry('candle-doji')
@@ -227,7 +248,6 @@ describe('withSlot', () => {
 })
 
 it('types a ratio in percent and keeps it as a ratio', () => {
-  // No price feature has one yet; 融資增加 does.
   const margin = { feature: 'margin-up', slots: { days: 5, ratio: 0.1 } }
   expect(fieldsOf(margin)[1]).toMatchObject({ value: 10, unit: '%', min: 1, max: 100 })
   expect(withSlot(margin, 'ratio', '25').slots.ratio).toBe(0.25)

@@ -33,6 +33,8 @@ export interface DatasetColumns {
   ownership: 'foreign'
   /** Margin balance, lots. */
   margin: 'balance'
+  /** Bought and sold within the day, and all trading, lots; 1 for `allowed` when it may be. */
+  dayTrades: 'lots' | 'volume' | 'allowed'
   /** Net buying of the day's top branches and all trading, lots. */
   brokers: 'net' | 'volume'
   /** Share held by holders of over 1,000 lots, a ratio. */
@@ -64,6 +66,7 @@ export const CADENCE: Readonly<Record<DatasetId, 'daily' | 'slow'>> = {
   institutional: 'daily',
   ownership: 'daily',
   margin: 'daily',
+  dayTrades: 'daily',
   brokers: 'daily',
   holders: 'slow',
   revenue: 'slow',
@@ -81,6 +84,7 @@ export const DATASETS: readonly DatasetId[] = [
   'institutional',
   'ownership',
   'margin',
+  'dayTrades',
   'brokers',
   'holders',
   'revenue',
@@ -108,7 +112,17 @@ export type Series<D extends DatasetId> = { readonly date: readonly string[] } &
           /** Not rounded to whole lots, with all trading: for how much of it each group's was. */
           readonly exact?: Readonly<Record<'foreign' | 'trust' | 'total' | 'volume', Column>>
         }
-      : unknown)
+      : D extends 'margin'
+        ? {
+            /** The rest of a day of margin trading (`MarketSheet`), of the whole market only. */
+            readonly rest?: Readonly<
+              Record<
+                'limit' | 'marginable' | 'short' | 'shortLimit' | 'shortable' | 'offset',
+                Column
+              >
+            >
+          }
+        : unknown)
 /** A dataset left out or `null` is unknown, never "nothing happened". */
 export type StockHistory = { readonly [D in DatasetId]?: Series<D> | null }
 

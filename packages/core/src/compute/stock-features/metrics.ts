@@ -45,8 +45,8 @@ const number = (params: Params, key: string, fallback: number) => {
   const value = params[key]
   return typeof value === 'number' ? value : fallback
 }
-const read = (column: Column, i: number): number | null => {
-  const value = i < 0 ? null : column[i]
+const read = (column: Column | undefined, i: number): number | null => {
+  const value = i < 0 ? null : column?.[i]
   return value === null || value === undefined || Number.isNaN(value) ? null : value
 }
 /** Of `n` values up to and including the `i`-th; `null` when one of them is missing. */
@@ -223,6 +223,67 @@ function usualFlow(flow: Column, i: number): number {
 function balanceChange(balance: Column, i: number, days: number): number | null {
   const [now, before] = [read(balance, i), read(balance, i - days)]
   return now === null || before === null ? null : now - before
+}
+
+const shareOf = (part: Column | undefined, whole: Column | undefined, i: number) => {
+  const [some, all] = [read(part, i), read(whole, i)]
+  return some === null || !all ? null : some / all
+}
+
+const daysOf = (p: Params) => number(p, 'days', 5)
+/** How what is still open, bought on margin or sold short, has changed over `days` days. */
+function changesOf(kind: 'margin' | 'short'): Metric[] {
+  const balanceOf = ({ balance, rest }: Series<'margin'>) =>
+    kind === 'margin' ? balance : (rest?.short ?? [])
+  const change = (s: Series<'margin'>, i: number, days: number) =>
+    balanceChange(balanceOf(s), i, days)
+  return [
+    define(
+      `${kind}-change`,
+      'margin',
+      'lots',
+      (s, i, p) => change(s, i, daysOf(p)),
+      (p) => daysOf(p) + 1,
+    ),
+    /** Infinite from nothing at all: most stocks have none sold short, and then some. */
+    define(
+      `${kind}-change-ratio`,
+      'margin',
+      'ratio',
+      (s, i, p) => {
+        const days = daysOf(p)
+        const [more, before] = [change(s, i, days), read(balanceOf(s), i - days)]
+        return more === null || before === null ? null : over(more, before)
+      },
+      (p) => daysOf(p) + 1,
+    ),
+    /** The size of the change against the largest such change of the 59 days before. */
+    define(
+      `${kind}-change-of-largest`,
+      'margin',
+      'times',
+      (s, i, p) => {
+        const days = daysOf(p)
+        const now = change(s, i, days)
+        let largest = 0
+        for (let k = i - FLOW_DAYS + 1; k < i; k++) {
+          const value = change(s, k, days)
+          if (value === null) return null
+          largest = Math.max(largest, size(value))
+        }
+        return now === null ? null : over(size(now), largest)
+      },
+      (p) => FLOW_DAYS + daysOf(p),
+    ),
+    /** Days in a row it grew, negative when it shrank. */
+    define(
+      `${kind}-run`,
+      'margin',
+      'days',
+      (s, i) => run((k) => change(s, k, 1), i),
+      (_, than = 1) => size(than) + 1,
+    ),
+  ]
 }
 
 const ALL: readonly Metric[] = [
@@ -543,26 +604,45 @@ const ALL: readonly Metric[] = [
     (p) => number(p, 'days', 5) + 1,
   ),
 
-  define('margin-change', 'margin', 'lots', (s, i, p) =>
-    balanceChange(s.balance, i, number(p, 'days', 5)),
+  ...(['margin', 'short'] as const).flatMap(changesOf),
+  /** How much of what may be bought on margin, or sold short, is. */
+  define('margin-use', 'margin', 'ratio', (s, i) => shareOf(s.balance, s.rest?.limit, i)),
+  define('short-use', 'margin', 'ratio', (s, i) => shareOf(s.rest?.short, s.rest?.shortLimit, i)),
+  /** 0 while no more may be. */
+  define('margin-limit', 'margin', 'lots', (s, i) => read(s.rest?.limit, i)),
+  define('short-limit', 'margin', 'lots', (s, i) => read(s.rest?.shortLimit, i)),
+  /** 1 when it may be bought on margin, or sold short, else 0. */
+  define('marginable', 'margin', 'index', (s, i) => read(s.rest?.marginable, i)),
+  define('shortable', 'margin', 'index', (s, i) => read(s.rest?.shortable, i)),
+  /** 券資比. */
+  define('short-to-margin', 'margin', 'ratio', (s, i) => {
+    const [short, balance] = [read(s.rest?.short, i), read(s.balance, i)]
+    return short === null || balance === null ? null : over(short, balance)
+  }),
+  define('margin-offset', 'margin', 'lots', (s, i) => read(s.rest?.offset, i)),
+
+  /** Day trades of `days` days as a share of all trading in them. */
+  define(
+    'day-trade-share',
+    'dayTrades',
+    'ratio',
+    (s, i, p) => {
+      const days = number(p, 'days', 1)
+      const [traded, volume] = [sum(s.lots, i, days), sum(s.volume, i, days)]
+      return traded === null || !volume ? null : traded / volume
+    },
+    (p) => number(p, 'days', 1),
   ),
-  define('margin-change-ratio', 'margin', 'ratio', (s, i, p) => {
-    const days = number(p, 'days', 5)
-    const [change, before] = [balanceChange(s.balance, i, days), read(s.balance, i - days)]
-    return change === null || !before ? null : change / before
-  }),
-  /** The size of the change over `days` days against the largest such change of the 59 days before. */
-  define('margin-change-of-largest', 'margin', 'times', (s, i, p) => {
-    const days = number(p, 'days', 5)
-    const change = balanceChange(s.balance, i, days)
-    let largest = 0
-    for (let k = i - FLOW_DAYS + 1; k < i; k++) {
-      const value = balanceChange(s.balance, k, days)
-      if (value === null) return null
-      largest = Math.max(largest, size(value))
-    }
-    return change === null ? null : over(size(change), largest)
-  }),
+  /** The average of `days` days, this one included. */
+  define(
+    'day-trade-lots',
+    'dayTrades',
+    'lots',
+    (s, i, p) => averageOf(s.lots, i, number(p, 'days', 1)),
+    (p) => number(p, 'days', 1),
+  ),
+  /** 1 when it may be day-traded, else 0. */
+  define('day-trade-allowed', 'dayTrades', 'index', (s, i) => read(s.allowed, i)),
 
   /** Net buying of each day's top branches over `days` days as a share of all trading. */
   define('broker-share', 'brokers', 'ratio', (s, i, p) => {

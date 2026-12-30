@@ -1,20 +1,46 @@
 import type { ListingVenue } from '../domain/market-day'
 import type { MarketSheet, MarketSheetStore, SheetId } from '../domain/market-sheet'
 import type { HolidayCalendar } from '../domain/market'
-import { isFinalAnswer, postCloseDue, type DailyDataset } from '../domain/publication'
-import { fetchTpexInstitutional, fetchTpexOwnership } from '../data/sources/tpex/market-sheets'
-import { fetchTwseInstitutional, fetchTwseOwnership } from '../data/sources/twse/market-sheets'
+import {
+  isFinalAnswer,
+  nextTaiwanTradingDate,
+  postCloseDue,
+  type DailyDataset,
+} from '../domain/publication'
+import {
+  fetchTpexDayTrades,
+  fetchTpexInstitutional,
+  fetchTpexMargin,
+  fetchTpexOwnership,
+} from '../data/sources/tpex/market-sheets'
+import {
+  fetchTwseDayTrades,
+  fetchTwseInstitutional,
+  fetchTwseMargin,
+  fetchTwseOwnership,
+} from '../data/sources/twse/market-sheets'
 
 type FetchSheet = (date: string, signal?: AbortSignal) => Promise<MarketSheet | null>
-const SOURCES: Readonly<
-  Record<SheetId, Record<ListingVenue, FetchSheet> & { schedule: DailyDataset }>
-> = {
+interface Source extends Record<ListingVenue, FetchSheet> {
+  schedule: DailyDataset
+  /** Trading days after its own that a day is still corrected, where the exchanges say so. */
+  corrected?: number
+}
+const SOURCES: Readonly<Record<SheetId, Source>> = {
   institutional: {
     tse: fetchTwseInstitutional,
     otc: fetchTpexInstitutional,
     schedule: 'marketInstitutionalByStock',
   },
   ownership: { tse: fetchTwseOwnership, otc: fetchTpexOwnership, schedule: 'marketOwnership' },
+  margin: { tse: fetchTwseMargin, otc: fetchTpexMargin, schedule: 'marketMargin' },
+  dayTrades: {
+    tse: fetchTwseDayTrades,
+    otc: fetchTpexDayTrades,
+    schedule: 'marketDayTrades',
+    // Brokers report changes until T+2, which both exchanges call the final figures.
+    corrected: 2,
+  },
 }
 
 /**
@@ -32,11 +58,16 @@ export function sheetsDue(
     asked,
   }: { now?: Date; holidays?: HolidayCalendar; asked?: number } = {},
 ): string[] {
-  const { schedule } = SOURCES[sheet]
+  const { schedule, corrected = 0 } = SOURCES[sheet]
+  const isFinal = (date: string, at: number) => {
+    let last = date
+    for (let n = 0; n < corrected; n++) last = nextTaiwanTradingDate(last, holidays)
+    return isFinalAnswer(last, at)
+  }
   return dates.filter((date, i) => {
     const at = saved.get(date)
-    if (at !== undefined && isFinalAnswer(date, at)) return false
-    if (i > 0) return at === undefined || isFinalAnswer(date, now.getTime())
+    if (at !== undefined && isFinal(date, at)) return false
+    if (i > 0) return at === undefined || isFinal(date, now.getTime())
     // As of the newest: with it saved, whether it may be corrected; without, whether it can be out.
     const known =
       at === undefined
