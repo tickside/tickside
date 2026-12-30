@@ -9,6 +9,7 @@ import {
   onMounted,
   provide,
   ref,
+  shallowRef,
   watch,
 } from 'vue'
 
@@ -26,7 +27,7 @@ import {
   SectorsPanel,
 } from '@/features/market'
 import { HoldingPage, HoldingsPanel, HoldingsSettingsPage, TradeEditor } from '@/features/holdings'
-import { ScreenCataloguePage, ScreenConditionsPage, ScreenPanel } from '@/features/screen'
+import { ScreenConditionsPage, ScreenPanel } from '@/features/screen'
 import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import { useWorkAlias } from '@/features/watchlist/use-work-alias'
@@ -220,7 +221,6 @@ const searchFolded = computed(
   () =>
     (top.value?.kind === 'instrument' ||
       top.value?.kind === 'screen-conditions' ||
-      top.value?.kind === 'screen-catalogue' ||
       top.value?.kind === 'alert-editor' ||
       top.value?.kind === 'trade-editor') &&
     !searchOpen.value,
@@ -233,14 +233,16 @@ function openSearch() {
 // The search chunk may still be loading when it is opened: focus it once it arrives.
 watch(search, (component) => searchOpen.value && component?.focus())
 watch(top, () => (searchOpen.value = false))
-provide(PAGE_SEARCH, { folded: searchFolded, open: openSearch })
+// A page that searches what is on it has the button and `/` to itself.
+const pageSearch = shallowRef<(() => void) | null>(null)
+provide(PAGE_SEARCH, { folded: searchFolded, open: openSearch, own: pageSearch })
 
 function onSlash(event: KeyboardEvent) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
   const target = event.target
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
   event.preventDefault()
-  openSearch()
+  ;(pageSearch.value ?? openSearch)()
 }
 onMounted(() => window.addEventListener('keydown', onSlash))
 onBeforeUnmount(() => window.removeEventListener('keydown', onSlash))
@@ -390,16 +392,7 @@ const statusText = computed(() => {
           <PageHeader title="選股" @back="nav.back()" />
           <ScreenPanel @open="openChart" @conditions="nav.push({ kind: 'screen-conditions' })" />
         </template>
-        <ScreenConditionsPage
-          v-else-if="top?.kind === 'screen-conditions'"
-          @back="nav.back()"
-          @add="nav.push({ kind: 'screen-catalogue', ...($event ? { section: $event } : {}) })"
-        />
-        <ScreenCataloguePage
-          v-else-if="top?.kind === 'screen-catalogue'"
-          :section="top.section"
-          @back="nav.back()"
-        />
+        <ScreenConditionsPage v-else-if="top?.kind === 'screen-conditions'" @back="nav.back()" />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
         <SettingsPage v-else-if="top?.kind === 'settings'" @back="nav.back()" />
         <AlertsPage

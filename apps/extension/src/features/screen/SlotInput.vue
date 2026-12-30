@@ -52,7 +52,7 @@ const count = (value: number) => value.toLocaleString('en-US')
         :class="[
           field.max >= 1000 ? 'w-14' : field.min <= -100 ? 'w-12' : 'w-10',
           chosen
-            ? 'border-primary bg-selected font-medium'
+            ? 'border-transparent bg-accent font-medium hover:bg-accent-hover focus:bg-surface'
             : 'border-input bg-surface hover:border-border-strong',
         ]"
         @change="onChange"

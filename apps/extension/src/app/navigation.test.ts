@@ -212,12 +212,6 @@ describe('parsePages', () => {
     expect(parsePages([{ kind: 'screen-conditions', left: 1 }])).toEqual([
       { kind: 'screen-conditions' },
     ])
-    expect(
-      parsePages([
-        { kind: 'screen-catalogue', section: '產業' },
-        { kind: 'screen-catalogue', section: 1 },
-      ]),
-    ).toEqual([{ kind: 'screen-catalogue', section: '產業' }, { kind: 'screen-catalogue' }])
   })
 
   it('keeps valid pages, re-resolves sectors by id and drops the rest', () => {

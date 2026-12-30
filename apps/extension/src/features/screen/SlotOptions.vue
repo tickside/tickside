@@ -22,23 +22,21 @@ async function type() {
 }
 /** Shown until the field is left, also while what is typed is one of the usual. */
 const own = computed(() => typing.value || !usual.value)
-const OPTION = 'h-6.5 rounded-md border px-2 text-xs whitespace-nowrap transition-colors'
-const OTHER = 'border-transparent bg-background hover:bg-accent-hover'
+const OPTION = 'h-6.5 rounded-md px-1.5 text-xs whitespace-nowrap transition-colors'
+const CHOSEN = 'bg-accent font-medium hover:bg-accent-hover'
+const OTHER = 'text-muted-foreground hover:bg-accent hover:text-foreground'
 </script>
 
 <template>
   <div role="group" :aria-labelledby="id">
     <p :id="id" class="text-xs text-muted-foreground">{{ question.ask }}</p>
-    <div class="mt-1 flex flex-wrap items-center gap-1">
+    <div class="-mx-1.5 mt-0.5 flex flex-wrap items-center gap-1">
       <button
         v-for="{ value, label } in question.options"
         :key="value"
         type="button"
         :aria-pressed="!own && value === field.value"
-        :class="[
-          OPTION,
-          !own && value === field.value ? 'border-primary bg-selected font-medium' : OTHER,
-        ]"
+        :class="[OPTION, !own && value === field.value ? CHOSEN : OTHER]"
         @click="emit('change', String(value))"
       >
         {{ label }}

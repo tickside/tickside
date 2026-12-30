@@ -260,6 +260,7 @@
   --color-accent-hover: color-mix(in oklab, var(--foreground) var(--hover-step), var(--accent));
   --color-selection: var(--selection);
   --color-selected: var(--selected);
+  --color-selected-hover: color-mix(in oklab, var(--foreground) var(--hover-step), var(--selected));
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-warning: var(--warning);

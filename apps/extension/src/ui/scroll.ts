@@ -14,14 +14,15 @@ export function wheelToHorizontal(event: WheelEvent): void {
 /**
  * Scrolls `strip` sideways just enough to show its `[data-active]` item. Only the strip moves:
  * `scrollIntoView` would also scroll the page up to a strip that is out of view. The strip must
- * be positioned (`relative`) so its items' `offsetLeft` is measured from it.
+ * be positioned (`relative`) so its items' `offsetLeft` is measured from it. `beside`: how much of
+ * what is next to it to show too, where the strip has to move at all.
  */
-export function revealInStrip(strip: HTMLElement | null | undefined): void {
+export function revealInStrip(strip: HTMLElement | null | undefined, beside = 0): void {
   const item = strip?.querySelector<HTMLElement>('[data-active]')
   if (!strip || !item) return
   const left = item.offsetLeft
   const right = left + item.offsetWidth
-  if (left < strip.scrollLeft) strip.scrollLeft = left
+  if (left < strip.scrollLeft) strip.scrollLeft = left - beside
   else if (right > strip.scrollLeft + strip.clientWidth)
-    strip.scrollLeft = right - strip.clientWidth
+    strip.scrollLeft = right - strip.clientWidth + beside
 }

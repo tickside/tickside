@@ -110,6 +110,9 @@ const escapeProbe = (page) =>
     return escaped ? ['a sr-only label at the bottom of main grows the document'] : []
   })
 
+/** Where `one` is, from the top. */
+const topOf = async (one) => Math.round((await one.boundingBox()).y)
+
 /** No requests for a moment; or, when a source hangs (as TWSE's TWT49U does some days), long enough. */
 const settled = (page) => page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
@@ -272,7 +275,7 @@ for (const { name, label = name, viewport } of PAGES) {
   await shoot('screen-patterns')
   await page.keyboard.press('Escape')
 
-  // The conditions picked have a page of their own, and all there are another over it.
+  // The conditions: those picked and all there are on one page, adjusted in one place under them.
   await page.locator('[data-conditions]').click()
   await page.locator('[data-open]').first().click()
   const lots = page.getByRole('group', { name: '每天至少幾張' })
@@ -282,74 +285,169 @@ for (const { name, label = name, viewport } of PAGES) {
   // In a field Esc only leaves it; on the page it goes back.
   await page.keyboard.press('Escape')
   if (!(await lots.isVisible())) errors.push('Esc in a number left the page of conditions')
-  for (const width of [640, 384, 320]) await checkWidth(width)
-  await shoot('screen-conditions')
-  // In the popup what opens at the end of a long list is not to be behind the bar at the bottom.
-  const openEnd = (what) =>
-    page.evaluate((label) => {
-      const row = document.querySelector('[data-condition]:has([data-open][aria-expanded="true"])')
-      const bar = document.querySelector('[data-done]').closest('.sticky')
-      const [box, over] = [row?.getBoundingClientRect(), bar.getBoundingClientRect()]
-      if (!box) return [`${label}: nothing is open`]
-      return box.bottom > over.top + 1 && box.top > 60
-        ? [`${label}: ${Math.round(box.bottom - over.top)} px of it are behind the bar`]
-        : []
-    }, what)
-  await page.setViewportSize({ width: 400, height: 560 })
-  await page.locator('[data-add]').click()
-  const all = page.getByRole('radiogroup', { name: '條件分類' })
-  await all.getByRole('radio', { name: /^指標/ }).click()
-  const cells = page.locator('main [role=checkbox]')
-  for (let i = 0; i < 7; i++) await cells.nth(i * 2).click()
-  await page.locator('[data-done]').click()
-  await page.locator('main').evaluate((main) => main.scrollTo(0, main.scrollHeight))
-  await page.locator('[data-add]').click()
-  await cells.nth(14).click()
-  await page.getByRole('button', { name: '調整' }).click()
-  await page.waitForTimeout(400)
-  errors.push(...(await openEnd('調整')))
-  await page.locator('[data-open]').nth(-2).click()
-  await page.waitForTimeout(200)
-  errors.push(...(await openEnd('a row pressed')))
-  const more = page.getByRole('button', { name: '更多設定' })
-  if ((await more.count()) > 0) {
-    await more.click()
-    await page.waitForTimeout(200)
-    errors.push(...(await openEnd('更多設定')))
-  }
-  await shoot('screen-conditions-popup')
-  await page.getByRole('button', { name: '全部拿掉' }).click()
-  await page.locator('[data-add]').click()
-  await all.getByRole('radio', { name: /^成交量/ }).click()
-  await page.getByRole('checkbox', { name: /成交熱絡/ }).click()
-  await page.getByRole('button', { name: '調整' }).click()
-  await lots.getByRole('button', { name: '自己填' }).click()
-  await lots.locator('input').fill('800')
-  await lots.locator('input').press('Enter')
-  await page.setViewportSize({ width: 320, height: 800 })
-  await page.locator('[data-add]').click()
   const kinds = page.getByRole('radiogroup', { name: '條件分類' })
-  // No name may be cut off, on any page of them, where it is the narrowest.
-  for (const kind of await kinds.getByRole('radio').all()) {
-    await kind.click()
+  const toKind = async (name) => {
+    await kinds.getByRole('radio', { name: new RegExp(`^${name}`) }).click()
     await page.waitForTimeout(150)
-    const cut = await page.evaluate(() =>
-      [...document.querySelectorAll('main [data-name]')]
-        .filter((el) => el.scrollWidth > el.clientWidth + 1)
-        .map((el) => el.textContent),
-    )
-    for (const name of cut) errors.push(`cut off in 加條件: ${name}`)
   }
-  await kinds.getByRole('radio', { name: /^均線/ }).click()
+  // More than there is room for, of several kinds: the ten that rise of 指標 and 價格.
+  for (const kind of ['指標', '價格']) {
+    await toKind(kind)
+    for (let i = 0; i < 5; i++)
+      await page
+        .locator('main [role=checkbox][data-pick]')
+        .nth(i * 2)
+        .click()
+  }
+  const chips = page.locator('[data-chip]')
+  /** What is cut off, or cannot be scrolled out from behind what is fixed under it. */
+  const hidden = () =>
+    page.evaluate(() => {
+      const out = [...document.querySelectorAll('main [data-name]')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => `cut off: ${el.textContent}`)
+      const main = document.querySelector('main')
+      if (main.scrollHeight > main.clientHeight + 1) out.push('the page scrolls as a whole')
+      const bar = document.querySelector('[data-done]').getBoundingClientRect()
+      if (bar.bottom > main.getBoundingClientRect().bottom) out.push('看結果 is out of view')
+      const list = document.querySelector('[data-list]')
+      if (list.offsetHeight < 110) out.push(`the list is ${list.offsetHeight} px tall`)
+      const scrolled = {
+        'the list': list,
+        'the settings': document.querySelector('#condition-settings'),
+      }
+      for (const [name, own] of Object.entries(scrolled)) {
+        if (!own) continue
+        const before = own.scrollTop
+        own.scrollTop = own.scrollHeight
+        const box = own.getBoundingClientRect()
+        const last = [...own.querySelectorAll('button, input')].at(-1)?.getBoundingClientRect()
+        if (last && last.bottom > box.bottom + 1) out.push(`the end of ${name} cannot be reached`)
+        own.scrollTop = before
+      }
+      return out
+    })
+  for (const [width, height] of [
+    [640, 800],
+    [400, 560],
+    [320, 800],
+  ]) {
+    const at = `the conditions at ${width}`
+    await page.setViewportSize({ width, height })
+    // What is pressed stays under the pointer, and so do the settings, whichever they are of.
+    await toKind('已選')
+    const picked = page.locator('[data-open]')
+    if ((await picked.first().getAttribute('aria-expanded')) !== 'true')
+      await picked.first().click()
+    await page.waitForTimeout(150)
+    const strip = await topOf(page.locator('[data-tune]'))
+    // Between the two at the top, which are in view all along.
+    for (const i of [1, 0, 1]) {
+      const before = await topOf(picked.nth(i))
+      await picked.nth(i).click()
+      await page.waitForTimeout(100)
+      const moved = (await topOf(picked.nth(i))) - before
+      if (moved !== 0) errors.push(`${at}: a row pressed moved ${moved} px`)
+      if ((await picked.nth(i).getAttribute('aria-expanded')) !== 'true')
+        errors.push(`${at}: a row pressed is not the one adjusted`)
+    }
+    for (const i of [2, 1, 6, 10]) {
+      const left = await chips.nth(i).evaluate((chip) => {
+        const own = chip.closest('ul')
+        const [box, view] = [chip.getBoundingClientRect(), own.getBoundingClientRect()]
+        return box.left >= view.left && box.right <= view.right ? box.left : null
+      })
+      await chips.nth(i).click()
+      await page.waitForTimeout(100)
+      const now = await chips.nth(i).evaluate((chip) => {
+        const [box, view] = [chip, chip.closest('ul')].map((el) => el.getBoundingClientRect())
+        return { left: box.left, seen: box.left >= view.left - 1 && box.right <= view.right + 1 }
+      })
+      if (!now.seen) errors.push(`${at}: the one adjusted is out of view in its line`)
+      if (left !== null && Math.abs(now.left - left) > 1)
+        errors.push(`${at}: a name pressed moved sideways`)
+      const moved = (await topOf(page.locator('[data-tune]'))) - strip
+      if (moved !== 0) errors.push(`${at}: the settings moved ${moved} px`)
+    }
+    // No name may be cut off nor out of reach, whichever kind is on the page.
+    for (const kind of await kinds.getByRole('radio').all()) {
+      await kind.click()
+      await page.waitForTimeout(150)
+      const name = (await kind.textContent()).trim()
+      for (const problem of await hidden()) errors.push(`${at}, ${name}: ${problem}`)
+      if ((await topOf(page.locator('[data-tune]'))) !== strip)
+        errors.push(`${at}, ${name}: the settings moved`)
+    }
+    await checkWidth(width)
+    await page.setViewportSize({ width, height })
+    if (width === 400) {
+      // As tall as it is pulled, by hand or by key, within what leaves some of the list.
+      const pull = page.locator('[data-pull]')
+      const tall = () => page.locator('#condition-settings').evaluate((el) => el.offsetHeight)
+      const box = await pull.boundingBox()
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(box.x + box.width / 2, 60, { steps: 5 })
+      await page.mouse.up()
+      const most = await tall()
+      for (const problem of await hidden()) errors.push(`${at}, pulled up: ${problem}`)
+      await pull.press('ArrowDown')
+      if ((await tall()) !== most - 16)
+        errors.push(`${at}: ↓ left it ${await tall()} of ${most} px`)
+      await pull.press('Home')
+      if ((await tall()) !== 72) errors.push(`${at}: Home left it ${await tall()} px tall`)
+      await pull.press('End')
+      if ((await tall()) !== most) errors.push(`${at}: End left it ${await tall()} of ${most} px`)
+      await page.locator('[data-tune]').click()
+      await page.locator('[data-tune]').click()
+      if ((await tall()) !== most) errors.push(`${at}: it did not open as tall as it was left`)
+      await toKind('籌碼')
+      await shoot('screen-conditions-popup')
+      await pull.press('Home')
+      for (let i = 0; i < 5; i++) await pull.press('ArrowUp')
+      if ((await tall()) !== Math.min(most, 72 + 5 * 16))
+        errors.push(`${at}: ↑ five times left it ${await tall()} px tall`)
+      // Where it was scrolled to is there again on the way back, and not under another kind.
+      const list = page.locator('[data-list]')
+      const down = () => list.evaluate((el) => Math.round(el.scrollTop))
+      await toKind('價格')
+      await list.evaluate((el) => el.scrollTo(0, 90))
+      const was = await down()
+      if (was === 0) errors.push(`${at}: 價格 does not scroll`)
+      await page.locator('[data-tune]').focus()
+      await page.keyboard.press('Alt+ArrowLeft')
+      await page.locator('[data-conditions]').waitFor({ timeout: 5_000 })
+      await page.keyboard.press('Alt+ArrowRight')
+      await list.waitFor({ timeout: 5_000 })
+      await page.waitForTimeout(400)
+      if ((await down()) !== was)
+        errors.push(`${at}: come back to at ${await down()} px, left at ${was}`)
+      await toKind('指標')
+      await page.waitForTimeout(100)
+      if ((await down()) !== 0) errors.push(`${at}: another kind begins ${await down()} px down`)
+    }
+  }
+  await toKind('已選')
+  await shoot('screen-conditions')
+  await page.locator('[data-tune]').click()
+  await toKind('均線')
   await page.waitForTimeout(500)
-  for (const width of [640, 384, 320]) await checkWidth(width)
-  await shoot('screen-catalogue')
+  await shoot('screen-conditions-kind')
+  // `/` looks among the conditions here, not among the stocks.
+  await page.keyboard.press('/')
+  await page.keyboard.type('外資')
+  await page.waitForTimeout(500)
+  if (!(await page.getByRole('checkbox', { name: /^外資連買/ }).isVisible()))
+    errors.push('/ and a word did not find a condition')
+  for (const problem of await hidden()) errors.push(`searching: ${problem}`)
+  await shoot('screen-conditions-search')
   await page.keyboard.press('Escape')
-  if (
-    !(await lots.locator('input').isVisible()) ||
-    (await lots.locator('input').inputValue()) !== '800'
-  )
-    errors.push('a condition open with a number typed was not as it was left')
+  await page.keyboard.press('Escape')
+  await toKind('已選')
+  await page.getByRole('button', { name: '全部拿掉' }).click()
+  await toKind('成交量')
+  await page.getByRole('checkbox', { name: /成交熱絡/ }).click()
+  // Once, from whichever kind.
   await page.keyboard.press('Escape')
   await page.locator('[data-conditions]').waitFor({ timeout: 5_000 })
 

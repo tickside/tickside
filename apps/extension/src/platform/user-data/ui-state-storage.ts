@@ -101,6 +101,8 @@ export interface UiState {
   screenSort: string | null
   /** 選股's results as a list or as one chart at a time. */
   screenView: string | null
+  /** How tall the settings of a condition were pulled (px); `null`: as they come. */
+  screenSettingsHeight: number | null
   /** Alert history entries up to this time (epoch ms) have been seen on this device. */
   alertsSeenAt: number | null
   /**
@@ -149,6 +151,7 @@ export const DEFAULT_UI_STATE: UiState = {
   screenIndustries: null,
   screenSort: null,
   screenView: null,
+  screenSettingsHeight: null,
   alertsSeenAt: null,
   nasdaqPromptDismissed: false,
   holdingsPage: null,
@@ -237,6 +240,7 @@ const uiSchema = z.object({
   screenIndustries: z.catch(z.optional(z.nullable(z.array(z.string()))), null),
   screenSort: looseText,
   screenView: looseText,
+  screenSettingsHeight: z.catch(z.optional(z.nullable(z.number())), null),
   alertsSeenAt: z.optional(z.nullable(z.number())),
   nasdaqPromptDismissed: z.optional(z.boolean()),
   holdingsPage: text,
@@ -281,6 +285,7 @@ export async function loadUiState(): Promise<UiState> {
     screenIndustries: stored.screenIndustries ?? null,
     screenSort: stored.screenSort ?? null,
     screenView: stored.screenView ?? null,
+    screenSettingsHeight: stored.screenSettingsHeight ?? null,
     alertsSeenAt: stored.alertsSeenAt ?? null,
     nasdaqPromptDismissed: stored.nasdaqPromptDismissed ?? false,
     holdingsPage: stored.holdingsPage ?? null,

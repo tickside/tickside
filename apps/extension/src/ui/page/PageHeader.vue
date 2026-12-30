@@ -10,7 +10,8 @@ import { usePageHeaderOffset } from './header-offset'
 /**
  * Title row of a page pushed over a section: back button, title (with optional marks beside it,
  * or a `title` slot that replaces its text, e.g. with a switcher), subtitle, trailing slot, and a
- * search button where the app keeps the search bar folded away (the detail page).
+ * search button where the app keeps the search bar folded away (the detail page). A `field` slot
+ * stands in the title's place while something is typed there (選股條件's own search).
  *
  * Sticky at the top of the scroll region, so a long list keeps its way back. Its height is
  * published as `--page-header-height` on that region (`header-offset.ts`): list headers stick
@@ -37,7 +38,11 @@ usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
         <ArrowLeft class="size-4" />
       </button>
     </Tooltip>
-    <div class="min-w-0 flex-1">
+    <div v-if="$slots.field" class="min-w-0 flex-1">
+      <h1 class="sr-only">{{ title }}</h1>
+      <slot name="field" />
+    </div>
+    <div v-else class="min-w-0 flex-1">
       <!-- Marks beside the title (the detail page's 注意、處置) keep their width; the title
            truncates, its hover has it whole. -->
       <div v-if="$slots.marks" class="flex min-w-0 items-center gap-1.5">
@@ -57,7 +62,7 @@ usePageHeaderOffset(useTemplateRef<HTMLElement>('header'))
       </p>
     </div>
     <slot />
-    <Tooltip v-if="search?.folded.value" text="搜尋（/）">
+    <Tooltip v-if="search?.folded.value && !search.own.value" text="搜尋（/）">
       <button
         type="button"
         aria-label="搜尋"

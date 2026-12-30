@@ -1,6 +1,8 @@
 import {
   asksTheSame,
   catalogue,
+  conditionText,
+  defaultsOf,
   isEqual,
   isSame,
   type CatalogueSection,
@@ -8,7 +10,7 @@ import {
 } from './screen-conditions'
 
 /**
- * The conditions picked, in the order they were, and how 加條件 shows them among all there are.
+ * The conditions picked, in the order they were, and how they show among all there are.
  * What is picked is kept once, here; the catalogue only looks up whether it has it.
  */
 type Conditions = readonly ScreenCondition[]
@@ -66,8 +68,10 @@ export interface Cell {
   own: ScreenCondition | undefined
 }
 /**
- * `section` as it is shown: each entry with the one picked that goes by its name, and after them
- * whatever else is picked, at numbers of its own (站上 10 日線) or a second of the same name.
+ * `section` as it is shown: each entry with the one picked that goes by its name. Whatever else is
+ * picked, at numbers of its own (站上 10 日線) or a second of the same name, is under the entry it
+ * came from and on its side, the shortest first: each side fills up from the top, so that a length
+ * picked on both has its opposite beside it and neither side leaves gaps.
  */
 export function cellsOf(section: CatalogueSection, conditions: Conditions): (Cell | null)[][] {
   const left = [...pickedIn(section, conditions)]
@@ -78,5 +82,119 @@ export function cellsOf(section: CatalogueSection, conditions: Conditions): (Cel
       return { entry, own: at === null ? undefined : left.splice(at, 1)[0] }
     }),
   )
-  return left.length > 0 ? [...groups, left.map((own) => ({ entry: own, own }))] : groups
+  if (left.length === 0) return groups
+  return groups.map((group) => {
+    const lines = Array.from({ length: Math.ceil(group.length / 2) }, (_, i) => [
+      group[i * 2] ?? null,
+      group[i * 2 + 1] ?? null,
+    ])
+    const under = lines.map((): [Cell[], Cell[]] => [[], []])
+    for (const own of left.toSorted((a, b) => (a.slots['days'] ?? 0) - (b.slots['days'] ?? 0))) {
+      const isKin = (cell: Cell | null | undefined) => cell?.entry.feature === own.feature
+      const at = lines.findLastIndex((line) => line.some(isKin))
+      if (at >= 0) under[at]![lines[at]!.findIndex(isKin) === 0 ? 0 : 1].push({ entry: own, own })
+    }
+    return lines.flatMap((line, at) => {
+      const [one, other] = under[at]!
+      const more = Array.from({ length: Math.max(one.length, other.length) }, (_, i) => [
+        one[i] ?? null,
+        other[i] ?? null,
+      ])
+      return [...line, ...more.flat()]
+    })
+  })
+}
+
+/** One more of `feature` at another length, for those asked for at several at once. */
+export interface More {
+  feature: string
+  more: string
+}
+/** Both sides, and the lengths to begin with: the usual ones the catalogue does not have first. */
+const KINDS: readonly { sides: readonly [More, More]; days: readonly number[] }[] = [
+  {
+    sides: [
+      { feature: 'ma-cross-up', more: '站上其他均線' },
+      { feature: 'ma-cross-down', more: '跌破其他均線' },
+    ],
+    days: [10, 5, 120, 240],
+  },
+  {
+    sides: [
+      { feature: 'above-ma', more: '在其他均線之上' },
+      { feature: 'below-ma', more: '在其他均線之下' },
+    ],
+    days: [10, 5, 120, 240],
+  },
+  {
+    sides: [
+      { feature: 'new-high', more: '其他天數新高' },
+      { feature: 'new-low', more: '其他天數新低' },
+    ],
+    days: [20, 120, 10, 5],
+  },
+]
+/** `groups` with a line to add another length by, under the last of each kind that has several. */
+export function withMore(groups: readonly (readonly (Cell | null)[])[]): (Cell | More | null)[][] {
+  return groups.map((group) => {
+    const cells: (Cell | More | null)[] = [...group]
+    for (const { sides } of KINDS) {
+      const last = cells.findLastIndex(
+        (cell) =>
+          cell && 'entry' in cell && sides.some(({ feature }) => feature === cell.entry.feature),
+      )
+      // After the whole line, whichever side of it that is.
+      if (last >= 0) cells.splice(last - (last % 2) + 2, 0, ...sides)
+    }
+    return cells
+  })
+}
+/** Another of `feature`, at a length that is neither picked nor in the catalogue. */
+export function another(feature: string, conditions: Conditions): ScreenCondition | null {
+  const days = KINDS.find(({ sides }) => sides.some((one) => one.feature === feature))?.days ?? []
+  const taken = [...conditions, ...catalogue().flatMap(({ entries }) => entries)]
+  return (
+    [...days, ...Array.from({ length: 236 }, (_, i) => i + 5)]
+      .map((length) => defaultsOf(feature, { days: length }))
+      .find((one) => !taken.some((own) => isSame(own, one))) ?? null
+  )
+}
+
+/** Without the spaces a name is set with, and whichever width and case it is typed in. */
+const plain = (text: string) => text.normalize('NFKC').toLowerCase().replaceAll(/\s+/g, '')
+/** Whether `texts` have every word of `term` between them. */
+export function matches(term: string, texts: readonly string[]): boolean {
+  const within = texts.map(plain)
+  return term
+    .split(/\s+/)
+    .map(plain)
+    .every((word) => within.some((one) => one.includes(word)))
+}
+
+/**
+ * What of `section` goes by `term`, in its name or in what it says it asks. Opposites stay side by
+ * side; where only ever one of the two is meant (連買), the halves left empty are filled up.
+ */
+export function cellsMatching(
+  term: string,
+  section: CatalogueSection,
+  conditions: Conditions,
+): (Cell | null)[][] {
+  const fits = (cell: Cell | null) =>
+    cell &&
+    [cell.entry, ...(cell.own ? [cell.own] : [])].some((one) => {
+      const { name, detail } = conditionText(one)
+      return matches(term, [name, detail])
+    })
+      ? cell
+      : null
+  return cellsOf(section, conditions).flatMap((group) => {
+    const pairs = group.flatMap((cell, i) =>
+      i % 2 === 0 ? [[fits(cell), fits(group[i + 1] ?? null)]] : [],
+    )
+    const found = pairs.filter((pair) => pair.some(Boolean))
+    if (found.length === 0) return []
+    const both = found.some((pair) => pair.every(Boolean))
+    return [both ? found.flat() : found.flat().filter(Boolean)]
+  })
 }

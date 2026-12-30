@@ -68,6 +68,7 @@ describe('saveUiState', () => {
       screenIndustries: ['半導體業', '光電業'],
       screenSort: 'rise',
       screenView: 'chart',
+      screenSettingsHeight: 220,
     }
     await saveUiState({ ...DEFAULT_UI_STATE, ...screen })
     expect(await loadUiState()).toMatchObject(screen)

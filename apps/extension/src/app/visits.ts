@@ -18,11 +18,7 @@ const QUESTION = [
   'twMarket',
 ] as const satisfies readonly (keyof UiState)[]
 
-const ASKING: ReadonlySet<Page['kind']> = new Set([
-  'screen',
-  'screen-conditions',
-  'screen-catalogue',
-])
+const ASKING: ReadonlySet<Page['kind']> = new Set(['screen', 'screen-conditions'])
 
 /**
  * Has every page of `nav` be as it was left when it is come back to (ADR 0008), as far as the page

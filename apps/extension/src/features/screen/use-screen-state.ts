@@ -76,5 +76,9 @@ export function useScreenState() {
       () => oneOf(VIEWS, ui.state.value.screenView, 'list'),
       (next) => ui.set('screenView', next),
     ),
+    settingsHeight: field<number | null>(
+      () => ui.state.value.screenSettingsHeight,
+      (next) => ui.set('screenSettingsHeight', next),
+    ),
   }
 }

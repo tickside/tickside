@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { Button } from '@/ui/button'
 
-import { industryGroups, shortIndustry } from './industries'
+import { industryCells, industryGroups } from './industries'
 import PickCell from './PickCell.vue'
 
 /**
@@ -15,22 +15,15 @@ const props = defineProps<{
   names: ReadonlySet<string>
   /** `null` until any are found. */
   counts: readonly { name: string; count: number }[] | null
+  /** Closes to count in are on their way. */
+  waiting: boolean
 }>()
-const groups = computed(() => {
-  const count = new Map(props.counts?.map((one) => [one.name, one.count]))
-  const on = new Set(picked.value)
-  return industryGroups(new Set([...props.names, ...on])).map(({ title, names }) => ({
-    title,
-    names,
-    whole: names.every((name) => on.has(name)),
-    industries: names.map((name) => ({
-      name,
-      short: shortIndustry(name),
-      picked: on.has(name),
-      count: props.counts ? (count.get(name) ?? 0).toLocaleString('en-US') : '',
-    })),
-  }))
-})
+const groups = computed(() =>
+  industryGroups(new Set([...props.names, ...picked.value])).map(({ title, names }) => {
+    const industries = industryCells(names, picked.value, props.counts)
+    return { title, names, industries, whole: industries.every((one) => one.picked) }
+  }),
+)
 function set(names: readonly string[], on: boolean) {
   const others = picked.value.filter((one) => !names.includes(one))
   picked.value = on ? [...others, ...names] : others
@@ -39,7 +32,9 @@ function set(names: readonly string[], on: boolean) {
 
 <template>
   <div class="space-y-3">
-    <p class="flex h-6 items-center justify-between gap-2 px-3 text-2xs text-subtle-foreground">
+    <p
+      class="sticky top-0 z-[1] flex h-6 items-center justify-between gap-2 border-b bg-background px-3 text-2xs text-subtle-foreground"
+    >
       <span>可以選好幾個</span><span>符合其他條件的檔數</span>
     </p>
     <section v-for="group in groups" :key="group.title" :aria-label="group.title">
@@ -54,13 +49,16 @@ function set(names: readonly string[], on: boolean) {
           {{ group.whole ? '取消全選' : '全選' }}
         </Button>
       </div>
-      <ul class="grid grid-cols-2 gap-x-2 gap-y-0.5 px-1.5 @[34rem]:grid-cols-3">
-        <li v-for="one in group.industries" :key="one.name" class="min-w-0">
+      <ul
+        class="grid grid-cols-2 gap-x-1 gap-y-0.5 px-2 @[22rem]:gap-x-2 @[22rem]:px-1.5 @[34rem]:grid-cols-3"
+      >
+        <li v-for="one in group.industries" :key="one.industry" class="min-w-0">
           <PickCell
-            :name="one.short"
+            :name="one.name"
             :picked="one.picked"
             :count="one.count"
-            @toggle="set([one.name], !one.picked)"
+            :waiting="waiting"
+            @toggle="set([one.industry], !one.picked)"
           />
         </li>
       </ul>
