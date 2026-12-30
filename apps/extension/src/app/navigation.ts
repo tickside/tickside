@@ -24,8 +24,10 @@ export type Page =
   | { kind: 'group-import'; groupId: string }
   /** 選股 asked for something on a stock's page (找像它的): over that page, which back returns to. */
   | { kind: 'screen' }
-  /** What 選股 asks of a stock besides its shape: every condition there is. */
+  /** What 選股 asks of a stock besides its shape: the conditions picked. */
   | { kind: 'screen-conditions' }
+  /** Every condition there is, to add to those; `section` is the kind to start with. */
+  | { kind: 'screen-catalogue'; section?: string }
   | { kind: 'about' }
   | { kind: 'settings' }
   | { kind: 'alerts' }
@@ -62,6 +64,11 @@ export function parsePages(value: unknown): Page[] {
       item.kind === 'holdings-settings'
     ) {
       return [{ kind: item.kind }]
+    }
+    if (item.kind === 'screen-catalogue') {
+      // The page starts with its first kind where it does not know this one.
+      const section = 'section' in item && typeof item.section === 'string' ? item.section : null
+      return [{ kind: 'screen-catalogue', ...(section ? { section } : {}) }]
     }
     if (item.kind === 'alert-editor') {
       const alertId =

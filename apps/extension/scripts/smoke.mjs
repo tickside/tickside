@@ -272,22 +272,84 @@ for (const { name, label = name, viewport } of PAGES) {
   await shoot('screen-patterns')
   await page.keyboard.press('Escape')
 
-  // The conditions have a page of their own, where each can be changed in its row.
+  // The conditions picked have a page of their own, and all there are another over it.
   await page.locator('[data-conditions]').click()
+  await page.locator('[data-open]').first().click()
+  const lots = page.getByRole('group', { name: '每天至少幾張' })
+  await lots.getByRole('button', { name: '自己填' }).click()
+  await lots.locator('input').fill('800')
+  await lots.locator('input').press('Enter')
+  // In a field Esc only leaves it; on the page it goes back.
+  await page.keyboard.press('Escape')
+  if (!(await lots.isVisible())) errors.push('Esc in a number left the page of conditions')
+  for (const width of [640, 384, 320]) await checkWidth(width)
+  await shoot('screen-conditions')
+  // In the popup what opens at the end of a long list is not to be behind the bar at the bottom.
+  const openEnd = (what) =>
+    page.evaluate((label) => {
+      const row = document.querySelector('[data-condition]:has([data-open][aria-expanded="true"])')
+      const bar = document.querySelector('[data-done]').closest('.sticky')
+      const [box, over] = [row?.getBoundingClientRect(), bar.getBoundingClientRect()]
+      if (!box) return [`${label}: nothing is open`]
+      return box.bottom > over.top + 1 && box.top > 60
+        ? [`${label}: ${Math.round(box.bottom - over.top)} px of it are behind the bar`]
+        : []
+    }, what)
+  await page.setViewportSize({ width: 400, height: 560 })
+  await page.locator('[data-add]').click()
+  const all = page.getByRole('radiogroup', { name: '條件分類' })
+  await all.getByRole('radio', { name: /^指標/ }).click()
+  const cells = page.locator('main [role=checkbox]')
+  for (let i = 0; i < 7; i++) await cells.nth(i * 2).click()
+  await page.locator('[data-done]').click()
+  await page.locator('main').evaluate((main) => main.scrollTo(0, main.scrollHeight))
+  await page.locator('[data-add]').click()
+  await cells.nth(14).click()
+  await page.getByRole('button', { name: '調整' }).click()
+  await page.waitForTimeout(400)
+  errors.push(...(await openEnd('調整')))
+  await page.locator('[data-open]').nth(-2).click()
+  await page.waitForTimeout(200)
+  errors.push(...(await openEnd('a row pressed')))
+  const more = page.getByRole('button', { name: '更多設定' })
+  if ((await more.count()) > 0) {
+    await more.click()
+    await page.waitForTimeout(200)
+    errors.push(...(await openEnd('更多設定')))
+  }
+  await shoot('screen-conditions-popup')
+  await page.getByRole('button', { name: '全部拿掉' }).click()
+  await page.locator('[data-add]').click()
+  await all.getByRole('radio', { name: /^成交量/ }).click()
+  await page.getByRole('checkbox', { name: /成交熱絡/ }).click()
+  await page.getByRole('button', { name: '調整' }).click()
+  await lots.getByRole('button', { name: '自己填' }).click()
+  await lots.locator('input').fill('800')
+  await lots.locator('input').press('Enter')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.locator('[data-add]').click()
   const kinds = page.getByRole('radiogroup', { name: '條件分類' })
-  await kinds.getByRole('radio', { name: /^成交量/ }).click()
-  const lots = page.getByLabel(/平均每天至少/)
-  await lots.fill('800')
+  // No name may be cut off, on any page of them, where it is the narrowest.
+  for (const kind of await kinds.getByRole('radio').all()) {
+    await kind.click()
+    await page.waitForTimeout(150)
+    const cut = await page.evaluate(() =>
+      [...document.querySelectorAll('main [data-name]')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent),
+    )
+    for (const name of cut) errors.push(`cut off in 加條件: ${name}`)
+  }
   await kinds.getByRole('radio', { name: /^均線/ }).click()
   await page.waitForTimeout(500)
   for (const width of [640, 384, 320]) await checkWidth(width)
-  await shoot('screen-conditions')
-  await kinds.getByRole('radio', { name: /^成交量/ }).click()
-  if ((await lots.inputValue()) !== '800') errors.push('a number typed was lost by leaving it')
-  // In a field Esc only leaves it; on the page it goes back.
-  await lots.focus()
+  await shoot('screen-catalogue')
   await page.keyboard.press('Escape')
-  if (!(await lots.isVisible())) errors.push('Esc in a number left the page of conditions')
+  if (
+    !(await lots.locator('input').isVisible()) ||
+    (await lots.locator('input').inputValue()) !== '800'
+  )
+    errors.push('a condition open with a number typed was not as it was left')
   await page.keyboard.press('Escape')
   await page.locator('[data-conditions]').waitFor({ timeout: 5_000 })
 

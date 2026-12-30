@@ -14,3 +14,9 @@ export const ScreenConditionsPage = defineAsyncComponent({
   loadingComponent: () => h(Spinner, { class: 'py-10' }),
   delay: 100,
 })
+
+export const ScreenCataloguePage = defineAsyncComponent({
+  loader: () => import('./ScreenCataloguePage.vue'),
+  loadingComponent: () => h(Spinner, { class: 'py-10' }),
+  delay: 100,
+})

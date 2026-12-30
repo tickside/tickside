@@ -18,6 +18,12 @@ const QUESTION = [
   'twMarket',
 ] as const satisfies readonly (keyof UiState)[]
 
+const ASKING: ReadonlySet<Page['kind']> = new Set([
+  'screen',
+  'screen-conditions',
+  'screen-catalogue',
+])
+
 /**
  * Has every page of `nav` be as it was left when it is come back to (ADR 0008), as far as the page
  * does not see to that itself: where `region`, the one they all scroll in, was; and what 選股
@@ -39,7 +45,7 @@ export function followVisits(
   }
   /** 選股, or its conditions: both are about the one question. */
   const asks = (page: Page | undefined) =>
-    page ? page.kind === 'screen' || page.kind === 'screen-conditions' : section.value === 'screen'
+    page ? ASKING.has(page.kind) : section.value === 'screen'
   const questions = new WeakMap<object, UiState>()
 
   // At once: before the pages change places, and before the next one reads what it looks for.

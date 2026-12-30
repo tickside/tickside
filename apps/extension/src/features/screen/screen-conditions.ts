@@ -21,6 +21,8 @@ export const asCondition = ({ feature, slots }: ScreenCondition): Condition => (
 
 /** Whole-market prices (ADR 0025), its daily reports, and what is told of every company. */
 const isCompany = (id: string) => [...datasetsOf({ feature: id })].some(isCompanyDataset)
+/** Of the market's daily reports: who bought and sold, what foreigners hold. */
+const isReport = (id: string) => [...datasetsOf({ feature: id })].some(isSheet)
 function isOffered(id: string): boolean {
   const datasets = datasetsOf({ feature: id })
   return (
@@ -37,177 +39,196 @@ export const defaultsOf = (id: string, given: Slots = {}): ScreenCondition => ({
 })
 
 type Entry = readonly [feature: string, slots?: Slots]
-/** Opposites side by side; 站上季線 asks for a longer stay on the other side, as the tags do. */
-const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
+/**
+ * Two to a line, opposites side by side with the rising one first; `null` where one has no other
+ * side and what follows does. 站上季線 asks for a longer stay on the other side, as the tags do.
+ */
+const SECTIONS: readonly { title: string; groups: readonly (readonly (Entry | null)[])[] }[] = [
   {
     title: '均線',
-    entries: [
-      ['ma-cross-up'],
-      ['ma-cross-down'],
-      ['ma-cross-up', { days: 60, held: 20 }],
-      ['ma-cross-down', { days: 60, held: 20 }],
-      ['above-ma'],
-      ['below-ma'],
-      ['above-ma', { days: 60 }],
-      ['below-ma', { days: 60 }],
-      ['ma-bullish'],
-      ['ma-bearish'],
-      ['ma-tangle'],
-      ['tangle-up'],
-      ['tangle-down'],
+    groups: [
+      [
+        ['ma-cross-up'],
+        ['ma-cross-down'],
+        ['ma-cross-up', { days: 60, held: 20 }],
+        ['ma-cross-down', { days: 60, held: 20 }],
+        ['above-ma'],
+        ['below-ma'],
+        ['above-ma', { days: 60 }],
+        ['below-ma', { days: 60 }],
+        ['ma-bullish'],
+        ['ma-bearish'],
+        ['tangle-up'],
+        ['tangle-down'],
+        ['ma-tangle'],
+      ],
     ],
   },
   {
     title: '價格',
-    entries: [
-      ['new-high'],
-      ['new-low'],
-      ['new-high', { days: 250 }],
-      ['new-low', { days: 250 }],
-      ['near-high'],
-      ['near-low'],
-      ['pullback'],
-      ['rebound'],
-      ['range-high'],
-      ['range-low'],
-      ['gain'],
-      ['loss'],
-      ['big-rise'],
-      ['big-fall'],
-      ['gap-up'],
-      ['gap-down'],
-      ['rising-days'],
-      ['falling-days'],
-      ['price-between'],
+    groups: [
+      [
+        ['new-high'],
+        ['new-low'],
+        ['new-high', { days: 250 }],
+        ['new-low', { days: 250 }],
+        ['near-high'],
+        ['near-low'],
+        ['range-high'],
+        ['range-low'],
+        ['rebound'],
+        ['pullback'],
+        ['gain'],
+        ['loss'],
+        ['big-rise'],
+        ['big-fall'],
+        ['gap-up'],
+        ['gap-down'],
+        ['rising-days'],
+        ['falling-days'],
+        ['price-between'],
+      ],
     ],
   },
-  { title: '成交量', entries: [['average-volume'], ['volume-surge'], ['volume-shrink']] },
+  {
+    title: '成交量',
+    groups: [[['average-volume'], null, ['volume-surge'], ['volume-shrink']]],
+  },
   {
     title: '指標',
-    entries: [
-      ['kd-golden'],
-      ['kd-dead'],
-      ['kd-high'],
-      ['kd-low'],
-      ['macd-golden'],
-      ['macd-dead'],
-      ['macd-zero-up'],
-      ['macd-zero-down'],
-      ['macd-above-zero'],
-      ['macd-below-zero'],
-      ['rsi-high'],
-      ['rsi-low'],
-      ['cci-high'],
-      ['cci-low'],
-      ['band-upper'],
-      ['band-lower'],
-      ['bias-high'],
-      ['bias-low'],
+    groups: [
+      [
+        ['kd-golden'],
+        ['kd-dead'],
+        ['kd-high'],
+        ['kd-low'],
+        ['macd-golden'],
+        ['macd-dead'],
+        ['macd-zero-up'],
+        ['macd-zero-down'],
+        ['macd-above-zero'],
+        ['macd-below-zero'],
+        ['rsi-high'],
+        ['rsi-low'],
+        ['cci-high'],
+        ['cci-low'],
+        ['band-upper'],
+        ['band-lower'],
+        ['bias-high'],
+        ['bias-low'],
+      ],
     ],
   },
   {
     title: 'K 棒',
-    entries: [
-      ['candle-long-up'],
-      ['candle-long-down'],
-      ['candle-engulfing-up'],
-      ['candle-engulfing-down'],
-      ['candle-three-swallowed-up'],
-      ['candle-three-swallowed-down'],
-      ['candle-inside-up'],
-      ['candle-inside-down'],
-      ['candle-island-bottom'],
-      ['candle-island-top'],
-      ['candle-morning-star'],
-      ['candle-evening-star'],
-      ['candle-three-up'],
-      ['candle-three-down'],
-      ['candle-lower-shadow'],
-      ['candle-upper-shadow'],
-      ['candle-doji'],
+    groups: [
+      [
+        ['candle-long-up'],
+        ['candle-long-down'],
+        ['candle-engulfing-up'],
+        ['candle-engulfing-down'],
+        ['candle-three-swallowed-up'],
+        ['candle-three-swallowed-down'],
+        ['candle-inside-up'],
+        ['candle-inside-down'],
+        ['candle-island-bottom'],
+        ['candle-island-top'],
+        ['candle-morning-star'],
+        ['candle-evening-star'],
+        ['candle-three-up'],
+        ['candle-three-down'],
+        ['candle-lower-shadow'],
+        ['candle-upper-shadow'],
+        ['candle-doji'],
+      ],
     ],
   },
   {
     title: '籌碼',
     // Runs and turns by themselves, a few days to download: against what is usual takes 60.
-    entries: [
-      ['foreign-buy-run', { times: 0 }],
-      ['foreign-sell-run', { times: 0 }],
-      ['trust-buy-run', { times: 0 }],
-      ['trust-sell-run', { times: 0 }],
-      ['foreign-buy-turn', { times: 0 }],
-      ['foreign-sell-turn', { times: 0 }],
-      ['trust-buy-turn', { times: 0 }],
-      ['trust-sell-turn', { times: 0 }],
-      ['foreign-buy-share'],
-      ['foreign-sell-share'],
-      ['trust-buy-share'],
-      ['trust-sell-share'],
-      ['total-buy-share'],
-      ['total-sell-share'],
-      ['foreign-buy-record'],
-      ['foreign-sell-record'],
-      ['trust-buy-record'],
-      ['trust-sell-record'],
-      ['foreign-holding-high'],
-      ['foreign-holding-low'],
-      ['foreign-holding-rising'],
-      ['foreign-holding-falling'],
+    groups: [
+      ...['foreign', 'trust'].map((who): Entry[] => [
+        [`${who}-buy-run`, { times: 0 }],
+        [`${who}-sell-run`, { times: 0 }],
+        [`${who}-buy-turn`, { times: 0 }],
+        [`${who}-sell-turn`, { times: 0 }],
+        [`${who}-buy-share`],
+        [`${who}-sell-share`],
+        [`${who}-buy-record`],
+        [`${who}-sell-record`],
+      ]),
+      [['total-buy-share'], ['total-sell-share']],
+      [
+        ['foreign-holding-high'],
+        ['foreign-holding-low'],
+        ['foreign-holding-rising'],
+        ['foreign-holding-falling'],
+      ],
     ],
   },
   {
     title: '估值',
-    entries: [['pe-between'], ['pb-between'], ['ps-between'], ['yield-high']],
+    groups: [[['pe-between'], ['pb-between'], ['ps-between'], ['yield-high']]],
   },
   {
     title: '財報',
-    entries: [
-      ['profitable'],
-      ['losing'],
-      ['eps-turned'],
-      ['eps-growth'],
-      ['eps-decline'],
-      ['eps-ytd'],
-      ['roe-high'],
-      ['gross-margin-high'],
-      ['operating-margin-high'],
-      ['net-margin-high'],
-      ['debt-low'],
-      ['current-high'],
+    groups: [
+      [
+        ['profitable'],
+        ['losing'],
+        ['eps-growth'],
+        ['eps-decline'],
+        ['eps-turned'],
+        ['eps-ytd'],
+        ['roe-high'],
+        ['gross-margin-high'],
+        ['operating-margin-high'],
+        ['net-margin-high'],
+        ['debt-low'],
+        ['current-high'],
+      ],
     ],
   },
   {
     title: '營收',
-    entries: [
-      ['revenue-yoy-up'],
-      ['revenue-yoy-down'],
-      ['revenue-mom-up'],
-      ['revenue-mom-down'],
-      ['revenue-ytd-up'],
-      ['revenue-ytd-down'],
+    groups: [
+      [
+        ['revenue-yoy-up'],
+        ['revenue-yoy-down'],
+        ['revenue-mom-up'],
+        ['revenue-mom-down'],
+        ['revenue-ytd-up'],
+        ['revenue-ytd-down'],
+      ],
     ],
   },
   {
     title: '規模',
-    entries: [['cap-large'], ['cap-small'], ['capital-large'], ['capital-small']],
+    groups: [[['cap-large'], ['cap-small'], ['capital-large'], ['capital-small']]],
   },
 ]
 
 export interface CatalogueSection {
   title: string
+  /** Two to a line; `null` leaves its half empty. */
+  groups: (ScreenCondition | null)[][]
   entries: ScreenCondition[]
 }
 
 export function catalogue(): CatalogueSection[] {
-  const placed = new Set(SECTIONS.flatMap(({ entries }) => entries.map(([id]) => id)))
+  const placed = new Set(
+    SECTIONS.flatMap(({ groups }) => groups.flat().flatMap((one) => (one ? [one[0]] : []))),
+  )
   const rest = [...FEATURES.keys()].filter((id) => !placed.has(id)).map((id): Entry => [id])
-  return [...SECTIONS, { title: '其他', entries: rest }]
-    .map(({ title, entries }) => ({
-      title,
-      entries: entries
-        .filter(([id]) => FEATURES.has(id) && isOffered(id))
-        .map(([id, slots]) => defaultsOf(id, slots)),
-    }))
+  return [...SECTIONS, { title: '其他', groups: [rest] }]
+    .map(({ title, groups }) => {
+      const own = groups.map((group) =>
+        group
+          .filter((one) => one === null || (FEATURES.has(one[0]) && isOffered(one[0])))
+          .map((one) => one && defaultsOf(one[0], one[1])),
+      )
+      return { title, groups: own, entries: own.flat().filter((one) => one !== null) }
+    })
     .filter(({ entries }) => entries.length > 0)
 }
 
@@ -518,29 +539,29 @@ const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
     ['to', '', '倍'],
   ],
   'pb-between': [
-    ['from', '股價是每股淨值的', '到'],
+    ['from', '股價淨值比', '到'],
     ['to', '', '倍'],
   ],
   'ps-between': [
-    ['from', '市值是一年營收的', '到'],
+    ['from', '股價營收比', '到'],
     ['to', '', '倍'],
   ],
   'yield-high': [['value', '現金殖利率', '% 以上']],
-  'eps-growth': [['value', '近四季 EPS 比前四季多', '% 以上']],
-  'eps-decline': [['value', '近四季 EPS 比前四季少', '% 以上']],
+  'eps-growth': [['value', '近四季 EPS 成長', '% 以上']],
+  'eps-decline': [['value', '近四季 EPS 衰退', '% 以上']],
   'eps-ytd': [['value', '最新財報的累計 EPS', '元以上']],
   'roe-high': [['value', '近四季 ROE', '% 以上']],
   'gross-margin-high': [['value', '最新財報的累計毛利率', '% 以上']],
   'operating-margin-high': [['value', '最新財報的累計營益率', '% 以上']],
   'net-margin-high': [['value', '最新財報的累計稅後淨利率', '% 以上']],
-  'debt-low': [['value', '負債占資產', '% 以下']],
-  'current-high': [['value', '流動資產是流動負債的', '% 以上']],
-  'revenue-yoy-up': [['value', '最新月營收比前一年同月多', '% 以上']],
-  'revenue-yoy-down': [['value', '最新月營收比前一年同月少', '% 以上']],
-  'revenue-mom-up': [['value', '最新月營收比上個月多', '% 以上']],
-  'revenue-mom-down': [['value', '最新月營收比上個月少', '% 以上']],
-  'revenue-ytd-up': [['value', '到最新月份的累計營收比前一年同期多', '% 以上']],
-  'revenue-ytd-down': [['value', '到最新月份的累計營收比前一年同期少', '% 以上']],
+  'debt-low': [['value', '負債比', '% 以下']],
+  'current-high': [['value', '流動比', '% 以上']],
+  'revenue-yoy-up': [['value', '最新月營收年增', '% 以上']],
+  'revenue-yoy-down': [['value', '最新月營收年減', '% 以上']],
+  'revenue-mom-up': [['value', '最新月營收月增', '% 以上']],
+  'revenue-mom-down': [['value', '最新月營收月減', '% 以上']],
+  'revenue-ytd-up': [['value', '今年累計營收年增', '% 以上']],
+  'revenue-ytd-down': [['value', '今年累計營收年減', '% 以上']],
   'cap-large': [['value', '市值', '億元以上']],
   'cap-small': [['value', '市值', '億元以下']],
   'capital-large': [['value', '實收資本額', '億元以上']],
@@ -595,7 +616,8 @@ export function fieldsOf({ feature: id, slots }: ScreenCondition): SlotField[] {
     return {
       key,
       label: LABELS[id]?.[key] ?? slot.label,
-      unit: UNITS[slot.unit] ?? '',
+      // Of a share that is in percent itself, 1% more could be taken either way.
+      unit: key === 'points' ? '個百分點' : (UNITS[slot.unit] ?? ''),
       before,
       after,
       more: more !== undefined,
@@ -620,14 +642,16 @@ export function withSlot(condition: ScreenCondition, key: string, typed: string)
 }
 
 const percent = (ratio = 0) => `${Number((ratio * 100).toFixed(2))}%`
-/** As its row says it, for those whose words around the numbers make a sentence. */
+/** For those whose words around the numbers make a sentence; without a number that asks nothing. */
 const sentenceOf = (condition: ScreenCondition) =>
   fieldsOf(condition)
+    .filter(({ more, value }) => !more || value !== 0)
     .map(({ before, value, after }) =>
       [before, value.toLocaleString('en-US'), after].filter(Boolean).join(' '),
     )
     .join(' ')
     .replaceAll(' %', '%')
+    .replaceAll(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '，')
 const partOf = ({ share = 0 }: Slots) => Number((share * 100).toFixed(2))
 /** Nothing for one that is asked of the day itself. */
 const whenOf = ({ within = 1 }: Slots) => (within === 1 ? '' : `近 ${within} 天內，`)
@@ -684,9 +708,9 @@ const DETAILS: Readonly<Record<string, (s: Slots, name: string) => string>> = {
   'band-lower': (s) => `收盤到 ${s.period} 日、${s.width} 倍標準差的下軌`,
   'big-rise': (s) => `漲幅是平常的 ${s.times} 倍以上`,
   'big-fall': (s) => `跌幅是平常的 ${s.times} 倍以上`,
-  'average-volume': (s) => `近 ${s.days} 天平均每天 ${s.lots?.toLocaleString('en-US')} 張以上`,
-  'volume-surge': (s) => `成交量是前 ${s.days} 天平均的 ${s.times} 倍以上`,
-  'volume-shrink': (s) => `成交量是前 ${s.days} 天平均的 ${s.times} 倍以下`,
+  'average-volume': (s) => `近 ${s.days} 天均量 ${s.lots?.toLocaleString('en-US')} 張以上`,
+  'volume-surge': (s) => `成交量是前 ${s.days} 天均量的 ${s.times} 倍以上`,
+  'volume-shrink': (s) => `成交量是前 ${s.days} 天均量的 ${s.times} 倍以下`,
 }
 /** The candlestick pattern a condition asks for, if that is what it does. */
 export function candleOf(feature: string): string | null {
@@ -697,10 +721,9 @@ const sinceOf = ({ within = 1 }: Slots) => (within === 1 ? '' : `近 ${within} �
 
 /** As core names it: a year makes do with a few days fewer, so no number for it. */
 const spanOf = ({ days }: Slots) => (days === 250 ? '一年' : ` ${days} 天`)
-function crossed({ held, within }: Slots, name: string, side: string): string {
-  const line = name.replace(/^(站上|跌破)/, '').trim()
-  const when = within === 1 ? '' : `近 ${within} 天內發生，`
-  return `${when}之前 ${held} 天都在${line}之${side}`
+function crossed({ days, held, within }: Slots, name: string, side: string): string {
+  const when = within === 1 ? '當天' : `最近 ${within} 天內`
+  return `${when}${name.slice(0, 2)} ${days} 日均線，之前 ${held} 天都在均線${side}`
 }
 
 export interface ConditionText {
@@ -716,7 +739,7 @@ export function conditionText(condition: ScreenCondition): ConditionText {
   const detail =
     (candle && `${sinceOf(slots)}${CANDLE_BY_ID.get(candle)!.detail}`) ??
     DETAILS[id]?.(slots, name) ??
-    (isCompany(id) ? sentenceOf(condition) : null) ??
+    (isCompany(id) || isReport(id) ? sentenceOf(condition) : null) ??
     fieldsOf(condition)
       .map(({ label, value, unit }) => [label, value, unit].filter((part) => part !== '').join(' '))
       .join('、')

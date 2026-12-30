@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
+import { FEATURES } from '@tickside/core/compute/stock-features/features'
 
 import {
   candleOf,
@@ -17,6 +18,9 @@ const entries = () => catalogue().flatMap((section) => section.entries)
 const entry = (feature: string, slots: Record<string, number> = {}): ScreenCondition =>
   restore([{ feature, slots }])[0]!
 
+const side = (one: ScreenCondition | null | undefined) =>
+  one ? FEATURES.get(one.feature)!.side : 'none'
+
 describe('catalogue', () => {
   it('offers every feature closes and what is told of companies can judge, and no other', () => {
     const offered = new Set(entries().map(({ feature }) => feature))
@@ -31,6 +35,26 @@ describe('catalogue', () => {
     expect(catalogue().map(({ title }) => title)).not.toContain('其他')
   })
 
+  it('has opposites on one line, the rising one first', () => {
+    const lines = catalogue().flatMap(({ groups }) =>
+      groups.flatMap((group) =>
+        group.flatMap((one, i) => (i % 2 === 0 ? [[one, group[i + 1] ?? null]] : [])),
+      ),
+    )
+    const opposed = lines.filter(
+      ([a, b]) => side(a) !== 'none' && side(b) !== 'none' && side(a) !== side(b),
+    )
+    expect(opposed.length).toBeGreaterThan(30)
+    for (const [a] of opposed) expect([a!.feature, side(a)]).toEqual([a!.feature, 'up'])
+    // One put in between would have every pair after it come apart.
+    const pairs = lines.flatMap(([a, b]) => {
+      const other = a?.feature.replace(/up$/, 'down').replace(/buy/, 'sell')
+      return a && other !== a.feature ? [{ left: a.feature, right: b?.feature, other }] : []
+    })
+    expect(pairs.length).toBeGreaterThan(20)
+    expect(pairs.filter(({ right, other }) => right !== other)).toEqual([])
+  })
+
   it('names each entry apart and says what it takes, without a missing number', () => {
     const texts = entries().map(conditionText)
     expect(new Set(texts.map(({ name }) => name)).size).toBe(texts.length)
@@ -43,11 +67,11 @@ describe('conditionText', () => {
     const surge = withSlot(entry('volume-surge'), 'times', '4')
     expect(conditionText(surge)).toEqual({
       name: '爆量',
-      detail: '成交量是前 20 天平均的 4 倍以上',
+      detail: '成交量是前 20 天均量的 4 倍以上',
     })
     expect(conditionText(entry('ma-cross-up', { days: 60, held: 20, within: 3 }))).toEqual({
       name: '站上季線',
-      detail: '近 3 天內發生，之前 20 天都在季線之下',
+      detail: '最近 3 天內站上 60 日均線，之前 20 天都在均線下',
     })
   })
 })
@@ -93,11 +117,26 @@ describe('what is told of companies', () => {
     expect(withSlot(small, 'value', '12.5').slots).toEqual({ value: 12.5e8 })
     expect(conditionText(withSlot(small, 'value', '3000')).detail).toBe('市值 3,000 億元以下')
     expect(withSlot(entry('eps-growth'), 'value', '35').slots).toEqual({ value: 0.35 })
-    expect(conditionText(entry('eps-growth')).detail).toBe('近四季 EPS 比前四季多 20% 以上')
+    expect(conditionText(entry('eps-growth')).detail).toBe('近四季 EPS 成長 20% 以上')
     expect(conditionText(entry('pe-between')).detail).toBe('本益比 0 到 15 倍')
   })
   it('keeps the ends of a range in order', () => {
     expect(withSlot(entry('pe-between'), 'from', '30').slots).toEqual({ from: 30, to: 30 })
+  })
+})
+
+describe('who bought', () => {
+  it('reads as one would say it, and tells of a size only where one is asked for', () => {
+    const run = entry('trust-buy-run', { days: 3, times: 0 })
+    expect(conditionText(run).detail).toBe('投信連續 3 天以上買超')
+    expect(conditionText(withSlot(run, 'times', '2')).detail).toBe(
+      '投信連續 3 天以上買超，平均每天是平常的 2 倍以上',
+    )
+    expect(conditionText(entry('foreign-sell-share')).detail).toBe(
+      '外資近 5 天合計賣超，占成交量 20% 以上',
+    )
+    // 1% more of 30% could be 30.3%.
+    expect(fieldsOf(entry('foreign-holding-rising'))[1]!.unit).toBe('個百分點')
   })
 })
 

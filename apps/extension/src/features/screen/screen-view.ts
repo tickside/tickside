@@ -145,7 +145,7 @@ export function companyBasis(
 ): string | null {
   const { valuation, report, sales } = latest
   if (section === '籌碼') {
-    return `看${chips ? ` ${shortDate(chips)} 的` : ''}法人買賣超與外資持股，收盤後才公布`
+    return `看${chips ? ` ${shortDate(chips)} 的` : ''}法人買賣超與外資持股`
   }
   if (section === '估值' && valuation) return `看 ${shortDate(valuation)} 的本益比、淨值比與殖利率`
   if (section === '財報') {

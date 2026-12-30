@@ -26,7 +26,7 @@ import {
   SectorsPanel,
 } from '@/features/market'
 import { HoldingPage, HoldingsPanel, HoldingsSettingsPage, TradeEditor } from '@/features/holdings'
-import { ScreenConditionsPage, ScreenPanel } from '@/features/screen'
+import { ScreenCataloguePage, ScreenConditionsPage, ScreenPanel } from '@/features/screen'
 import { InstrumentSearch } from '@/features/search'
 import { GroupImportPage, GroupItemsPage, GroupsPage } from '@/features/watchlist'
 import { useWorkAlias } from '@/features/watchlist/use-work-alias'
@@ -220,6 +220,7 @@ const searchFolded = computed(
   () =>
     (top.value?.kind === 'instrument' ||
       top.value?.kind === 'screen-conditions' ||
+      top.value?.kind === 'screen-catalogue' ||
       top.value?.kind === 'alert-editor' ||
       top.value?.kind === 'trade-editor') &&
     !searchOpen.value,
@@ -389,7 +390,16 @@ const statusText = computed(() => {
           <PageHeader title="選股" @back="nav.back()" />
           <ScreenPanel @open="openChart" @conditions="nav.push({ kind: 'screen-conditions' })" />
         </template>
-        <ScreenConditionsPage v-else-if="top?.kind === 'screen-conditions'" @back="nav.back()" />
+        <ScreenConditionsPage
+          v-else-if="top?.kind === 'screen-conditions'"
+          @back="nav.back()"
+          @add="nav.push({ kind: 'screen-catalogue', ...($event ? { section: $event } : {}) })"
+        />
+        <ScreenCataloguePage
+          v-else-if="top?.kind === 'screen-catalogue'"
+          :section="top.section"
+          @back="nav.back()"
+        />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
         <SettingsPage v-else-if="top?.kind === 'settings'" @back="nav.back()" />
         <AlertsPage

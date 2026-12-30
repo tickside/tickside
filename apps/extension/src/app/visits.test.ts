@@ -116,7 +116,11 @@ describe('what 選股 looks for', () => {
   it('is one question with its conditions, also when a stock was opened from their page', () => {
     const { nav, ui } = open('screen')
     nav.push({ kind: 'screen-conditions' })
+    nav.push({ kind: 'screen-catalogue' })
     ui.set('screenConditions', [])
+    nav.back()
+    // Picked on the page of all there are, and still there on the one it came from.
+    expect(ui.state.value.screenConditions).toEqual([])
     nav.push(stock('tse:2330'))
     ui.set('screenShape', Q2)
     ui.set('screenConditions', null)
