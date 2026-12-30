@@ -23,6 +23,16 @@ const exchangeSeconds = ref<number | null>(null)
 const offered = ref<('tse' | 'otc')[]>([])
 /** What is told of companies: on its way, and what did not come. */
 const [companiesLoading, companiesFailed] = [ref(new Set<string>()), ref(new Set<string>())]
+const sheets = {
+  loading: ref(new Set<string>()),
+  failed: ref(new Set<string>()),
+  offered: ref(new Set<string>()),
+  progress: ref<{ sheet: 'institutional'; saved: number; need: number }[]>([]),
+  seconds: ref(0),
+  error: ref<unknown>(null),
+  agree: vi.fn<() => void>(),
+  latestOf: (): string | null => null,
+}
 const [fetchFromExchange, retry] = [vi.fn<() => void>(), vi.fn<() => void>()]
 vi.mock('@/queries/screen', async (original) => ({
   ...(await original<typeof ScreenQuery>()),
@@ -55,7 +65,9 @@ vi.mock('@/queries/screen', async (original) => ({
       retry,
       unadjusted: ref(false),
       awaitingIndustries: ref(false),
-      awaitingCompanies: ref(false),
+      awaitingData: ref(false),
+      awaitingSheets: ref(null),
+      sheets,
       companiesLoading,
       companiesFailed,
       companiesLatest: ref({ valuation: null, report: null, sales: null }),

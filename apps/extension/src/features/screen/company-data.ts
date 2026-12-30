@@ -1,23 +1,35 @@
 import { companyDatasetsOf, type CompanyDataset } from '@/queries/companies'
+import { sheetDaysOf } from '@/queries/market-sheets'
+import type { SheetId } from '@tickside/core/domain/market-sheet'
 
 import { asCondition, type ScreenCondition } from './screen-conditions'
 
-interface CompanyData {
-  companiesLoading: { readonly value: ReadonlySet<CompanyDataset> }
-  companiesFailed: { readonly value: ReadonlySet<CompanyDataset> }
+type Kinds<T> = { readonly value: ReadonlySet<T> }
+interface MarketData {
+  companiesLoading: Kinds<CompanyDataset>
+  companiesFailed: Kinds<CompanyDataset>
+  sheets: { loading: Kinds<SheetId>; failed: Kinds<SheetId>; offered: Kinds<SheetId> }
 }
+/** `offered`: it takes minutes to download, and waits for a yes. */
+export type Missing = 'coming' | 'failed' | 'offered'
 
-/** Whether what `condition` takes of the companies is still on its way, or did not come. */
+/** Whether what `condition` takes besides closes is still on its way, did not come, or waits. */
 export function missingOf(
   condition: ScreenCondition,
-  { companiesLoading, companiesFailed }: CompanyData,
-): 'coming' | 'failed' | undefined {
-  const taken = [...companyDatasetsOf([asCondition(condition)])]
-  if (taken.some((one) => companiesLoading.value.has(one))) return 'coming'
-  return taken.some((one) => companiesFailed.value.has(one)) ? 'failed' : undefined
+  { companiesLoading, companiesFailed, sheets }: MarketData,
+): Missing | undefined {
+  const own = [asCondition(condition)]
+  const companies = [...companyDatasetsOf(own)]
+  const reports = [...sheetDaysOf(own).keys()]
+  if (companies.some((one) => companiesLoading.value.has(one))) return 'coming'
+  if (companies.some((one) => companiesFailed.value.has(one))) return 'failed'
+  // In this order: what is fetched again after a failure is on its way.
+  if (reports.some((one) => sheets.loading.value.has(one))) return 'coming'
+  if (reports.some((one) => sheets.failed.value.has(one))) return 'failed'
+  return reports.some((one) => sheets.offered.value.has(one)) ? 'offered' : undefined
 }
 
 /** In place of 「沒有股票符合條件」, where it is only that a must cannot be judged. */
 export const UNTOLD = '看不出哪些股票符合條件'
-export const isUntold = (found: number, required: readonly ScreenCondition[], data: CompanyData) =>
-  found === 0 && required.some((one) => missingOf(one, data) === 'failed')
+export const isUntold = (found: number, required: readonly ScreenCondition[], data: MarketData) =>
+  found === 0 && required.some((one) => ['failed', 'offered'].includes(missingOf(one, data) ?? ''))

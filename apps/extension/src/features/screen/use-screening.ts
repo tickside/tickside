@@ -30,7 +30,7 @@ import {
   type Choice,
 } from './screen-choice'
 import { asCondition, type ScreenCondition } from './screen-conditions'
-import { loadingOf, companyFailedText, failedText } from './screen-view'
+import { loadingOf, companyFailedText, failedText, sheetText } from './screen-view'
 import { useScreenState } from './use-screen-state'
 
 /** The same array while it asks the same: a number of a bonus is not to judge the musts again. */
@@ -211,7 +211,7 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
     () => fetching.value === null && filling.value.every(({ progress }) => progress === null),
   )
   const silentFor = refDebounced(silent, 4000)
-  const has = computed(() => result.value.date !== null && !screen.awaitingCompanies.value)
+  const has = computed(() => result.value.date !== null && !screen.awaitingData.value)
   /** All closes are in, and only ex-dividends still to come: the tables can take minutes. */
   const adjusting = computed(
     () =>
@@ -236,6 +236,7 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
       enough: enough.value,
       waiting: silent.value && silentFor.value && failed.value.length === 0,
       companies: [...screen.companiesLoading.value],
+      sheets: screen.sheets.progress.value,
     })
   })
   /** Minutes of asking the exchanges a day at a time: only once agreed to. */
@@ -249,6 +250,13 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
       text: `${without}，可以改從交易所下載，${formatRemaining(seconds)}`,
       retrying: failed.value.some(({ retrying }) => retrying),
     }
+  })
+  /** Reports of more days than are fetched unasked. */
+  const sheetOffer = computed(() => {
+    const { offered, seconds } = screen.sheets
+    if (!online.value || offered.value.size === 0) return null
+    const what = sheetText(offered.value)
+    return { text: `要多下載幾十天的${what}才比得出來，${formatRemaining(seconds.value)}` }
   })
   const failures = computed(() => [
     ...failed.value
@@ -265,6 +273,15 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
             key: 'companies',
             retrying: false,
             text: companyFailedText([...screen.companiesFailed.value]),
+          },
+        ]
+      : []),
+    ...(screen.sheets.failed.value.size > 0
+      ? [
+          {
+            key: 'sheets',
+            retrying: false,
+            text: `${sheetText(screen.sheets.failed.value)}沒有載入（${describeFailure(screen.sheets.error.value)}），要用到的條件看不出符不符合`,
           },
         ]
       : []),
@@ -331,6 +348,7 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
     online,
     loading,
     offer,
+    sheetOffer,
     failures,
     settled,
     still,

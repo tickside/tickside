@@ -49,6 +49,7 @@ const {
   loading,
   online,
   offer,
+  sheetOffer,
   failures,
   empty,
 } = useScreening(() => looking.value)
@@ -169,8 +170,11 @@ const firstTab = () => root.value?.querySelector<HTMLElement>('[role=radio]')
 const day = computed(() => screen.result.value.date)
 const basis = computed(
   () =>
-    companyBasis(tab.value, screen.companiesLatest.value) ??
-    (day.value ? `看 ${shortDate(day.value)} 的日 K 收盤` : '看日 K 收盤'),
+    companyBasis(
+      tab.value,
+      screen.companiesLatest.value,
+      screen.sheets.latestOf(['institutional']),
+    ) ?? (day.value ? `看 ${shortDate(day.value)} 的日 K 收盤` : '看日 K 收盤'),
 )
 const finding = computed(() =>
   findingText(wanted.value, likeName.value, required.value.length, stage.value),
@@ -256,6 +260,7 @@ async function focusBar() {
         @agree="screen.fetchFromExchange"
         @retry="screen.retry"
       />
+      <ExchangeOffer v-else-if="sheetOffer" :offer="sheetOffer" @agree="screen.sheets.agree" />
       <template v-else-if="!loading">
         <button
           v-for="failure in failures"

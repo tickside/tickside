@@ -2,6 +2,7 @@ import { CANDLE_BY_ID } from '@tickside/core/compute/patterns/candlesticks'
 import { datasetsOf, type Condition } from '@tickside/core/compute/stock-features/condition'
 import { FEATURES, slotsOf, type Slot } from '@tickside/core/compute/stock-features/features'
 import { isCompanyDataset } from '@/queries/companies'
+import { isSheet } from '@/queries/market-sheets'
 
 /**
  * 選股's conditions: what there is to choose from, how each reads, and keeping what was stored
@@ -18,12 +19,13 @@ export interface ScreenCondition {
 
 export const asCondition = ({ feature, slots }: ScreenCondition): Condition => ({ feature, slots })
 
-/** Whole-market prices (ADR 0025) and what is told of every company; no comparison or chips yet. */
+/** Whole-market prices (ADR 0025), its daily reports, and what is told of every company. */
 const isCompany = (id: string) => [...datasetsOf({ feature: id })].some(isCompanyDataset)
 function isOffered(id: string): boolean {
   const datasets = datasetsOf({ feature: id })
   return (
-    datasets.size > 0 && [...datasets].every((one) => one === 'prices' || isCompanyDataset(one))
+    datasets.size > 0 &&
+    [...datasets].every((one) => one === 'prices' || isSheet(one) || isCompanyDataset(one))
   )
 }
 
@@ -123,6 +125,34 @@ const SECTIONS: readonly { title: string; entries: readonly Entry[] }[] = [
       ['candle-lower-shadow'],
       ['candle-upper-shadow'],
       ['candle-doji'],
+    ],
+  },
+  {
+    title: '籌碼',
+    // Runs and turns by themselves, a few days to download: against what is usual takes 60.
+    entries: [
+      ['foreign-buy-run', { times: 0 }],
+      ['foreign-sell-run', { times: 0 }],
+      ['trust-buy-run', { times: 0 }],
+      ['trust-sell-run', { times: 0 }],
+      ['foreign-buy-turn', { times: 0 }],
+      ['foreign-sell-turn', { times: 0 }],
+      ['trust-buy-turn', { times: 0 }],
+      ['trust-sell-turn', { times: 0 }],
+      ['foreign-buy-share'],
+      ['foreign-sell-share'],
+      ['trust-buy-share'],
+      ['trust-sell-share'],
+      ['total-buy-share'],
+      ['total-sell-share'],
+      ['foreign-buy-record'],
+      ['foreign-sell-record'],
+      ['trust-buy-record'],
+      ['trust-sell-record'],
+      ['foreign-holding-high'],
+      ['foreign-holding-low'],
+      ['foreign-holding-rising'],
+      ['foreign-holding-falling'],
     ],
   },
   {
@@ -320,8 +350,52 @@ const TANGLE: readonly Phrase[] = [
   ['middle', '', '、', 'more'],
   ['long', '', '日均線', 'more'],
 ]
+const FLOW_PHRASES: Readonly<Record<string, readonly Phrase[]>> = Object.fromEntries(
+  Object.entries({ foreign: '外資', trust: '投信', total: '三大法人' }).flatMap(([group, who]) =>
+    (
+      [
+        ['buy', '買', '賣'],
+        ['sell', '賣', '買'],
+      ] as const
+    ).flatMap(([trade, verb, other]): (readonly [string, readonly Phrase[]])[] => [
+      [
+        `${group}-${trade}-run`,
+        [
+          ['days', `${who}連續`, `天以上${verb}超`],
+          ['times', '平均每天是平常的', '倍以上', 'more'],
+        ],
+      ],
+      [
+        `${group}-${trade}-turn`,
+        [
+          ['days', `${who}先前連續`, `天以上${other}超，當天轉為${verb}超`],
+          ['times', `當天${verb}超是平常的`, '倍以上', 'more'],
+        ],
+      ],
+      [`${group}-${trade}-record`, [['days', `${who}當天${verb}超是近`, '天最多']]],
+      [
+        `${group}-${trade}-share`,
+        [
+          ['days', `${who}近`, `天合計${verb}超`],
+          ['share', '占成交量', '% 以上'],
+        ],
+      ],
+    ]),
+  ),
+)
 /** A condition in words around its numbers, in the order they are said. */
 const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
+  ...FLOW_PHRASES,
+  'foreign-holding-high': [['ratio', '外資持有', '% 以上的股份']],
+  'foreign-holding-low': [['ratio', '外資持有', '% 以下的股份']],
+  'foreign-holding-rising': [
+    ['days', '近', '天外資持股比例'],
+    ['points', '增加', '個百分點以上'],
+  ],
+  'foreign-holding-falling': [
+    ['days', '近', '天外資持股比例'],
+    ['points', '減少', '個百分點以上'],
+  ],
   'ma-cross-up': [
     ['days', '站上', '日均線，'],
     ['within', '最近', '天內發生'],

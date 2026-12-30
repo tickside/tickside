@@ -58,6 +58,7 @@ import {
 } from './market-days'
 import { renewHours, type KeptHours } from './market-hours'
 import { seedPreview, seedProgress } from './market-seed'
+import { sheetDaysOf, useMarketSheets } from './market-sheets'
 import { usePollWhileOpen } from './poll'
 
 /** 60 分 K、日 K、週 K. */
@@ -304,11 +305,25 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       return data?.days.at(-1)?.venue === venue ? data : undefined
     }),
   )
-  /** One exchange may be a day ahead: both are judged on the same day. */
-  const date = computed(
+  /** The latest day there are closes of. One exchange may be a day ahead: both go by the same. */
+  const closedOn = computed(
     () =>
       loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : [])).toSorted()[0] ?? null,
   )
+  /** The market's reports by stock: fetched for what the list depends on, not for what is shown. */
+  const sheetDays = computed(() => sheetDaysOf([...conditions.value, ...bonuses.value]))
+  const sheets = useMarketSheets(
+    sheetDays,
+    computed(() => sheetDaysOf(toValue(wish).looking ?? [])),
+    venues,
+    (venue) => loaded[LISTING_VENUES.indexOf(venue)]!.value?.days,
+    fills[0]!.holidays,
+  )
+  /** They come out hours after the closes: until then all is judged on the day before. */
+  const date = computed(() => {
+    const [closed, told] = [closedOn.value, sheets.latestOf(sheetDays.value.keys())]
+    return closed !== null && told !== null && told < closed ? told : closed
+  })
 
   /** Asked again for what it failed with, while there is something to look at: no news of it. */
   const isRetrying = ({ venue, fill, progress }: (typeof fills)[number]) =>
@@ -428,9 +443,13 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     stocks: ReadonlyMap<string, StockHistory>,
     day: string,
     datasets: Iterable<CompanyDataset>,
+    withSheets: boolean,
   ): ReadonlyMap<string, StockHistory> => {
     const { venue, readers } = companies.venues[i]!
-    const known = [...datasets].flatMap((one) => readers[one].value ?? [])
+    const known = [
+      ...[...datasets].flatMap((one) => readers[one].value ?? []),
+      ...(withSheets ? sheets.readers(venue) : []),
+    ]
     // The very same: counts are kept with it.
     if (known.length === 0) return stocks
     return new Map(
@@ -448,7 +467,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       const [data, day] = [loaded[i]!.value, date.value]
       if (!data || day === null || (hoursFailure(venue) && !hoursOf(venue))) return null
       const { days, adjustments } = data
-      const stocks = informed(i, data.stocks, day, wished.value)
+      const stocks = informed(i, data.stocks, day, wished.value, sheetDays.value.size > 0)
       const wanted = conditions.value
       const at = days.findLastIndex((one) => one.date <= day)
       const own = days[at]
@@ -483,7 +502,9 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       const more = [...companyDatasetsOf(toValue(wish).looking ?? [])].filter(
         (dataset) => !wished.value.has(dataset),
       )
-      return { ...data, stocks: informed(i, data.stocks, data.day, more) }
+      const sheetsToo =
+        sheetDays.value.size === 0 && sheetDaysOf(toValue(wish).looking ?? []).size > 0
+      return { ...data, stocks: informed(i, data.stocks, data.day, more, sheetsToo) }
     }),
   )
 
@@ -654,6 +675,11 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     if ([...companyDatasetsOf([condition])].some((one) => missing.some((all) => all.has(one)))) {
       return undefined
     }
+    const reports = sheetDaysOf([condition])
+    for (const [sheet, need] of reports) {
+      if (sheets.daysOf(sheet) < need) return sheets.failed.value.has(sheet) ? undefined : null
+    }
+    const told = sheets.latestOf(reports.keys())
     // None at all, and none to come: not to be taken for no stocks.
     if (judged.every(({ value }) => !value)) return undefined
     let stocks = 0
@@ -663,7 +689,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         continue
       }
       if (value.days < daysNeeded(condition)) return null
-      const own = countedAlone(value.stocks, value.day, condition)
+      const day = told !== null && told < value.day ? told : value.day
+      const own = countedAlone(value.stocks, day, condition)
       // Not one could be told, as of tables that are of another quarter: that is not none.
       if (own === undefined) return undefined
       stocks += own
@@ -725,6 +752,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         ) &&
         !noHours.value &&
         !awaitingIndustries.value &&
+        sheets.loading.value.size === 0 &&
         ![...wished.value].some((one) => companies.loading.value.has(one)),
     ),
     /** The day due but not published yet, if any. */
@@ -787,9 +815,19 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     companiesLoading: companies.loading,
     companiesFailed: companies.failed,
     companiesLatest: companies.latest,
+    /** The market's reports by stock: how far they are, and what it takes to have them. */
+    sheets,
+    /** The closes of this day are there, while a report a condition takes is only of the one before. */
+    awaitingSheets: computed(() =>
+      closedOn.value !== null && date.value !== null && date.value < closedOn.value
+        ? closedOn.value
+        : null,
+    ),
     /** A condition takes some that is on its way: until then nothing is known to meet it. */
-    awaitingCompanies: computed(() =>
-      [...companyDatasetsOf(conditions.value)].some((one) => companies.loading.value.has(one)),
+    awaitingData: computed(
+      () =>
+        [...companyDatasetsOf(conditions.value)].some((one) => companies.loading.value.has(one)) ||
+        [...sheetDaysOf(conditions.value).keys()].some((one) => sheets.loading.value.has(one)),
     ),
     /** Every industry of the exchanges asked about, found in or not; empty until known. */
     industryNames: computed<ReadonlySet<string>>(
@@ -809,6 +847,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         void hours.refetch()
       retryIndustries()
       companies.retry()
+      sheets.retry()
     },
   }
 }

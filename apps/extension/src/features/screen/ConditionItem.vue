@@ -8,6 +8,7 @@ import Tooltip from '@/ui/tooltip/Tooltip'
 import CandleIcon from './CandleIcon.vue'
 import CheckMark from './CheckMark.vue'
 import ConditionNumbers from './ConditionNumbers.vue'
+import type { Missing } from './company-data'
 import type { ConditionRow } from './condition-rows'
 import { candleOf, conditionText, type ScreenCondition } from './screen-conditions'
 
@@ -22,8 +23,8 @@ const props = defineProps<{
   count: number | null | undefined
   /** More days are on their way. */
   loading: boolean
-  /** What is told of companies, which it takes: on its way, or not to be had. */
-  missing?: 'coming' | 'failed' | undefined
+  /** What it takes besides closes: on its way, not to be had, or waiting for a yes to download. */
+  missing?: Missing | undefined
 }>()
 const emit = defineEmits<{ toggle: []; change: [condition: ScreenCondition] }>()
 
@@ -35,6 +36,7 @@ const stocks = computed(() => {
   if (count === undefined) return missing === 'failed' ? '—' : ''
   if (count !== null) return `${count.toLocaleString('en-US')} 檔`
   if (!row.picked) return '選了才算'
+  if (missing === 'offered') return '還沒下載'
   return loading ? '補資料中' : '資料不足'
 })
 /** Picked, its own numbers say it, but for what a candlestick looks like. */

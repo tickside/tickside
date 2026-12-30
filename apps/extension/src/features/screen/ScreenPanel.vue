@@ -122,6 +122,7 @@ const {
   online,
   loading,
   offer,
+  sheetOffer,
   failures,
   settled,
   still,
@@ -671,6 +672,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
       </div>
 
       <ExchangeOffer v-if="offer" :offer="offer" @agree="goOn" @retry="retry" />
+      <ExchangeOffer v-else-if="sheetOffer" :offer="sheetOffer" @agree="screen.sheets.agree" />
       <div v-else-if="loading" class="px-3 pb-2">
         <p class="text-xs" :class="loading.long ? 'font-medium' : 'text-muted-foreground'">
           {{ loading.text }}
@@ -729,6 +731,10 @@ const RETRY = 'text-foreground underline underline-offset-2'
       <p v-if="settled && screen.awaiting.value" :class="NOTE">
         <TriangleAlert class="mt-px size-3 shrink-0 text-warning" aria-hidden="true" />
         {{ shortDate(screen.awaiting.value) }} 的收盤還沒公布，先用 {{ day }} 的
+      </p>
+
+      <p v-if="settled && screen.awaitingSheets.value" :class="NOTE">
+        {{ shortDate(screen.awaitingSheets.value) }} 的籌碼還沒公布，先看 {{ day }} 的
       </p>
 
       <WaysOut v-if="closest && ways.length > 0" :ways="ways" @take="take" />

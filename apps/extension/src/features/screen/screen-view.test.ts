@@ -89,6 +89,7 @@ describe('loadingOf', () => {
     enough: false,
     waiting: false,
     companies: [],
+    sheets: [],
   } as const
   it('counts stocks while the whole market comes in, and says what the list is meanwhile', () => {
     const first = { ...idle, seeding: true, fetching: { stocks: 0, total: 1995 } }

@@ -4,6 +4,8 @@ import { LEAVE, spaced } from '@/features/patterns/pattern-text'
 import { formatRemaining, shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { SECONDS_PER_DAY } from '@/queries/market-days'
 import type { CompanyDataset } from '@/queries/companies'
+import { UNASKED_SHEETS, type SheetProgress } from '@/queries/market-sheets'
+import type { SheetId } from '@tickside/core/domain/market-sheet'
 import type { FillingVenue, MarketFetchProgress, Screening, ScreenPeriod } from '@/queries/screen'
 
 import { STAGES, type Choice, type Sort, type StageChoice } from './screen-choice'
@@ -127,12 +129,24 @@ export function companyFailedText(datasets: readonly CompanyDataset[]): string {
   return `${what}${/\w$/.test(what) ? ' ' : ''}沒有載入，要用到的條件看不出符不符合`
 }
 
+const SHEETS: Readonly<Record<SheetId, string>> = {
+  institutional: '法人買賣超',
+  ownership: '外資持股',
+}
+export const sheetText = (sheets: Iterable<SheetId>) =>
+  [...sheets].map((one) => SHEETS[one]).join('、')
+
 /** What a page of conditions on companies goes by, and how recent it is once that is known. */
 export function companyBasis(
   section: string,
   latest: { valuation: string | null; report: string | null; sales: string | null },
+  /** The latest day of trading by institutions there is. */
+  chips: string | null = null,
 ): string | null {
   const { valuation, report, sales } = latest
+  if (section === '籌碼') {
+    return `看${chips ? ` ${shortDate(chips)} 的` : ''}法人買賣超與外資持股，收盤後才公布`
+  }
   if (section === '估值' && valuation) return `看 ${shortDate(valuation)} 的本益比、淨值比與殖利率`
   if (section === '財報') {
     const of = report && `，最新是 ${report.slice(0, 4)} 年第 ${report.slice(-1)} 季`
@@ -164,6 +178,8 @@ export function loadingOf(state: {
   waiting: boolean
   /** What is told of companies, for a condition picked or looked at. */
   companies: readonly CompanyDataset[]
+  /** The market's reports by stock, for a condition picked. */
+  sheets: readonly SheetProgress[]
 }): Loading | null {
   const { fetching, filling, need, shown, enough } = state
   if (fetching) {
@@ -191,6 +207,17 @@ export function loadingOf(state: {
   if (filling.length === 0) {
     if (state.companies.length > 0) {
       return { text: `正在載入${spaced(companyDataText(state.companies))}`, long: null }
+    }
+    const longest = state.sheets.toSorted((a, b) => b.need - b.saved - (a.need - a.saved))[0]
+    if (longest) {
+      const { sheet, saved: done, need: total } = longest
+      return {
+        text: `正在載入${SHEETS[sheet]}，${done}／${total} 天`,
+        long:
+          total > UNASKED_SHEETS
+            ? { done, total, note: '離開選股會暫停，下載過的會留著，回來再接著下載。' }
+            : null,
+      }
     }
     return state.waiting && !shown ? PREPARING : null
   }

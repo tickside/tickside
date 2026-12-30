@@ -53,6 +53,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
 | 新高新低家數 | 漲跌家數分頁可見 | 5 分 | 5 分 / 不持久化 |
 | 站上均線家數（全市場每日收盤） | 漲跌家數分頁**捲到這一區**（`WhenSeen`：預設分頁裡的大型下載，看到才開始） | 不輪詢；第一次從 Yahoo 抓全市場一年半，約 12 秒（[ADR 0030](../decisions/0030-market-history-from-yahoo.md)），更早的、以及 Yahoo 連不上時逐日向交易所補（每天 1 個請求，約 2.5 秒），當天未公布時 10 分重問 | IndexedDB（ADR 0025）；要載入幾天存 `ui.breadthDays` |
 | 選股（全市場每日收盤） | 選股區塊可見 | 同上，不輪詢；Yahoo 連不上時先說明要幾分鐘、按了才逐日向交易所下載。60 分 K 切到「60 分」才抓（全市場約 12 秒） | 和站上均線家數共用 IndexedDB，還原後的序列與組好的 K 線離開 1 分鐘就放掉，在那之前返回不必重算；60 分 K 只放記憶體，盤中開著時每 30 分重抓、收盤後再抓一次，離開 5 分鐘放掉。開盤到當天收盤公布之間，列出來的前 100 檔每 30 秒問一次報價 |
+| 選股的籌碼條件（全市場法人、外資持股，逐日） | 選了用到的條件 | 不輪詢；每 10 分檢查一次有沒有該抓的（還沒公布 30–60 分重問，隔天 06:00 後再確認一次）。6 天以內直接抓，更多要先同意 | IndexedDB（`platform/market-sheets-db.ts`，每天每個市場約 20–60 KB，留 200 天） |
 | 大盤籌碼（法人、期權、P/C） | 該籌碼子分頁可見 | 依公布時間（ADR 0029）；法人的週、月與當天日報 30 分 | 存 IndexedDB（`post-close-db.ts`）；法人定稿的歷史存分桶 |
 | 本益比表、除權息表（一個市場一份） | 評價、股利子分頁可見 | 本益比表依公布時間（60 分）；除權息表 6 小時 | 存 IndexedDB（`post-close-db.ts`） |
 | 集保（CSV＋歷史分級） | 集保子分頁可見（完整分級需授權） | 不輪詢（CSV 6 天內用切片；完整分級逐週按需查） | 切片存 `holders-cache`、週別存 `tdcc-weeks:*` |
@@ -83,6 +84,7 @@ popup 每次點開都會重新建立整個頁面，**冷啟動速度就是使用
   - dev 瀏覽器關著時，直接寫這個 checkout 的 profile。
   - dev 瀏覽器開著時，用 `--cdp http://127.0.0.1:9333` 寫進正在跑的瀏覽器（需要下一條的 CDP 設定）。
   - `--profile` 可以指定其他 profile。
+  - 新的 worktree 也可以複製主 checkout 的 profile（瀏覽器要先關著），已下載的歷史會一起帶過來：`cp -Rc` 整個 `.wxt/chrome-data`，刪掉 `Default/Cache` 與 `Default/Code Cache`，第一次開啟後重新載入擴充功能（2026-12-30 實測）。`web-ext.config.ts` 要另外建，CDP 埠用別的號碼。
   - 種子是否仍能完整匯入，由 `src/app/dev-seed.test.ts` 檢查；改了儲存格式，測試會失敗，提醒要更新種子。
 - **WXT reload 停用擴充功能**（WXT 0.21.5／Chrome 158 實測）：改動 background 會導致擴充功能被停用，至 `chrome://extensions` 重新啟用即可；改動 `wxt.config.ts` 可能讓擴充功能從清單消失，以 CDP `Extensions.loadUnpacked` 重載 `.output/chrome-mv3-dev` 即可保留 ID 與 storage。
 - **背景程式可能跑著舊的快取版本**（Chrome 159 實測 2026-12-21）：dev 瀏覽器重新啟動後（包括 WXT 因 `wxt.config.ts` 改動而重開瀏覽器），manifest 是新的（例如新的 `commands` 已註冊），service worker 卻是 Chrome 先前快取在 profile `Service Worker/ScriptCache/` 的舊腳本。當時跑的是 12-18 版本號改成 1.0.0 時快取的那份，與磁碟上的 build 不同，症狀是快捷鍵收得到、但新的背景處理完全沒反應；頁面（popup、側邊欄）不受影響，因為它們每次都讀磁碟。

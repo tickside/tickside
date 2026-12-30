@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { Button } from '@/ui/button'
 
-/** Yahoo cannot be reached: minutes of asking the exchanges a day at a time, once agreed to. */
-defineProps<{ offer: { text: string; retrying: boolean } }>()
+/**
+ * Minutes of asking the exchanges a day at a time, once agreed to: for closes when Yahoo cannot be
+ * reached, which can be tried again, and for reports only they have.
+ */
+defineProps<{ offer: { text: string; retrying?: boolean } }>()
 const emit = defineEmits<{ agree: []; retry: [] }>()
 </script>
 
@@ -14,9 +17,14 @@ const emit = defineEmits<{ agree: []; retry: [] }>()
     </p>
     <div class="mt-2 flex gap-1">
       <Button size="sm" @click="emit('agree')">從交易所下載</Button>
-      <Button variant="ghost" size="sm" :disabled="offer.retrying" @click="emit('retry')">{{
-        offer.retrying ? '重新載入中' : '再試一次'
-      }}</Button>
+      <Button
+        v-if="offer.retrying !== undefined"
+        variant="ghost"
+        size="sm"
+        :disabled="offer.retrying"
+        @click="emit('retry')"
+        >{{ offer.retrying ? '重新載入中' : '再試一次' }}</Button
+      >
     </div>
   </div>
 </template>

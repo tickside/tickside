@@ -38,7 +38,8 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。
+- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步在分支 `feat/screening-chips` 上進行，法人與外資持股已完成，接著是融資券與當沖、主力與千張大戶。
+- [ ] 量測全市場法人與外資持股每天的公布時刻，校正 `publication.ts` 的 `marketInstitutionalByStock` 與 `marketOwnership`。
 - [ ] 選股第 1 步的收尾：
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
   - 月 K 與 4 小時還沒做。月 K 的還原事件可以用 ADR 0033 的做法補，但全市場要一檔一個請求；4 小時一天只有兩根。

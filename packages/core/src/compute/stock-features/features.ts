@@ -568,7 +568,10 @@ const flowShare = (group: keyof typeof GROUPS | 'total', side: Side): Feature =>
     name: () => `${group === 'total' ? '三大法人' : GROUPS[group]}${verb}超占比高`,
     side,
     family: group,
-    slots: { days: days('幾天合計', 5, 1, 60), share: slot('占成交量', 'ratio', 0.1, 0.01, 1) },
+    slots: {
+      days: days('幾天合計', 5, 1, 60),
+      share: slot('占成交量', 'ratio', group === 'trust' ? 0.1 : 0.2, 0.01, 1),
+    },
     when: (s) => ({ ...share(s), op: atLeast[side], than: sign[side] * n(s, 'share') }),
     facts: (s) => [{ label: `近 ${n(s, 'days')} 天占成交量`, ...share(s) }],
   }

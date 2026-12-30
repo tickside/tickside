@@ -74,6 +74,10 @@ let quiet: string[]
 let ratios: Record<string, string>
 let valuationGate: Promise<void> | null
 let valuationDown: boolean
+/** Foreign net buying by code, lots on the last days, as TWSE has it; when it is not out, or fails. */
+let nets: Record<string, number[]>
+let netsLate: string | null
+let netsDown: boolean
 /** Announced ex-dividends: code and date. */
 let announced: [code: string, date: string][]
 
@@ -201,6 +205,26 @@ async function answer(address: string): Promise<Response> {
     })
   }
   const date = `${compact.slice(0, 4)}-${compact.slice(4, 6)}-${compact.slice(6)}`
+  if (address.includes('/fund/T86')) {
+    requests.push(`flows ${date}`)
+    if (netsDown) return new Response('', { status: 503 })
+    if (date === netsLate) return nothing()
+    const back = DATES.length - DATES.indexOf(date)
+    return Response.json({
+      stat: 'OK',
+      date: compact,
+      fields: [
+        '證券代號',
+        '外陸資買賣超股數(不含外資自營商)',
+        '投信買賣超股數',
+        '三大法人買賣超股數',
+      ],
+      data: Object.entries(nets).map(([code, own]) => {
+        const net = String((own.at(-back) ?? 1) * 1000)
+        return [code, net, '0', net]
+      }),
+    })
+  }
   requests.push(`twse ${date}`)
   if (twseDown) throw new Error('offline')
   const at = DATES.indexOf(date)
@@ -212,6 +236,8 @@ async function answer(address: string): Promise<Response> {
   })
   return Response.json({ stat: 'OK', date: compact, tables: [{ fields, data }] })
 }
+const lastDays = (n: number) => DATES.slice(-n).map((date) => `flows ${date}`)
+const flowsAsked = () => requests.filter((one) => one.startsWith('flows')).toSorted()
 const asked = (what: string) => requests.filter((r) => r.startsWith(what)).length
 
 let useScreen: typeof ScreenModule.useScreen
@@ -244,6 +270,9 @@ beforeEach(async () => {
   industriesGate = null
   quiet = []
   announced = []
+  nets = {}
+  netsLate = null
+  netsDown = false
   ratios = { 1101: '10', 1102: '12', 1103: '' }
   valuationGate = null
   valuationDown = false
@@ -782,12 +811,12 @@ describe('useScreen', () => {
     page.change({ conditions: [above, cheap] })
     await vi.waitFor(() => expect(asked('valuation')).toBe(1))
     // Until it is in, none is not an answer.
-    expect(page.screen.awaitingCompanies.value).toBe(true)
+    expect(page.screen.awaitingData.value).toBe(true)
     expect(page.screen.complete.value).toBe(false)
     expect(page.screen.countOf(cheap)).toBeUndefined()
     release()
     await page.done()
-    expect(page.screen.awaitingCompanies.value).toBe(false)
+    expect(page.screen.awaitingData.value).toBe(false)
     // 1102 is cheaper than some but below its average; 1103 makes a loss, which is no bargain.
     expect(page.ids()).toEqual(['tse:1101'])
     expect(page.screen.result.value).toMatchObject({ alone: [2, 1], without: [0, 1], unknown: 0 })
@@ -822,13 +851,89 @@ describe('useScreen', () => {
     await vi.waitFor(() => expect([...page.screen.companiesFailed.value]).toEqual(['valuation']), {
       timeout: 10_000,
     })
-    expect(page.screen.awaitingCompanies.value).toBe(false)
+    expect(page.screen.awaitingData.value).toBe(false)
     // Not known of any, rather than none of them.
     expect(page.screen.countOf(cheap)).toBeUndefined()
     await vi.waitFor(() => expect(page.screen.result.value.unknown).toBe(3))
     valuationDown = false
     page.screen.retry()
     await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101']), { timeout: 10_000 })
+    page.leave()
+  }, 25_000)
+
+  const run: Condition = { feature: 'foreign-buy-run', slots: { days: 3, times: 0 } }
+  const record: Condition = { feature: 'foreign-buy-record', slots: { days: 60 } }
+
+  it('downloads only the days of trading a condition reads, once it is picked', async () => {
+    nets = { 1101: [5, 5, 5], 1102: [5, -5, 5], 1103: [-5, 5, 5] }
+    const page = open({ conditions: [above], looking: [run] })
+    await page.done()
+    // Looked at: there is no telling yet, and nobody is asked.
+    expect(page.screen.countOf(run)).toBeNull()
+    expect(flowsAsked()).toEqual([])
+    page.change({ conditions: [above, run] })
+    expect(page.screen.awaitingData.value).toBe(true)
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect(page.screen.result.value).toMatchObject({ date: LAST, alone: [2, 1], unknown: 0 })
+    expect(flowsAsked()).toEqual(lastDays(3))
+    // Let go of again, it still counts by what is there.
+    page.change({ conditions: [above] })
+    await vi.waitFor(() => expect(page.screen.countOf(run)).toBe(1))
+    expect(flowsAsked()).toHaveLength(3)
+    page.leave()
+  })
+
+  it('goes by the day before, closes and all, until the day’s trading is told', async () => {
+    // By the closes of the last day 1103 alone would be above.
+    listed = { 1101: ending(120, 120, 90), 1102: ending(90), 1103: ending(80, 80, 150) }
+    nets = { 1101: [5, 5, 5, -5], 1103: [5, 5, 5, 5] }
+    netsLate = LAST
+    const page = open({ conditions: [above, run] })
+    await page.done()
+    expect(page.screen.result.value.date).toBe(DATES.at(-2))
+    expect(page.screen.awaitingSheets.value).toBe(LAST)
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect(page.screen.result.value.rows[0]).toMatchObject({ close: 120 })
+    // One more than usual, in place of the one that is not out.
+    expect(new Set(flowsAsked())).toEqual(new Set(lastDays(4)))
+    // What takes no trading goes on by the last day.
+    page.change({ conditions: [above] })
+    expect(page.screen.result.value.date).toBe(LAST)
+    expect(page.ids()).toEqual(['tse:1103'])
+    page.leave()
+  })
+
+  it('asks before it downloads for minutes, and goes on once agreed to', async () => {
+    nets = { 1101: [90], 1102: [1, 90, 5] }
+    const page = open({ conditions: [record] })
+    await page.done()
+    expect([...page.screen.sheets.offered.value]).toEqual(['institutional'])
+    expect(page.screen.sheets.seconds.value).toBe(150)
+    expect(flowsAsked()).toEqual([])
+    // Not known of any, rather than none of them.
+    expect(page.screen.result.value).toMatchObject({ rows: [], unknown: 3 })
+    page.screen.sheets.agree()
+    await vi.waitFor(() => expect(page.ids()).toEqual(['tse:1101']), { timeout: 10_000 })
+    expect(page.screen.sheets.offered.value.size).toBe(0)
+    expect(flowsAsked()).toEqual(lastDays(60))
+    page.leave()
+  })
+
+  it('says that trading did not come, and gets it when asked again', async () => {
+    nets = { 1101: [5, 5, 5] }
+    netsDown = true
+    const page = open({ conditions: [run] })
+    await vi.waitFor(
+      () => expect([...page.screen.sheets.failed.value]).toEqual(['institutional']),
+      { timeout: 10_000 },
+    )
+    expect(page.screen.awaitingData.value).toBe(false)
+    expect(page.screen.countOf(run)).toBeUndefined()
+    netsDown = false
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.ids()).toContain('tse:1101'), { timeout: 10_000 })
+    expect(page.screen.sheets.failed.value.size).toBe(0)
     page.leave()
   }, 25_000)
 

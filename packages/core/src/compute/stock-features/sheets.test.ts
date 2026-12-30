@@ -46,12 +46,20 @@ describe('sheetSeries', () => {
     expect(holds(ran(3), all.get('1102')!, LAST)).toBe(true)
   })
 
-  it('leaves out a day the stock did not trade, as its prices do', () => {
+  it('ends a run at a day without a trade, however many days there are', () => {
+    // 3557 on 2026-12-24: 0 at Yahoo too, which its own page goes by.
     const nets = { 1101: [9e6, 9e6, null, 9e6, 9e6] }
     const days = market({ 1101: BUSY.with(2, NaN) })
-    const own = sheetSeries('institutional', flows(nets), days).get('1101')!
-    expect(own.institutional!.date).not.toContain(DATES[2])
-    expect(holds(ran(4), own, LAST)).toBe(true)
+    const on = (kept: number) =>
+      sheetSeries('institutional', flows(nets).slice(-kept), days.slice(-kept)).get('1101')!
+    for (const kept of [3, 4, 5]) expect(holds(ran(3), on(kept), LAST)).toBe(false)
+    expect(holds(ran(2), on(5), LAST)).toBe(true)
+  })
+
+  it('has nothing of a stock from before it was listed', () => {
+    const days = market({ 1101: [NaN, NaN, 1e7, NaN, 1e7] })
+    const own = sheetSeries('institutional', flows({ 1101: [null, null, null, null, 9e6] }), days)
+    expect(own.get('1101')!.institutional!.date).toEqual(DATES.slice(2))
   })
 
   it('goes back no further than a missing sheet, and ends with the last there is', () => {

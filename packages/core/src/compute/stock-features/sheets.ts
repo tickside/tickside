@@ -20,11 +20,9 @@ interface StockDay {
 }
 
 const SERIES_OF: Readonly<Record<SheetId, (days: readonly StockDay[]) => StockHistory>> = {
-  institutional: (all) => {
-    // Only those an institution traded are listed: of the others that traded, none was bought.
-    const days = all.filter(
-      ({ figure, volume }) => figure('total') !== undefined || volume !== null,
-    )
+  institutional: (days) => {
+    // Only those an institution traded are listed: of the others none was bought, and one that did
+    // not trade at all breaks a run too. So do Yahoo's figures [verified 2026-12-30].
     const net = (column: string) => days.map(({ figure }) => lots(figure(column) ?? 0))
     return {
       institutional: {
@@ -65,9 +63,11 @@ export function sheetSeries(
     const volumeOf = new Map(
       day.codes.map((code, row) => [code, Number.isNaN(day.close[row]) ? null : day.volume[row]!]),
     )
-    for (const code of new Set([...volumeOf.keys(), ...rowOf.keys()])) {
+    for (const code of new Set([...volumeOf.keys(), ...rowOf.keys(), ...stocks.keys()])) {
       if (!isCommonStockCode(code)) continue
       const row = rowOf.get(code)
+      // Not listed yet, as far as these days tell.
+      if (!stocks.has(code) && row === undefined && volumeOf.get(code) == null) continue
       const own = stocks.get(code) ?? []
       stocks.set(code, own)
       own.push({
