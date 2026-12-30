@@ -8,7 +8,9 @@ import type { Screening } from '@tickside/core/compute/screening/result'
 import type { CompanyDataset } from '@tickside/core/compute/stock-features/companies'
 import { UNASKED_SHEETS, type SheetProgress } from '@/queries/market-sheets'
 import { SHEET_IDS, type SheetId } from '@tickside/core/domain/market-sheet'
+import type { StockDataset } from '@tickside/core/domain/stock-rows'
 import type { FillingVenue, MarketFetchProgress } from '@/queries/screen'
+import { UNASKED_STOCKS, type RowsProgress } from '@/queries/stock-rows'
 
 import { STAGES, type Choice, type Sort, type StageChoice } from './screen-choice'
 
@@ -140,6 +142,23 @@ const SHEETS: Readonly<Record<SheetId, string>> = {
 export const sheetText = (sheets: Iterable<SheetId>) =>
   [...sheets].map((one) => SHEETS[one]).join('、')
 
+const HANDS: Readonly<Record<StockDataset, string>> = {
+  brokers: '主力',
+  holders: '大戶持股',
+}
+export const handsText = (datasets: Iterable<StockDataset>) =>
+  [...datasets].map((one) => HANDS[one]).join('、')
+/** More stocks to ask about, one at a time, than anyone waits for unasked. */
+export const rowsOffer = (datasets: Iterable<StockDataset>, stocks: number, seconds: number) => ({
+  text: `${count(stocks)} 檔要一檔一檔查${handsText(datasets)}，${formatRemaining(seconds)}`,
+  note: `再加條件，剩 ${UNASKED_STOCKS} 檔以內就會自動查。`,
+  action: '開始查',
+})
+
+/** Of a must nothing can be told of these yet. */
+export const lateText = (stocks: number, day: string) =>
+  `有 ${count(stocks)} 檔還沒有 ${day} 的主力`
+
 /** What a page of conditions on companies goes by, and how recent it is once that is known. */
 export function companyBasis(
   section: string,
@@ -153,7 +172,7 @@ export function companyBasis(
       const date = chips(sheet)
       return date === null ? [] : [{ sheet, date }]
     })
-    if (known.length === 0) return `看${sheetText(SHEET_IDS)}`
+    if (known.length === 0) return `看${sheetText(SHEET_IDS)}、主力、大戶持股`
     const days = [...Map.groupBy(known, ({ date }) => date)]
     const said = days.map(([date, own]) => {
       return `${shortDate(date)} 的${sheetText(own.map(({ sheet }) => sheet))}`
@@ -174,6 +193,15 @@ export function companyBasis(
 
 const PREPARING: Loading = { text: '正在準備收盤資料', long: null }
 
+const askingOf = ({ dataset, done, total, goesOn }: RowsProgress): Loading => ({
+  text: `正在查${HANDS[dataset]}，${count(done)}／${count(total)} 檔`,
+  long: {
+    done,
+    total,
+    note: goesOn ? '開著側邊欄就會繼續查，可以先去看別的。關掉會暫停，查過的會留著。' : '',
+  },
+})
+
 /** What is still coming in, the one thing that takes longest; `null` when nothing worth saying. */
 export function loadingOf(state: {
   /** The market's history (first visit) or its hourly bars are coming, stocks at a time. */
@@ -193,6 +221,10 @@ export function loadingOf(state: {
   companies: readonly CompanyDataset[]
   /** The market's reports by stock, for a condition picked. */
   sheets: readonly SheetProgress[]
+  /** What is asked for a stock at a time, of those that meet the rest. */
+  rows: RowsProgress | null
+  /** What the large holders have of every stock. */
+  holderTable: boolean
 }): Loading | null {
   const { fetching, filling, need, shown, enough } = state
   if (fetching) {
@@ -232,13 +264,16 @@ export function loadingOf(state: {
             : null,
       }
     }
+    if (state.holderTable) return { text: '正在載入大戶持股', long: null }
+    if (state.rows) return askingOf(state.rows)
     return state.waiting && !shown ? PREPARING : null
   }
   const left = filling.flatMap(({ progress }) =>
     progress ? [Math.max(0, progress.count - progress.saved)] : [],
   )
   if (left.length === 0) {
-    if (enough) return null
+    // Only looked into: what waits for no days goes on beside it.
+    if (enough) return state.rows && askingOf(state.rows)
     // Fewer days than asked for are listed by meanwhile: what is there counts, but may change.
     if (shown) return { text: '其他天的資料還在補，檔數可能會變', long: null }
     return state.waiting ? { text: '還在等收盤資料，有了就會列出來', long: null } : PREPARING
@@ -246,7 +281,8 @@ export function loadingOf(state: {
   const most = Math.max(...left)
   if (enough && most <= FEW_DAYS) {
     // Ex-dividend tables have a word of their own (`unadjustedText`), when any are missing.
-    return most === 0 ? null : { text: '正在補上最近幾天的收盤', long: null }
+    if (most === 0) return state.rows && askingOf(state.rows)
+    return { text: '正在補上最近幾天的收盤', long: null }
   }
   if (most === 0) return { text: '收盤都有了，正在整理', long: null }
   return {
@@ -295,13 +331,19 @@ export type WayOut =
 /** At most so many of a kind: enough to go on with. */
 const MOST = 3
 
+/** While nothing is left to ask about, so many more are only that: what they are is not known. */
+export const withoutText = (name: string, more: number, candidates: number | null) =>
+  candidates === 0
+    ? `拿掉「${name}」會有 ${count(more)} 檔可以查`
+    : `拿掉「${name}」會有 ${count(more)} 檔`
+
 /**
  * What to change when nothing is found, the most promising first: leaving out a single condition
  * or the industry, or comparing less strictly; and where nothing can be left out, a pattern that
  * is there today.
  */
 export function waysOut(
-  { without, industries }: Pick<Screening, 'without' | 'industries'>,
+  { without, industries, candidates }: Pick<Screening, 'without' | 'industries' | 'candidates'>,
   names: readonly string[],
   choice: Choice,
   {
@@ -323,14 +365,16 @@ export function waysOut(
     .map(({ more, index }) => ({
       kind: 'condition',
       index,
-      text: `拿掉「${names[index]}」會有 ${count(more)} 檔`,
+      text: withoutText(names[index]!, more, candidates),
     }))
   const elsewhere = industries.reduce((sum, { count: own }) => sum + own, 0)
   if (narrowed && elsewhere > 0) {
     ways.push({ kind: 'industry', text: `不限產業會有 ${count(elsewhere)} 檔` })
   }
   // Several are too much together, and which is for the user to say.
-  if (ways.length === 0 && names.length > 1)
+  if (ways.length === 0 && names.length > 1 && candidates)
+    ways.push({ kind: 'conditions', text: '放寬其他條件，才有更多股票可以查' })
+  else if (ways.length === 0 && names.length > 1)
     ways.push({ kind: 'conditions', text: '只拿掉一個條件還是沒有，要多放寬幾個' })
   if (choice.kind === 'any') return ways
   const known = ways.some(({ kind }) => kind !== 'conditions')

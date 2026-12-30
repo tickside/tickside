@@ -26,11 +26,11 @@ describe('catalogue', () => {
     const offered = new Set(entries().map(({ feature }) => feature))
     expect(offered).toContain('ma-cross-up')
     expect(offered).toContain('volume-surge')
-    for (const id of ['brokers-buying', 'holders-rising', 'revenue-record', 'stronger-than-market'])
-      expect(offered).not.toContain(id)
+    for (const id of ['revenue-record', 'stronger-than-market']) expect(offered).not.toContain(id)
     // Core's 45 of prices, two of volume, 17 candlesticks, 22 of trading by institutions, 23 of
-    // margin and day trades and 26 of companies: one it adds shows up by itself.
-    expect(offered.size).toBe(135)
+    // margin and day trades, ten of 主力 and the large holders and 26 of companies: one it adds
+    // shows up by itself.
+    expect(offered.size).toBe(145)
     // Every one has its place: 其他 is only for what is newer than this list.
     expect(catalogue().map(({ title }) => title)).not.toContain('其他')
   })
@@ -175,7 +175,7 @@ describe('restore', () => {
   it('leaves out what it does not know or cannot judge, and keeps the rest', () => {
     const kept = restore([
       { feature: 'from-a-newer-version', slots: {} },
-      { feature: 'holders-rising', slots: { weeks: 5 } },
+      { feature: 'revenue-record', slots: {} },
       { feature: 'new-high', slots: { days: 120 } },
     ])
     expect(kept).toEqual([{ feature: 'new-high', slots: { days: 120 } }])

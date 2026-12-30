@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { WEEK_LENGTHS } from '../patterns/patterns'
-import { screenDaysOf, sheetDaysOf } from './needs'
+import { readsHolderTable, screenDaysOf, sheetDaysOf, stockDatasetsOf } from './needs'
 
 const run = (days: number) => ({ feature: 'trust-buy-run', slots: { days, times: 0 } })
+
+const kindOf = (feature: string, slots = {}) => {
+  const condition = { feature, slots }
+  return [stockDatasetsOf(condition), readsHolderTable(condition)]
+}
 
 describe('what a question takes', () => {
   it('is the longest that any condition reaches back, by report', () => {
@@ -34,5 +39,14 @@ describe('what a question takes', () => {
     // No fewer than the patterns take.
     expect(screenDaysOf('60m', [{ feature: 'above-ma', slots: { days: 5 } }])).toBe(plain)
     expect(screenDaysOf('w', [])).toBeGreaterThan(screenDaysOf('d', []))
+  })
+
+  it('is asked of a stock at a time only for what no table has of all of them', () => {
+    expect(kindOf('brokers-buy-run')).toEqual([['brokers'], false])
+    // What they have now is in the week's table; whether it is more than before is not.
+    expect(kindOf('holders-high')).toEqual([[], true])
+    expect(kindOf('holders-gain', { weeks: 1 })).toEqual([['holders'], false])
+    expect(kindOf('holders-rising')).toEqual([['holders'], false])
+    expect(kindOf('foreign-buy-run')).toEqual([[], false])
   })
 })

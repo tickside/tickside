@@ -10,6 +10,7 @@ import type { UiState } from '@/platform/user-data/ui-state-storage'
 import { NO_STAGES, type Screening, type ScreenRow } from '@tickside/core/compute/screening/result'
 import type * as ScreenQuery from '@/queries/screen'
 import type { FillingVenue, MarketFetchProgress, ScreenWish } from '@/queries/screen'
+import type { RowsProgress } from '@/queries/stock-rows'
 import type { Quote } from '@tickside/core/domain/quote'
 import { loadUiState } from '@/platform/user-data/ui-state-storage'
 import { useUi } from '@/stores/ui'
@@ -27,6 +28,7 @@ const NOTHING: Screening = {
   date: null,
   rows: [],
   closest: false,
+  candidates: null,
   total: 0,
   unknown: 0,
   alone: [],
@@ -66,6 +68,21 @@ const answer = {
     agree: vi.fn<() => void>(),
     latestOf: (): string | null => null,
   },
+  rows: {
+    loading: ref(new Set<string>()),
+    failed: ref(new Set<string>()),
+    offered: ref(new Set<string>()),
+    offeredStocks: ref(0),
+    seconds: ref(0),
+    missing: ref(0),
+    late: ref(0),
+    isAllLate: ref(false),
+    error: ref<unknown>(null),
+    progress: ref<RowsProgress | null>(null),
+    agree: vi.fn<() => void>(),
+  },
+  holderTable: { loading: ref(false), failed: ref(false), error: ref<unknown>(null) },
+  awaited: ref<unknown>(null),
   companiesLoading: ref(new Set<string>()),
   companiesFailed: ref(new Set<string>()),
   companiesLatest: ref({ valuation: null, report: null, sales: null }),
@@ -612,6 +629,42 @@ describe('the download', () => {
     expect(answer.retry).toHaveBeenCalledTimes(1)
     await press('從交易所下載')
     expect(answer.fetchFromExchange).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about many stocks one at a time only once agreed to, and says nothing is found till then', async () => {
+    ready(found())
+    answer.result.value = { ...answer.result.value, candidates: 430 }
+    answer.rows.offered.value = new Set(['brokers'])
+    answer.rows.offeredStocks.value = 430
+    answer.rows.seconds.value = 180
+    const { press, text, ui } = await show()
+    ui.set('screenConditions', [{ feature: 'brokers-buy-run', slots: { days: 3 } }])
+    await flushPromises()
+    expect(text()).toContain('430 檔要一檔一檔查主力，約 3 分鐘')
+    expect(text()).not.toContain('沒有股票')
+    await press('開始查')
+    expect(answer.rows.agree).toHaveBeenCalledTimes(1)
+    answer.rows.offered.value = new Set()
+    await flushPromises()
+    expect(text()).toContain('沒有股票')
+    ui.set('screenConditions', null)
+  })
+
+  it('does not say that nothing is found while the day of 主力 is not out', async () => {
+    ready(found())
+    answer.result.value = { ...answer.result.value, candidates: 5, unknown: 7 }
+    answer.rows.late.value = 5
+    answer.rows.isAllLate.value = true
+    const { text, ui } = await show()
+    ui.set('screenConditions', [{ feature: 'brokers-buy-run', slots: { days: 3 } }])
+    await flushPromises()
+    expect(text()).toContain('看不出哪些股票符合條件')
+    expect(text()).not.toContain('沒有股票')
+    expect(text()).toMatch(/有 5 檔還沒有 \d+\/\d+ 的主力/)
+    expect(text()).toContain('另有 2 檔資料不足')
+    answer.rows.late.value = 0
+    answer.rows.isAllLate.value = false
+    ui.set('screenConditions', null)
   })
 
   it('lists what there is, and names the exchange that is missing', async () => {

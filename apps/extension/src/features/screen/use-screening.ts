@@ -10,6 +10,7 @@ import {
   recognise,
 } from '@tickside/core/compute/patterns/patterns'
 import type { Shape } from '@tickside/core/compute/patterns/search'
+import { stockDatasetsOf } from '@tickside/core/compute/screening/needs'
 import type { Condition } from '@tickside/core/compute/stock-features/condition'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { MARKETS } from '@tickside/core/domain/market'
@@ -30,7 +31,14 @@ import {
   type Choice,
 } from './screen-choice'
 import { asCondition, type ScreenCondition } from './screen-conditions'
-import { loadingOf, companyFailedText, failedText, sheetText } from './screen-view'
+import {
+  companyFailedText,
+  failedText,
+  handsText,
+  loadingOf,
+  rowsOffer,
+  sheetText,
+} from './screen-view'
 import { useScreenState } from './use-screen-state'
 
 /** The same array while it asks the same: a number of a bonus is not to judge the musts again. */
@@ -237,6 +245,8 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
       waiting: silent.value && silentFor.value && failed.value.length === 0,
       companies: [...screen.companiesLoading.value],
       sheets: screen.sheets.progress.value,
+      rows: screen.rows.progress.value,
+      holderTable: screen.holderTable.loading.value,
     })
   })
   /** Minutes of asking the exchanges a day at a time: only once agreed to. */
@@ -257,6 +267,13 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
     if (!online.value || offered.value.size === 0) return null
     const what = sheetText(offered.value)
     return { text: `要多下載幾十天的${what}才比得出來，${formatRemaining(seconds.value)}` }
+  })
+  /** More stocks than are asked about unasked, one at a time. */
+  const stockOffer = computed(() => {
+    const { offered, offeredStocks, seconds } = screen.rows
+    return online.value && offered.value.size > 0
+      ? rowsOffer(offered.value, offeredStocks.value, seconds.value)
+      : null
   })
   const failures = computed(() => [
     ...failed.value
@@ -285,12 +302,39 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
           },
         ]
       : []),
+    ...(screen.holderTable.failed.value
+      ? [
+          {
+            key: 'holder-table',
+            retrying: false,
+            text: `大戶持股沒有載入（${describeFailure(screen.holderTable.error.value)}），要用到的條件看不出符不符合`,
+          },
+        ]
+      : []),
+    ...(screen.rows.missing.value > 0 && screen.rows.loading.value.size === 0
+      ? [
+          {
+            key: 'rows',
+            retrying: false,
+            text: `有 ${screen.rows.missing.value} 檔沒有查到（${describeFailure(screen.rows.error.value)}）${
+              screen.rows.failed.value.size > 0
+                ? `，${handsText(screen.rows.failed.value)}先停在這裡`
+                : ''
+            }`,
+          },
+        ]
+      : []),
   ])
   /** Nothing more is coming that could change the count. */
   const settled = computed(
     () =>
       has.value &&
       !screen.awaitingIndustries.value &&
+      screen.rows.loading.value.size === 0 &&
+      // Of a must nothing is known until all are asked about; a bonus keeps none out.
+      !judged.value.some((one) =>
+        stockDatasetsOf(one).some((dataset) => screen.rows.offered.value.has(dataset)),
+      ) &&
       (complete.value ||
         (enough.value &&
           !loading.value?.long &&
@@ -298,6 +342,12 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
           fetching.value === null &&
           // The hourly bars are there once patterns are counted in them.
           (period.value !== '60m' || patternCounts.value !== null))),
+  )
+  /** Without the day of 主力 they are judged on, though all have been asked about. */
+  const late = computed(() =>
+    settled.value && judged.value.some((one) => stockDatasetsOf(one).includes('brokers'))
+      ? screen.rows.late.value
+      : 0,
   )
   /** None is alike enough, and those that come nearest are listed; not before that is certain. */
   const closest = computed(() => settled.value && result.value.closest)
@@ -349,8 +399,10 @@ export function useScreening(looking: () => readonly ScreenCondition[] = () => [
     loading,
     offer,
     sheetOffer,
+    stockOffer,
     failures,
     settled,
+    late,
     still,
     closest,
     found,

@@ -839,6 +839,10 @@ const dayTrades: readonly Feature[] = [
   allowed('day-trade-allowed', '可現股當沖', 'day-trade-allowed', 'day-trade'),
 ]
 
+const holderChange = (s: Params) => ({
+  metric: 'holder-change',
+  params: { weeks: n(s, 'weeks') },
+})
 const holdings = (side: Side): Feature[] => {
   const up = side === 'up'
   const grew = up ? '增' : '減'
@@ -878,6 +882,40 @@ const holdings = (side: Side): Feature[] => {
         than: sign[side] * n(s, 'weeks'),
       }),
       facts: () => [{ label: '連續', metric: 'holder-run' }],
+    },
+    {
+      id: `brokers-${up ? 'buy' : 'sell'}-run`,
+      name: () => `主力連${up ? '買' : '賣'}`,
+      side,
+      family: 'brokers',
+      slots: { days: days('連續', 3, 2, 20) },
+      when: (s) => ({
+        metric: 'broker-run',
+        op: atLeast[side],
+        than: sign[side] * n(s, 'days'),
+      }),
+      facts: () => [{ label: '連續', metric: 'broker-run' }],
+    },
+    {
+      id: up ? 'holders-gain' : 'holders-loss',
+      name: () => `大戶持股${up ? '增加' : '減少'}`,
+      side,
+      family: 'holders',
+      slots: {
+        weeks: slot('幾週的增減', 'weeks', 4, 1, 52),
+        points: slot('增減幅度', 'ratio', 0.01, 0.001, 1),
+      },
+      when: (s) => ({ ...holderChange(s), op: atLeast[side], than: sign[side] * n(s, 'points') }),
+      facts: (s) => [{ label: `${n(s, 'weeks')} 週${up ? '增加' : '減少'}`, ...holderChange(s) }],
+    },
+    {
+      id: up ? 'holders-high' : 'holders-low',
+      name: () => `大戶持股${up ? '高' : '低'}`,
+      side: 'none',
+      family: 'holders',
+      slots: { ratio: slot(up ? '至少' : '最多', 'ratio', up ? 0.7 : 0.3, 0, 1) },
+      when: (s) => ({ metric: 'holder-share', op: atLeast[side], than: n(s, 'ratio') }),
+      facts: () => [{ label: '大戶持股', metric: 'holder-share' }],
     },
   ]
 }

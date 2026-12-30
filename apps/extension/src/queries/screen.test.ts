@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, ref, watch } from 'vue'
 
 import type { Shape } from '@tickside/core/compute/patterns/search'
@@ -93,10 +93,60 @@ let held: Record<string, number>
 let heldLate: boolean
 /** Announced ex-dividends: code and date. */
 let announced: [code: string, date: string][]
+/** 主力 net buying by code, lots on the last days; when each was asked for is in `requests`. */
+let hands: Record<string, number[]>
+/** The last day of them there is. */
+let handsLast: string
+/** Codes whose 主力 fails to come. */
+let handsDown: string[]
+/** Shares of the large holders by code, percent in the last weeks. */
+let holders: Record<string, number[]>
 
+/** A stock at a time, or the whole market's one week from TDCC. */
+function answerOfHands(address: string): Response | undefined {
+  const code = decodeURIComponent(address).match(/symbol=(\d{4})/)?.[1] ?? ''
+  if (address.includes('brokerTrades')) {
+    requests.push(`hands ${code}`)
+    if (handsDown.includes(code)) return new Response('', { status: 503 })
+    const own = hands[code] ?? []
+    const until = DATES.indexOf(handsLast) + 1
+    const dates = DATES.slice(until - own.length, until)
+    const list = own.map((net, i) => ({
+      date: `${dates[i]}T00:00:00+08:00`,
+      buyerRankList: [],
+      sellerRankList: [],
+      totalDifferenceVolK: net,
+    }))
+    return Response.json({ list: list.toReversed() })
+  }
+  if (address.includes('holderStats')) {
+    requests.push(`holders ${code}`)
+    const own = holders[code] ?? []
+    const list = own.map((percent, i) => ({
+      endDate: `${DATES.at(-2 - 5 * (own.length - 1 - i))}T00:00:00+08:00`,
+      mainHolderCount: '1',
+      mainHoldPercent: String(percent),
+      foreignHoldPercent: null,
+      dirSupHoldPercent: null,
+    }))
+    return Response.json({ list: list.toReversed() })
+  }
+  if (address.includes('tdcc')) {
+    requests.push('holder table')
+    const lines = Object.entries(holders).map(([id, own]) => {
+      return `${DATES.at(-2)!.replaceAll('-', '')},${id},15,1,1,${own.at(-1)}`
+    })
+    return new Response(
+      ['資料日期,證券代號,持股分級,人數,股數,占集保庫存數比例%', ...lines].join('\n'),
+    )
+  }
+  return undefined
+}
 const nothing = () => Response.json({ stat: '很抱歉，沒有符合條件的資料!' })
 async function answer(address: string): Promise<Response> {
   const url = new URL(address)
+  const ofHands = answerOfHands(address)
+  if (ofHands) return ofHands
   if (url.hostname.includes('yahoo')) {
     const symbols = decodeURIComponent(address).match(/\d{4}\.TWO?/g) ?? []
     const hourly = address.includes('60m')
@@ -363,6 +413,10 @@ beforeEach(async () => {
   industriesGate = null
   quiet = []
   announced = []
+  hands = {}
+  handsLast = LAST
+  handsDown = []
+  holders = {}
   nets = {}
   netsLate = null
   netsDown = false
@@ -1692,6 +1746,268 @@ describe('what the page of conditions shows before any is picked', () => {
       expect(page.screen.industryNames.value).toEqual(new Set(['水泥工業', '食品工業'])),
     )
     expect(page.screen.result.value.industries).toEqual([{ name: '食品工業', count: 1 }])
+    page.leave()
+  })
+})
+
+const asksOf = (what: string) => requests.filter((one) => one.startsWith(`${what} `)).toSorted()
+
+/** So many stocks above their average, each of which buys on and on but the first. */
+const crowd = (n: number) => {
+  const codes = Array.from({ length: n }, (_, i) => String(2001 + i))
+  listed = Object.fromEntries(codes.map((code) => [code, ending(110)]))
+  hands = Object.fromEntries(codes.map((code, i) => [code, i === 0 ? [5, -5] : [5, 5]]))
+}
+
+describe('what is asked for a stock at a time', () => {
+  const buying: Condition = { feature: 'brokers-buy-run', slots: { days: 2 } }
+  const gain: Condition = { feature: 'holders-gain', slots: { weeks: 1, points: 0.01 } }
+
+  it('asks only about those that meet the rest, and lists who meets it too', async () => {
+    hands = { 1101: [5, 5], 1102: [5, 5], 1103: [5, -5] }
+    const page = open({ conditions: [buying, above], looking: [buying] })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect(asksOf('hands')).toEqual(['hands 1101', 'hands 1103'])
+    expect(page.screen.result.value).toMatchObject({ date: LAST, candidates: 2, without: [1, 0] })
+    // Of the stock nobody asked about there is no telling, so there is no count of them all.
+    expect(page.screen.countOf(buying)).toBeNull()
+    page.change({ conditions: [buying] })
+    await page.done()
+    expect(asksOf('hands')).toEqual(['hands 1101', 'hands 1102', 'hands 1103'])
+    expect(page.screen.countOf(buying)).toBe(2)
+    page.leave()
+  })
+
+  it('asks for nothing while such a condition is only looked at', async () => {
+    const page = open({ conditions: [above], looking: [buying, gain] })
+    await page.done()
+    expect([...asksOf('hands'), ...asksOf('holders')]).toEqual([])
+    expect(page.screen.result.value.candidates).toBeNull()
+    page.leave()
+  })
+
+  it('does not ask again on another visit until another day is out', async () => {
+    hands = { 1101: [5, 5], 1103: [5, 5] }
+    const first = open({ conditions: [above, buying] })
+    await first.done()
+    first.leave()
+    requests = []
+    vi.resetModules()
+    ;({ useScreen } = await import('./screen'))
+    const page = open({ conditions: [above, buying] })
+    await page.done()
+    expect(page.ids()).toHaveLength(2)
+    expect(asksOf('hands')).toEqual([])
+    page.leave()
+  })
+
+  it('is judged on the day before, closes and all, until it is out for every stock', async () => {
+    until(`${LAST}T17:00`)
+    listed = { 1101: ending(120, 90), 1102: ending(80, 150), 1103: ending(150) }
+    // 1101 has the day already, and sold on it; 1103 does not.
+    hands = { 1101: [5, 5, -5], 1103: [5, 5, 0] }
+    const page = open({ conditions: [above, buying] })
+    await page.done()
+    expect(page.screen.result.value.date).toBe(DATES.at(-2))
+    expect(page.screen.awaitingSheets.value).toBe(LAST)
+    expect(page.ids()).toEqual(['tse:1101'])
+    // Without it the closes of the last day do.
+    page.change({ conditions: [above] })
+    expect(page.screen.result.value.date).toBe(LAST)
+    page.leave()
+  })
+
+  it('waits for a yes with more stocks than are asked about unasked, and then asks them all', async () => {
+    crowd(101)
+    const page = open({ conditions: [above, buying] })
+    await vi.waitFor(() => expect([...page.screen.rows.offered.value]).toEqual(['brokers']), {
+      timeout: 10_000,
+    })
+    expect(page.screen.rows.offeredStocks.value).toBe(101)
+    expect(asksOf('hands')).toEqual([])
+    page.screen.rows.agree()
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(100), { timeout: 10_000 })
+    expect(asksOf('hands')).toHaveLength(101)
+    expect(page.screen.rows.offered.value.size).toBe(0)
+    page.leave()
+  })
+
+  it('goes on with those agreed to after it is left', async () => {
+    crowd(150)
+    const page = open({ conditions: [above, buying] })
+    await vi.waitFor(() => expect(page.screen.rows.offered.value.size).toBe(1), { timeout: 10_000 })
+    page.screen.rows.agree()
+    page.leave()
+    await vi.waitFor(() => expect(asksOf('hands')).toHaveLength(150), { timeout: 10_000 })
+  })
+
+  it('says how many did not come, lists the others, and gets them when asked again', async () => {
+    hands = { 1101: [5, 5], 1103: [5, 5] }
+    handsDown = ['1103']
+    const page = open({ conditions: [above, buying] })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect([page.screen.rows.missing.value, page.screen.rows.failed.value.size]).toEqual([1, 0])
+    handsDown = []
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(2), { timeout: 10_000 })
+    expect(page.screen.rows.missing.value).toBe(0)
+    page.leave()
+  })
+
+  it('stops asking when one after another fails', async () => {
+    crowd(60)
+    handsDown = Object.keys(listed)
+    const page = open({ conditions: [above, buying] })
+    await vi.waitFor(() => expect([...page.screen.rows.failed.value]).toEqual(['brokers']), {
+      timeout: 10_000,
+    })
+    // Those under way when it was given up may still end.
+    expect(asksOf('hands').length).toBeLessThan(10)
+    page.leave()
+  })
+
+  it('takes a yes for one day: the next is offered again, and nothing is asked unasked', async () => {
+    until(`${LAST}T17:00`)
+    handsLast = DATES.at(-2)!
+    crowd(101)
+    // Above their average on the day before too.
+    for (const code of Object.keys(listed)) listed[code] = ending(110, 111)
+    const page = open({ conditions: [above, buying] })
+    await vi.waitFor(() => expect(page.screen.rows.offered.value.size).toBe(1), { timeout: 10_000 })
+    page.screen.rows.agree()
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(100), { timeout: 10_000 })
+    requests = []
+    handsLast = LAST
+    until(`${LAST}T18:05`)
+    vi.advanceTimersByTime(60_000)
+    await vi.waitFor(() => expect(page.screen.rows.offeredStocks.value).toBe(101), {
+      timeout: 10_000,
+    })
+    // Nor along with a list that comes down to none.
+    page.change({ conditions: [{ metric: 'change', op: '>', than: 5 }, buying] })
+    await page.done()
+    vi.advanceTimersByTime(2000)
+    await flushPromises()
+    expect(asksOf('hands')).toEqual([])
+    page.leave()
+  })
+
+  it('goes on by itself only with those agreed to, and tells which it is', async () => {
+    crowd(60)
+    const page = open({ conditions: [above, buying] })
+    const seen = new Set<boolean | undefined>()
+    const stop = watch(page.screen.rows.progress, (one) => one && seen.add(one.goesOn), {
+      immediate: true,
+      flush: 'sync',
+    })
+    await page.done()
+    stop()
+    expect([...seen]).toEqual([false])
+    page.leave()
+  })
+
+  it('says of another list too that it has stopped, and goes on once told to', async () => {
+    crowd(60)
+    const few = ['2058', '2059', '2060']
+    for (const code of few) listed[code] = ending(150)
+    handsDown = Object.keys(listed)
+    const page = open({ conditions: [above, buying] })
+    await vi.waitFor(() => expect(page.screen.rows.failed.value.size).toBe(1), { timeout: 10_000 })
+    expect(page.screen.rows.missing.value).toBe(60)
+    handsDown = []
+    page.change({ conditions: [surge, buying] })
+    await vi.waitFor(() => expect(page.screen.rows.missing.value).toBe(3))
+    expect(page.screen.rows.error.value).not.toBeNull()
+    page.screen.retry()
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(3), { timeout: 10_000 })
+    page.leave()
+  })
+
+  it('says that the day is not out where the source is late, not that none meet it', async () => {
+    until(`${LAST}T18:10`)
+    handsLast = DATES.at(-2)!
+    hands = { 1101: [5, 5], 1103: [5, 5] }
+    const page = open({ conditions: [above, buying] })
+    await page.done()
+    expect(page.ids()).toEqual([])
+    const { late: without, isAllLate } = page.screen.rows
+    expect([without.value, isAllLate.value]).toEqual([2, true])
+    page.leave()
+  })
+
+  it('asks for no day that there are no closes of', async () => {
+    hands = { 1101: [5, 5], 1103: [5, 5] }
+    const first = open({ conditions: [above, buying] })
+    await first.done()
+    first.leave()
+    requests = []
+    until('2026-12-22T18:05')
+    vi.resetModules()
+    ;({ useScreen } = await import('./screen'))
+    const page = open({ conditions: [above, buying] })
+    await vi.waitFor(() => expect(page.ids()).toHaveLength(2), { timeout: 10_000 })
+    vi.advanceTimersByTime(2000)
+    await flushPromises()
+    expect(page.screen.result.value.date).toBe(LAST)
+    expect(asksOf('hands')).toEqual([])
+    expect(page.screen.rows.loading.value.size).toBe(0)
+    page.leave()
+  })
+
+  it('asks once for both the popup and the side panel', async () => {
+    const turns = new Map<string, Promise<unknown>>()
+    const locks = {
+      request: (name: string, ...rest: ({ signal?: AbortSignal } | (() => Promise<unknown>))[]) => {
+        const task = rest.find((one) => typeof one === 'function')!
+        const turn = (turns.get(name) ?? Promise.resolve()).then(task, task)
+        turns.set(name, turn)
+        return turn
+      },
+    }
+    Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(navigator, 'locks'))
+    crowd(30)
+    const panel = open({ conditions: [above, buying] })
+    vi.resetModules()
+    ;({ useScreen } = await import('./screen'))
+    const popup = open({ conditions: [above, buying] })
+    await Promise.all([panel.done(), popup.done()])
+    expect([panel.ids().length, popup.ids().length]).toEqual([29, 29])
+    expect(asksOf('hands')).toHaveLength(30)
+    panel.leave()
+    popup.leave()
+  })
+
+  it('puts those that meet a bonus on it first, and keeps none out', async () => {
+    turnover = { 1101: 1, 1102: 1, 1103: 9 }
+    hands = { 1101: [5, 5], 1103: [5, -5] }
+    const page = open({ conditions: [above], bonuses: [buying] })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1101', 'tse:1103'])
+    expect(page.screen.result.value.rows.map(({ bonuses }) => bonuses)).toEqual([[true], [false]])
+    page.leave()
+  })
+
+  it('has what the large holders have now of every stock at once, and more or less a stock at a time', async () => {
+    holders = { 1101: [70, 72], 1102: [80, 80], 1103: [10, 20] }
+    const high: Condition = { feature: 'holders-high', slots: { ratio: 0.7 } }
+    const client = newClient()
+    const page = open({ conditions: [high] }, client)
+    await page.done()
+    expect(page.ids().toSorted()).toEqual(['tse:1101', 'tse:1102'])
+    expect(requests.filter((one) => one.startsWith('holder'))).toEqual(['holder table'])
+    expect(page.screen.countOf(high)).toBe(2)
+    // The page of conditions opens over the list, with the table there from the start.
+    const over = open({ conditions: [high] }, client)
+    await over.done()
+    expect(over.ids()).toHaveLength(2)
+    over.leave()
+    page.change({ conditions: [high, gain] })
+    await page.done()
+    expect(page.ids()).toEqual(['tse:1101'])
+    expect(asksOf('holders')).toEqual(['holders 1101', 'holders 1102'])
     page.leave()
   })
 })

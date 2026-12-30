@@ -29,3 +29,9 @@ export function takeTurn<T>(
     return task()
   })
 }
+
+/** `task` once no other page of the extension is at `name`; at once without Web Locks. */
+export function oneAtATime<T>(name: string, task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  return locks ? locks.request(name, task) : task()
+}

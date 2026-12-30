@@ -191,6 +191,23 @@ const QUESTIONS: Readonly<Record<string, Questions>> = {
     days: ['近幾天', TOGETHER],
     points: [`持股比例${up ? '增加' : '減少'}多少以上`, [0.5, 1, 2, 5]],
   })),
+  ...both(['brokers-buy-run', 'brokers-sell-run'], (up) => ({
+    days: [`連續${up ? '買' : '賣'}超幾天以上`, [2, 3, 5, 10]],
+  })),
+  ...both(['brokers-buying', 'brokers-selling'], () => ({
+    days: ['合計幾天', TOGETHER],
+    share: ['占成交量至少', [5, 10, 15, 20]],
+  })),
+  ...both(['holders-high', 'holders-low'], (up) => ({
+    ratio: up ? ['持股比例以上', [50, 60, 70, 80]] : ['持股比例以下', [20, 30, 40]],
+  })),
+  ...both(['holders-gain', 'holders-loss'], (up) => ({
+    weeks: ['近幾週', [1, 4, 12, 26]],
+    points: [`持股比例${up ? '增加' : '減少'}多少以上`, [0.5, 1, 2, 5]],
+  })),
+  ...both(['holders-rising', 'holders-falling'], (up) => ({
+    weeks: [`連續${up ? '增加' : '減少'}幾週以上`, [2, 3, 4, 6]],
+  })),
   'yield-high': figure('殖利率以上', [3, 5, 7]),
   'eps-growth': figure('EPS 成長多少以上', [10, 20, 50, 100]),
   'eps-decline': figure('EPS 衰退多少以上', [10, 20, 50]),

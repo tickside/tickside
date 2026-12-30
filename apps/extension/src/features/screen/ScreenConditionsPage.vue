@@ -131,7 +131,10 @@ const hits = computed(() =>
         .filter(({ groups }) => groups.length > 0)
     : [],
 )
-const industryCounts = computed(() => (has.value ? screen.result.value.industries : null))
+const industryCounts = computed(() =>
+  // Of the others nobody has asked what a stock at a time is asked.
+  has.value && screen.result.value.candidates === null ? screen.result.value.industries : null,
+)
 const industryHits = computed(() =>
   industryCells(
     sought.value
@@ -158,6 +161,10 @@ watch(
 )
 const later = computed(() =>
   cellsShown.value.some(({ entry, own }) => !own && tally(entry, false).later),
+)
+
+const askedOf = computed(() =>
+  cellsShown.value.some(({ entry, own }) => tally(own ?? entry, own !== undefined).asked),
 )
 
 // The list scrolls by itself, between what is fixed over and under it.
@@ -457,8 +464,14 @@ usePageFooterOffset(foot)
           :waiting="loading !== null"
         />
       </template>
-      <p v-if="later" class="px-3 pt-2 text-2xs text-subtle-foreground">
-        「–」要更多天的資料，選了才會下載
+      <p v-if="later || askedOf" class="px-3 pt-2 text-2xs text-subtle-foreground">
+        {{
+          !askedOf
+            ? '「–」要更多天的資料，選了才會下載'
+            : later
+              ? '「–」要更多資料，選了才會下載'
+              : '「–」只查符合其他條件的股票，沒有單獨的檔數'
+        }}
       </p>
     </div>
 

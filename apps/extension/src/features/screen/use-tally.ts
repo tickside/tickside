@@ -1,3 +1,5 @@
+import { isByStock } from '@tickside/core/compute/screening/needs'
+
 import { missingOf } from './company-data'
 import { asCondition, conditionText, type ScreenCondition } from './screen-conditions'
 import { useConditionCounts } from './use-condition-counts'
@@ -11,6 +13,8 @@ export interface Tally {
   hint: string
   /** Its days are only fetched once it is picked. */
   later: boolean
+  /** It is asked of one stock at a time, and only of those that meet the rest. */
+  asked?: boolean
 }
 
 /** What is told beside each of `shown` of how many stocks meet it by itself. */
@@ -23,7 +27,7 @@ export function useTally(
     screen.result,
     (condition) => screen.countOf(asCondition(condition)),
     () => market.value,
-    screen.companiesLoading,
+    screen.awaited,
   )
   return (condition: ScreenCondition, picked: boolean): Tally => {
     const count = countOf(condition)
@@ -34,6 +38,13 @@ export function useTally(
       const stocks = count.toLocaleString('en-US')
       // Said again where it is pointed at: beside a long name there may be no room for it.
       return { ...plain, count: stocks, hint: `${hint}。單獨符合 ${stocks} 檔` }
+    }
+    // Asked only of the stocks that meet the rest, it has no count of its own.
+    if (missing !== 'failed' && isByStock(asCondition(condition))) {
+      const how = picked
+        ? '只查符合其他條件的股票，沒有單獨的檔數'
+        : '選了才查，而且只查符合其他條件的股票'
+      return { ...plain, count: '–', hint: `${hint}。${how}`, asked: true }
     }
     if (missing === 'coming' && online.value) return { ...plain, waiting: true }
     if (count === undefined && missing === undefined) return plain

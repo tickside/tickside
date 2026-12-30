@@ -44,6 +44,22 @@ const sheets = {
   agree: vi.fn<() => void>(),
   latestOf: (): string | null => null,
 }
+const rows = {
+  loading: ref(new Set<string>()),
+  failed: ref(new Set<string>()),
+  offered: ref(new Set<string>()),
+  offeredStocks: ref(0),
+  seconds: ref(0),
+  missing: ref(0),
+  late: ref(0),
+  isAllLate: ref(false),
+  error: ref<unknown>(null),
+  progress: ref(null),
+  agree: vi.fn<() => void>(),
+}
+/** Made anew when there is more to count by, as the days of a report. */
+const saved = ref(0)
+const awaited = computed(() => [companiesLoading.value, saved.value])
 const [fetchFromExchange, retry] = [vi.fn<() => void>(), vi.fn<() => void>()]
 vi.mock('@/queries/screen', async (original) => ({
   ...(await original<typeof ScreenQuery>()),
@@ -79,6 +95,9 @@ vi.mock('@/queries/screen', async (original) => ({
       awaitingData: ref(false),
       awaitingSheets: ref(null),
       sheets,
+      rows,
+      holderTable: { loading: ref(false), failed: ref(false), error: ref(null) },
+      awaited,
       companiesLoading,
       companiesFailed,
       companiesLatest: ref({ valuation: null, report: null, sales: null }),
@@ -251,6 +270,7 @@ beforeEach(() => {
     date: '2026-12-28',
     rows: [],
     closest: false,
+    candidates: null,
     total: 1000,
     unknown: 0,
     alone: [],
@@ -892,6 +912,25 @@ it('counts a few at a time, all of them in the end', async () => {
 })
 
 describe('what takes more than closes', () => {
+  it('is counted anew once more of it is there', async () => {
+    await show([])
+    await go('籌碼')
+    expect(tally('外資連買')).toBe('–')
+    alone.value = { ...alone.value, 'foreign-buy-run 3': 304 }
+    saved.value++
+    await flushPromises()
+    expect(tally('外資連買')).toBe('304')
+  })
+
+  it('says that a stock at a time is only asked of those that meet the rest', async () => {
+    await show([{ feature: 'brokers-buy-run', slots: { days: 3 } }])
+    expect(count('主力連買')).toBe('–')
+    const hint = row('主力連買').get('[data-count]').attributes('data-tooltip')
+    expect(hint).toContain('主力連續 3 天以上買超。只查符合其他條件的股票')
+    await go('籌碼')
+    expect(cell('大戶持股增加')!.attributes('data-tooltip')).toContain('選了才查')
+  })
+
   const growth = { feature: 'eps-growth', slots: { value: 0.2 } }
 
   it('is waited for in each that takes it, and said where nothing moves for it', async () => {

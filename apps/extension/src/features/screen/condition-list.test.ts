@@ -181,7 +181,7 @@ describe('cellsMatching', () => {
     )
   it('keeps opposites side by side, and fills up where only one side is meant', () => {
     expect(found('外資連')[0]).toEqual(['外資連買', '外資連賣'])
-    expect(found('連買')).toEqual([['外資連買'], ['投信連買']])
+    expect(found('連買')).toEqual([['外資連買'], ['投信連買'], ['主力連買']])
     // 在季線之上 is on the left: the other side is left out, not closed up into its place.
     expect(found('均線之上', averages).flat()).not.toContain(null)
   })

@@ -11,6 +11,8 @@ import {
 } from '@tickside/core/compute/stock-features/slots'
 import { isSheet } from '@tickside/core/compute/screening/needs'
 import { isCompanyDataset } from '@tickside/core/compute/stock-features/companies'
+import type { DatasetId } from '@tickside/core/compute/stock-features/history'
+import { STOCK_DATASETS } from '@tickside/core/domain/stock-rows'
 
 /**
  * 選股's conditions: what there is to choose from, how each reads, and keeping what was stored
@@ -30,11 +32,15 @@ export const asCondition = ({ feature, slots }: ScreenCondition): Condition => (
 const isCompany = (id: string) => [...datasetsOf({ feature: id })].some(isCompanyDataset)
 /** Of the market's daily reports: institutions, margin, day trades. */
 const isReport = (id: string) => [...datasetsOf({ feature: id })].some(isSheet)
+/** 主力 and the large holders. */
+const isOfHands = (one: DatasetId) => (STOCK_DATASETS as readonly DatasetId[]).includes(one)
 function isOffered(id: string): boolean {
   const datasets = datasetsOf({ feature: id })
   return (
     datasets.size > 0 &&
-    [...datasets].every((one) => one === 'prices' || isSheet(one) || isCompanyDataset(one))
+    [...datasets].every(
+      (one) => one === 'prices' || isSheet(one) || isCompanyDataset(one) || isOfHands(one),
+    )
   )
 }
 
@@ -168,6 +174,15 @@ const SECTIONS: readonly { title: string; groups: readonly (readonly (Entry | nu
         ['foreign-holding-low'],
         ['foreign-holding-rising'],
         ['foreign-holding-falling'],
+      ],
+      [['brokers-buy-run'], ['brokers-sell-run'], ['brokers-buying'], ['brokers-selling']],
+      [
+        ['holders-high'],
+        ['holders-low'],
+        ['holders-gain'],
+        ['holders-loss'],
+        ['holders-rising'],
+        ['holders-falling'],
       ],
       // Of a few lots, one more is a tenth: a size is asked for besides.
       [
@@ -401,6 +416,31 @@ const CREDIT_PHRASES: Readonly<Record<string, readonly Phrase[]>> = Object.fromE
     }),
   ),
 )
+const MAJOR = '千張大戶持股比例'
+const HAND_PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
+  'brokers-buy-run': [['days', '主力連續', '天以上買超']],
+  'brokers-sell-run': [['days', '主力連續', '天以上賣超']],
+  'brokers-buying': [
+    ['days', '主力近', '天合計買超'],
+    ['share', '占成交量', '% 以上'],
+  ],
+  'brokers-selling': [
+    ['days', '主力近', '天合計賣超'],
+    ['share', '占成交量', '% 以上'],
+  ],
+  'holders-high': [['ratio', '千張大戶持有', '% 以上的股份']],
+  'holders-low': [['ratio', '千張大戶持有', '% 以下的股份']],
+  'holders-gain': [
+    ['weeks', '近', `週${MAJOR}`],
+    ['points', '增加', '個百分點以上'],
+  ],
+  'holders-loss': [
+    ['weeks', '近', `週${MAJOR}`],
+    ['points', '減少', '個百分點以上'],
+  ],
+  'holders-rising': [['weeks', `${MAJOR}連續`, '週以上增加']],
+  'holders-falling': [['weeks', `${MAJOR}連續`, '週以上減少']],
+}
 const DAY_TRADES = (side: string): readonly Phrase[] => [
   ['days', '近', '天合計'],
   ['share', '當沖占成交量', side],
@@ -409,6 +449,7 @@ const DAY_TRADES = (side: string): readonly Phrase[] => [
 const PHRASES: Readonly<Record<string, readonly Phrase[]>> = {
   ...FLOW_PHRASES,
   ...CREDIT_PHRASES,
+  ...HAND_PHRASES,
   'margin-use-high': [['ratio', '融資餘額是限額的', '% 以上']],
   'margin-use-low': [['ratio', '融資餘額是限額的', '% 以下']],
   'short-use-high': [['ratio', '融券餘額是限額的', '% 以上']],
@@ -768,7 +809,7 @@ export function conditionText(condition: ScreenCondition): ConditionText {
   const detail =
     (candle && `${sinceOf(slots)}${CANDLE_BY_ID.get(candle)!.detail}`) ??
     DETAILS[id]?.(slots, name) ??
-    (isCompany(id) || isReport(id) ? sentenceOf(condition) : null) ??
+    (isCompany(id) || isReport(id) || id in HAND_PHRASES ? sentenceOf(condition) : null) ??
     fieldsOf(condition)
       .map(({ label, value, unit }) => [label, value, unit].filter((part) => part !== '').join(' '))
       .join('、')

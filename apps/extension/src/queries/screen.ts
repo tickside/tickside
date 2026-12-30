@@ -1,4 +1,5 @@
 import { useQueries, useQueryClient, type QueryClient } from '@tanstack/vue-query'
+import { useIntervalFn, useNow } from '@vueuse/core'
 import {
   computed,
   onScopeDispose,
@@ -21,14 +22,24 @@ import {
   countAlone,
   informed,
   judge,
+  type Judged,
   type Stocks,
 } from '@tickside/core/compute/screening/judge'
+import { afterNarrowing, countByStock, narrowed } from '@tickside/core/compute/screening/narrow'
 import {
+  isByStock,
+  readsHolderTable,
   screenDaysOf,
   sheetDaysOf,
+  stockDatasetsOf,
   type ScreenPeriod,
 } from '@tickside/core/compute/screening/needs'
-import { industryFilter, matchesIn, screeningOf } from '@tickside/core/compute/screening/result'
+import {
+  industryFilter,
+  matchesIn,
+  screeningOf,
+  type ScreenedVenue,
+} from '@tickside/core/compute/screening/result'
 import {
   companyDatasetsOf,
   type CompanyDataset,
@@ -43,12 +54,14 @@ import {
   type PriceAdjustment,
 } from '@tickside/core/domain/market-day'
 import type { RankingMarket } from '@tickside/core/domain/ranking'
+import { brokersDay } from '@tickside/core/services/chips-by-stock'
 import { loadMarketDays } from '@tickside/core/services/market-days'
 import type { MarketFetchProgress } from '@tickside/core/services/market-seed'
 import { marketDaysDb } from '@/platform/market-days-db'
 
 import { useCompanies } from './companies'
 import { useIndustries } from './company-months'
+import { useHolderTable } from './holder-table'
 import { useExDates } from './exchange-tables'
 import {
   FILLING_REFRESH_MS,
@@ -60,6 +73,7 @@ import {
 import { useMarketHours } from './market-hours'
 import { seedPreview, seedProgress } from './market-seed'
 import { useMarketSheets } from './market-sheets'
+import { useStockRows } from './stock-rows'
 
 /** With this share of the days asked for, those still to come can wait for their adjustments. */
 const ENOUGH = 0.9
@@ -219,9 +233,25 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       return data?.days.at(-1)?.venue === venue ? data : undefined
     }),
   )
+  /** Of these a stock at a time is asked about, after all the others (`narrow.ts`). */
+  const byStock = computed(() => conditions.value.filter(isByStock))
+  const others = computed(() => conditions.value.filter((one) => !isByStock(one)))
+  const stockDatasets = computed(() => new Set(depended.value.flatMap(stockDatasetsOf)))
+  const clock = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) })
+  /** 主力 comes out hours after the closes, a stock at a time: judged once it is out for all. */
+  const toldBy = computed(() => brokersDay(clock.value, fills[0]!.holidays.value))
+  const lastDays = (until?: string) =>
+    sharedDay(
+      loaded.flatMap(({ value }) => {
+        const last = value?.days.findLast(({ date: own }) => until === undefined || own <= until)
+        return last ? [last.date] : []
+      }),
+    )
   /** The latest day there are closes of. One exchange may be a day ahead: both go by the same. */
+  const lastClosed = computed(() => lastDays())
+  /** The latest of those that can be judged. */
   const closedOn = computed(() =>
-    sharedDay(loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : []))),
+    stockDatasets.value.has('brokers') ? lastDays(toldBy.value) : lastClosed.value,
   )
   /** The market's reports by stock: fetched for what the list depends on alone. */
   const sheetDays = computed(() => sheetDaysOf(depended.value))
@@ -281,6 +311,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     computed(() => new Set([...wished.value, ...companyDatasetsOf(toValue(wish).looking ?? [])])),
     venues,
   )
+  const holderTable = useHolderTable(() => depended.value.some(readsHolderTable))
   /** `stocks` of one exchange with what `datasets` tell of them, as far as that is in. */
   const informedBy = (
     i: number,
@@ -293,15 +324,17 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     return informed(venue, stocks, day, [
       ...[...datasets].flatMap((one) => readers[one].value ?? []),
       ...(withSheets ? sheets.readers(venue) : []),
+      ...(holderTable.reader.value ? [holderTable.reader.value] : []),
     ])
   }
 
+  /** By all but what is only known a stock at a time. */
   const judged = LISTING_VENUES.map((venue, i) =>
     computed(() => {
       const [data, day] = [loaded[i]!.value, date.value]
       if (!data || day === null || hours.isMissing(venue)) return null
       const stocks = informedBy(i, data.stocks, day, wished.value, sheetDays.value.size > 0)
-      const asked = { day, conditions: conditions.value, isTold: isTold(venue, day) }
+      const asked = { day, conditions: others.value, isTold: isTold(venue, day) }
       return judge(venue, { ...data, stocks }, asked)
     }),
   )
@@ -320,15 +353,6 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     }),
   )
 
-  /** Of those that meet the conditions, which bonuses each meets too; apart, as they keep none out. */
-  const extras = judged.map((one, i) =>
-    computed(() =>
-      one.value && bonuses.value.length > 0
-        ? bonusesOf(one.value, bonuses.value, isTold(LISTING_VENUES[i]!, one.value.day))
-        : null,
-    ),
-  )
-
   const finder = computed(() => (shape.value ? finderOf(shape.value, options.value) : null))
   /** Every stock in the shape, whatever its conditions: those change more often. */
   const shaped = computed(
@@ -341,6 +365,12 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       ),
   )
 
+  /** Whether what they read of the whole market is on its way, but for the closes. */
+  const isAwaited = (of: readonly Condition[]) =>
+    [...companyDatasetsOf(of)].some((one) => companies.loading.value.has(one)) ||
+    [...sheetDaysOf(of).keys()].some((one) => sheets.loading.value.has(one)) ||
+    (holderTable.loading.value && of.some(readsHolderTable))
+
   const { industries, error: industriesError, retry: retryIndustries } = useIndustries()
   /** Some are picked, but which stocks are in them is still to come: all are listed meanwhile. */
   const awaitingIndustries = computed(
@@ -348,17 +378,21 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   )
   const inIndustry = computed(() => industryFilter(within.value, industries.value))
 
-  const result = computed(() =>
+  const screened = (
+    of: readonly { readonly value: Judged | null }[],
+    given: number,
+    met: readonly { readonly value: ScreenedVenue['bonuses'] }[] = [],
+  ) =>
     screeningOf(
       LISTING_VENUES.map((venue, i) => ({
         venue,
-        judged: judged[i]!.value,
+        judged: of[i]!.value,
         charts: charts[i]!.value,
-        bonuses: extras[i]!.value,
+        bonuses: met[i]?.value ?? null,
       })),
       {
         date: date.value,
-        conditions: conditions.value.length,
+        conditions: given,
         shape: shape.value,
         options: options.value,
         matches: shaped.value,
@@ -367,8 +401,60 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         within: within.value,
         industries: industries.value,
       },
+    )
+  /** What the list comes down to before anything is asked of one stock at a time. */
+  const before = computed(() =>
+    stockDatasets.value.size > 0 ? screened(judged, others.value.length) : null,
+  )
+  /** What the other conditions read is in: only then is it known which stocks to ask about. */
+  const othersKnown = computed(
+    () =>
+      date.value !== null &&
+      seedProgress.value === null &&
+      LISTING_VENUES.every((venue, i) => {
+        const days = loaded[i]!.value?.days.length ?? 0
+        return !venues.value.includes(venue) || days >= count.value * ENOUGH || !isToCome(venue)
+      }) &&
+      !awaitingIndustries.value &&
+      !hours.awaiting.value &&
+      !isAwaited(others.value),
+  )
+  const candidates = computed<InstrumentId[] | null>((known) => {
+    if (!before.value) return []
+    if (!othersKnown.value) return null
+    const ids = before.value.closest ? [] : before.value.rows.map(({ id }) => id)
+    // The same while they are the same, as each time more is known of them.
+    return known?.length === ids.length && ids.every((id, i) => id === known[i]) ? known : ids
+  })
+  const rows = useStockRows({
+    wanted: stockDatasets,
+    looked: computed(() => new Set((toValue(wish).looking ?? []).flatMap(stockDatasetsOf))),
+    candidates,
+    day: date,
+  })
+  const found = judged.map((one) =>
+    computed(() =>
+      one.value && stockDatasets.value.size > 0
+        ? narrowed(one.value, conditions.value, rows.known.value)
+        : one.value,
     ),
   )
+
+  /** Of those that meet the conditions, which bonuses each meets too; apart, as they keep none out. */
+  const extras = found.map((one, i) =>
+    computed(() =>
+      one.value && bonuses.value.length > 0
+        ? bonusesOf(one.value, bonuses.value, isTold(LISTING_VENUES[i]!, one.value.day))
+        : null,
+    ),
+  )
+
+  const result = computed(() => {
+    const own = screened(found, conditions.value.length, extras)
+    return before.value && byStock.value.length > 0
+      ? afterNarrowing(before.value, own, conditions.value)
+      : own
+  })
 
   const patternCounts = usePatternCounts(
     charts,
@@ -398,12 +484,25 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     if (isRetrying(active.value[at]!)) return false
     return !fill.isError.value && (!fill.isSuccess.value || stored.value[at]?.isFetching !== false)
   }
+  /** Of a condition by stock: only once every stock there is has been asked about. */
+  function countOfAsked(condition: Condition): number | null {
+    const datasets = stockDatasetsOf(condition)
+    const counts = judged.flatMap(({ value }) =>
+      value ? [countByStock(value, condition, rows.known.value, datasets)] : [],
+    )
+    if (counts.length === 0 || counts.includes(undefined)) return null
+    return counts.reduce<number>((sum, one) => sum + one!, 0)
+  }
   /**
    * How many stocks meet `condition` by itself, picked or not, so that one can tell before picking
    * it; `null` where there are not the days it takes, `undefined` while an exchange or what is told
    * of its companies is to come, or did not.
    */
   function countOf(condition: Condition): number | null | undefined {
+    if (isByStock(condition)) return countOfAsked(condition)
+    if (readsHolderTable(condition) && !holderTable.reader.value) {
+      return holderTable.loading.value || holderTable.failed.value ? undefined : null
+    }
     const missing = [companies.loading.value, companies.failed.value]
     if ([...companyDatasetsOf([condition])].some((one) => missing.some((all) => all.has(one)))) {
       return undefined
@@ -480,6 +579,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         !hours.awaiting.value &&
         !awaitingIndustries.value &&
         !sheets.updating.value &&
+        !holderTable.loading.value &&
+        rows.loading.value.size === 0 &&
         ![...wished.value].some((one) => companies.loading.value.has(one)),
     ),
     /** The day due but not published yet, if any. */
@@ -537,21 +638,27 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     sheets,
     /** The closes of this day are there, while a report a condition takes is not out yet. */
     awaitingSheets: computed(() =>
-      sheets.notOut.value &&
-      closedOn.value !== null &&
+      (sheets.notOut.value || closedOn.value !== lastClosed.value) &&
+      lastClosed.value !== null &&
       date.value !== null &&
-      date.value < closedOn.value
-        ? closedOn.value
+      date.value < lastClosed.value
+        ? lastClosed.value
         : null,
     ),
     /** What the counts of conditions may still wait for: made anew once there is more. */
-    awaited: computed(() => [companies.loading.value, sheets.changed.value]),
+    awaited: computed(() => [
+      companies.loading.value,
+      sheets.changed.value,
+      holderTable.reader.value,
+      holderTable.failed.value,
+      rows.loading.value.size,
+    ]),
     /** A condition takes some that is on its way: until then nothing is known to meet it. */
-    awaitingData: computed(
-      () =>
-        [...companyDatasetsOf(conditions.value)].some((one) => companies.loading.value.has(one)) ||
-        [...sheetDaysOf(conditions.value).keys()].some((one) => sheets.loading.value.has(one)),
-    ),
+    awaitingData: computed(() => isAwaited(conditions.value)),
+    /** What is asked for a stock at a time, of those that meet the other conditions. */
+    rows,
+    /** What the large holders have of every stock. */
+    holderTable,
     /** Every industry of the exchanges asked about, found in or not; empty until known. */
     industryNames: computed<ReadonlySet<string>>(
       () =>
@@ -570,6 +677,8 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       retryIndustries()
       companies.retry()
       sheets.retry()
+      holderTable.retry()
+      rows.retry()
     },
   }
 }

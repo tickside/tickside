@@ -118,7 +118,7 @@ packages/core/
   src/data/
     http/             request.ts、rate-limiter.ts、errors.ts
     sources/<source>/ client.ts（host、限流器） + 各端點模組
-  src/services/       quotes.ts（台股與其他分兩組，都以 Yahoo 為主，台股失敗改用 MIS）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）、fundamentals.ts（公司歷史的各部分，各自成敗）、market-days.ts（全市場每日收盤的回補與讀取，存放處由呼叫端傳入）、market-seed.ts（第一次從 Yahoo 抓全市場歷史，ADR 0030）、market-hours.ts（全市場 60 分 K）、company-months.ts（各公司產業與最新月營收）
+  src/services/       quotes.ts（台股與其他分兩組，都以 Yahoo 為主，台股失敗改用 MIS）、directory.ts、calendars.ts、market-overview.ts、stock-chips.ts、derivatives.ts（期貨與選擇權法人、TXO 未平倉結構、P/C 歷史）、institutional-totals.ts（大盤法人金額的最新與歷史）、shareholders.ts（千張大戶與集保分級的歷史）、fundamentals.ts（公司歷史的各部分，各自成敗）、market-days.ts（全市場每日收盤的回補與讀取，存放處由呼叫端傳入）、market-seed.ts（第一次從 Yahoo 抓全市場歷史，ADR 0030）、market-hours.ts（全市場 60 分 K）、chips-by-stock.ts（選股逐檔問的主力與大戶：限流、哪一天、何時再問）、company-months.ts（各公司產業與最新月營收）
   tests/fixtures/     錄製的上游回應（單元測試用）
 apps/mcp/             src/tools.ts（工具定義）、events.ts（可訂閱的事件）、views.ts（給 LLM 的格式）、market-data.ts（接 core）
 apps/extension/src/
@@ -129,7 +129,7 @@ apps/extension/src/
   stores/             persisted-state.ts、watchlist.ts、settings.ts、alerts.ts、alert-log.ts、holdings.ts
   compute/            提醒的條件引擎：alert-metrics.ts、alert-templates.ts、alerts.ts
   ui/                 cn.ts、format.ts、button/、menu/…（shadcn-vue 風格：一個元件一個資料夾）
-  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、database.ts（IndexedDB 的開啟與重連，下列 `*-db.ts` 共用）、market-days-db.ts（全市場每日收盤，IndexedDB）、daily-history-db.ts（看過的每檔日 K，IndexedDB）、post-close-db.ts（看過的盤後資料：個股與大盤籌碼、本益比表、除權息表，以及個股 K 線，IndexedDB，ADR 0029）、market-hours-db.ts（全市場 60 分 K，IndexedDB）、user-data/（各類使用者資料的儲存格式）
+  platform/           storage.ts、surface-switch.ts、dev-request-log.ts、database.ts（IndexedDB 的開啟與重連，下列 `*-db.ts` 共用）、market-days-db.ts（全市場每日收盤，IndexedDB）、daily-history-db.ts（看過的每檔日 K，IndexedDB）、post-close-db.ts（看過的盤後資料：個股與大盤籌碼、本益比表、除權息表，以及個股 K 線，IndexedDB，ADR 0029）、market-hours-db.ts（全市場 60 分 K，IndexedDB）、market-sheets-db.ts（全市場逐日籌碼，IndexedDB）、stock-rows-db.ts（選股逐檔問來的主力與大戶，IndexedDB）、user-data/（各類使用者資料的儲存格式）
   domain/             alerts.ts、watchlist.ts、pinned.ts（使用者狀態的模型）
   styles/main.css     Tailwind 入口與設計 token
 apps/extension/scripts/    check-bundle.mjs、smoke.mjs、build-icons.sh

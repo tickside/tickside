@@ -164,6 +164,14 @@ export function holderSliceFresh(slice: HolderSlice, now: Date): boolean {
 }
 
 const TDCC_TABLE_KEY = ['tdcc-distribution'] as const
+/** The whole table, kept in memory for a while: a stock's page and 選股 may both want it. */
+export const loadTdccTable = (client: QueryClient) =>
+  client.fetchQuery({
+    queryKey: TDCC_TABLE_KEY,
+    queryFn: ({ signal }) => fetchTdccDistribution(signal),
+    staleTime: HOLDERS_RECHECK_MS,
+    gcTime: 30 * 60_000,
+  })
 
 /**
  * The latest week for one code: the stored slice while it is fresh, otherwise the whole table
@@ -179,12 +187,7 @@ export async function loadHolders(
   const stored = await loadHolderSlice(code)
   if (stored && holderSliceFresh(stored, now)) return stored.distribution
   try {
-    const table = await client.fetchQuery({
-      queryKey: TDCC_TABLE_KEY,
-      queryFn: ({ signal: tableSignal }) => fetchTdccDistribution(tableSignal),
-      staleTime: HOLDERS_RECHECK_MS,
-      gcTime: 30 * 60_000,
-    })
+    const table = await loadTdccTable(client)
     signal.throwIfAborted()
     const distribution = table.get(code) ?? null
     const fetchedAt = client.getQueryState(TDCC_TABLE_KEY)?.dataUpdatedAt || now.getTime()

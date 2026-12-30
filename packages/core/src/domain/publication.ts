@@ -113,6 +113,10 @@ export function latestDue(
     : previousTaiwanTradingDate(today, holidays)
 }
 
+/** Whether `dataset` of trading day `date` was reliably out at `at` (epoch ms). */
+export const isOutBy = (dataset: PostCloseDataset, date: string, at: number) =>
+  at >= Date.parse(`${date}T00:00:00+08:00`) + PUBLISHED_BY[dataset] * MINUTE_MS
+
 const clock = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 

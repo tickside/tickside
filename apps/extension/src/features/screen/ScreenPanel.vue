@@ -62,6 +62,7 @@ import {
   unadjustedText,
   waysOut,
   type WayOut,
+  lateText,
 } from './screen-view'
 import ScreenFlip from './ScreenFlip.vue'
 import ScreenRows, { type ChartRow } from './ScreenRows.vue'
@@ -124,8 +125,10 @@ const {
   loading,
   offer,
   sheetOffer,
+  stockOffer,
   failures,
   settled,
+  late,
   still,
   closest,
   found,
@@ -232,7 +235,12 @@ const basis = computed(() => {
   const priced = pricedDay.value
   if (priced) parts.push({ text: `股價是${priced === '今天' ? priced : ` ${priced} `}的` })
   if (shape.value && period.value === 'w') parts.push({ text: '條件看日 K' })
-  const { unknown } = result.value
+  if (late.value > 0)
+    parts.push({
+      text: lateText(late.value, day.value ?? ''),
+      hint: '主力是一檔一檔公布的，有的比較晚。半小時後會再查一次，查到就會列進來',
+    })
+  const unknown = result.value.unknown - late.value
   if (settled.value && unknown > 0)
     parts.push({
       text: `另有 ${unknown.toLocaleString('en-US')} 檔資料不足`,
@@ -248,7 +256,9 @@ const finding = computed(() =>
 )
 /** Nothing found, but there is at other stages: those to go to. */
 const toOtherStages = computed(() =>
-  empty.value ? stageWays(wanted.value.pattern, stage.value, result.value.stages) : [],
+  empty.value && !result.value.candidates
+    ? stageWays(wanted.value.pattern, stage.value, result.value.stages)
+    : [],
 )
 const untold = computed(() => isUntold(listed.value, required.value, screen))
 const nothing = computed(() => {
@@ -284,7 +294,11 @@ const stageOptions = computed(() => {
       options: stages.value.map((value) => ({
         value,
         label: labels[value],
-        detail: `${(value === 'all' ? all : counts[value]).toLocaleString('en-US')} 檔`,
+        // Of the others nobody has asked what a stock at a time is asked.
+        detail:
+          result.value.candidates === null
+            ? `${(value === 'all' ? all : counts[value]).toLocaleString('en-US')} 檔`
+            : undefined,
       })),
     },
   ]
@@ -471,7 +485,7 @@ const allWays = computed(() =>
   waysOut(result.value, required.value.map(nameOf), wanted.value, {
     narrowed: industries.value.length > 0,
     strict: strictness.value !== 'loose',
-    patternCounts: patternCounts.value,
+    patternCounts: result.value.candidates === null ? patternCounts.value : null,
   }),
 )
 /** What comes nearest is as loose as it gets. */
@@ -525,8 +539,8 @@ const RETRY = 'text-foreground underline underline-offset-2'
           v-model:strictness="strictness"
           v-bind="looked"
           :own="choice.points"
-          :counts="has ? patternCounts : null"
-          :counting="online && !offer && !screen.hoursError.value"
+          :counts="has && result.candidates === null ? patternCounts : null"
+          :counting="online && !offer && !screen.hoursError.value && result.candidates === null"
           :day="day"
           :staged="stage !== 'all'"
           class="-ml-2"
@@ -674,6 +688,7 @@ const RETRY = 'text-foreground underline underline-offset-2'
 
       <ExchangeOffer v-if="offer" :offer="offer" @agree="goOn" @retry="retry" />
       <ExchangeOffer v-else-if="sheetOffer" :offer="sheetOffer" @agree="screen.sheets.agree" />
+      <ExchangeOffer v-else-if="stockOffer" :offer="stockOffer" @agree="screen.rows.agree" />
       <div v-else-if="loading" class="px-3 pb-2">
         <p class="text-xs" :class="loading.long ? 'font-medium' : 'text-muted-foreground'">
           {{ loading.text }}

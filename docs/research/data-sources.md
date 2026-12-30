@@ -666,6 +666,9 @@ GET https://tw.stock.yahoo.com/_td-stock/api/resource/StockServices.creditsWithQ
   - [已驗證 2026-12-07] 一次最多 30 天：超過時錯誤頁寫「查詢區間不可超過30日!」。資料從 2001-12-24（臺指選擇權上市日）開始，2005、2010 年也都有（reviewer 實測）。只含週末的區間回只有表頭的 CSV。CSV 欄位與 OpenAPI `PutCallRatio` 相同，但比 OpenAPI 新：16:30 已有 12/07，OpenAPI 還是 12/04。
 - Yahoo `StockServices.brokerTrades`：`packages/core/src/data/sources/yahoo/broker-trades.ts`。
   - [已驗證 2026-12-09，經 `get_stock_chips`，每 5 分鐘一次，單日觀測] 當天的資料 17:20–17:30 出現（0050 17:25、2330 17:30）。`PUBLISHED_BY.brokers` 是 18:00。之後會不會修正沒有量過。
+  - [已驗證 2026-12-30，單日觀測] **這天早得多，而且各檔時間不同**：16:24 隨機 240 檔裡有 33 檔已有當天，16:30 另外追蹤的 8 檔（上市 5、上櫃 3）全部都有，16:18 都還沒有。所以選股用固定的 18:00 決定看哪一天。
+  - [已驗證 2026-12-30] **一次只能查一檔**：`symbol` 放兩檔回 404，`symbols` 回 400，`holderStats` 也一樣。選股器有「連續 N 日主力買超」「千張大戶持股比率」等條件，但未登入只給 2 筆（§17）。
+  - [已驗證 2026-12-30] **連續查很多檔**：5 秒 12 個、同時 4 個，主力與 `holderStats` 各 240 檔都沒有錯誤，各約 97 秒；中位 0.4 秒。主力 30 天壓縮後約 7 KB，大戶 30 週約 0.6 KB。推算全市場約 13 分鐘、15 MB。
   - 賣超分點的 `volume` 是正數（賣超量）；tickside 一律換成「淨額 = 買 − 賣」，賣超為負。
   - 集中度的分母用 Yahoo 日 K 的成交量（張），在 `services/stock-chips.ts` 組合；12/04 的 2330 算出 −8.27%，和 Yahoo 的 `tradeVolumeRate` 0.0827 一致（Yahoo 不帶正負號）。
 

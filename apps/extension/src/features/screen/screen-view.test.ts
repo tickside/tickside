@@ -66,7 +66,7 @@ describe('what is told of companies', () => {
     expect([companyBasis('估值', untold), companyBasis('均線', latest)]).toEqual([null, null])
   })
   it('says of which day each of the market’s reports is, as they come out hours apart', () => {
-    expect(on({})).toBe('看法人買賣超、外資持股、融資融券、當沖量')
+    expect(on({})).toBe('看法人買賣超、外資持股、融資融券、當沖量、主力、大戶持股')
     expect(on({ institutional: '2026-12-29', margin: '2026-12-29' })).toBe(
       '看 12/29 的法人買賣超、融資融券',
     )
@@ -102,7 +102,33 @@ describe('loadingOf', () => {
     waiting: false,
     companies: [],
     sheets: [],
+    rows: null,
+    holderTable: false,
   } as const
+  it('says how many stocks have been asked about, and that many go on being asked', () => {
+    const asking = (total: number) =>
+      loadingOf({
+        ...idle,
+        shown: true,
+        enough: true,
+        rows: { dataset: 'brokers', done: 12, total, goesOn: total > 100 },
+      })
+    expect(asking(86)).toEqual({
+      text: '正在查主力，12／86 檔',
+      long: { done: 12, total: 86, note: '' },
+    })
+    expect(asking(430)?.long?.note).toContain('開著側邊欄就會繼續查')
+    // The closes come first: only then is it known which to ask about.
+    const filling = [{ venue: 'tse', progress: { saved: 0, count: 140 } }] as const
+    const rows = { dataset: 'brokers', done: 0, total: 5, goesOn: false } as const
+    expect(loadingOf({ ...idle, filling, rows })?.text).not.toContain('主力')
+    // While the exchanges are only asked whether there is another day, it is what goes on.
+    const known = { ...idle, shown: true, enough: true, rows }
+    for (const progress of [null, { saved: 140, count: 140 }]) {
+      const looking = [{ venue: 'tse', progress }] as const
+      expect(loadingOf({ ...known, filling: looking })?.text).toBe('正在查主力，0／5 檔')
+    }
+  })
   it('counts stocks while the whole market comes in, and says what the list is meanwhile', () => {
     const first = { ...idle, seeding: true, fetching: { stocks: 0, total: 1995 } }
     expect(loadingOf(first)?.text).toBe('正在載入全市場一年半的日 K，約半分鐘')
@@ -171,16 +197,33 @@ describe('waysOut', () => {
   const names = ['成交熱絡', '多頭吞噬', '站上月線']
   const free = { narrowed: false, strict: false, patternCounts: null }
 
+  const texts = (without: number[], candidates: number) =>
+    waysOut({ without, industries: [], candidates }, names, DEFAULT_CHOICE, free).map(
+      ({ text }) => text,
+    )
+
   it('names the condition that gives the most back, and never one that gives nothing', () => {
-    const ways = waysOut({ without: [2, 41, 0], industries: [] }, names, DEFAULT_CHOICE, free)
+    const ways = waysOut(
+      { without: [2, 41, 0], industries: [], candidates: null },
+      names,
+      DEFAULT_CHOICE,
+      free,
+    )
     expect(ways).toEqual([
       { kind: 'condition', index: 1, text: '拿掉「多頭吞噬」會有 41 檔' },
       { kind: 'condition', index: 0, text: '拿掉「成交熱絡」會有 2 檔' },
     ])
   })
 
+  it('do not say more than is known where a stock at a time is asked about', () => {
+    // None is left to ask about: how many there would be to ask, not to list.
+    expect(texts([0, 41, 0], 0)[0]).toBe('拿掉「多頭吞噬」會有 41 檔可以查')
+    expect(texts([0, 3, 0], 12)[0]).toBe('拿掉「多頭吞噬」會有 3 檔')
+    expect(texts([0, 0, 0], 12)).toEqual(['放寬其他條件，才有更多股票可以查'])
+  })
+
   it('leads to the conditions when leaving out a single one of several is not enough', () => {
-    const none = { without: [0, 0, 0], industries: [] }
+    const none = { without: [0, 0, 0], industries: [], candidates: null }
     const kinds = (own: readonly string[], choice = DEFAULT_CHOICE) =>
       waysOut(none, own, choice, free).map(({ kind }) => kind)
     expect(kinds(names)).toContain('conditions')
@@ -194,7 +237,7 @@ describe('waysOut', () => {
       { name: '半導體業', count: 12 },
       { name: '航運業', count: 3 },
     ]
-    const ways = waysOut({ without: [], industries }, [], DEFAULT_CHOICE, {
+    const ways = waysOut({ without: [], industries, candidates: null }, [], DEFAULT_CHOICE, {
       ...free,
       narrowed: true,
     })
@@ -207,11 +250,16 @@ describe('waysOut', () => {
       ['v-bottom', 41],
       ['double-top', 0],
     ])
-    const ways = waysOut({ without: [0], industries: [] }, ['成交熱絡'], DEFAULT_CHOICE, {
-      narrowed: false,
-      strict: true,
-      patternCounts,
-    })
+    const ways = waysOut(
+      { without: [0], industries: [], candidates: null },
+      ['成交熱絡'],
+      DEFAULT_CHOICE,
+      {
+        narrowed: false,
+        strict: true,
+        patternCounts,
+      },
+    )
     expect(ways).toEqual([
       { kind: 'loosen', text: '比對放寬一點再找' },
       { kind: 'pattern', id: 'v-bottom', text: '改看「V 轉」有 41 檔' },

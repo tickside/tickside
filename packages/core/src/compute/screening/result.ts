@@ -33,6 +33,12 @@ export interface Screening {
   /** Stocks looked at. */
   total: number
   /**
+   * How many meet all but the conditions that are asked of one stock at a time (`narrow.ts`);
+   * `null` without such a condition. With one, `stages` are of these, `industries` is empty, and
+   * `without` is of these for the other conditions, and only while there are none.
+   */
+  candidates: number | null
+  /**
    * Stocks, of the industries asked about, too new for a condition or the shape to tell, not
    * traded that day, or without hourly bars to go by.
    */
@@ -185,6 +191,7 @@ export function screeningOf(
         b.turnover - a.turnover,
     ),
     closest: nearest.length > 0,
+    candidates: null,
     stages,
     total: parts.reduce((sum, { traded }) => sum + traded.size, 0),
     unknown: [

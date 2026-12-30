@@ -5,23 +5,26 @@ import { shortDate } from '@/features/instrument-detail/chips/chips-format'
 import { Button } from '@/ui/button'
 
 import { isUntold, UNTOLD } from './company-data'
-import { findingText } from './screen-view'
+import { findingText, lateText } from './screen-view'
 import type { useScreening } from './use-screening'
 
 /** How many stocks are left, counted with every change, and the way to them. */
 const { state } = defineProps<{ state: ReturnType<typeof useScreening> }>()
 const emit = defineEmits<{ done: [] }>()
 const { screen, required, wanted, likeName, stage, found, settled, has, loading, online } = state
-const { offer, failures } = state
+const { offer, failures, late } = state
 
 const untold = computed(() => isUntold(found.value, required.value, screen))
 const finding = computed(() =>
   findingText(wanted.value, likeName.value, required.value.length, stage.value),
 )
 const day = computed(() => screen.result.value.date)
-const below = computed(
-  () => loading.value?.text ?? (day.value ? `${shortDate(day.value)} 收盤` : ''),
-)
+const below = computed(() => {
+  if (loading.value) return loading.value.text
+  if (!day.value) return ''
+  const own = shortDate(day.value)
+  return late.value > 0 ? lateText(late.value, own) : `${own} 收盤`
+})
 </script>
 
 <template>

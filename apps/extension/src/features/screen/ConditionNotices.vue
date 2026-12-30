@@ -9,7 +9,7 @@ import WayOutLine from './WayOutLine.vue'
 /** What there is to agree to, to try again, or in the way: nothing at all most of the time. */
 const { state } = defineProps<{ state: ReturnType<typeof useScreening> }>()
 const emit = defineEmits<{ letGo: [condition: ScreenCondition]; taken: [] }>()
-const { screen, loading, offer, sheetOffer, failures } = state
+const { screen, loading, offer, sheetOffer, stockOffer, failures } = state
 </script>
 
 <template>
@@ -21,6 +21,7 @@ const { screen, loading, offer, sheetOffer, failures } = state
       @retry="screen.retry"
     />
     <ExchangeOffer v-else-if="sheetOffer" :offer="sheetOffer" @agree="screen.sheets.agree" />
+    <ExchangeOffer v-else-if="stockOffer" :offer="stockOffer" @agree="screen.rows.agree" />
     <template v-else-if="!loading">
       <button
         v-for="failure in failures"

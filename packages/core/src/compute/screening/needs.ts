@@ -1,4 +1,5 @@
 import { SHEET_IDS, type SheetId } from '../../domain/market-sheet'
+import { STOCK_DATASETS, type StockDataset } from '../../domain/stock-rows'
 import { DAY_LENGTHS } from '../patterns/patterns'
 import { datasetsOf, daysNeeded, type Condition } from '../stock-features/condition'
 import type { DatasetId } from '../stock-features/history'
@@ -35,6 +36,24 @@ export function sheetDaysOf(conditions: readonly Condition[]): ReadonlyMap<Sheet
   }
   return days
 }
+
+/** One week of the holders is known of the whole market, in one table; those before it are not. */
+const WEEKS_IN_TABLE = 1
+
+/**
+ * Those `condition` reads a stock at a time: it is asked only of the stocks that meet the others
+ * (`narrow.ts`).
+ */
+export const stockDatasetsOf = (condition: Condition): StockDataset[] =>
+  STOCK_DATASETS.filter(
+    (one) =>
+      datasetsOf(condition).has(one) &&
+      (one !== 'holders' || daysNeeded(condition, one) > WEEKS_IN_TABLE),
+  )
+export const isByStock = (condition: Condition) => stockDatasetsOf(condition).length > 0
+/** Whether it takes the table of what the large holders have of every stock. */
+export const readsHolderTable = (condition: Condition) =>
+  datasetsOf(condition).has('holders') && !stockDatasetsOf(condition).includes('holders')
 
 /**
  * Trading days of closes to have for `conditions`, those that only add to it (加分) among them, and

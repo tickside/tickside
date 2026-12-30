@@ -645,18 +645,43 @@ const ALL: readonly Metric[] = [
   define('day-trade-allowed', 'dayTrades', 'index', (s, i) => read(s.allowed, i)),
 
   /** Net buying of each day's top branches over `days` days as a share of all trading. */
-  define('broker-share', 'brokers', 'ratio', (s, i, p) => {
-    const days = number(p, 'days', 5)
-    const [net, volume] = [sum(s.net, i, days), sum(s.volume, i, days)]
-    return net === null || !volume ? null : net / volume
-  }),
+  define(
+    'broker-share',
+    'brokers',
+    'ratio',
+    (s, i, p) => {
+      const days = number(p, 'days', 5)
+      const [net, volume] = [sum(s.net, i, days), sum(s.volume, i, days)]
+      return net === null || !volume ? null : net / volume
+    },
+    (p) => number(p, 'days', 5),
+  ),
+  /** Days in a row the top branches bought more than they sold, negative when they sold more. */
+  define(
+    'broker-run',
+    'brokers',
+    'days',
+    (s, i) => run((k) => read(s.net, k), i),
+    (_, than = 1) => Math.max(1, size(than)),
+  ),
 
   /** Weeks in a row the large holders' share rose, negative when it fell. */
-  define('holder-run', 'holders', 'weeks', (s, i) =>
-    run((k) => {
-      const [now, before] = [read(s.major, k), read(s.major, k - 1)]
-      return now === null || before === null ? null : now - before
-    }, i),
+  define(
+    'holder-run',
+    'holders',
+    'weeks',
+    (s, i) => run((k) => balanceChange(s.major, k, 1), i),
+    (_, than = 1) => Math.max(1, size(than)) + 1,
+  ),
+  /** What they hold of the shares there are. */
+  define('holder-share', 'holders', 'ratio', (s, i) => read(s.major, i)),
+  /** How much more of them than `weeks` weeks before, in points. */
+  define(
+    'holder-change',
+    'holders',
+    'ratio',
+    (s, i, p) => balanceChange(s.major, i, number(p, 'weeks', 4)),
+    (p) => number(p, 'weeks', 4) + 1,
   ),
 
   define('pe', 'valuation', 'times', (s, i) => read(s.pe, i)),

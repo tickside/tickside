@@ -6,7 +6,7 @@
 
 - **目前版本**：1.3.0，2026-12-30 發布到 [GitHub Release](https://github.com/tickside/tickside/releases/tag/v1.3.0)，商店審查中；商店上目前是 1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
-- **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步也完成了：技術與基本面條件、必要與加分、型態的階段與突破價。單一個股的型態放在詳情頁〔技術〕（使用者 2026-12-29 同意），也完成了。
+- **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步也完成了：技術與基本面條件、必要與加分、型態的階段與突破價。第 3 步（籌碼）也完成了：法人、外資持股、融資券、當沖、主力與千張大戶；接著是第 4 步。單一個股的型態放在詳情頁〔技術〕（使用者 2026-12-29 同意），也完成了。
 - 需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
 - **特徵與信號**（[ADR 0027](decisions/0027-features-and-signals.md)）：core 的特徵層已完成，自選「今日焦點」、詳情頁標籤、個股籌碼總結、K 線與籌碼提醒都用同一套定義。歷史檢驗（`pnpm backtest`）沒有任何特徵通過，所以還沒有「信號」（[結果](research/feature-backtest.md)）。其餘畫面的狀態句見 [稽核](plans/signalization-audit.md)。
 - **MCP server**：`tickside-mcp` 0.1.0，2026-12-29 發布到 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](decisions/0032-publish-mcp-to-npm.md)）。Windows 與 Linux 還沒實測。發版見 [distribution.md](distribution.md)「MCP 發布到 npm」。
@@ -38,7 +38,8 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步的法人、外資持股、融資券與當沖已完成，接著是主力與千張大戶。判斷的規則都在 core（[ADR 0027](decisions/0027-features-and-signals.md)「選股」），提醒可以直接用；MCP 要做選股工具，還缺全市場資料在 Node 的存放處（`MarketDayStore`、`MarketSheetStore` 的實作）。
+- [ ] 選股第 4–5 步（[plans/screening.md](plans/screening.md)）：儲存、新進榜、現成選股與提醒，然後是突破名單與長期統計。第 3 步（籌碼）已完成。判斷的規則都在 core（[ADR 0027](decisions/0027-features-and-signals.md)「選股」），提醒可以直接用；MCP 要做選股工具，還缺全市場資料在 Node 的存放處（`MarketDayStore`、`MarketSheetStore` 的實作）。
+- [ ] 用實測校正籌碼的公布時刻（core `domain/publication.ts`）：2026-12-30 16:16 起連續量測 26 小時，結果寫進 [data-sources.md](research/data-sources.md) §12 與 §20。主力若穩定在 17:00 前到齊，選股看當天的時刻就能從 18:00 提早。
 - [ ] 量測全市場法人、外資持股、融資券與當沖每天的公布時刻，以及當沖到 T+2 會改多少，校正 `publication.ts` 的 `marketInstitutionalByStock`、`marketOwnership`、`marketMargin` 與 `marketDayTrades`。Yahoo 法人買賣超排行（`institutionalRanking`）也沒量過。
 - [ ] 選股第 1 步的收尾：
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
