@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, type Ref } from 'vue'
 
@@ -17,6 +16,7 @@ import {
   useOptionsStructure,
   usePutCallHistory,
 } from './market-chips'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 /** What the exchanges have out now, and what they were asked. */
 const out = vi.hoisted(() => ({ day: '2026-12-08', trust: 19.92, asked: [] as string[] }))
@@ -79,7 +79,6 @@ vi.mock('@tickside/core/data/sources/twse/fundamentals', () => ({
 vi.mock('./calendars', () => ({
   useMarketCalendars: () => computed(() => ({ tse: new Set() })),
 }))
-vi.stubGlobal('IDBKeyRange', IDBKeyRange)
 
 /** Opens a page with nothing in memory at `iso`; what it shows and what it asked for. */
 async function visit<T>(iso: string, setup: () => Ref<T>) {
@@ -138,7 +137,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 // One connection serves the whole file, so the visits below go forward in time.
-vi.stubGlobal('indexedDB', new IDBFactory())
+stubIndexedDB()
 
 describe('the market’s post-close data', () => {
   it('needs no request on the next visit, and each is asked for when it may be out', async () => {

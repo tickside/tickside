@@ -1,3 +1,7 @@
+import type { DBSchema } from 'idb'
+
+import { database } from './database'
+
 /**
  * The last answer of each post-close dataset by security, in IndexedDB, for every page of the
  * extension (ADR 0029): one record each, replaced by the next, never accumulated. Its own
@@ -20,9 +24,13 @@ interface Stored<T = unknown> extends PostCloseRecord<T> {
   shape: number
 }
 
-const NAME = 'tickside-post-close'
-const STORE = 'answers'
-const BY_ASKED = 'asked'
+interface Schema extends DBSchema {
+  answers: { key: string; value: Stored; indexes: { asked: number } }
+}
+
+const open = database<Schema>('tickside-post-close', 1, (db) => {
+  db.createObjectStore('answers', { keyPath: 'key' }).createIndex('asked', 'asked')
+})
 /** Not asked for this long: looked at once, or no longer followed. */
 const KEPT_MS = 7 * 24 * 60 * 60_000
 
@@ -35,53 +43,15 @@ export function newerAnswer<T>(a: PostCloseRecord<T>, b: PostCloseRecord<T>): Po
 /**
  * Whether a record is any good: of this shape, and not from the future, as when the computer's
  * clock was ahead for a while. By its own times that one would not be asked for again until then.
+ * `T` is the caller's word for `shape`: data of another shape has another number.
  */
-const usable = (found: Stored | undefined, shape: number, now: number) =>
+const isUsable = <T>(found: Stored | undefined, shape: number, now: number): found is Stored<T> =>
   found?.shape === shape && found.asked <= now
-
-let opened: Promise<IDBDatabase> | undefined
-
-function open(): Promise<IDBDatabase> {
-  opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(NAME, 1)
-    request.addEventListener('upgradeneeded', () => {
-      request.result.createObjectStore(STORE, { keyPath: 'key' }).createIndex(BY_ASKED, 'asked')
-    })
-    request.addEventListener('success', () => {
-      const db = request.result
-      // The browser cleared the data, or a newer version wants in: open again on the next use.
-      db.addEventListener('versionchange', () => {
-        db.close()
-        opened = undefined
-      })
-      db.addEventListener('close', () => {
-        opened = undefined
-      })
-      resolve(db)
-    })
-    request.addEventListener('error', () => reject(request.error ?? new Error('IndexedDB')))
-  })
-  opened.catch(() => {
-    opened = undefined
-  })
-  return opened
-}
 
 export const postCloseDb = {
   async load<T>(key: string, shape: number): Promise<PostCloseRecord<T> | undefined> {
-    const db = await open()
-    return new Promise((resolve, reject) => {
-      // `T` is the caller's word for `shape`: data of another shape has another number.
-      const request: IDBRequest<Stored<T> | undefined> = db
-        .transaction(STORE)
-        .objectStore(STORE)
-        .get(key)
-      request.addEventListener('success', () => {
-        const found = request.result
-        resolve(usable(found, shape, Date.now()) ? found : undefined)
-      })
-      request.addEventListener('error', () => reject(request.error ?? new Error('IndexedDB')))
-    })
+    const found = await (await open()).get('answers', key)
+    return isUsable<T>(found, shape, Date.now()) ? found : undefined
   },
 
   /**
@@ -95,28 +65,17 @@ export const postCloseDb = {
     record: PostCloseRecord<T>,
     now = Date.now(),
   ): Promise<PostCloseRecord<T>> {
-    const db = await open()
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE, 'readwrite')
-      const fail = () => reject(transaction.error ?? new Error('IndexedDB'))
-      let kept = record
-      transaction.addEventListener('complete', () => resolve(kept))
-      transaction.addEventListener('abort', fail)
-      transaction.addEventListener('error', fail)
-      const store = transaction.objectStore(STORE)
-      const current: IDBRequest<Stored<T> | undefined> = store.get(key)
-      current.addEventListener('success', () => {
-        const known = current.result
-        if (known && usable(known, shape, now)) kept = newerAnswer(known, record)
-        store.put({ ...kept, key, shape } satisfies Stored)
-      })
-      const old = store.index(BY_ASKED).openKeyCursor(IDBKeyRange.upperBound(now - KEPT_MS))
-      old.addEventListener('success', () => {
-        if (!old.result) return
-        // This runs before `put` above, which the deletion would then follow.
-        if (old.result.primaryKey !== key) store.delete(old.result.primaryKey)
-        old.result.continue()
-      })
-    })
+    const { store, done } = (await open()).transaction('answers', 'readwrite')
+    const replace = async () => {
+      const known = await store.get(key)
+      const kept = isUsable<T>(known, shape, now) ? newerAnswer(known, record) : record
+      const old = await store.index('asked').getAllKeys(IDBKeyRange.upperBound(now - KEPT_MS))
+      // The old ones first: this may be one of them.
+      await Promise.all(old.map((one) => store.delete(one)))
+      await store.put({ ...kept, key, shape })
+      return kept
+    }
+    const [kept] = await Promise.all([replace(), done])
+    return kept
   },
 }

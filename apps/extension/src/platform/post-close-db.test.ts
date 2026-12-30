@@ -1,5 +1,6 @@
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { stubIndexedDB } from './fake-indexeddb'
 
 const NOW = Date.parse('2026-12-16T18:00:00+08:00')
 const DAY = 86_400_000
@@ -11,8 +12,7 @@ const page = async () => {
 
 describe('postCloseDb', () => {
   beforeEach(() => {
-    vi.stubGlobal('indexedDB', new IDBFactory())
-    vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+    stubIndexedDB()
   })
 
   it('keeps one record of each, which the next page finds', async () => {

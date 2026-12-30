@@ -1,5 +1,9 @@
+import type { DBSchema } from 'idb'
+
 import type { DailyHistory } from '@tickside/core/domain/candle'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+
+import { database } from './database'
 
 /**
  * Daily bars by security in IndexedDB, one copy each, for every page of the extension: some 10 KB
@@ -16,49 +20,32 @@ export interface StoredHistory {
   history: DailyHistory
 }
 
-const NAME = 'tickside-daily-history'
-const STORE = 'histories'
-const BY_TIME = 'at'
+interface Schema extends DBSchema {
+  histories: { key: InstrumentId; value: StoredHistory; indexes: { at: number } }
+}
+
+const open = database<Schema>('tickside-daily-history', 1, (db) => {
+  db.createObjectStore('histories', { keyPath: 'id' }).createIndex('at', 'at')
+})
 /** Not asked for this long: left the watchlist, or looked at once. */
 const KEPT_MS = 7 * 24 * 60 * 60_000
 
-let opened: Promise<IDBDatabase> | undefined
-const settled = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    request.addEventListener('success', () => resolve(request.result))
-    request.addEventListener('error', () => reject(request.error))
-  })
-
-function open(): Promise<IDBDatabase> {
-  opened ??= (() => {
-    const request = indexedDB.open(NAME, 1)
-    request.addEventListener('upgradeneeded', () => {
-      request.result.createObjectStore(STORE, { keyPath: 'id' }).createIndex(BY_TIME, 'at')
-    })
-    return settled(request)
-  })().catch((error: unknown) => {
-    opened = undefined
-    throw error
-  })
-  return opened
-}
-
 export const dailyHistoryDb = {
   async load(ids: readonly InstrumentId[]): Promise<StoredHistory[]> {
-    const store = (await open()).transaction(STORE).objectStore(STORE)
-    const found = await Promise.all(
-      ids.map((id) => settled<StoredHistory | undefined>(store.get(id))),
-    )
+    const { store } = (await open()).transaction('histories')
+    const found = await Promise.all(ids.map((id) => store.get(id)))
     return found.filter((one) => one !== undefined)
   },
   async save(histories: readonly StoredHistory[], now = Date.now()): Promise<void> {
-    const store = (await open()).transaction(STORE, 'readwrite').objectStore(STORE)
-    const old = store.index(BY_TIME).openKeyCursor(IDBKeyRange.upperBound(now - KEPT_MS))
-    old.addEventListener('success', () => {
-      if (!old.result) return
-      store.delete(old.result.primaryKey)
-      old.result.continue()
-    })
-    await Promise.all(histories.map((one) => settled(store.put(one))))
+    const { store, done } = (await open()).transaction('histories', 'readwrite')
+    const dropOld = async () => {
+      const old = await store.index('at').getAllKeys(IDBKeyRange.upperBound(now - KEPT_MS))
+      await Promise.all(old.map((id) => store.delete(id)))
+    }
+    // The old ones first: what is saved now may replace one of them.
+    await Promise.all([
+      dropOld().then(() => Promise.all(histories.map((one) => store.put(one)))),
+      done,
+    ])
   },
 }

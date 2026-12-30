@@ -2,7 +2,6 @@
 import { focusManager, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
 import { useIntervalFn, useNow } from '@vueuse/core'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { computed, defineComponent } from 'vue'
 
@@ -12,6 +11,7 @@ import { taipeiDate } from '@tickside/core/domain/market'
 import { useInstitutionalHistory } from './institutional-history'
 import { useMarketInstitutional } from './market-chips'
 import { createQueryClient } from './query-client'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 const DAY = '2026-12-09'
 /** 投信's net of {@link DAY}, which TWSE corrects in the evening (data-sources §4.1). */
@@ -36,8 +36,7 @@ vi.mock('@/platform/user-data/institutional-reports-storage', () => ({
 vi.mock('./calendars', () => ({
   useMarketCalendars: () => computed(() => ({ tse: new Set() })),
 }))
-vi.stubGlobal('indexedDB', new IDBFactory())
-vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+stubIndexedDB()
 
 const settle = async () => {
   for (let i = 0; i < 40; i++) {

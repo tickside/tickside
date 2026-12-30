@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent } from 'vue'
 
@@ -11,6 +10,7 @@ import { candleQuery, useCandles } from './candles'
 import { useOlderInstitutionalDays } from './chips'
 import { useMajorHolderHistory } from './holder-history'
 import { useRanking } from './rankings'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 /** What was asked of Yahoo; what it has of the latest day; and whether it answers. */
 const yahoo = vi.hoisted(() => ({
@@ -113,8 +113,7 @@ const lastBar = () => {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  stubIndexedDB()
   vi.resetModules()
   yahoo.day = '2026-12-08'
   yahoo.gate = null

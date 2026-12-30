@@ -1,8 +1,9 @@
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ListingVenue } from '@tickside/core/domain/market-day'
 import type { MarketSheet, MarketSheetStore } from '@tickside/core/domain/market-sheet'
+
+import { stubIndexedDB } from './fake-indexeddb'
 
 /** A page of the extension: its own module state over the database every page shares. */
 async function openPage(): Promise<MarketSheetStore> {
@@ -18,8 +19,7 @@ const held = (venue: ListingVenue, date: string, ratio = 0.5): MarketSheet => ({
 })
 
 beforeEach(() => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  stubIndexedDB()
 })
 
 describe('marketSheetsDb', () => {

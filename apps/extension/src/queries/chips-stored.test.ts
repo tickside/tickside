@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { computed, defineComponent } from 'vue'
 
@@ -9,6 +8,7 @@ import type { InstrumentId } from '@tickside/core/domain/instrument'
 
 import { useStockBrokers, useStockInstitutional, useStockMargin } from './chips'
 import { useMajorHolderHistory } from './holder-history'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 /** What was asked of Yahoo, and whether its daily bars are down. */
 const yahoo = vi.hoisted(() => ({ asked: [] as string[], barsDown: false }))
@@ -54,8 +54,7 @@ vi.mock('@tickside/core/data/sources/yahoo/holder-stats', () => ({
 vi.mock('./calendars', () => ({
   useMarketCalendars: () => computed(() => ({ tse: new Set() })),
 }))
-vi.stubGlobal('indexedDB', new IDBFactory())
-vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+stubIndexedDB()
 
 /** Opens the 籌碼 tab of a page that has nothing in memory; what it shows and what it asked. */
 async function visit(iso: string, id: InstrumentId = 'tse:2330') {

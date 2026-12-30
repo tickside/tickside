@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 
@@ -9,6 +8,7 @@ import type * as RateLimiterModule from '@tickside/core/data/http/rate-limiter'
 import type { ListingVenue } from '@tickside/core/domain/market-day'
 
 import type * as MarketBreadthModule from './market-breadth'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 /**
  * The network is the only fake: core's sources, backfill and computation, and the database, run
@@ -72,8 +72,7 @@ function show(first: ListingVenue, days: number) {
 let useMarketBreadth: typeof MarketBreadthModule.useMarketBreadth
 
 beforeEach(async () => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  stubIndexedDB()
   vi.useFakeTimers({
     toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
     shouldAdvanceTime: true,

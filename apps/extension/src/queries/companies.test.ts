@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { computed, defineComponent, ref, type Ref } from 'vue'
 
@@ -10,6 +9,7 @@ import type { DatasetId } from '@tickside/core/compute/stock-features/history'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 
 import type * as CompaniesModule from './companies'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 /** What the exchanges are asked for, and what does not come. */
 let asked: string[]
@@ -58,8 +58,7 @@ vi.mock('./calendars', () => ({
 
 let useCompanies: typeof CompaniesModule.useCompanies
 beforeEach(async () => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  stubIndexedDB()
   asked = []
   down = []
   gate = null

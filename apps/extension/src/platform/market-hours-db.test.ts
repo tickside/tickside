@@ -1,8 +1,9 @@
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { Candle } from '@tickside/core/domain/candle'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+
+import { stubIndexedDB } from './fake-indexeddb'
 
 /** A page of the extension: its own module state over the database every page shares. */
 async function openPage() {
@@ -20,8 +21,7 @@ const candles = (n: number, base: number): Candle[] =>
   }))
 
 beforeEach(() => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  stubIndexedDB()
 })
 
 describe('marketHoursDb', () => {

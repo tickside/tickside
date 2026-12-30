@@ -1,18 +1,16 @@
+import type { DBSchema } from 'idb'
+
 import type { Candle } from '@tickside/core/domain/candle'
 import { instrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import type { ListingVenue } from '@tickside/core/domain/market-day'
+
+import { database } from './database'
 
 /**
  * The whole market's 60-minute bars in IndexedDB, for every page of the extension: some 30 MB and
  * 12 seconds of asking Yahoo, which closing the popup would otherwise throw away (ADR 0030). A
  * database of its own, so that a change of shape here empties nothing else.
  */
-const NAME = 'tickside-market-hours'
-/** All of it can be fetched again: a change of shape bumps this and starts empty. */
-const VERSION = 1
-/** The latest of each exchange, by venue; its index has when it was asked for. */
-const STORE = 'hours'
-
 /** An exchange's hourly bars, and when they were asked for (epoch ms). */
 export interface VenueHours {
   bars: ReadonlyMap<InstrumentId, readonly Candle[]>
@@ -28,41 +26,14 @@ interface Stored extends Record<keyof Candle, Float64Array> {
   ends: Uint32Array
 }
 
-let opened: Promise<IDBDatabase> | undefined
-
-function open(): Promise<IDBDatabase> {
-  opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(NAME, VERSION)
-    request.addEventListener('upgradeneeded', () => {
-      const db = request.result
-      for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
-      db.createObjectStore(STORE, { keyPath: 'venue' }).createIndex('at', ['venue', 'at'])
-    })
-    request.addEventListener('success', () => {
-      const db = request.result
-      // A newer version in another page, or the browser cleared the data: open again next time.
-      db.addEventListener('versionchange', () => {
-        db.close()
-        opened = undefined
-      })
-      db.addEventListener('close', () => {
-        opened = undefined
-      })
-      resolve(db)
-    })
-    request.addEventListener('error', () => reject(request.error ?? new Error('IndexedDB')))
-  })
-  opened.catch(() => {
-    opened = undefined
-  })
-  return opened
+interface Schema extends DBSchema {
+  /** The latest of each exchange; the index has when it was asked for. */
+  hours: { key: ListingVenue; value: Stored; indexes: { at: [ListingVenue, number] } }
 }
 
-const answer = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    request.addEventListener('success', () => resolve(request.result))
-    request.addEventListener('error', () => reject(request.error ?? new Error('IndexedDB')))
-  })
+const open = database<Schema>('tickside-market-hours', 1, (db) => {
+  db.createObjectStore('hours', { keyPath: 'venue' }).createIndex('at', ['venue', 'at'])
+})
 
 /** Half a frame: 700,000 bars take some 100 ms to put together. */
 const STEP_MS = 8
@@ -133,33 +104,17 @@ function pack(venue: ListingVenue, { bars, at }: VenueHours): Stored {
 export const marketHoursDb = {
   /** When those saved of an exchange were asked for; `null` without any. */
   async at(venue: ListingVenue): Promise<number | null> {
-    const db = await open()
     // The key of the index alone: the bars themselves are megabytes.
-    const range = IDBKeyRange.bound([venue], [venue, []])
-    const cursor = db.transaction(STORE).objectStore(STORE).index('at').openKeyCursor(range)
-    const key = (await answer(cursor))?.key
-    const at = Array.isArray(key) ? key[1] : null
-    return typeof at === 'number' ? at : null
+    const index = (await open()).transaction('hours').store.index('at')
+    const cursor = await index.openKeyCursor(IDBKeyRange.bound([venue], [venue, []]))
+    return cursor?.key[1] ?? null
   },
   async load(venue: ListingVenue): Promise<VenueHours | null> {
-    const db = await open()
-    const stored: Stored | undefined = await answer(
-      db.transaction(STORE).objectStore(STORE).get(venue),
-    )
+    const stored = await (await open()).get('hours', venue)
     return stored ? unpack(stored) : null
   },
   /** In place of those there were. */
   async save(venue: ListingVenue, hours: VenueHours): Promise<void> {
-    const db = await open()
-    const stored = pack(venue, hours)
-    return new Promise((resolve, reject) => {
-      const transaction = db.transaction(STORE, 'readwrite')
-      const fail = () => reject(transaction.error ?? new Error('IndexedDB'))
-      // Once committed, not merely accepted: a full disk fails at the commit.
-      transaction.addEventListener('complete', () => resolve())
-      transaction.addEventListener('abort', fail)
-      transaction.addEventListener('error', fail)
-      transaction.objectStore(STORE).put(stored)
-    })
+    await (await open()).put('hours', pack(venue, hours))
   },
 }

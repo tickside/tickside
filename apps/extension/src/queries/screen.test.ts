@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref, watch } from 'vue'
 
@@ -14,6 +13,7 @@ import type * as MarketDaysDbModule from '@/platform/market-days-db'
 
 import type * as MarketBreadthModule from './market-breadth'
 import type * as ScreenModule from './screen'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 /** The network is the only fake, as in `market-breadth.test.ts`. */
 vi.mock('@tickside/core/data/http/rate-limiter', async (original) => ({
@@ -337,8 +337,7 @@ let useScreen: typeof ScreenModule.useScreen
 let useMarketBreadth: typeof MarketBreadthModule.useMarketBreadth
 let marketDaysDb: typeof MarketDaysDbModule.marketDaysDb
 beforeEach(async () => {
-  vi.stubGlobal('indexedDB', new IDBFactory())
-  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  stubIndexedDB()
   vi.useFakeTimers({
     toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
     shouldAdvanceTime: true,

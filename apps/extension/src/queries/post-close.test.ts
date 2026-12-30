@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { onlineManager, QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { flushPromises, mount } from '@vue/test-utils'
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent } from 'vue'
 
@@ -9,13 +8,13 @@ import { createRateLimiter } from '@tickside/core/data/http/rate-limiter'
 import { postCloseDue } from '@tickside/core/domain/publication'
 
 import { askPostClose, usePostClose, type PostCloseSource } from './post-close'
+import { stubIndexedDB } from '@/platform/fake-indexeddb'
 
 vi.mock('./calendars', () => ({
   useMarketCalendars: () => computed(() => ({ tse: new Set(['2026-12-25']) })),
 }))
 
-vi.stubGlobal('indexedDB', new IDBFactory())
-vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+stubIndexedDB()
 
 interface Days {
   date: string
