@@ -56,6 +56,7 @@ export interface Judged {
   unknown: ReadonlySet<InstrumentId>
 }
 
+/** Both `conditions` here and `bonusesOf` read `stocks`: `informed` of all that either takes. */
 export function judge(
   venue: ListingVenue,
   {
@@ -113,10 +114,14 @@ export function bonusesOf(
 }
 
 /**
- * How many of `stocks` meet `condition` by itself. `undefined` where not one could be told, as of
- * tables that are of another quarter: that is not none.
+ * How many of `stocks` meet `condition` by itself. `undefined` where not one could be told, for
+ * want of its days or as of tables that are of another quarter: that is not none.
  */
-export function countAlone(stocks: Stocks, day: string, condition: Condition): number | undefined {
+export function countAlone(
+  stocks: Stocks,
+  { day, condition, isTold }: { day: string; condition: Condition; isTold: IsTold },
+): number | undefined {
+  if (!isTold(condition)) return undefined
   const { alone, unknown } = screenAll(stocks, day, [condition])
   return unknown.length === stocks.size ? undefined : alone[0]
 }

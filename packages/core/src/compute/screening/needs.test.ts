@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { WEEK_LENGTHS } from '../patterns/patterns'
 import { screenDaysOf, sheetDaysOf } from './needs'
 
 const run = (days: number) => ({ feature: 'trust-buy-run', slots: { days, times: 0 } })
@@ -11,6 +12,20 @@ describe('what a question takes', () => {
     expect(both.get('institutional')).toBeGreaterThan(one)
     expect([...both.keys()].toSorted()).toEqual(['institutional', 'ownership'])
     expect(sheetDaysOf([{ feature: 'above-ma' }]).size).toBe(0)
+  })
+
+  it('has closes for each day of a report, and for the one or two it may be behind', () => {
+    const long = {
+      within: 150,
+      of: { metric: 'foreign-holding', op: '>', than: 0 },
+    } as const
+    const days = sheetDaysOf([long]).get('ownership')!
+    expect(days).toBeGreaterThanOrEqual(150)
+    expect(screenDaysOf('60m', [long])).toBe(days + 2)
+  })
+
+  it('has a year of weeks for the longest pattern of them', () => {
+    expect(screenDaysOf('w', [])).toBeGreaterThan(Math.max(...WEEK_LENGTHS) * 5)
   })
 
   it('has days to spare for stocks that did not trade on some of them', () => {

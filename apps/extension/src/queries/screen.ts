@@ -594,7 +594,9 @@ function countedAlone(stocks: Stocks, day: string, condition: Condition): number
   const known = counted.get(stocks) ?? new Map<string, number | undefined>()
   counted.set(stocks, known)
   const key = JSON.stringify([day, condition])
-  if (!known.has(key)) known.set(key, countAlone(stocks, day, condition))
+  // `countOf` has seen to it that there are the days.
+  const asked = { day, condition, isTold: () => true }
+  if (!known.has(key)) known.set(key, countAlone(stocks, asked))
   return known.get(key)
 }
 

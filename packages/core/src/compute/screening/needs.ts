@@ -36,7 +36,10 @@ export function sheetDaysOf(conditions: readonly Condition[]): ReadonlyMap<Sheet
   return days
 }
 
-/** Trading days of closes to have for `conditions`, and for patterns of `period`. */
+/**
+ * Trading days of closes to have for `conditions`, those that only add to it (加分) among them, and
+ * for patterns of `period`.
+ */
 export const screenDaysOf = (period: ScreenPeriod, conditions: readonly Condition[]) =>
   Math.max(
     PATTERN_DAYS[period],

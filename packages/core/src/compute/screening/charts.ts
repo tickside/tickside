@@ -26,7 +26,7 @@ export function hourlyCharts(
     adjustments,
     exDates,
   }: {
-    /** The last day there are closes of. */
+    /** The day judged. */
     day: string
     adjustments: readonly PriceAdjustment[]
     /** Days announced on which a price goes ex. */

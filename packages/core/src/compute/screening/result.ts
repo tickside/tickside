@@ -106,12 +106,12 @@ export function screeningOf(
     industries,
   }: {
     date: string | null
-    /** How many conditions were judged. */
+    /** How many conditions `judged` is of. */
     conditions: number
     /** `null`: any. */
     shape: Shape | null
     options: FindOptions
-    /** `matchesIn` of `shape`; `null` without one. */
+    /** `matchesIn` of `shape`, which it cannot go without; `null` when that is. */
     matches: Matches | null
     /** Only those this far along; `null`: all. */
     stage: StageKind | null

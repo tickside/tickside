@@ -146,18 +146,28 @@ describe('volumesByTaipeiDate', () => {
   })
 })
 
+const holdingOn = (date: string, foreignHolding: number | null) => ({ date, foreignHolding })
 describe('latestForeignHolding', () => {
-  const day = (date: string, foreignHolding: number | null) => ({ date, foreignHolding })
-
   it('is of the latest day that has one, against the trading day before it', () => {
-    const days = [day('2026-12-03', 0.5), day('2026-12-04', 0.75), day('2026-12-07', null)]
+    const days = [
+      holdingOn('2026-12-03', 0.5),
+      holdingOn('2026-12-04', 0.75),
+      holdingOn('2026-12-07', null),
+    ]
     expect(latestForeignHolding(days)).toEqual({ ratio: 0.75, date: '2026-12-04', change: 0.25 })
   })
 
   it('has no change to tell where the day before has none', () => {
-    const days = [day('2026-12-02', 0.5), day('2026-12-03', null), day('2026-12-04', 0.75)]
+    const days = [
+      holdingOn('2026-12-02', 0.5),
+      holdingOn('2026-12-03', null),
+      holdingOn('2026-12-04', 0.75),
+    ]
     expect(latestForeignHolding(days)?.change).toBeNull()
-    expect(latestForeignHolding([day('2026-12-04', 0)])).toMatchObject({ ratio: 0, change: null })
-    expect(latestForeignHolding([day('2026-12-04', null)])).toBeNull()
+    expect(latestForeignHolding([holdingOn('2026-12-04', 0)])).toMatchObject({
+      ratio: 0,
+      change: null,
+    })
+    expect(latestForeignHolding([holdingOn('2026-12-04', null)])).toBeNull()
   })
 })
