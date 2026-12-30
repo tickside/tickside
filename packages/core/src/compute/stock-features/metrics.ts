@@ -205,11 +205,8 @@ function bandOf(s: Series<'prices'>, i: number, params: Params, side: 'upper' | 
   return closes && (bollinger(closes, period, number(params, 'width', 2))[side].at(-1) ?? null)
 }
 
-const UNKNOWN: Column = []
-function flowOf(series: Series<'institutional'>, params: Params): Column {
-  if (params.group === 'total') return series.total ?? UNKNOWN
-  return params.group === 'trust' ? series.trust : series.foreign
-}
+const flowOf = (series: Series<'institutional'>, params: Params) =>
+  params.group === 'trust' ? series.trust : series.foreign
 
 const FLOW_DAYS = 60
 /** The median size of the days it traded, of the 59 before; 0 when it hardly ever did. */
@@ -460,7 +457,7 @@ const ALL: readonly Metric[] = [
   define('relative-excess', 'relative', 'ratio', (s, i) => read(s.excess, i)),
   define('relative-times', 'relative', 'times', (s, i) => read(s.times, i)),
 
-  /** `group`: `foreign`, `trust` or `total`, for these. */
+  /** `group`: `foreign` or `trust`, for these; `total` too for `flow-share`. */
   define('flow', 'institutional', 'lots', (s, i, p) => read(flowOf(s, p), i)),
   /** Days in a row of net buying, negative for selling. */
   define(
@@ -526,8 +523,11 @@ const ALL: readonly Metric[] = [
     'institutional',
     'ratio',
     (s, i, p) => {
+      if (!s.exact) return null
       const days = number(p, 'days', 5)
-      const [net, volume] = [sum(flowOf(s, p), i, days), sum(s.volume ?? UNKNOWN, i, days)]
+      const { foreign, trust, total } = s.exact
+      const own = p.group === 'total' ? total : p.group === 'trust' ? trust : foreign
+      const [net, volume] = [sum(own, i, days), sum(s.exact.volume, i, days)]
       return net === null || !volume ? null : net / volume
     },
     (p) => number(p, 'days', 5),

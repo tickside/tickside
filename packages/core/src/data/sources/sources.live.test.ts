@@ -58,6 +58,9 @@ import {
   TPEX_MARKET_DAYS_FROM,
 } from './tpex/market-day'
 import { isCommonStockCode, type MarketDay } from '../../domain/market-day'
+import type { MarketSheet } from '../../domain/market-sheet'
+import { fetchTpexInstitutional, fetchTpexOwnership } from './tpex/market-sheets'
+import { fetchTwseInstitutional, fetchTwseOwnership } from './twse/market-sheets'
 import { taipeiDate } from '../../domain/market'
 import { fetchTwseDirectory } from './twse/stock-day-all'
 import { searchYahooUs } from './yahoo/autocomplete'
@@ -676,6 +679,8 @@ describe('CMoney groups page', () => {
 
 const daysAgo = (n: number) => taipeiDate(new Date(Date.now() - n * 86_400_000))
 const stockCount = (day: MarketDay | null) => day?.codes.filter(isCommonStockCode).length ?? 0
+const sheetStocks = (sheet: MarketSheet | null) =>
+  sheet?.codes.filter(isCommonStockCode).length ?? 0
 async function latestDay(fetchDay: typeof fetchTwseMarketDay): Promise<MarketDay | null> {
   for (let n = 1; n < 15; n++) {
     const day = await fetchDay(daysAgo(n))
@@ -697,6 +702,26 @@ describe('whole-market closes and price adjustments (data-sources §19)', () => 
     expect(stockCount(firstTse)).toBeGreaterThan(700)
     expect(stockCount(firstOtc)).toBeGreaterThan(400)
     expect(tse!.close[tse!.codes.indexOf('2330')]).toBeGreaterThan(0)
+  }, 60_000)
+
+  it('has what institutions bought and foreigners hold of a recent day (data-sources §20)', async () => {
+    const [tse, otc] = await Promise.all([
+      latestDay(fetchTwseMarketDay),
+      latestDay(fetchTpexMarketDay),
+    ])
+    const [bought, held, otcBought, otcHeld] = await Promise.all([
+      fetchTwseInstitutional(tse!.date),
+      fetchTwseOwnership(tse!.date),
+      fetchTpexInstitutional(otc!.date),
+      fetchTpexOwnership(otc!.date),
+    ])
+    expect(sheetStocks(bought)).toBeGreaterThan(800)
+    expect(sheetStocks(otcBought)).toBeGreaterThan(400)
+    expect(sheetStocks(held)).toBeGreaterThan(1000)
+    expect(sheetStocks(otcHeld)).toBeGreaterThan(800)
+    const ratio = held!.columns.foreign![held!.codes.indexOf('2330')]
+    expect(ratio).toBeGreaterThan(0.5)
+    expect(ratio).toBeLessThan(1)
   }, 60_000)
 
   it('has half a year of adjustments, asked for at once', async () => {

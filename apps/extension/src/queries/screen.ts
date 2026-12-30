@@ -142,6 +142,9 @@ export const screenDaysOf = ({
   Math.max(
     PATTERN_DAYS[period],
     ...[...conditions, ...bonuses].map((one) => daysNeeded(one) + SPARE_DAYS),
+    // Of the reports by stock too, whose days are told by those of the closes: each exchange may be
+    // a day ahead of the other, and the newest not out.
+    ...[...sheetDaysOf([...conditions, ...bonuses]).values()].map((days) => days + 2),
   )
 
 interface VenueStocks {
@@ -199,6 +202,8 @@ export const NO_STAGES: Readonly<Record<StageKind, number>> = {
   'past-down': 0,
 }
 const NO_BONUSES: readonly Condition[] = []
+/** Of any stock: there is no such metric. */
+const NOT_KNOWN: Condition = { metric: '', op: '>', than: 0 }
 /** So many of those that come nearest, when none is alike enough. */
 const CLOSEST = 10
 
@@ -311,14 +316,20 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       loaded.flatMap(({ value }) => (value ? [value.days.at(-1)!.date] : [])).toSorted()[0] ?? null,
   )
   /** The market's reports by stock: fetched for what the list depends on, not for what is shown. */
-  const sheetDays = computed(() => sheetDaysOf([...conditions.value, ...bonuses.value]))
-  const sheets = useMarketSheets(
-    sheetDays,
-    computed(() => sheetDaysOf(toValue(wish).looking ?? [])),
-    venues,
-    (venue) => loaded[LISTING_VENUES.indexOf(venue)]!.value?.days,
-    fills[0]!.holidays,
-  )
+  const depended = computed(() => [...conditions.value, ...bonuses.value])
+  const sheetDays = computed(() => sheetDaysOf(depended.value))
+  const sheets = useMarketSheets({
+    wanted: depended,
+    looked: computed(() => toValue(wish).looking ?? []),
+    among: venues,
+    closedOn,
+    daysOf: (venue) => loaded[LISTING_VENUES.indexOf(venue)]!.value?.days,
+    areClosesComing: (venue) => isToCome(venue),
+    holidays: fills[0]!.holidays,
+  })
+  /** What there are not the days for on `day` cannot be told, whatever the days there are say. */
+  const asTold = (venue: ListingVenue, day: string) => (condition: Condition) =>
+    sheets.reaches(condition, venue, day) ? condition : NOT_KNOWN
   /** They come out hours after the closes: until then all is judged on the day before. */
   const date = computed(() => {
     const [closed, told] = [closedOn.value, sheets.latestOf(sheetDays.value.keys())]
@@ -468,7 +479,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       if (!data || day === null || (hoursFailure(venue) && !hoursOf(venue))) return null
       const { days, adjustments } = data
       const stocks = informed(i, data.stocks, day, wished.value, sheetDays.value.size > 0)
-      const wanted = conditions.value
+      const wanted = conditions.value.map(asTold(venue, day))
       const at = days.findLastIndex((one) => one.date <= day)
       const own = days[at]
       const traded =
@@ -509,10 +520,11 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
   )
 
   /** Of those that meet the conditions, which bonuses each meets too; apart, as they keep none out. */
-  const extras = judged.map((one) =>
+  const extras = judged.map((one, i) =>
     computed(() => {
-      const [data, wanted] = [one.value, bonuses.value]
-      if (!data || wanted.length === 0) return null
+      const data = one.value
+      if (!data || bonuses.value.length === 0) return null
+      const wanted = bonuses.value.map(asTold(LISTING_VENUES[i]!, data.day))
       return new Map(
         [...data.met].map((id) => {
           const history = data.stocks.get(id.slice(id.indexOf(':') + 1))
@@ -676,9 +688,6 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       return undefined
     }
     const reports = sheetDaysOf([condition])
-    for (const [sheet, need] of reports) {
-      if (sheets.daysOf(sheet) < need) return sheets.failed.value.has(sheet) ? undefined : null
-    }
     const told = sheets.latestOf(reports.keys())
     // None at all, and none to come: not to be taken for no stocks.
     if (judged.every(({ value }) => !value)) return undefined
@@ -690,6 +699,9 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
       }
       if (value.days < daysNeeded(condition)) return null
       const day = told !== null && told < value.day ? told : value.day
+      if (!sheets.reaches(condition, LISTING_VENUES[i]!, day)) {
+        return [...reports.keys()].some((one) => sheets.failed.value.has(one)) ? undefined : null
+      }
       const own = countedAlone(value.stocks, day, condition)
       // Not one could be told, as of tables that are of another quarter: that is not none.
       if (own === undefined) return undefined
@@ -752,7 +764,7 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
         ) &&
         !noHours.value &&
         !awaitingIndustries.value &&
-        sheets.loading.value.size === 0 &&
+        !sheets.updating.value &&
         ![...wished.value].some((one) => companies.loading.value.has(one)),
     ),
     /** The day due but not published yet, if any. */
@@ -817,12 +829,17 @@ export function useScreen(wish: MaybeRefOrGetter<ScreenWish>) {
     companiesLatest: companies.latest,
     /** The market's reports by stock: how far they are, and what it takes to have them. */
     sheets,
-    /** The closes of this day are there, while a report a condition takes is only of the one before. */
+    /** The closes of this day are there, while a report a condition takes is not out yet. */
     awaitingSheets: computed(() =>
-      closedOn.value !== null && date.value !== null && date.value < closedOn.value
+      sheets.notOut.value &&
+      closedOn.value !== null &&
+      date.value !== null &&
+      date.value < closedOn.value
         ? closedOn.value
         : null,
     ),
+    /** What the counts of conditions may still wait for: made anew once there is more. */
+    awaited: computed(() => [companies.loading.value, sheets.changed.value]),
     /** A condition takes some that is on its way: until then nothing is known to meet it. */
     awaitingData: computed(
       () =>

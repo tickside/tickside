@@ -239,7 +239,8 @@ describe('daysNeeded', () => {
       const date = Array.from({ length: days }, (_, i) => dateOf(i))
       const nets = date.map((_, i) => (i === days - 1 ? 50 : (i % 2 ? 9 : -9) * (i + 1)))
       const volume = date.map(() => 1000)
-      const institutional = { date, foreign: nets, trust: nets, total: nets, volume }
+      const exact = { foreign: nets, trust: nets, total: nets, volume }
+      const institutional = { date, foreign: nets, trust: nets, exact }
       return holds(condition, { institutional }, date.at(-1)!)
     }
     expect(on(n)).not.toBeNull()

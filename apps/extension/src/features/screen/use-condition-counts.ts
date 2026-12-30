@@ -32,6 +32,8 @@ export function useConditionCounts(
       const one = queue[done++]!
       const stocks = countOf(one)
       if (stocks !== undefined) next.set(keyOf(one), stocks)
+      // It lacked the days, and now they did not come: not to be said to be short of them still.
+      else if (next.get(keyOf(one)) === null) next.delete(keyOf(one))
     }
     counts.value = next
     if (done < queue.length) timer = setTimeout(() => count(queue.slice(done)))

@@ -81,6 +81,49 @@ describe('sheetSeries', () => {
     expect(share(3)).toBeCloseTo(0.1, 9)
   })
 
+  it('tells buying from selling, and the three groups from each of them', () => {
+    const days = market({ 1101: BUSY })
+    const sheets = DATES.map((date): MarketSheet => ({
+      sheet: 'institutional',
+      venue: 'tse',
+      date,
+      codes: ['1101'],
+      columns: {
+        foreign: Float64Array.of(-4e6),
+        trust: Float64Array.of(1e6),
+        total: Float64Array.of(-3e6),
+      },
+    }))
+    const own = sheetSeries('institutional', sheets, days).get('1101')!
+    const is = (feature: string, share: number) =>
+      holds({ feature, slots: { days: 5, share } }, own, LAST)
+    expect([is('foreign-sell-share', 0.4), is('foreign-sell-share', 0.41)]).toEqual([true, false])
+    expect([is('trust-buy-share', 0.1), is('trust-buy-share', 0.11)]).toEqual([true, false])
+    expect([is('total-sell-share', 0.3), is('total-sell-share', 0.31)]).toEqual([true, false])
+    expect([is('foreign-buy-share', 0.01), is('trust-sell-share', 0.01)]).toEqual([false, false])
+  })
+
+  it('takes no share of more than all there was, where a stock hardly trades', () => {
+    const nets = { 1101: [0, 0, 0, 0, 500] }
+    const own = sheetSeries('institutional', flows(nets), market({ 1101: BUSY.map(() => 600) }))
+    const share = { metric: 'flow-share', params: { group: 'foreign', days: 1 } }
+    expect(valueOn(share, own.get('1101')!, LAST)).toBeCloseTo(500 / 600, 9)
+  })
+
+  it('tells much held from little', () => {
+    const columns = { foreign: Float64Array.of(0.2) }
+    const sheets: MarketSheet[] = [
+      { sheet: 'ownership', venue: 'tse', date: LAST, codes: ['1101'], columns },
+    ]
+    const own = sheetSeries('ownership', sheets, market({ 1101: BUSY })).get('1101')!
+    const is = (feature: string, ratio: number) => holds({ feature, slots: { ratio } }, own, LAST)
+    expect([is('foreign-holding-high', 0.2), is('foreign-holding-high', 0.21)]).toEqual([
+      true,
+      false,
+    ])
+    expect([is('foreign-holding-low', 0.2), is('foreign-holding-low', 0.19)]).toEqual([true, false])
+  })
+
   it('tells how much more foreigners hold than days ago', () => {
     const held = [0.3, 0.31, 0.32, 0.33, 0.35]
     const sheets = DATES.map((date, i): MarketSheet => ({

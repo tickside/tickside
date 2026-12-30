@@ -59,17 +59,20 @@ const answer = (date: string) =>
 
 describe('fillMarketSheets', () => {
   let kept: string[]
+  let times: number[]
   const store: MarketSheetStore = {
     dates: () => Promise.resolve(new Map()),
     sheets: () => Promise.resolve([]),
-    save: (sheet: MarketSheet) => {
+    save: (sheet: MarketSheet, time) => {
       kept.push(sheet.date)
+      times.push(time)
       return Promise.resolve()
     },
   }
   let failOn: string | null
   beforeEach(() => {
     kept = []
+    times = []
     failOn = null
     vi.stubGlobal('fetch', (url: string) => {
       const date = new URL(url).searchParams.get('date')!
@@ -88,6 +91,8 @@ describe('fillMarketSheets', () => {
   it('saves each day as it comes and says which the exchange had nothing for', async () => {
     await expect(fill()).resolves.toEqual({ empty: ['2026-12-29'] })
     expect(kept).toEqual(['2026-12-28', '2026-12-24'])
+    // By when it came a day is told to be final.
+    for (const time of times) expect(Math.abs(Date.now() - time)).toBeLessThan(5000)
   })
 
   it('keeps what came before a failure', async () => {

@@ -23,14 +23,19 @@ const SERIES_OF: Readonly<Record<SheetId, (days: readonly StockDay[]) => StockHi
   institutional: (days) => {
     // Only those an institution traded are listed: of the others none was bought, and one that did
     // not trade at all breaks a run too. So do Yahoo's figures [verified 2026-12-30].
+    const exact = (column: string) => days.map(({ figure }) => (figure(column) ?? 0) / 1000)
     const net = (column: string) => days.map(({ figure }) => lots(figure(column) ?? 0))
     return {
       institutional: {
         date: days.map(({ date }) => date),
         foreign: net('foreign'),
         trust: net('trust'),
-        total: net('total'),
-        volume: days.map(({ volume }) => (volume ?? 0) / 1000),
+        exact: {
+          foreign: exact('foreign'),
+          trust: exact('trust'),
+          total: exact('total'),
+          volume: days.map(({ volume }) => (volume ?? 0) / 1000),
+        },
       },
     }
   },

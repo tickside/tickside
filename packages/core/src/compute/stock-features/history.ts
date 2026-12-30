@@ -105,10 +105,8 @@ export type Series<D extends DatasetId> = { readonly date: readonly string[] } &
       }
     : D extends 'institutional'
       ? {
-          /** Of all three groups. */
-          readonly total?: Column
-          /** All trading of the day, lots: for how much of it the groups' was. */
-          readonly volume?: Column
+          /** Not rounded to whole lots, with all trading: for how much of it each group's was. */
+          readonly exact?: Readonly<Record<'foreign' | 'trust' | 'total' | 'volume', Column>>
         }
       : unknown)
 /** A dataset left out or `null` is unknown, never "nothing happened". */
