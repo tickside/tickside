@@ -18,9 +18,10 @@ export interface Metric {
   at: (history: StockHistory, i: number, params: Params) => number | null
   /**
    * How many of the series' days it reads, the `i`-th included, before more of them make no
-   * difference. A recent listing may be told from fewer.
+   * difference. A recent listing may be told from fewer. `than`: the number it is compared with,
+   * which is as far as a run has to be followed.
    */
-  reach: (params: Params) => number
+  reach: (params: Params, than?: number) => number
 }
 
 const define = <D extends DatasetId>(
@@ -28,7 +29,7 @@ const define = <D extends DatasetId>(
   data: D,
   unit: Unit,
   at: (series: Series<D>, i: number, params: Params) => number | null,
-  reach: (params: Params) => number = () => 1,
+  reach: Metric['reach'] = () => 1,
 ): Metric => ({
   id,
   data,
@@ -204,8 +205,11 @@ function bandOf(s: Series<'prices'>, i: number, params: Params, side: 'upper' | 
   return closes && (bollinger(closes, period, number(params, 'width', 2))[side].at(-1) ?? null)
 }
 
-const flowOf = (series: Series<'institutional'>, params: Params) =>
-  params.group === 'trust' ? series.trust : series.foreign
+const UNKNOWN: Column = []
+function flowOf(series: Series<'institutional'>, params: Params): Column {
+  if (params.group === 'total') return series.total ?? UNKNOWN
+  return params.group === 'trust' ? series.trust : series.foreign
+}
 
 const FLOW_DAYS = 60
 /** The median size of the days it traded, of the 59 before; 0 when it hardly ever did. */
@@ -456,41 +460,88 @@ const ALL: readonly Metric[] = [
   define('relative-excess', 'relative', 'ratio', (s, i) => read(s.excess, i)),
   define('relative-times', 'relative', 'times', (s, i) => read(s.times, i)),
 
-  /** `group`: `foreign` or `trust`, for these five. */
+  /** `group`: `foreign`, `trust` or `total`, for these. */
   define('flow', 'institutional', 'lots', (s, i, p) => read(flowOf(s, p), i)),
   /** Days in a row of net buying, negative for selling. */
-  define('flow-run', 'institutional', 'days', (s, i, p) => run((k) => read(flowOf(s, p), k), i)),
+  define(
+    'flow-run',
+    'institutional',
+    'days',
+    (s, i, p) => run((k) => read(flowOf(s, p), k), i),
+    (_, than = 1) => Math.max(1, size(than)),
+  ),
   /** Net of the run, lots. */
   define('flow-run-lots', 'institutional', 'lots', (s, i, p) => {
     const days = run((k) => read(flowOf(s, p), k), i)
     return days === null ? null : days === 0 ? 0 : sum(flowOf(s, p), i, size(days))
   }),
   /** The size of the run's average day against an ordinary day's. */
-  define('flow-run-times', 'institutional', 'times', (s, i, p) => {
-    const flow = flowOf(s, p)
-    const days = run((k) => read(flow, k), i)
-    if (days === null) return null
-    const total = days === 0 ? 0 : sum(flow, i, size(days))
-    return total === null ? null : over(size(total), size(days) * usualFlow(flow, i))
-  }),
+  define(
+    'flow-run-times',
+    'institutional',
+    'times',
+    (s, i, p) => {
+      const flow = flowOf(s, p)
+      const days = run((k) => read(flow, k), i)
+      if (days === null) return null
+      const total = days === 0 ? 0 : sum(flow, i, size(days))
+      return total === null ? null : over(size(total), size(days) * usualFlow(flow, i))
+    },
+    () => FLOW_DAYS,
+  ),
   /** The size of the day's net against an ordinary day's. */
-  define('flow-times', 'institutional', 'times', (s, i, p) => {
-    const net = read(flowOf(s, p), i)
-    return net === null ? null : over(size(net), usualFlow(flowOf(s, p), i))
-  }),
+  define(
+    'flow-times',
+    'institutional',
+    'times',
+    (s, i, p) => {
+      const net = read(flowOf(s, p), i)
+      return net === null ? null : over(size(net), usualFlow(flowOf(s, p), i))
+    },
+    () => FLOW_DAYS,
+  ),
   /** The size of the day's net against the largest of the `days − 1` days before: over 1, a record. */
-  define('flow-of-largest', 'institutional', 'times', (s, i, p) => {
-    const flow = flowOf(s, p)
-    const net = read(flow, i)
-    const days = number(p, 'days', FLOW_DAYS)
-    let largest = 0
-    for (let k = i - days + 1; k < i; k++) {
-      const value = read(flow, k)
-      if (value === null) return null
-      largest = Math.max(largest, size(value))
-    }
-    return net === null ? null : over(size(net), largest)
-  }),
+  define(
+    'flow-of-largest',
+    'institutional',
+    'times',
+    (s, i, p) => {
+      const flow = flowOf(s, p)
+      const net = read(flow, i)
+      const days = number(p, 'days', FLOW_DAYS)
+      let largest = 0
+      for (let k = i - days + 1; k < i; k++) {
+        const value = read(flow, k)
+        if (value === null) return null
+        largest = Math.max(largest, size(value))
+      }
+      return net === null ? null : over(size(net), largest)
+    },
+    (p) => number(p, 'days', FLOW_DAYS),
+  ),
+
+  /** Net of `days` days as a share of all trading in them; negative for selling. */
+  define(
+    'flow-share',
+    'institutional',
+    'ratio',
+    (s, i, p) => {
+      const days = number(p, 'days', 5)
+      const [net, volume] = [sum(flowOf(s, p), i, days), sum(s.volume ?? UNKNOWN, i, days)]
+      return net === null || !volume ? null : net / volume
+    },
+    (p) => number(p, 'days', 5),
+  ),
+
+  define('foreign-holding', 'ownership', 'ratio', (s, i) => read(s.foreign, i)),
+  /** Of all shares, how much more they hold than `days` days earlier: 0.01 for a point. */
+  define(
+    'foreign-holding-change',
+    'ownership',
+    'ratio',
+    (s, i, p) => balanceChange(s.foreign, i, number(p, 'days', 5)),
+    (p) => number(p, 'days', 5) + 1,
+  ),
 
   define('margin-change', 'margin', 'lots', (s, i, p) =>
     balanceChange(s.balance, i, number(p, 'days', 5)),

@@ -163,13 +163,14 @@ export function daysNeeded(condition: Condition, data: DatasetId = 'prices'): nu
   const of = (one: Condition) => daysNeeded(one, data)
   const most = (list: readonly Condition[]) => Math.max(0, ...list.map(of))
   if ('metric' in condition) {
-    const refs = [condition, condition.than].filter((ref) => typeof ref !== 'number')
-    return Math.max(
-      ...refs.map(({ metric, params = {} }) => {
-        const definition = METRICS.get(metric)
-        return definition?.data === data ? definition.reach(params) : 0
-      }),
-    )
+    const { than } = condition
+    const reachOf = ({ metric, params = {} }: MetricRef, against?: number) => {
+      const definition = METRICS.get(metric)
+      return definition?.data === data ? definition.reach(params, against) : 0
+    }
+    return typeof than === 'number'
+      ? reachOf(condition, than)
+      : Math.max(reachOf(condition), reachOf(than))
   }
   if ('feature' in condition) {
     const feature = FEATURES.get(condition.feature)

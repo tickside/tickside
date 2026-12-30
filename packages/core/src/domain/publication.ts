@@ -61,6 +61,12 @@ const SCHEDULES = {
   optionsPositions: { from: DERIVATIVES_CLOSE, every: HALF_HOUR },
   /** Some 600 KB each time. */
   optionsStructure: { from: DERIVATIVES_CLOSE, every: 2 * HALF_HOUR },
+  /**
+   * Institutional trading and foreign ownership of a whole exchange by stock: 80–190 KB. Not
+   * measured themselves; the first is what Yahoo's `institutional` is made from.
+   */
+  marketInstitutionalByStock: { from: 15 * 60, every: HALF_HOUR },
+  marketOwnership: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
   /** P/E, yield and P/B of a whole exchange: 110–150 KB. */
   valuation: { from: STOCK_CLOSE, every: 2 * HALF_HOUR },
 } as const satisfies Record<string, Schedule>
@@ -144,6 +150,10 @@ const EXPECTING_MS = 5 * MINUTE_MS
  */
 const FINAL_AFTER_MS = 30 * 60 * MINUTE_MS
 
+/** Whether what a source gave at `at` (epoch ms) of trading day `date` is not corrected any more. */
+export const isFinalAnswer = (date: string, at: number) =>
+  at >= Date.parse(`${date}T00:00:00+08:00`) + FINAL_AFTER_MS
+
 const publishedBy: Partial<Record<string, number>> = PUBLISHED_BY
 
 export interface PostCloseAnswer {
@@ -174,6 +184,5 @@ export function postCloseDue(
     const expecting = outToday && minutes < (publishedBy[dataset] ?? 0)
     return waited >= (expecting ? EXPECTING_MS : every)
   }
-  const final = known.at >= Date.parse(`${known.latest}T00:00:00+08:00`) + FINAL_AFTER_MS
-  return !final && waited >= every
+  return !isFinalAnswer(known.latest, known.at) && waited >= every
 }

@@ -559,6 +559,52 @@ const relative = (side: Side): Feature[] => {
 
 const GROUPS = { foreign: '外資', trust: '投信' } as const
 
+/** Of all that was traded, so that it means the same for a large stock and a small one. */
+const flowShare = (group: keyof typeof GROUPS | 'total', side: Side): Feature => {
+  const verb = side === 'up' ? '買' : '賣'
+  const share = (s: Params) => ({ metric: 'flow-share', params: { group, days: n(s, 'days') } })
+  return {
+    id: `${group}-${side === 'up' ? 'buy' : 'sell'}-share`,
+    name: () => `${group === 'total' ? '三大法人' : GROUPS[group]}${verb}超占比高`,
+    side,
+    family: group,
+    slots: { days: days('幾天合計', 5, 1, 60), share: slot('占成交量', 'ratio', 0.1, 0.01, 1) },
+    when: (s) => ({ ...share(s), op: atLeast[side], than: sign[side] * n(s, 'share') }),
+    facts: (s) => [{ label: `近 ${n(s, 'days')} 天占成交量`, ...share(s) }],
+  }
+}
+
+const holdingChange = (s: Params) => ({
+  metric: 'foreign-holding-change',
+  params: { days: n(s, 'days') },
+})
+const ownership = (side: Side): Feature[] => {
+  const up = side === 'up'
+  return [
+    {
+      id: up ? 'foreign-holding-high' : 'foreign-holding-low',
+      name: () => `外資持股${up ? '高' : '低'}`,
+      side: 'none',
+      family: 'ownership',
+      slots: { ratio: slot(up ? '至少' : '最多', 'ratio', up ? 0.3 : 0.05, 0, 1) },
+      when: (s) => ({ metric: 'foreign-holding', op: atLeast[side], than: n(s, 'ratio') }),
+      facts: () => [{ label: '外資持股', metric: 'foreign-holding' }],
+    },
+    {
+      id: up ? 'foreign-holding-rising' : 'foreign-holding-falling',
+      name: () => `外資持股${up ? '增加' : '減少'}`,
+      side,
+      family: 'ownership',
+      slots: {
+        days: days('幾天的增減', 5, 1, 60),
+        points: slot('增減幅度', 'ratio', 0.01, 0.001, 1),
+      },
+      when: (s) => ({ ...holdingChange(s), op: atLeast[side], than: sign[side] * n(s, 'points') }),
+      facts: (s) => [{ label: `${n(s, 'days')} 天${up ? '增加' : '減少'}`, ...holdingChange(s) }],
+    },
+  ]
+}
+
 const flows = (group: keyof typeof GROUPS, side: Side): Feature[] => {
   const verb = side === 'up' ? '買' : '賣'
   const trade = side === 'up' ? 'buy' : 'sell'
@@ -572,13 +618,16 @@ const flows = (group: keyof typeof GROUPS, side: Side): Feature[] => {
       name: () => `${GROUPS[group]}連${verb}`,
       slots: {
         days: days('連續', 3, 2, 60),
-        // Three days of a few lots are no run worth a word.
+        // Three days of a few lots are no run worth a word. 0 asks for the run alone: what is
+        // ordinary takes 60 days to tell.
         times: slot('平均每天是平常的幾倍', 'times', 0.5, 0, 10),
       },
       when: (s) => ({
         all: [
           { metric: 'flow-run', params: of, op: atLeast[side], than: sign[side] * n(s, 'days') },
-          { metric: 'flow-run-times', params: of, op: '>=', than: n(s, 'times') },
+          ...(n(s, 'times') > 0
+            ? [{ metric: 'flow-run-times', params: of, op: '>=' as const, than: n(s, 'times') }]
+            : []),
         ],
       }),
       facts: () => [
@@ -590,7 +639,11 @@ const flows = (group: keyof typeof GROUPS, side: Side): Feature[] => {
       ...common,
       id: `${group}-${trade}-turn`,
       name: () => `${GROUPS[group]}轉${verb}`,
-      slots: { days: days('先前連續', 5, 2, 60) },
+      slots: {
+        days: days('先前連續', 5, 2, 60),
+        // A few lots the other way do not end a run: at least an ordinary day.
+        times: slot('當天是平常的幾倍', 'times', 1, 0, 10),
+      },
       when: (s) => ({
         all: [
           net,
@@ -603,8 +656,9 @@ const flows = (group: keyof typeof GROUPS, side: Side): Feature[] => {
               than: -sign[side] * n(s, 'days'),
             },
           },
-          // A few lots the other way do not end a run: at least an ordinary day.
-          { metric: 'flow-times', params: of, op: '>=', than: 1 },
+          ...(n(s, 'times') > 0
+            ? [{ metric: 'flow-times', params: of, op: '>=' as const, than: n(s, 'times') }]
+            : []),
         ],
       }),
       facts: () => [
@@ -944,6 +998,10 @@ const ALL: readonly Feature[] = [
   ...(['foreign', 'trust'] as const).flatMap((group) =>
     SIDES.flatMap((side) => flows(group, side)),
   ),
+  ...(['foreign', 'trust', 'total'] as const).flatMap((group) =>
+    SIDES.map((side) => flowShare(group, side)),
+  ),
+  ...SIDES.flatMap(ownership),
   ...SIDES.flatMap(holdings),
   ...company,
   {

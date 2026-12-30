@@ -1,0 +1,81 @@
+import { isCommonStockCode, type MarketDay } from '../../domain/market-day'
+import type { MarketSheet, SheetId } from '../../domain/market-sheet'
+import type { StockHistory } from './history'
+
+/**
+ * The whole market's reports by day as each stock's series (ADR 0027), so that a condition reads
+ * the same of one stock's page and of the market.
+ */
+
+/** Yahoo's figures, which a stock's own page goes by, are these [verified 2026-12-30]. */
+const lots = (shares: number) => Math.sign(shares) * Math.floor(Math.abs(shares) / 1000 + 0.5)
+
+/** One stock on one day. */
+interface StockDay {
+  date: string
+  /** Its figure by column; `undefined` when it is not in the sheet. */
+  figure: (column: string) => number | undefined
+  /** Shares traded, `null` for no trade. */
+  volume: number | null
+}
+
+const SERIES_OF: Readonly<Record<SheetId, (days: readonly StockDay[]) => StockHistory>> = {
+  institutional: (all) => {
+    // Only those an institution traded are listed: of the others that traded, none was bought.
+    const days = all.filter(
+      ({ figure, volume }) => figure('total') !== undefined || volume !== null,
+    )
+    const net = (column: string) => days.map(({ figure }) => lots(figure(column) ?? 0))
+    return {
+      institutional: {
+        date: days.map(({ date }) => date),
+        foreign: net('foreign'),
+        trust: net('trust'),
+        total: net('total'),
+        volume: days.map(({ volume }) => (volume ?? 0) / 1000),
+      },
+    }
+  },
+  ownership: (days) => ({
+    ownership: {
+      date: days.map(({ date }) => date),
+      foreign: days.map(({ figure }) => figure('foreign') ?? null),
+    },
+  }),
+}
+
+/**
+ * Every common stock's series out of `sheets`, by code, over the trading days in `days` (both of
+ * one venue, oldest first) up to the last with a sheet, and back as far as none is missing: past a
+ * gap, 「五天前」 would be another day.
+ */
+export function sheetSeries(
+  sheet: SheetId,
+  sheets: readonly MarketSheet[],
+  days: readonly MarketDay[],
+): Map<string, StockHistory> {
+  const byDate = new Map(sheets.map((one) => [one.date, one]))
+  const end = days.findLastIndex(({ date }) => byDate.has(date))
+  let start = end
+  while (start > 0 && byDate.has(days[start - 1]!.date)) start--
+  const stocks = new Map<string, StockDay[]>()
+  for (const day of end < 0 ? [] : days.slice(start, end + 1)) {
+    const { codes, columns } = byDate.get(day.date)!
+    const rowOf = new Map(codes.map((code, row) => [code, row]))
+    const volumeOf = new Map(
+      day.codes.map((code, row) => [code, Number.isNaN(day.close[row]) ? null : day.volume[row]!]),
+    )
+    for (const code of new Set([...volumeOf.keys(), ...rowOf.keys()])) {
+      if (!isCommonStockCode(code)) continue
+      const row = rowOf.get(code)
+      const own = stocks.get(code) ?? []
+      stocks.set(code, own)
+      own.push({
+        date: day.date,
+        figure: (column) => (row === undefined ? undefined : columns[column]?.[row]),
+        volume: volumeOf.get(code) ?? null,
+      })
+    }
+  }
+  return new Map([...stocks].map(([code, own]) => [code, SERIES_OF[sheet](own)]))
+}

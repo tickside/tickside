@@ -29,6 +29,8 @@ export interface DatasetColumns {
   relative: 'ratio' | 'around' | 'expected' | 'excess' | 'times'
   /** Net buying, lots. */
   institutional: 'foreign' | 'trust'
+  /** What foreigners hold of the shares issued, a ratio. */
+  ownership: 'foreign'
   /** Margin balance, lots. */
   margin: 'balance'
   /** Net buying of the day's top branches and all trading, lots. */
@@ -60,6 +62,7 @@ export const CADENCE: Readonly<Record<DatasetId, 'daily' | 'slow'>> = {
   prices: 'daily',
   relative: 'daily',
   institutional: 'daily',
+  ownership: 'daily',
   margin: 'daily',
   brokers: 'daily',
   holders: 'slow',
@@ -76,6 +79,7 @@ export const DATASETS: readonly DatasetId[] = [
   'prices',
   'relative',
   'institutional',
+  'ownership',
   'margin',
   'brokers',
   'holders',
@@ -99,7 +103,14 @@ export type Series<D extends DatasetId> = { readonly date: readonly string[] } &
         /** The closes as traded, on no other day's price scale: for a price in dollars. */
         readonly traded?: Column
       }
-    : unknown)
+    : D extends 'institutional'
+      ? {
+          /** Of all three groups. */
+          readonly total?: Column
+          /** All trading of the day, lots: for how much of it the groups' was. */
+          readonly volume?: Column
+        }
+      : unknown)
 /** A dataset left out or `null` is unknown, never "nothing happened". */
 export type StockHistory = { readonly [D in DatasetId]?: Series<D> | null }
 

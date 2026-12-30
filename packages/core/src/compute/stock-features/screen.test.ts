@@ -223,6 +223,28 @@ describe('daysNeeded', () => {
       expect(verdicts(feature, daysNeeded({ feature }) - 1)).toContain(null)
     },
   )
+  it.each([
+    // A run is followed no further than it is asked for; what is ordinary takes 60 days to tell.
+    ['foreign-buy-run', { days: 3, times: 0 }, 3],
+    ['trust-sell-run', { days: 5, times: 0 }, 5],
+    ['foreign-buy-run', { days: 3 }, 60],
+    ['foreign-buy-turn', { days: 5, times: 0 }, 6],
+    ['foreign-buy-turn', { days: 5 }, 60],
+    ['trust-buy-record', { days: 20 }, 20],
+    ['total-buy-share', { days: 5 }, 5],
+  ])('takes no more days of institutional trading for %s %o than it reads', (feature, slots, n) => {
+    const condition = { feature, slots }
+    expect(daysNeeded(condition, 'institutional')).toBe(n)
+    const on = (days: number) => {
+      const date = Array.from({ length: days }, (_, i) => dateOf(i))
+      const nets = date.map((_, i) => (i === days - 1 ? 50 : (i % 2 ? 9 : -9) * (i + 1)))
+      const volume = date.map(() => 1000)
+      const institutional = { date, foreign: nets, trust: nets, total: nets, volume }
+      return holds(condition, { institutional }, date.at(-1)!)
+    }
+    expect(on(n)).not.toBeNull()
+    expect(on(n)).toBe(on(200))
+  })
   it.each([14, 40, 60])('is enough for RSI of %i not to change with more days', (period) => {
     const rsi = { metric: 'rsi', params: { period } }
     const n = daysNeeded({ ...rsi, op: '>', than: 0 })
