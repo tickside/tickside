@@ -4,7 +4,7 @@
 
 ## 目前狀態與下一步
 
-- **目前版本**：1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
+- **目前版本**：1.3.0，2026-12-30 發布到 [GitHub Release](https://github.com/tickside/tickside/releases/tag/v1.3.0)，商店審查中；商店上目前是 1.2.0，2026-12-23 上架 [Chrome Web Store](https://chromewebstore.google.com/detail/bidlfgkkedlnjidghfloomndglogdgbm)（ID `bidlfgkkedlnjidghfloomndglogdgbm`，商店公鑰已寫回 `wxt.config.ts`）。發版與手動安裝見 [distribution.md](distribution.md)，商店文案見 [store-listing.md](store-listing.md)，各版變更見 [CHANGELOG.md](../CHANGELOG.md)。
 - **低調模式的未決事項**：桌面通知內容是否也要低調；terminal 自選畫面中族群寬度、注意／處置要不要以文字顯示（使用者 2026-12-21：看過實際畫面再決定）。設計與不做的項目見 DESIGN.md「低調模式」。
 - **下一步主線**：**選股**（[plans/screening.md](plans/screening.md)）。第 1 步已完成：獨立的底部區塊、36 種線型、自己畫、像這檔的、17 種 K 線、成交量與產業、60 分／日／週（[ADR 0030](decisions/0030-market-history-from-yahoo.md)、[0031](decisions/0031-chart-patterns.md)）。第 2 步也完成了：技術與基本面條件、必要與加分、型態的階段與突破價。單一個股的型態放在詳情頁〔技術〕（使用者 2026-12-29 同意），也完成了。
 - 需要解讀的圖表都有「?」說明（規則見 DESIGN.md「提示與可發現性」）。
@@ -12,7 +12,7 @@
 - **MCP server**：`tickside-mcp` 0.1.0，2026-12-29 發布到 [npm](https://www.npmjs.com/package/tickside-mcp)（[ADR 0032](decisions/0032-publish-mcp-to-npm.md)）。Windows 與 Linux 還沒實測。發版見 [distribution.md](distribution.md)「MCP 發布到 npm」。
 - **之後主線**：§5.3 其餘兩項——**盤中明細累積**（詳情頁開著時每分鐘累積 5 秒明細與大量成交）、**期貨逐筆**（期交所前 30 日每筆成交，含 UI 與 MCP）。
 
-- **送審中**：1.3.0（使用者 2026-12-30）。等待期間繼續開發，所以通過後 tag `v1.3.0` 要打在送審的版本 `0d8533a`，不是當時的 `main`；其餘步驟見 [distribution.md](distribution.md)。
+- **1.3.0 不等商店審查，先發 GitHub Release**（使用者 2026-12-30）：tag `v1.3.0` 打在送審的版本 `0d8533a`。商店通過後要做：把「目前版本」與下方 1.3.0 里程碑的「商店審查中」改成上架日期，Release 內文開頭改成「已上架」。
 - **1.3.0 之前的資料層盤點**（2026-12-29）：不需要整體重做；唯一要處理的價格口徑不一致已改好，技術頁（可切換，預設還原）、自選技術欄位與 MCP 都用還原除權息的價格（[ADR 0033](decisions/0033-adjusted-chart.md)）。
 
 ## 已完成里程碑摘要
@@ -32,6 +32,7 @@
 - **1.0.0 公開上架**（2026-12-18）：名稱「tickside — 全免費深度看盤助手」（使用者指定 2026-12-16）、資料相容承諾（ADR 0021）、來源局部異常略過（ADR 0022），開源於 `tickside/tickside`。
 - **1.1.0**（2026-12-21 上架）：功能引導（ADR 0023）、排行可載入到 Yahoo 的最後一名、已下市股票不再拖垮整批 K 線、低調模式（terminal 主題，設定只存在這台電腦）、工具列圖示開啟上次的介面與快捷鍵（ADR 0024）。
 - **1.2.0**（2026-12-23 上架）：自選「今日焦點」、詳情頁狀態標籤與籌碼總結（ADR 0026、0027）、站上均線家數歷史（ADR 0025）、圖表說明、盤後資料存到下一筆該公布為止（ADR 0029）、債券 ETF 證交稅停徵延長到 2036 年底。
+- **1.3.0**（2026-12-30 發布，商店審查中）：選股第 1、2 步（型態、自己畫、找像它的、技術與基本面條件，ADR 0030、0031）、技術分頁的型態與突破價、還原除權息的 K 線（ADR 0033）、返回時保留原本的畫面。
 
 ## 待辦里程碑
 
