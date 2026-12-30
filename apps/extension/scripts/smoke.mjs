@@ -987,6 +987,9 @@ for (const [width, height, label] of [
   await page.waitForTimeout(500)
   const file = join(OUT, `screen-alike${SUFFIX}-${RUN}.png`)
   await page.screenshot({ path: file })
+  // The search bar is folded away here, as on the stock's page it was come to from.
+  const searchButton = page.locator('main').getByRole('button', { name: '搜尋', exact: true })
+  if ((await searchButton.count()) !== 1) errors.push('找像它的 has no button for the search')
   await back()
   await stockOpen()
   if ((await title()) !== stock) errors.push(`找像它的 came back to ${await title()}, not ${stock}`)

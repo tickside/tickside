@@ -216,10 +216,12 @@ onBeforeUnmount(
 const searchOpen = ref(false)
 const search = ref<{ focus: () => void } | null>(null)
 // The instrument detail page folds the bar (its chart needs the height, ADR 0010), and so do
-// the editors and 選股's conditions (not places to search from); list pages keep search where it is.
+// the editors and 選股's conditions (not places to search from), and 選股 where it is come to from a
+// detail page, as the bar would push the chart down on the way; list pages keep search where it is.
 const searchFolded = computed(
   () =>
     (top.value?.kind === 'instrument' ||
+      top.value?.kind === 'screen' ||
       top.value?.kind === 'screen-conditions' ||
       top.value?.kind === 'alert-editor' ||
       top.value?.kind === 'trade-editor') &&
@@ -389,7 +391,7 @@ const statusText = computed(() => {
           @done="nav.back()"
         />
         <template v-else-if="top?.kind === 'screen'">
-          <PageHeader title="選股" @back="nav.back()" />
+          <PageHeader class="pt-2" title="選股" @back="nav.back()" />
           <ScreenPanel @open="openChart" @conditions="nav.push({ kind: 'screen-conditions' })" />
         </template>
         <ScreenConditionsPage v-else-if="top?.kind === 'screen-conditions'" @back="nav.back()" />
