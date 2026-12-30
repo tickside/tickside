@@ -38,7 +38,7 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步在分支 `feat/screening-chips` 上進行，法人、外資持股、融資券與當沖已完成，接著是主力與千張大戶。
+- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步的法人、外資持股、融資券與當沖已完成，接著是主力與千張大戶。
 - [ ] 量測全市場法人、外資持股、融資券與當沖每天的公布時刻，以及當沖到 T+2 會改多少，校正 `publication.ts` 的 `marketInstitutionalByStock`、`marketOwnership`、`marketMargin` 與 `marketDayTrades`。Yahoo 法人買賣超排行（`institutionalRanking`）也沒量過。
 - [ ] 選股第 1 步的收尾：
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
