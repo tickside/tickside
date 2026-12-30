@@ -2,6 +2,7 @@
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed } from 'vue'
 
+import { daysBetween } from '@tickside/core/domain/dates'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
 import { useCompanyCalendar } from '@/queries/company-history'
@@ -27,8 +28,6 @@ const today = computed(() => taipeiDate(now.value))
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`
 const clock = (at: string | null) => (at && at.length >= 16 ? at.slice(11, 16) : null)
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 const startOf = (row: CalendarRow) => row.from ?? row.date
 const yearOf = (row: CalendarRow) => startOf(row).slice(0, 4)
 const upcoming = (row: CalendarRow) => row.date >= today.value

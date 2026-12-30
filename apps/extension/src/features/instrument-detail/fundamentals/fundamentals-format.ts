@@ -1,4 +1,5 @@
 import { fillProgress } from '@tickside/core/compute/dividends'
+import { daysBetween } from '@tickside/core/domain/dates'
 import type { HolidayCalendar } from '@tickside/core/domain/market'
 import { isTaiwanTradingDate, nextTaiwanTradingDate } from '@tickside/core/domain/publication'
 import type {
@@ -324,8 +325,6 @@ const runKey = (event: CompanyEvent) =>
 
 /** Days apart beyond which two days are separate runs: a weekend and a holiday fit within it. */
 const RUN_GAP_DAYS = 4
-const daysBetween = (later: string, earlier: string) =>
-  (Date.parse(later) - Date.parse(earlier)) / 86_400_000
 
 /**
  * Folds runs of 停券 (or 暫停交易) days (2330's 30 events hold 13 days of 停券) into one row
@@ -352,7 +351,7 @@ function foldRuns(events: readonly CompanyEvent[]): CalendarRow[] {
       continue
     }
     const run = open.get(key)
-    if (run && daysBetween(run.from ?? run.date, event.date) <= RUN_GAP_DAYS) {
+    if (run && daysBetween(event.date, run.from ?? run.date) <= RUN_GAP_DAYS) {
       run.from = event.date
       run.days = (run.days ?? 1) + 1
     } else {

@@ -6,6 +6,7 @@ import {
   brokerTotals,
   changeOver,
   holderConcentration,
+  latestForeignHolding,
   summarizeInstitutional,
   summarizeMargin,
   volumesByTaipeiDate,
@@ -30,6 +31,7 @@ import type {
   StockInstitutionalDay,
   StockMarginDay,
 } from '@tickside/core/domain/chips'
+import { shiftDate } from '@tickside/core/domain/dates'
 import { parseInstrumentId, type InstrumentId } from '@tickside/core/domain/instrument'
 import { taipeiDate } from '@tickside/core/domain/market'
 import { postCloseDue } from '@tickside/core/domain/publication'
@@ -65,9 +67,8 @@ export interface InstitutionalView {
   days: StockInstitutionalDay[]
   summary: InstitutionalSummary
   /**
-   * The latest foreign holding (ratio) Yahoo has, the day it describes and its change over the
-   * trading day before. Yahoo posts the day's trading first and the holding later (data-sources
-   * §11), so the holding can be a day behind `summary.date`; all `null` when no day has it.
+   * The latest foreign holding (ratio), the day it describes, which may be before `summary.date`,
+   * and its change over the trading day before; all `null` when no day has it.
    */
   foreignHolding: number | null
   foreignHoldingDate: string | null
@@ -77,15 +78,13 @@ export interface InstitutionalView {
 export function institutionalView(days: StockInstitutionalDay[]): InstitutionalView | null {
   const summary = summarizeInstitutional(days)
   if (!summary) return null
-  const at = days.findLastIndex((d) => d.foreignHolding !== null)
-  const last = days[at]?.foreignHolding ?? null
-  const previous = at > 0 ? (days[at - 1]?.foreignHolding ?? null) : null
+  const holding = latestForeignHolding(days)
   return {
     days,
     summary,
-    foreignHolding: last,
-    foreignHoldingDate: at >= 0 ? (days[at]?.date ?? null) : null,
-    foreignHoldingChange: last !== null && previous !== null ? last - previous : null,
+    foreignHolding: holding?.ratio ?? null,
+    foreignHoldingDate: holding?.date ?? null,
+    foreignHoldingChange: holding?.change ?? null,
   }
 }
 
@@ -152,9 +151,6 @@ export function useOlderInstitutionalDays(
 
 export const useStockMargin = (id: MaybeRefOrGetter<InstrumentId>) =>
   usePostClose(marginDays, id, marginView, () => hasStockChips(toValue(id)))
-
-const shiftDate = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 
 /**
  * Whether a stored slice can be shown without downloading the table again. TDCC publishes one week

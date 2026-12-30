@@ -1,5 +1,6 @@
 import { fetchMisAfterHoursOddLots, fetchMisOddLots } from '../data/sources/mis/odd-lot'
-import { isIndex, parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
+import { parseInstrumentId, type InstrumentId } from '../domain/instrument'
+import { isTaiwanSecurity } from '../domain/market-day'
 import type { OddLotAfterHours, OddLotIntraday } from '../domain/odd-lot'
 import { settle, type Part } from './part'
 
@@ -15,8 +16,7 @@ export interface OddLot {
  * until their odd-lot trading is checked.
  */
 export function hasOddLots(id: InstrumentId): boolean {
-  const venue = venueOf(id)
-  if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) return false
+  if (!isTaiwanSecurity(id)) return false
   const { code } = parseInstrumentId(id)
   return code.startsWith('00') || /^\d{4}[A-Z]?$/.test(code)
 }

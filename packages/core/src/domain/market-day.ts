@@ -4,11 +4,14 @@ import { isIndex, venueOf, type InstrumentId } from './instrument'
 export const LISTING_VENUES = ['tse', 'otc'] as const
 export type ListingVenue = (typeof LISTING_VENUES)[number]
 
-/** The exchange whose reports hold the security's price adjustments; `null` for all others. */
+/** The exchange a stock or ETF is listed on; `null` for an index, a future and US stocks. */
 export function listingVenueOf(id: InstrumentId): ListingVenue | null {
   const venue = venueOf(id)
   return isIndex(id) ? null : (LISTING_VENUES.find((v) => v === venue) ?? null)
 }
+
+/** A Taiwan stock or ETF: what the two exchanges publish reports of. */
+export const isTaiwanSecurity = (id: InstrumentId) => listingVenueOf(id) !== null
 
 /**
  * Every security of one exchange on one trading day, as columns in the order of `codes`: a year

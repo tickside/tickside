@@ -17,6 +17,7 @@ import {
 } from '@tickside/core/data/sources/tdcc/query'
 import { HOLDER_STATS_FROM } from '@tickside/core/data/sources/yahoo/holder-stats'
 import type { HolderWeek, ShareholderDistribution } from '@tickside/core/domain/chips'
+import { mondayOf, shiftDate } from '@tickside/core/domain/dates'
 import {
   instrumentId,
   parseInstrumentId,
@@ -56,14 +57,6 @@ import { postCloseOptions, usePostClose, type PostCloseSource } from './post-clo
  *   cancels what has not been sent. Weeks TDCC answered are stored for good
  *   (`tdcc-weeks-storage`).
  */
-
-const DAY_MS = 86_400_000
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-const mondayOf = (date: string) => {
-  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
-  return shift(date, -((weekday + 6) % 7))
-}
 
 // ---------------------------------------------------------------------------------------------
 // Major holders (Yahoo)
@@ -124,16 +117,16 @@ export function holderPages(today: string, count: number): HolderPage[] {
   let to = today
   for (let i = 0; i < count; i++) {
     pages.push({ to, live: i === 0 })
-    const from = shift(to, -(HOLDER_PAGE_DAYS - 1))
+    const from = shiftDate(to, -(HOLDER_PAGE_DAYS - 1))
     if (from <= HOLDER_STATS_FROM) break
-    to = monthEnd(shift(from, -1))
+    to = monthEnd(shiftDate(from, -1))
   }
   return pages
 }
 
 /** Whether `page` reaches Yahoo's first week, so nothing older exists. */
 export const reachesHolderStart = (page: HolderPage) =>
-  shift(page.to, -(HOLDER_PAGE_DAYS - 1)) <= HOLDER_STATS_FROM
+  shiftDate(page.to, -(HOLDER_PAGE_DAYS - 1)) <= HOLDER_STATS_FROM
 
 /**
  * The weeks of the loaded pages, newest first, up to the first page not loaded yet: a page that
@@ -331,7 +324,7 @@ export function distributionWeeks(listed: readonly string[], count: number): Dis
   const newest = listed[0]
   if (newest === undefined) return []
   const weeks: DistributionWeek[] = []
-  for (let monday = mondayOf(newest); weeks.length < count; monday = shift(monday, -7)) {
+  for (let monday = mondayOf(newest); weeks.length < count; monday = shiftDate(monday, -7)) {
     const candidates = distributionCandidates(listed, monday)
     if (candidates.length > 0) weeks.push({ monday, date: candidates[0]!, candidates })
   }

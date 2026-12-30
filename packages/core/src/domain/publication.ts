@@ -1,3 +1,4 @@
+import { isWeekend, shiftDate } from './dates'
 import { zonedClock, type HolidayCalendar } from './market'
 
 /**
@@ -82,28 +83,21 @@ const SCHEDULES = {
 /** The datasets with one answer a trading day that `postCloseDue` knows when to ask for. */
 export type DailyDataset = keyof typeof SCHEDULES
 
-const DAY_MS = 86_400_000
-
-const weekdayOf = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-
 export function isTaiwanTradingDate(date: string, holidays?: HolidayCalendar): boolean {
-  const weekday = weekdayOf(date)
-  return weekday !== 0 && weekday !== 6 && !holidays?.has(date)
+  return !isWeekend(date) && !holidays?.has(date)
 }
 
 /** The trading day before `date` (`YYYY-MM-DD`). */
 export function previousTaiwanTradingDate(date: string, holidays?: HolidayCalendar): string {
-  let day = shift(date, -1)
-  while (!isTaiwanTradingDate(day, holidays)) day = shift(day, -1)
+  let day = shiftDate(date, -1)
+  while (!isTaiwanTradingDate(day, holidays)) day = shiftDate(day, -1)
   return day
 }
 
 /** The trading day after `date` (`YYYY-MM-DD`). */
 export function nextTaiwanTradingDate(date: string, holidays?: HolidayCalendar): string {
-  let day = shift(date, 1)
-  while (!isTaiwanTradingDate(day, holidays)) day = shift(day, 1)
+  let day = shiftDate(date, 1)
+  while (!isTaiwanTradingDate(day, holidays)) day = shiftDate(day, 1)
   return day
 }
 

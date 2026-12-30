@@ -1,4 +1,5 @@
 import type { Candle, CandlePeriod } from '../domain/candle'
+import { shiftDate } from '../domain/dates'
 import { isInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
 import { zonedClock, type HolidayCalendar } from '../domain/market'
 
@@ -33,12 +34,6 @@ export function realignNightBars(bars: readonly Candle[], holidays: HolidayCalen
     }
     return shift === 0 ? bar : { ...bar, time: bar.time - shift * DAY_S }
   })
-}
-
-function shiftDate(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + days)
-  return d.toISOString().slice(0, 10)
 }
 
 /** {@link realignNightBars} over a multi-instrument result: futures minute series only. */

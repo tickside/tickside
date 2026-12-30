@@ -21,6 +21,7 @@ import type {
   InstitutionalTotals,
   PutCallRatio,
 } from '@tickside/core/domain/chips'
+import { daysBetween, shiftDate } from '@tickside/core/domain/dates'
 import { taipeiDate } from '@tickside/core/domain/market'
 import type { OptionsInstitutional } from '@tickside/core/domain/options'
 import { postCloseDue } from '@tickside/core/domain/publication'
@@ -50,10 +51,6 @@ import { postCloseOptions, usePostClose, type PostCloseSource } from './post-clo
  * the extension calls the sources directly so every section keeps its own cache and its error
  * keeps the source's `SourceError` for `describeFailure`.
  */
-
-const DAY_MS = 86_400_000
-const shiftDate = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 
 export interface InstitutionalGroups {
   date: string
@@ -277,9 +274,6 @@ export function expiryLabel(expiry: Pick<ExpirySummary, 'expiry' | 'expiryDate'>
 
 /** Calendar days per full page of put/call history: two TAIFEX requests (30 days each). */
 export const PUT_CALL_PAGE_DAYS = 60
-
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
 
 export interface PutCallPage {
   /** First and last calendar day asked for, both included. */

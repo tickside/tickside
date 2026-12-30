@@ -11,8 +11,9 @@ import {
 } from '@tickside/core/data/sources/yahoo/fundamentals'
 import type { DividendPayout } from '@tickside/core/domain/fundamentals'
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { isTaiwanSecurity } from '@tickside/core/domain/market-day'
 
-import { COMPANY_STALE_MS, companyKeys, isTaiwanSecurity } from './company-keys'
+import { COMPANY_STALE_MS, companyKeys } from './company-keys'
 
 export { companyKeys }
 

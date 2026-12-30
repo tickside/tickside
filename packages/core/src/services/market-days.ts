@@ -1,4 +1,5 @@
 import { isSourceError } from '../data/http/errors'
+import { shiftDate } from '../domain/dates'
 import type { HolidayCalendar } from '../domain/market'
 import type {
   AdjustmentRecord,
@@ -48,10 +49,6 @@ export const fetchMarketDay = (venue: ListingVenue, date: string, signal?: Abort
 export const latestMarketDay = (now: Date, holidays?: HolidayCalendar) =>
   latestDue('marketDays', now, holidays)
 
-const DAY_MS = 86_400_000
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-
 /** Longest period asked of the adjustment reports at once: a year has timed out. */
 const EVENT_SPAN_DAYS = 180
 /** On a slow day half a year does too, while a month takes 27 seconds (2026-12-28). */
@@ -72,7 +69,7 @@ async function coverAdjustments(
   const known = await store.adjustments(venue)
   // Nothing known yet: an empty period just after `to`, for the dates before it to extend, so that
   // the latest days are the first that can be used.
-  let record: AdjustmentRecord = known ?? { from: shift(to, 1), to, events: [] }
+  let record: AdjustmentRecord = known ?? { from: shiftDate(to, 1), to, events: [] }
   let longest = EVENT_SPAN_DAYS
   /** `run` with the longest span the exchange answers in time. */
   const patiently = async (run: () => Promise<AdjustmentRecord>): Promise<AdjustmentRecord> => {
@@ -111,15 +108,15 @@ async function coverAdjustments(
   let newer = known ? known.to : from
   while (record.to < to) {
     record = await patiently(() => {
-      const end = shift(newer, longest - 1)
+      const end = shiftDate(newer, longest - 1)
       return add({ from: newer, to: end < to ? end : to })
     })
-    newer = shift(record.to, 1)
+    newer = shiftDate(record.to, 1)
   }
   while (record.from > from) {
     record = await patiently(() => {
-      const end = shift(record.from, -1)
-      const start = shift(end, 1 - longest)
+      const end = shiftDate(record.from, -1)
+      const start = shiftDate(end, 1 - longest)
       return add({ from: start > from ? start : from, to: end })
     })
   }

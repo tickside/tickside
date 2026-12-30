@@ -9,6 +9,7 @@ import {
   TWSE_INSTITUTIONAL_FROM,
 } from '../data/sources/twse/institutional-totals'
 import type { InstitutionalSpan, InstitutionalTotals } from '../domain/chips'
+import { isWeekend, shiftDate } from '../domain/dates'
 import { taipeiDate, type HolidayCalendar } from '../domain/market'
 import { previousTaiwanTradingDate } from '../domain/publication'
 import {
@@ -93,12 +94,8 @@ export async function fetchInstitutionalReport(
   return null
 }
 
-const nextDay = (date: string) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-const isWeekday = (date: string) => {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay()
-  return day >= 1 && day <= 5
-}
+const nextDay = (date: string) => shiftDate(date, 1)
+const isWeekday = (date: string) => !isWeekend(date)
 
 export interface InstitutionalHistoryPage {
   /** Newest first; an anchor the exchange had nothing for (a holiday) is left out. */
@@ -148,9 +145,6 @@ export async function fetchInstitutionalHistory(
  * hours (data-sources §BFI82U), so a week is ample.
  */
 export const SETTLE_DAYS = 7
-
-const shiftDate = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
 /**
  * Whether the period `anchor` names ended over {@link SETTLE_DAYS} days ago: whatever the exchange

@@ -3,7 +3,8 @@ import { useIntervalFn, useNow } from '@vueuse/core'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { tradingFlagsOn, type TradingFlags } from '@tickside/core/compute/trading-flags'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { isTaiwanSecurity } from '@tickside/core/domain/market-day'
 import { zonedClock, type HolidayCalendar } from '@tickside/core/domain/market'
 import { isTaiwanTradingDate, PUBLISHED_BY } from '@tickside/core/domain/publication'
 import { background } from '@tickside/core/data/http/rate-limiter'
@@ -94,9 +95,6 @@ export function hasTodaysNotices(notices: TradingNotices): boolean {
   const failed = new Set(notices.failed.map((f) => f.market))
   return (['tse', 'otc'] as const).every((m) => !failed.has(m) && announcedToday(m))
 }
-
-const isTaiwanSecurity = (id: InstrumentId) =>
-  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
 /**
  * 注意、處置 flags for the securities on screen: both exchanges' attention, disposition and

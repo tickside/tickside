@@ -14,6 +14,7 @@ import { SourceError } from '../data/http/errors'
 import { background } from '../data/http/rate-limiter'
 import { fetchYahooSectorConstituents } from '../data/sources/yahoo/sectors'
 import { fetchYahooQuoteExtras } from '../data/sources/yahoo/stock-list'
+import { shiftDate } from '../domain/dates'
 import { isIndex, parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
 import { marketDate, marketOf, zonedClock, type HolidayCalendar } from '../domain/market'
 import { type ListingVenue, type MarketDayStore, type PriceAdjustment } from '../domain/market-day'
@@ -22,17 +23,13 @@ import { fetchCandles } from './candles'
 import { fillAdjustments, latestMarketDay } from './market-days'
 import { fetchQuoteGroup } from './quotes'
 
-const DAY_MS = 86_400_000
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-
 /** Whether `store` knows the exchange's adjustments of any day at all. */
 export const knowsAdjustments = async (venue: ListingVenue, store: MarketDayStore) =>
   (await store.adjustments(venue)) !== null
 
 const adjustmentSpan = (now: Date, holidays?: HolidayCalendar) => {
   const to = latestMarketDay(now, holidays)
-  return { from: shift(to, -ADJUSTMENT_CALENDAR_DAYS), to }
+  return { from: shiftDate(to, -ADJUSTMENT_CALENDAR_DAYS), to }
 }
 
 /**

@@ -4,7 +4,8 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 import type { MetricData } from '@/compute/alert-metrics'
 import { intradayProfile, type IntradayProfile } from '@tickside/core/compute/intraday-profile'
 import type { DailyHistory } from '@tickside/core/compute/stock-features/history'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { isTaiwanSecurity } from '@tickside/core/domain/market-day'
 import {
   marketDate,
   marketOf,
@@ -32,9 +33,6 @@ const CHIP_PREVIEW_IDS = 20
  * history as the background's, fetched only for the levels the
  * chosen condition needs.
  */
-const isTaiwanSecurity = (id: InstrumentId) =>
-  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
-
 /** One exchange at a time with the pages and the background, which want the same reports. */
 async function fetchPreview(
   ids: readonly InstrumentId[],

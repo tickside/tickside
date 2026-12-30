@@ -48,6 +48,28 @@ export interface InstitutionalSummary {
   total: GroupSummary
 }
 
+export interface ForeignHolding {
+  /** Of the shares issued. */
+  ratio: number
+  date: string
+  /** Over the trading day before; `null` when that has none. */
+  change: number | null
+}
+
+/**
+ * The latest foreign holding there is. Yahoo posts a day's trading first and the holding later
+ * (data-sources §11), so it may be of a day before the latest.
+ */
+export function latestForeignHolding(
+  days: readonly Pick<StockInstitutionalDay, 'date' | 'foreignHolding'>[],
+): ForeignHolding | null {
+  const at = days.findLastIndex((d) => d.foreignHolding !== null)
+  const [day, before] = [days[at], days[at - 1]?.foreignHolding ?? null]
+  if (!day || day.foreignHolding === null) return null
+  const ratio = day.foreignHolding
+  return { ratio, date: day.date, change: before === null ? null : ratio - before }
+}
+
 /** The latest day with its streaks and 5- and 20-day net sums per group; `null` without days. */
 export function summarizeInstitutional(
   days: readonly StockInstitutionalDay[],

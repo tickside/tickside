@@ -1,4 +1,5 @@
-import { isIndex, parseInstrumentId, type InstrumentId } from './instrument'
+import { parseInstrumentId, type InstrumentId } from './instrument'
+import { isTaiwanSecurity } from './market-day'
 
 /**
  * Taiwan stock trading costs (ADR 0020): the broker's commission and the securities transaction
@@ -55,8 +56,8 @@ export type TaxKind = 'stock' | 'etf' | 'bond-etf' | 'active-bond-etf'
  * are how TWSE and TPEx assign codes; nothing checks them against each listing.
  */
 export function taxKind(id: InstrumentId): TaxKind | null {
-  const { venue, code } = parseInstrumentId(id)
-  if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) return null
+  const { code } = parseInstrumentId(id)
+  if (!isTaiwanSecurity(id)) return null
   if (code.startsWith('00')) {
     if (code.endsWith('B')) return 'bond-etf'
     return code.endsWith('D') ? 'active-bond-etf' : 'etf'

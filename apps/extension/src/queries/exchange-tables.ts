@@ -9,7 +9,8 @@ import {
   fetchTwseValuation,
 } from '@tickside/core/data/sources/twse/fundamentals'
 import type { ExRightsEvent, Valuation } from '@tickside/core/domain/fundamentals'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { listingVenueOf } from '@tickside/core/domain/market-day'
 import { postCloseDue } from '@tickside/core/domain/publication'
 
 import { usePostClose, type PostCloseSource } from './post-close'
@@ -19,12 +20,6 @@ import { usePostClose, type PostCloseSource } from './post-close'
 
 /** Announced weeks ahead. */
 const EX_RIGHTS_CHECK_MS = 6 * 60 * 60_000
-
-/** Taiwan stocks only (TWSE / TPEx publish them); `null` venue = not applicable. */
-function twMarket(id: InstrumentId): 'tse' | 'otc' | null {
-  const venue = venueOf(id)
-  return (venue === 'tse' || venue === 'otc') && !isIndex(id) ? venue : null
-}
 
 /**
  * Daily valuation tables (P/E, yield, P/B; ~110–150 KB per market) and announced ex-rights dates,
@@ -56,7 +51,7 @@ export function useValuation(
   id: MaybeRefOrGetter<InstrumentId>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
-  const market = computed(() => twMarket(toValue(id)))
+  const market = computed(() => listingVenueOf(toValue(id)))
   const table = usePostClose(
     valuations,
     () => market.value ?? 'tse',
@@ -96,7 +91,7 @@ export function useExRights(
   id: MaybeRefOrGetter<InstrumentId>,
   enabled: MaybeRefOrGetter<boolean> = true,
 ) {
-  const market = computed(() => twMarket(toValue(id)))
+  const market = computed(() => listingVenueOf(toValue(id)))
   const table = usePostClose(
     exRights,
     () => market.value ?? 'tse',

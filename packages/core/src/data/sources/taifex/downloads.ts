@@ -1,4 +1,5 @@
 import type { FuturesInstitutional, FuturesPosition, PutCallRatio } from '../../../domain/chips'
+import { isWeekend, shiftDate } from '../../../domain/dates'
 import { taipeiDate } from '../../../domain/market'
 import type { OptionSeries, OptionsDaily, OptionsInstitutional } from '../../../domain/options'
 import { SourceError } from '../../http/errors'
@@ -63,12 +64,9 @@ export function parseCsv(text: string, expected: readonly string[]): string[][] 
     .map((line) => line.split(',').map((c) => c.trim()))
 }
 
-const DAY_MS = 86_400_000
-const shiftDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 const previousWeekday = (date: string) => {
-  let day = shiftDays(date, -1)
-  while ([0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())) day = shiftDays(day, -1)
+  let day = shiftDate(date, -1)
+  while (isWeekend(day)) day = shiftDate(day, -1)
   return day
 }
 
@@ -91,7 +89,7 @@ async function downloadUpToLatest(
   signal?: AbortSignal,
   now: Date = new Date(),
 ) {
-  const floor = shiftDays(taipeiDate(now), -LATEST_LOOKBACK_DAYS)
+  const floor = shiftDate(taipeiDate(now), -LATEST_LOOKBACK_DAYS)
   for (let end = to; ; end = previousWeekday(end)) {
     try {
       return await download(path, form(from, end), signal)

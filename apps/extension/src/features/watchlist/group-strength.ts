@@ -1,5 +1,6 @@
 import { groupBreadth, type GroupBreadth } from '@tickside/core/compute/group-breadth'
-import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { isTaiwanSecurity } from '@tickside/core/domain/market-day'
 import type { Quote } from '@tickside/core/domain/quote'
 
 /**
@@ -29,8 +30,7 @@ export interface WatchlistBreadth {
  * rest are left out.
  */
 export function isTaiwanStockOrEtf(id: InstrumentId): boolean {
-  const venue = venueOf(id)
-  if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) return false
+  if (!isTaiwanSecurity(id)) return false
   const code = id.slice(id.indexOf(':') + 1)
   return /^\d{4}[A-Z]?$/.test(code) || code.startsWith('00') || /^91\d{4}$/.test(code)
 }

@@ -8,7 +8,6 @@ import {
   type DirectoryEntry,
 } from '@tickside/core/domain/directory'
 import {
-  isIndex,
   isInstrumentId,
   venueOf,
   type InstrumentId,
@@ -17,7 +16,7 @@ import {
 import { MARKETS, zonedClock, type HolidayCalendar } from '@tickside/core/domain/market'
 import { CHIP_HISTORY_MAX_DAYS } from '@tickside/core/data/sources/yahoo/chips'
 import { FUNDAMENTAL_PARTS } from '@tickside/core/services/fundamentals'
-import { listingVenueOf } from '@tickside/core/domain/market-day'
+import { isTaiwanSecurity, listingVenueOf } from '@tickside/core/domain/market-day'
 import { tradingFlagsOn } from '@tickside/core/compute/trading-flags'
 import {
   isTaiwanTradingDate,
@@ -160,8 +159,7 @@ async function listedSecurity(
   const found = await resolveIds([input], data)
   const id = found.ids[0]
   if (!id) return notFound(found)
-  const venue = venueOf(id)
-  if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
+  if (!isTaiwanSecurity(id)) {
     return fail(`${id} 沒有${what}：只有上市、上櫃的個股與 ETF 有。`)
   }
   return id
@@ -263,9 +261,6 @@ async function previousSession(
 }
 
 const EMPTY_BATCH: QuoteBatch = { quotes: {}, failed: [], fallbacks: [] }
-
-const isTaiwanSecurity = (id: InstrumentId) =>
-  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
 
 export async function holidaysFor(
   data: Pick<MarketData, 'holidays'>,
@@ -746,8 +741,8 @@ export function registerTools(server: McpServer, data: MarketData, now: () => Da
         const found = await resolveIds([input], data)
         const id = found.ids[0]
         if (!id) return notFound(found)
-        const venue = venueOf(id)
-        if ((venue !== 'tse' && venue !== 'otc') || isIndex(id)) {
+        const venue = listingVenueOf(id)
+        if (!venue) {
           return fail(`${id} 沒有籌碼資料：只有上市、上櫃的個股與 ETF 有。`)
         }
         const at = now()

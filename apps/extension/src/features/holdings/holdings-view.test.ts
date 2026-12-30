@@ -10,7 +10,6 @@ import { DEFAULT_HOLDINGS_SETTINGS, type Holding } from '@/domain/holdings'
 
 import {
   dayLabel,
-  daysBetween,
   dividendSums,
   formatSignedMoney,
   openRows,
@@ -540,11 +539,6 @@ describe('display text', () => {
   it('names the day figure by the session it is from', () => {
     expect(dayLabel('2026-12-15', '2026-12-15')).toBe('今日')
     expect(dayLabel('2026-12-11', '2026-12-12')).toBe('12/11')
-  })
-
-  it('counts calendar days across a month', () => {
-    expect(daysBetween('2026-11-30', '2026-12-15')).toBe(15)
-    expect(daysBetween('2026-12-15', '2026-12-15')).toBe(0)
   })
 })
 

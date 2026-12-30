@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { daysBetween } from '@tickside/core/domain/dates'
 import {
   exRightsLabel,
   upcomingEvents,
@@ -62,12 +63,10 @@ const stats = computed(() => {
 })
 
 const today = taipeiDate(new Date())
-const daysUntil = (iso: string) =>
-  Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
 
 const events = computed(() =>
   upcomingEvents(props.exRights, today).map((event) => {
-    const days = daysUntil(event.date)
+    const days = daysBetween(today, event.date)
     const parts: string[] = []
     if (event.cashDividend !== null) parts.push(`現金 ${event.cashDividend.toFixed(2)} 元`)
     if (event.stockDividend !== null) {

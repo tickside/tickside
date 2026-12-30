@@ -2,6 +2,7 @@ import { useQueries } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { Flow } from '@tickside/core/domain/chips'
+import { shiftDate } from '@tickside/core/domain/dates'
 import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
 import {
   periodAnchors,
@@ -76,8 +77,6 @@ export function isCurrentPeriod(period: ReportPeriod, anchor: string, today: str
   return from <= today && today <= to
 }
 
-const shiftDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`
 
 /**
@@ -92,7 +91,7 @@ export function periodLabel(period: ReportPeriod, anchor: string, today: string)
   if (period === 'd') return md(anchor)
   if (period === 'm') return `${Number(anchor.slice(5, 7))}月`
   const monday = periodBounds('w', anchor).from
-  const friday = shiftDays(monday, 4)
+  const friday = shiftDate(monday, 4)
   const end =
     friday.slice(5, 7) === monday.slice(5, 7) ? String(Number(friday.slice(8, 10))) : md(friday)
   return `${md(monday)}–${end}`

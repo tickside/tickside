@@ -8,6 +8,7 @@ import {
   fetchTwseAttentionWarnings,
   fetchTwseDispositions,
 } from '../data/sources/twse/announcements'
+import { shiftDate } from '../domain/dates'
 import { taipeiDate, type HolidayCalendar } from '../domain/market'
 import type { SkippedRow } from '../domain/skipped-row'
 import { previousTaiwanTradingDate } from '../domain/publication'
@@ -46,9 +47,6 @@ const reasonOf = (reason: unknown) => (reason instanceof Error ? reason.message 
 /** How far ahead dispositions are asked for: one announced today starts the next trading day. */
 const AHEAD_DAYS = 14
 
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
-
 /**
  * Both exchanges' attention, disposition and 注意累計 lists for `now`: six small requests
  * (data-sources §14), one market failing does not hide the other. Feed the result to `tradingFlagsOn` for the flags
@@ -61,7 +59,7 @@ export async function fetchTradingNotices(
 ): Promise<TradingNotices> {
   const date = taipeiDate(now)
   const since = previousTaiwanTradingDate(date, holidays)
-  const until = shift(date, AHEAD_DAYS)
+  const until = shiftDate(date, AHEAD_DAYS)
   const market = async (
     loadAttention: typeof fetchTwseAttention,
     loadDispositions: typeof fetchTwseDispositions,

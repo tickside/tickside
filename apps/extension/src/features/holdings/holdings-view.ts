@@ -493,11 +493,6 @@ export function dayLabel(session: string | null, today: string): string {
   return session === null || session === today ? '今日' : shortDate(session, today)
 }
 
-/** Calendar days from `from` to `to` (both `YYYY-MM-DD`). */
-export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
-}
-
 /** The next valid price above or below `price` (a valid one), across a change of tick size. */
 function stepTick(id: InstrumentId, price: number, direction: 'up' | 'down'): number {
   if (direction === 'up') return roundToTick(id, price + tickSize(id, price), 'up')

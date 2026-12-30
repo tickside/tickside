@@ -6,6 +6,7 @@ import { fetchTwseReports } from '../data/sources/twse/company-reports'
 import { fetchTwseValuationDay } from '../data/sources/twse/fundamentals'
 import { fetchTwseListings } from '../data/sources/twse/listings'
 import { fetchTwseShares } from '../data/sources/twse/shares'
+import { isWeekend, shiftDate } from '../domain/dates'
 import type { CompanyEarnings, CompanyReport } from '../domain/fundamentals'
 import type { InstrumentId } from '../domain/instrument'
 import type { ListingVenue } from '../domain/market-day'
@@ -20,7 +21,6 @@ export const fetchCompanyReports = (
 export const fetchListings = (venue: ListingVenue, signal?: AbortSignal) =>
   (venue === 'tse' ? fetchTwseListings : fetchTpexListings)(signal)
 
-const DAY_MS = 86_400_000
 /** Longer than any holiday: the market was shut for eleven days at the Lunar New Year of 2023. */
 const LONGEST_CLOSED_DAYS = 14
 
@@ -34,9 +34,8 @@ async function valuationsBy(venue: ListingVenue, date: string, signal?: AbortSig
       ? [fetchTwseValuationDay, fetchTwseShares]
       : [fetchTpexValuationDay, fetchTpexShares]
   for (let back = 0; back <= LONGEST_CLOSED_DAYS; back++) {
-    const day = new Date(Date.parse(`${date}T00:00:00Z`) - back * DAY_MS)
-    if (day.getUTCDay() % 6 === 0) continue
-    const on = day.toISOString().slice(0, 10)
+    const on = shiftDate(date, -back)
+    if (isWeekend(on)) continue
     // One after another: the first there is ends it.
     const rows = await fetchDay(on, signal)
     const shares = rows && (await fetchShares(on, signal))

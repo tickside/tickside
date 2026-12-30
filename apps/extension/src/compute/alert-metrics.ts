@@ -1,5 +1,6 @@
 import type { AlertCondition } from '@/domain/alerts'
 import { isIndex, venueOf, type InstrumentId } from '@tickside/core/domain/instrument'
+import { isTaiwanSecurity } from '@tickside/core/domain/market-day'
 import { marketDate, marketOf, taipeiDate, zonedClock } from '@tickside/core/domain/market'
 import { changeRatio, type Quote, type QuoteSample } from '@tickside/core/domain/quote'
 
@@ -114,12 +115,10 @@ const hasVolume = (id: InstrumentId) => !isIndex(id)
 const SAMPLE_TOLERANCE_MS = 15_000
 
 /** Taiwan stocks and ETFs: their 5-minute bars and quotes count volume in the same lots. */
-const hasIntradayProfile = (id: InstrumentId) =>
-  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+const hasIntradayProfile = isTaiwanSecurity
 
 /** Taiwan securities with institutional and margin data (not indices). */
-const hasChips = (id: InstrumentId) =>
-  (venueOf(id) === 'tse' || venueOf(id) === 'otc') && !isIndex(id)
+const hasChips = isTaiwanSecurity
 
 /** A figure of core's (`stock-features/metrics.ts`) on the latest day of its data. */
 function chipMetric(id: keyof typeof POST_CLOSE_METRICS, figure: MetricRef): MetricDef {

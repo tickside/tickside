@@ -15,13 +15,10 @@ import {
   type FuturesCommodity,
 } from '../data/sources/taifex/downloads'
 import type { FuturesInstitutional, PutCallRatio } from '../domain/chips'
+import { isWeekend, shiftDate } from '../domain/dates'
 import { taipeiDate } from '../domain/market'
 import type { OptionsInstitutional } from '../domain/options'
 import { settle, type Part } from './part'
-
-const DAY_MS = 86_400_000
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 
 export interface DerivativesPositioning {
   /** Institutional futures positions; the summary's percentile spans the whole window. */
@@ -56,7 +53,7 @@ export async function fetchDerivativesPositioning({
   signal,
 }: DerivativesOptions = {}): Promise<DerivativesPositioning> {
   const to = taipeiDate(now)
-  const from = shift(to, -windowDays)
+  const from = shiftDate(to, -windowDays)
   const [futures, options] = await Promise.all([
     settle(async () => {
       const history = await fetchTaifexFuturesInstitutionalHistory(commodity, from, to, signal)
@@ -65,7 +62,7 @@ export async function fetchDerivativesPositioning({
     }, `TAIFEX listed no ${commodity} positions`),
     settle(async () => {
       const history = await fetchTaifexOptionsInstitutionalHistory(
-        shift(to, -days * 2 - 14),
+        shiftDate(to, -days * 2 - 14),
         to,
         signal,
       )
@@ -93,10 +90,9 @@ export async function fetchOptionsStructure({
 }: { date?: string; now?: Date; signal?: AbortSignal } = {}): Promise<OptionsStructure | null> {
   const candidates = date
     ? [date]
-    : Array.from({ length: 14 }, (_, i) => shift(taipeiDate(now), -i))
+    : Array.from({ length: 14 }, (_, i) => shiftDate(taipeiDate(now), -i))
   for (const day of candidates) {
-    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
-    if (!date && (weekday === 0 || weekday === 6)) continue
+    if (!date && isWeekend(day)) continue
     const daily = await fetchTaifexOptionsDaily(day, signal)
     if (daily) return { date: daily.date, expiries: summarizeExpiries(daily) }
   }
@@ -127,15 +123,15 @@ export async function fetchPutCallHistory({
   signal?: AbortSignal
 }): Promise<PutCallHistory> {
   const end = to ?? taipeiDate(now)
-  const start = shift(end, -(days - 1))
+  const start = shiftDate(end, -(days - 1))
   const from = start < PUT_CALL_HISTORY_FROM ? PUT_CALL_HISTORY_FROM : start
   const chunks: PutCallRatio[][] = []
   // Newest chunk first, so an abort keeps the most recent part's request order sensible.
-  for (let chunkEnd = end; chunkEnd >= from; chunkEnd = shift(chunkEnd, -PUT_CALL_SPAN_DAYS)) {
-    const chunkStart = shift(chunkEnd, -(PUT_CALL_SPAN_DAYS - 1))
+  for (let chunkEnd = end; chunkEnd >= from; chunkEnd = shiftDate(chunkEnd, -PUT_CALL_SPAN_DAYS)) {
+    const chunkStart = shiftDate(chunkEnd, -(PUT_CALL_SPAN_DAYS - 1))
     chunks.unshift(
       await fetchTaifexPutCallHistory(chunkStart < from ? from : chunkStart, chunkEnd, signal),
     )
   }
-  return { days: chunks.flat(), next: from > PUT_CALL_HISTORY_FROM ? shift(from, -1) : null }
+  return { days: chunks.flat(), next: from > PUT_CALL_HISTORY_FROM ? shiftDate(from, -1) : null }
 }

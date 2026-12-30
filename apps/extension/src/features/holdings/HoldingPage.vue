@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { daysBetween } from '@tickside/core/domain/dates'
 import { ChevronRight, Info, Plus, Trash2, TriangleAlert } from '@lucide/vue'
 import { useIntervalFn, useNow } from '@vueuse/core'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
@@ -26,7 +27,6 @@ import { adjustmentName, ratioText } from './adjustment-form'
 import { removeHoldingWithUndo } from './holding-actions'
 import {
   dayLabel,
-  daysBetween,
   dividendSums,
   positionRow,
   priceForReturn,

@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, toValue, type MaybeRefOrGetter } from 'vue'
 
 import type { InstrumentId } from '@tickside/core/domain/instrument'
+import { isTaiwanSecurity } from '@tickside/core/domain/market-day'
 
-import { COMPANY_STALE_MS, companyKeys, isTaiwanSecurity } from './company-keys'
+import { COMPANY_STALE_MS, companyKeys } from './company-keys'
 
 /**
  * A Taiwan company's basic facts (Yahoo `fundamental`, data-sources §13.1): 基本〔公司〕's 公司資料,

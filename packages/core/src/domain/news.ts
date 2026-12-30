@@ -1,10 +1,8 @@
-import { isIndex, venueOf, type InstrumentId } from './instrument'
+import type { InstrumentId } from './instrument'
+import { isTaiwanSecurity } from './market-day'
 
 /** Whether a headline feed exists for this instrument: Taiwan securities only for now. */
-export function hasNewsFeed(id: InstrumentId): boolean {
-  const venue = venueOf(id)
-  return (venue === 'tse' || venue === 'otc') && !isIndex(id)
-}
+export const hasNewsFeed = (id: InstrumentId): boolean => isTaiwanSecurity(id)
 
 export interface NewsItem {
   title: string

@@ -1,5 +1,6 @@
 import type { DBSchema } from 'idb'
 
+import { shiftDate } from '@tickside/core/domain/dates'
 import type { ListingVenue } from '@tickside/core/domain/market-day'
 import type { MarketSheet, MarketSheetStore, SheetId } from '@tickside/core/domain/market-sheet'
 
@@ -31,9 +32,6 @@ const open = database<Schema>('tickside-market-sheets', 2, (db) => {
   sheets.createIndex('at', ['sheet', 'venue', 'date', 'at'])
 })
 
-const daysBefore = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10)
-
 export const marketSheetsDb: MarketSheetStore = {
   async dates(sheet, venue) {
     const dates = new Map<string, number>()
@@ -48,7 +46,7 @@ export const marketSheetsDb: MarketSheetStore = {
   async save(sheet, at) {
     const { store, done } = (await open()).transaction('sheets', 'readwrite')
     const { sheet: id, venue, date } = sheet
-    const oldest = [id, venue, daysBefore(date, KEPT_DAYS)]
+    const oldest = [id, venue, shiftDate(date, -KEPT_DAYS)]
     await Promise.all([
       store.put({ ...sheet, at }),
       store.delete(IDBKeyRange.bound([id, venue], oldest, false, true)),

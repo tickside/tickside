@@ -1,5 +1,9 @@
 import { amplitude, basis, limitState } from '@tickside/core/compute/quote-metrics'
-import type { HolderConcentration, MarginSummary } from '@tickside/core/compute/chips'
+import {
+  latestForeignHolding,
+  type HolderConcentration,
+  type MarginSummary,
+} from '@tickside/core/compute/chips'
 import { isBarInProgress } from '@tickside/core/compute/live-bars'
 import { rescaleCandles, rescalesOf, type ScaleSources } from '@tickside/core/compute/price-scale'
 import {
@@ -767,11 +771,11 @@ function marginSummaryView(summary: MarginSummary) {
   }
 }
 
-function latestHolding(days: readonly { date: string; foreignHolding: number | null }[]) {
-  const day = days.findLast((d) => d.foreignHolding !== null)
+function latestHolding(days: Parameters<typeof latestForeignHolding>[0]) {
+  const holding = latestForeignHolding(days)
   return {
-    foreignHoldingPercent: ratioPercent(day?.foreignHolding ?? null),
-    foreignHoldingDate: day?.date ?? null,
+    foreignHoldingPercent: ratioPercent(holding?.ratio ?? null),
+    foreignHoldingDate: holding?.date ?? null,
   }
 }
 

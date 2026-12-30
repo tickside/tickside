@@ -1,15 +1,9 @@
+import { mondayOf, shiftDate } from './dates'
 import type { HolidayCalendar } from './market'
 import { isTaiwanTradingDate, previousTaiwanTradingDate } from './publication'
 
 /** The span of an exchange report: a trading day, a Monday-to-Friday week, or a calendar month. */
 export type ReportPeriod = 'd' | 'w' | 'm'
-
-const DAY_MS = 86_400_000
-const shiftDays = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-
-const mondayOf = (date: string) =>
-  shiftDays(date, -((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7))
 
 /**
  * The calendar days of the period containing `date`: the day itself, Monday to Sunday, or the
@@ -20,7 +14,7 @@ export function periodBounds(period: ReportPeriod, date: string): { from: string
   if (period === 'd') return { from: date, to: date }
   if (period === 'w') {
     const monday = mondayOf(date)
-    return { from: monday, to: shiftDays(monday, 6) }
+    return { from: monday, to: shiftDate(monday, 6) }
   }
   const [year, month] = [Number(date.slice(0, 4)), Number(date.slice(5, 7))]
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
@@ -33,7 +27,7 @@ export function periodBounds(period: ReportPeriod, date: string): { from: string
 /** The first trading day of the week starting on `monday`, or `null` if the week is all holidays. */
 function firstTradingDay(monday: string, holidays?: HolidayCalendar): string | null {
   for (let i = 0; i < 5; i++) {
-    const day = shiftDays(monday, i)
+    const day = shiftDate(monday, i)
     if (isTaiwanTradingDate(day, holidays)) return day
   }
   return null
@@ -41,7 +35,7 @@ function firstTradingDay(monday: string, holidays?: HolidayCalendar): string | n
 
 /** The week anchor at or before the week starting on `monday`: its first trading day. */
 function weekAnchorFrom(monday: string, holidays?: HolidayCalendar): string {
-  for (let week = monday; ; week = shiftDays(week, -7)) {
+  for (let week = monday; ; week = shiftDate(week, -7)) {
     const first = firstTradingDay(week, holidays)
     if (first) return first
   }
@@ -65,7 +59,7 @@ export function previousAnchor(
   holidays?: HolidayCalendar,
 ): string {
   if (period === 'd') return previousTaiwanTradingDate(anchor, holidays)
-  if (period === 'w') return weekAnchorFrom(shiftDays(mondayOf(anchor), -7), holidays)
+  if (period === 'w') return weekAnchorFrom(shiftDate(mondayOf(anchor), -7), holidays)
   const [year, month] = [Number(anchor.slice(0, 4)), Number(anchor.slice(5, 7))]
   return month === 1 ? `${year - 1}-12-01` : `${year}-${String(month - 1).padStart(2, '0')}-01`
 }

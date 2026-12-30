@@ -1,17 +1,12 @@
 import type { TdccQuerySession } from '../data/sources/tdcc/query'
 import { fetchYahooHolderStats, HOLDER_STATS_FROM } from '../data/sources/yahoo/holder-stats'
 import type { HolderWeek, ShareholderDistribution } from '../domain/chips'
+import { mondayOf, shiftDate } from '../domain/dates'
 import { parseInstrumentId, venueOf, type InstrumentId } from '../domain/instrument'
 import { taipeiDate } from '../domain/market'
 
 // docs/research/tdcc-history-frontier.md: major holders come from Yahoo two years per request;
 // TDCC's full brackets come one week per request, from its query form.
-
-const DAY_MS = 86_400_000
-const shift = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
-const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay()
-const mondayOf = (date: string) => shift(date, -((weekday(date) + 6) % 7))
 
 function listedCode(id: InstrumentId): string {
   const venue = venueOf(id)
@@ -35,11 +30,11 @@ export async function fetchMajorHolderHistory(
 ): Promise<MajorHolderPage> {
   listedCode(id)
   const end = to ?? taipeiDate(now)
-  const start = shift(end, -729)
+  const start = shiftDate(end, -729)
   const from = start < HOLDER_STATS_FROM ? HOLDER_STATS_FROM : start
   const weeks =
     end < HOLDER_STATS_FROM ? [] : await fetchYahooHolderStats(id, { from, to: end }, signal)
-  return { weeks, next: from > HOLDER_STATS_FROM ? shift(from, -1) : null }
+  return { weeks, next: from > HOLDER_STATS_FROM ? shiftDate(from, -1) : null }
 }
 
 /**
@@ -49,12 +44,12 @@ export async function fetchMajorHolderHistory(
  * inside the listed range but not listed had no business day.
  */
 export function distributionCandidates(listed: readonly string[], monday: string): string[] {
-  const sunday = shift(monday, 6)
+  const sunday = shiftDate(monday, 6)
   const date = listed.find((d) => d >= monday && d <= sunday)
   if (date) return [date]
   const oldest = listed.at(-1)
   if (oldest !== undefined && monday > oldest) return []
-  return [4, 3, 2, 1, 0].map((days) => shift(monday, days))
+  return [4, 3, 2, 1, 0].map((days) => shiftDate(monday, days))
 }
 
 export interface DistributionHistoryPage {
@@ -97,7 +92,8 @@ export async function fetchDistributionWeek(
 const END_AFTER_EMPTY_WEEKS = 2
 
 /** Whether the week starting on `monday` is older than every week TDCC lists. */
-const pastList = (monday: string, listed: readonly string[]) => shift(monday, 6) < listed.at(-1)!
+const pastList = (monday: string, listed: readonly string[]) =>
+  shiftDate(monday, 6) < listed.at(-1)!
 
 /**
  * Where TDCC's range ends among `weeks` (newest first, `empty` unknown while not yet answered):
@@ -229,11 +225,11 @@ export async function fetchDistributionHistory(
   const stop = (monday: string): DistributionHistoryPage => {
     const run = asked.findLastIndex((a) => a.week !== null) + 1
     const unsettled = run < asked.length && run > 0 && pastList(asked.at(-1)!.monday, listed)
-    return unsettled ? page(shift(asked[run]!.monday, 6), run) : page(shift(monday, 6))
+    return unsettled ? page(shiftDate(asked[run]!.monday, 6), run) : page(shiftDate(monday, 6))
   }
 
   let monday = first
-  for (; asked.length < count; monday = shift(monday, -7)) {
+  for (; asked.length < count; monday = shiftDate(monday, -7)) {
     const candidates = distributionCandidates(listed, monday)
     if (candidates.length === 0) continue
     if (spent + candidates.length > maxRequests) return stop(monday)
@@ -246,7 +242,7 @@ export async function fetchDistributionHistory(
     if (end === null) continue
     if (rechecked) return page(null, end)
     const run = asked.slice(end)
-    if (spent + 1 > maxRequests) return stop(shift(monday, -7))
+    if (spent + 1 > maxRequests) return stop(shiftDate(monday, -7))
     rechecked = true
     const known = asked.findLast((a) => a.week !== null)?.week?.date ?? listed[0]!
     const answers = await recheckEmptyWeeks(id, counted, listed, {

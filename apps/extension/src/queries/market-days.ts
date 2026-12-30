@@ -4,6 +4,7 @@ import { computed, shallowRef, toValue, type MaybeRefOrGetter } from 'vue'
 
 import { isSourceError } from '@tickside/core/data/http/errors'
 import { background } from '@tickside/core/data/http/rate-limiter'
+import { shiftDate } from '@tickside/core/domain/dates'
 import { taipeiDate, type HolidayCalendar } from '@tickside/core/domain/market'
 import { LISTING_VENUES, type DateState, type ListingVenue } from '@tickside/core/domain/market-day'
 import { previousTaiwanTradingDate } from '@tickside/core/domain/publication'
@@ -112,8 +113,7 @@ export function missingDays(
 /** The latest half year's price adjustments, saved as soon as they are in; whether they came. */
 const adjustAhead = (client: QueryClient, venue: ListingVenue, to: string, signal: AbortSignal) =>
   takeTurn(`price-adjustments:${venue}`, { signal, onHandover: () => {} }, () => {
-    const from = new Date(Date.parse(`${to}T00:00:00Z`) - FIRST_ADJUSTED_DAYS * 86_400_000)
-    const span = { from: from.toISOString().slice(0, 10), to }
+    const span = { from: shiftDate(to, -FIRST_ADJUSTED_DAYS), to }
     return fillAdjustments(venue, span, marketDaysDb, { signal })
   }).then(
     () => {
