@@ -38,7 +38,7 @@
 
 ### 全市場與盤中深度（進行中主線）
 
-- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步的法人、外資持股、融資券與當沖已完成，接著是主力與千張大戶。
+- [ ] 選股第 3–5 步（[plans/screening.md](plans/screening.md)）：籌碼、儲存與提醒、突破名單與長期統計。第 3 步的法人、外資持股、融資券與當沖已完成，接著是主力與千張大戶。判斷的規則都在 core（[ADR 0027](decisions/0027-features-and-signals.md)「選股」），提醒可以直接用；MCP 要做選股工具，還缺全市場資料在 Node 的存放處（`MarketDayStore`、`MarketSheetStore` 的實作）。
 - [ ] 量測全市場法人、外資持股、融資券與當沖每天的公布時刻，以及當沖到 T+2 會改多少，校正 `publication.ts` 的 `marketInstitutionalByStock`、`marketOwnership`、`marketMargin` 與 `marketDayTrades`。Yahoo 法人買賣超排行（`institutionalRanking`）也沒量過。
 - [ ] 選股第 1 步的收尾：
   - 盤點後剩下的小項（[清單](plans/screening.md#第-1-步的盤點2026-12-29)）。
@@ -84,7 +84,6 @@
 
 ## 零碎小項與待驗證邊界（需要時處理）
 
-- **首次載入的大小快到上限**：popup 與 side panel 都是 149.6 KB（gzip，上限 150 KB，2026-12-30）。下一個功能加進首屏前，要先找出能延後載入的。
 - **長清單虛擬化**：自選 200 檔、籌碼歷史 > 50 列、明細載到全天 ~3,000 列，量到有感再做。
 - **`smoke.mjs --work` 只截得到首頁**：之後的詳情頁檢查要點「釘選區」，terminal 主題的首頁沒有這一區，會逾時結束（2026-12-22 發現，一般與深色模式不受影響）。
 - **融資券歷史拉長會整份失敗**（2026-12-22 實測）：Yahoo 有幾天的借券欄位是空的（例如 2026-07-24、04-07），MCP `get_stock_chips` 的 `days` 約 85–100 以上就碰得到。擴充功能的法人與融資都抓 66 天（標籤、總結與籌碼分頁共用），目前碰不到，但之後再出現空值時，該檔的融資變化會讀取失敗。
