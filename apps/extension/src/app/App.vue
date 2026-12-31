@@ -14,7 +14,7 @@ import {
 } from 'vue'
 
 import { AboutPage } from '@/features/about'
-import { SettingsPage } from '@/features/settings'
+import { SettingsPage, WorkSettingsPage } from '@/features/settings'
 import { AlertEditor, AlertsPage } from '@/features/alerts'
 import PinnedStrip from '@/features/market-overview/PinnedStrip.vue'
 import { InstrumentDetail } from '@/features/instrument-detail'
@@ -52,6 +52,7 @@ import { cn } from '@/ui/cn'
 import { PAGE_MEMORY } from '@/ui/page/page-memory'
 import PageHeader from '@/ui/page/PageHeader.vue'
 import { PAGE_SEARCH } from '@/ui/page/search-key'
+import { isTextField } from '@/ui/text-field'
 import { toast } from '@/ui/toast/toast'
 import ToastHost from '@/ui/toast/ToastHost.vue'
 import Tooltip from '@/ui/tooltip/Tooltip'
@@ -106,7 +107,7 @@ function toggleWorkMode() {
   const on = !working.value
   settings.set('workMode', on)
   toast(on ? '已開啟低調模式' : '已關閉低調模式', {
-    action: on ? { label: '細項設定', run: () => nav.push({ kind: 'settings' }) } : undefined,
+    action: on ? { label: '細項設定', run: () => nav.push({ kind: 'work-settings' }) } : undefined,
   })
 }
 const terminalHome = computed(() => working.value && section.value === 'watchlist' && !top.value)
@@ -241,8 +242,7 @@ provide(PAGE_SEARCH, { folded: searchFolded, open: openSearch, own: pageSearch }
 
 function onSlash(event: KeyboardEvent) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
-  const target = event.target
-  if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+  if (isTextField(event.target)) return
   event.preventDefault()
   ;(pageSearch.value ?? openSearch)()
 }
@@ -396,7 +396,12 @@ const statusText = computed(() => {
         </template>
         <ScreenConditionsPage v-else-if="top?.kind === 'screen-conditions'" @back="nav.back()" />
         <AboutPage v-else-if="top?.kind === 'about'" @back="nav.back()" />
-        <SettingsPage v-else-if="top?.kind === 'settings'" @back="nav.back()" />
+        <SettingsPage
+          v-else-if="top?.kind === 'settings'"
+          @back="nav.back()"
+          @work="nav.push({ kind: 'work-settings' })"
+        />
+        <WorkSettingsPage v-else-if="top?.kind === 'work-settings'" @back="nav.back()" />
         <AlertsPage
           v-else-if="top?.kind === 'alerts'"
           @back="nav.back()"
@@ -555,6 +560,7 @@ const statusText = computed(() => {
           :surface="props.surface"
           @groups="nav.push({ kind: 'groups' })"
           @settings="nav.push({ kind: 'settings' })"
+          @work-settings="nav.push({ kind: 'work-settings' })"
           @about="nav.push({ kind: 'about' })"
           @popup="switchTo('popup')"
         />

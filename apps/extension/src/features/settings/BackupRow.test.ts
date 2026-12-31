@@ -7,7 +7,7 @@ import { exportBackup } from '@/platform/user-data/backup'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/platform/user-data/settings-storage'
 import { dismissToast } from '@/ui/toast/toast'
 
-import BackupSection from './BackupSection.vue'
+import BackupRow from './BackupRow.vue'
 
 let wrapper: VueWrapper
 
@@ -37,7 +37,7 @@ const button = (name: string) => wrapper.findAll('button').find((b) => b.text() 
 
 beforeEach(() => {
   fakeBrowser.reset()
-  wrapper = mount(BackupSection, { attachTo: document.body })
+  wrapper = mount(BackupRow, { attachTo: document.body })
 })
 
 afterEach(() => {

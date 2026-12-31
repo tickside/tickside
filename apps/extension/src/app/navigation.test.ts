@@ -177,6 +177,20 @@ describe('bindNavigationInputs', () => {
     expect(nav.top.value).toEqual(stock('tse:2330'))
   })
 
+  it('goes back from a checkbox just ticked, which has no text to leave', () => {
+    const nav = createNavigation()
+    unbind = bindNavigationInputs(nav)
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    document.body.append(box)
+    nav.push({ kind: 'settings' })
+    nav.push({ kind: 'work-settings' })
+    press('Escape', {}, box)
+    expect(nav.top.value).toEqual({ kind: 'settings' })
+    press('ArrowLeft', { altKey: true }, box)
+    expect(nav.top.value).toBeUndefined()
+  })
+
   it('handles the mouse back / forward buttons and Alt+arrows', () => {
     const nav = createNavigation()
     unbind = bindNavigationInputs(nav)
@@ -222,9 +236,16 @@ describe('parsePages', () => {
       { kind: 'sector', sector: { id: 'nope' } },
       { kind: 'about' },
       { kind: 'settings' },
+      { kind: 'work-settings' },
       'junk',
     ])
-    expect(pages.map((p) => p.kind)).toEqual(['sector', 'instrument', 'about', 'settings'])
+    expect(pages.map((p) => p.kind)).toEqual([
+      'sector',
+      'instrument',
+      'about',
+      'settings',
+      'work-settings',
+    ])
     expect(pages[0]).toMatchObject({ sector: { id: '40', name: '半導體' } })
   })
 

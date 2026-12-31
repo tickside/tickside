@@ -20,16 +20,16 @@ import Tooltip from '@/ui/tooltip/Tooltip'
 // The side panel's footer has work mode's own button, so ⋯ offers going back to the popup there
 // (the popup's footer has 在側邊欄開啟, and ⋯ the work-mode switch).
 const props = defineProps<{ surface: Surface }>()
-const emit = defineEmits<{ groups: []; settings: []; about: []; popup: [] }>()
+const emit = defineEmits<{ groups: []; settings: []; workSettings: []; about: []; popup: [] }>()
 
 const settings = useSettings()
 const workMode = computed(() => (settings.settings.value ?? DEFAULT_SETTINGS).workMode)
 
-/** Turned on from here, it says what changed and where its options are (the settings page). */
+/** Turned on from here, it says what changed and where its options are. */
 function setWorkMode(on: boolean) {
   settings.set('workMode', on)
   toast(on ? '已開啟低調模式' : '已關閉低調模式', {
-    action: on ? { label: '細項設定', run: () => emit('settings') } : undefined,
+    action: on ? { label: '細項設定', run: () => emit('workSettings') } : undefined,
   })
 }
 

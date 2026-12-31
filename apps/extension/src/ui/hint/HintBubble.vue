@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef } from 'vue'
 
+import { isTextField } from '../text-field'
+
 import { placeBubble, type Placement } from './placement'
 
 /**
@@ -76,13 +78,7 @@ const onKeyDownCapture = (event: KeyboardEvent) => {
 }
 function onKeyDown(event: KeyboardEvent) {
   if (event.key !== 'Escape' || event.defaultPrevented || layerOpen || !placement.value) return
-  const field = event.target
-  if (
-    field instanceof HTMLInputElement ||
-    field instanceof HTMLTextAreaElement ||
-    (field instanceof HTMLElement && field.isContentEditable)
-  )
-    return
+  if (isTextField(event.target)) return
   event.preventDefault()
   emit('dismiss')
 }

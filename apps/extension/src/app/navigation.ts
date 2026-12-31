@@ -4,6 +4,7 @@ import { isInstrumentId, type InstrumentId } from '@tickside/core/domain/instrum
 import { SECTORS, type Sector } from '@tickside/core/domain/sectors'
 import type { StockGroup } from '@tickside/core/domain/stock-groups'
 import type { PageMemory } from '@/ui/page/page-memory'
+import { isTextField } from '@/ui/text-field'
 
 /** Pages stacked over the current section (ADR 0008). */
 export type Page =
@@ -28,6 +29,8 @@ export type Page =
   | { kind: 'screen-conditions' }
   | { kind: 'about' }
   | { kind: 'settings' }
+  /** Work mode's part of the settings. */
+  | { kind: 'work-settings' }
   | { kind: 'alerts' }
   /** Edits `alertId`, or creates an alert (for `instrumentId` when given). */
   | { kind: 'alert-editor'; alertId?: string; instrumentId?: InstrumentId }
@@ -56,6 +59,7 @@ export function parsePages(value: unknown): Page[] {
       item.kind === 'groups' ||
       item.kind === 'about' ||
       item.kind === 'settings' ||
+      item.kind === 'work-settings' ||
       item.kind === 'alerts' ||
       item.kind === 'screen' ||
       item.kind === 'screen-conditions' ||
@@ -228,12 +232,6 @@ export function createNavigation() {
 }
 
 export type Navigation = ReturnType<typeof createNavigation>
-
-const isTextField = (target: EventTarget | null): target is HTMLElement =>
-  target instanceof HTMLElement &&
-  (target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target.isContentEditable)
 
 /**
  * Keyboard and mouse bindings for `nav`. Returns a cleanup function.

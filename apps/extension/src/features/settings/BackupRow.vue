@@ -14,6 +14,8 @@ import { Button } from '@/ui/button'
 import InlineConfirm from '@/ui/confirm/InlineConfirm.vue'
 import { toast } from '@/ui/toast/toast'
 
+import SettingRow from './SettingRow.vue'
+
 /**
  * Export and import of the user's own data (`platform/user-data/backup.ts`). Importing replaces
  * the settings, watchlists and alerts, so a picked file is summarized and confirmed first.
@@ -112,17 +114,15 @@ async function confirm() {
 </script>
 
 <template>
-  <section aria-labelledby="settings-backup" class="border-t">
-    <h2
-      id="settings-backup"
-      class="flex h-8 items-center px-3 text-2xs font-medium text-muted-foreground"
-    >
-      資料備份
-    </h2>
-    <p class="px-3 text-xs">
-      把設定、自選、提醒與帳務紀錄存成一個檔案；換電腦、重新安裝或更新版本之前先匯出，之後再匯入。
-    </p>
-    <div v-if="!pending" class="flex gap-2 px-3 pt-2 pb-3">
+  <SettingRow
+    name="資料備份"
+    :note="
+      pending
+        ? undefined
+        : '設定、自選、提醒與帳務紀錄存成一個檔案；換電腦、重新安裝或更新版本前先匯出，之後再匯入'
+    "
+  >
+    <div v-if="!pending" class="flex shrink-0 gap-2">
       <Button variant="outline" size="sm" @click="download">匯出</Button>
       <Button ref="importButton" variant="outline" size="sm" @click="pick">匯入</Button>
       <input
@@ -135,14 +135,16 @@ async function confirm() {
         @change="read"
       />
     </div>
-    <InlineConfirm
-      v-else
-      class="mx-3 mt-2 mb-3"
-      :message="`以 ${describeTime(pending.exportedAt)} 的備份（${describe(pending)}）取代目前的設定、自選、提醒與帳務紀錄？開啟同步的其他電腦也會一起換掉，無法復原。`"
-      confirm-label="取代"
-      :busy="busy"
-      @confirm="confirm"
-      @cancel="close"
-    />
-  </section>
+    <template #under>
+      <InlineConfirm
+        v-if="pending"
+        class="mt-1"
+        :message="`以 ${describeTime(pending.exportedAt)} 的備份（${describe(pending)}）取代目前的設定、自選、提醒與帳務紀錄？開啟同步的其他電腦也會一起換掉，無法復原。`"
+        confirm-label="取代"
+        :busy="busy"
+        @confirm="confirm"
+        @cancel="close"
+      />
+    </template>
+  </SettingRow>
 </template>

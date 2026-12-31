@@ -70,6 +70,19 @@ describe('HintBubble', () => {
     wrapper.unmount()
   })
 
+  it('closes on an Esc on a checkbox just ticked, and keeps it from the page', async () => {
+    addTarget('here')
+    const wrapper = mountBubble()
+    await settle()
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    document.body.append(box)
+    const event = esc(box)
+    expect(wrapper.emitted('dismiss')).toHaveLength(1)
+    expect(event.defaultPrevented).toBe(true)
+    wrapper.unmount()
+  })
+
   it('reports a target that never shows up, or that goes away, once', async () => {
     const wrapper = mountBubble('nowhere')
     await vi.advanceTimersByTimeAsync(2500)
